@@ -5,12 +5,16 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/platform"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -96,6 +100,8 @@ type Model struct {
 	SuggestAt   *ggui.StateValue[int]
 	// suggestOff is the draft at which the suggestions were dismissed.
 	suggestOff *ggui.StateValue[string]
+	// Pending are the files the next message carries.
+	Pending *ggui.StateValue[[]backend.Upload]
 	// accepted maps the completions put into drafts to Discord's tokens.
 	accepted map[string]string
 	// Typing names who is typing in the shown channel, the earliest
@@ -161,6 +167,11 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 			}
 		}
 		return backend.Channel{}
+	})
+	m.Pending = ggui.State([]backend.Upload(nil)).WithEqual(func(a, b []backend.Upload) bool {
+		return slices.EqualFunc(a, b, func(x, y backend.Upload) bool {
+			return x.Name == y.Name && len(x.Data) == len(y.Data) && (len(x.Data) == 0 || &x.Data[0] == &y.Data[0])
+		})
 	})
 	m.SuggestAt = ggui.State(0)
 	m.suggestOff = ggui.State("\x00")
@@ -625,13 +636,20 @@ func (m *Model) Send(u ggui.UI) {
 	id := u.Peek(m.Channel)
 	text := u.Peek(m.Draft)
 	content := expandMentions(strings.TrimSpace(text), m.accepted)
-	if m.session == nil || !id.Valid() || content == "" {
+	if m.session == nil || !id.Valid() {
 		return
 	}
 	if editing := u.Peek(m.Editing); editing.ID.Valid() {
-		m.saveEdit(u, editing, content)
+		if content != "" {
+			m.saveEdit(u, editing, content)
+		}
 		return
 	}
+	files := u.Peek(m.Pending)
+	if content == "" && len(files) == 0 {
+		return
+	}
+	u.Set(m.Pending, nil)
 	s := m.session
 	// The next key typed tells the channel again.
 	delete(m.typed, id)
@@ -642,9 +660,10 @@ func (m *Model) Send(u ggui.UI) {
 	u.Set(m.Draft, "")
 	u.Set(m.SendErr, "")
 	u.Async(content, func(ctx context.Context, content string) (backend.Message, error) {
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		// A file takes longer than a line of text.
+		ctx, cancel := context.WithTimeout(ctx, time.Duration(1+len(files))*30*time.Second)
 		defer cancel()
-		return s.Send(ctx, id, backend.Outgoing{Content: content, Nonce: nonce, ReplyTo: replying.ID})
+		return s.Send(ctx, id, backend.Outgoing{Content: content, Nonce: nonce, ReplyTo: replying.ID, Files: files})
 	}, func(u ggui.UI, msg backend.Message, err error) {
 		if m.session != s {
 			return
@@ -654,6 +673,9 @@ func (m *Model) Send(u ggui.UI) {
 				u.Set(m.SendErr, "Message not sent: "+err.Error())
 				if u.Peek(m.Draft) == "" && !u.Peek(m.Editing).ID.Valid() {
 					u.Set(m.Draft, text)
+					if len(u.Peek(m.Pending)) == 0 {
+						u.Set(m.Pending, files)
+					}
 					if !u.Peek(m.Replying).ID.Valid() {
 						u.Set(m.Replying, replying)
 					}
@@ -932,4 +954,74 @@ func (m *Model) refreshMembers(u ggui.UI) {
 		return
 	}
 	u.Set(m.Members, m.session.Members(id))
+}
+
+// Attach adds files to the next message, as far as Discord takes them: a
+// file too large, or more than a message carries, is refused with a note.
+func (m *Model) Attach(u ggui.UI, files ...backend.Upload) {
+	pending := slices.Clone(u.Peek(m.Pending))
+	note := ""
+	for _, f := range files {
+		switch {
+		case len(f.Data) > backend.MaxUploadSize:
+			note = f.Name + " is larger than " + byteSize(backend.MaxUploadSize) + "."
+		case len(pending) >= backend.MaxUploads:
+			note = "A message carries at most " + strconv.Itoa(backend.MaxUploads) + " files."
+		default:
+			pending = append(pending, f)
+		}
+	}
+	u.Set(m.Pending, pending)
+	u.Set(m.SendErr, note)
+}
+
+// Detach takes the file at index i off the next message.
+func (m *Model) Detach(u ggui.UI, i int) {
+	pending := u.Peek(m.Pending)
+	if i < 0 || i >= len(pending) {
+		return
+	}
+	u.Set(m.Pending, slices.Delete(slices.Clone(pending), i, i+1))
+}
+
+// ChooseFiles asks for files with the system's dialog and attaches them.
+func (m *Model) ChooseFiles(u ggui.UI) {
+	dialogs := ggui.CurrentHost().Dialogs()
+	u.Async(struct{}{}, func(context.Context, struct{}) ([]backend.Upload, error) {
+		paths, err := dialogs.OpenFiles(platform.FileDialog{Title: "Attach files"})
+		if err != nil {
+			if errors.Is(err, platform.ErrCanceled) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		var out []backend.Upload
+		for _, p := range paths {
+			info, err := os.Stat(p)
+			if err != nil {
+				return nil, err
+			}
+			// Do not read what Attach would refuse.
+			if info.Size() > backend.MaxUploadSize {
+				return nil, fmt.Errorf("%s is larger than %s", filepath.Base(p), byteSize(backend.MaxUploadSize))
+			}
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, backend.Upload{Name: filepath.Base(p), Data: data})
+		}
+		return out, nil
+	}, func(u ggui.UI, files []backend.Upload, err error) {
+		if err != nil {
+			u.Set(m.SendErr, "Could not attach: "+err.Error())
+			return
+		}
+		m.Attach(u, files...)
+	})
+}
+
+// PasteImage attaches a picture pasted into the composer.
+func (m *Model) PasteImage(u ggui.UI, png []byte) {
+	m.Attach(u, backend.Upload{Name: "image.png", Data: png})
 }

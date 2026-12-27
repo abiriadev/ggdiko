@@ -3,9 +3,11 @@
 package live
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
+	"github.com/diamondburned/arikawa/v3/utils/sendpart"
 	"log/slog"
 	"path"
 	"regexp"
@@ -432,6 +434,9 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 	data := api.SendMessageData{Content: out.Content, Nonce: out.Nonce}
 	if out.ReplyTo.Valid() {
 		data.Reference = &discord.MessageReference{MessageID: discord.MessageID(out.ReplyTo)}
+	}
+	for _, f := range out.Files {
+		data.Files = append(data.Files, sendpart.File{Name: f.Name, Reader: bytes.NewReader(f.Data)})
 	}
 	msg, err := s.state.Client.WithContext(ctx).SendMessageComplex(discord.ChannelID(channel), data)
 	if err != nil {

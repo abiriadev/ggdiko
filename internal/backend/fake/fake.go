@@ -6,7 +6,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"path"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -298,6 +300,15 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 		return backend.Message{}, err
 	}
 	m := backend.Message{Author: s.me, Content: out.Content, Nonce: out.Nonce}
+	for _, f := range out.Files {
+		a := backend.Attachment{Name: f.Name, URL: "demo:file/" + f.Name, Size: int64(len(f.Data))}
+		switch strings.ToLower(path.Ext(f.Name)) {
+		case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+			a.ContentType = "image/" + strings.TrimPrefix(strings.ToLower(path.Ext(f.Name)), ".")
+			a.Picture = backend.Picture{URL: "demo:sunset", Width: 640, Height: 360}
+		}
+		m.Attachments = append(m.Attachments, a)
+	}
 	if out.ReplyTo.Valid() {
 		m.Reply = backend.Reply{ID: out.ReplyTo, Gone: true}
 		for _, old := range s.messages[channel] {

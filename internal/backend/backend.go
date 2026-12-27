@@ -274,7 +274,22 @@ type Outgoing struct {
 	Nonce string
 	// ReplyTo, when valid, is the message this one answers.
 	ReplyTo ID
+	// Files are sent with the message as its attachments.
+	Files []Upload
 }
+
+// Upload is a file to send with a message.
+type Upload struct {
+	Name string
+	Data []byte
+}
+
+// MaxUploadSize is the largest file Discord takes from an account that
+// pays for nothing, and MaxUploads how many one message carries.
+const (
+	MaxUploadSize = 10 << 20
+	MaxUploads    = 10
+)
 
 // Message is one message of a channel.
 type Message struct {

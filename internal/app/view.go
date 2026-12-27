@@ -392,6 +392,10 @@ func composerView(m *Model) ggui.Widget {
 	field := ggui.View(title, func(title string) ggui.Widget {
 		return widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Placeholder("Message " + title).
+			OnPasteImage(func(png []byte) bool {
+				ggui.RunAction(func(u ggui.UI) { m.PasteImage(u, png) })
+				return true
+			}).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
 				// editor does on its own.
@@ -448,13 +452,17 @@ func composerView(m *Model) ggui.Widget {
 				return false
 			})
 	})
-	empty := ggui.Map(m.Draft, func(s string) bool { return isBlank(s) })
+	empty := ggui.Derived(func(r ggui.Read) bool { return isBlank(r.Get(m.Draft)) && len(r.Get(m.Pending)) == 0 })
+	// An edit changes the text alone.
+	editing := ggui.Map(m.Editing, func(msg backend.Message) bool { return msg.ID.Valid() })
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
-	box := widget.Box(widget.Row(
+	box := widget.Box(widget.Column(pendingView(m), widget.Row(
+		ui.Tooltip(ui.ButtonWith(lucide.Paperclip.Icon().Size(16), m.ChooseFiles).Ghost().Size(ui.ButtonIconSmall).
+			Name("Attach files").BindDisabled(editing), "Attach files"),
 		widget.Expanded(widget.Box(field).Pad(6, 0).MaxHeight(composerMaxHeight)),
 		emojiButton(m, lucide.Sticker.Icon().Size(16), "Emoji", nil, m.InsertEmoji),
 		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(16), m.Send).Ghost().Name("Send").BindDisabled(empty),
-	).Gap(8).Align(widget.AlignEnd)).Pad(6, 6, 6, 14).Radius(10).Fill(theme.Muted)
+	).Gap(8).Align(widget.AlignEnd)).Stretch()).Pad(6, 6, 6, 8).Radius(10).Fill(theme.Muted)
 	return widget.Padding(widget.Column(
 		ggui.If(failed, func() ggui.Widget {
 			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)
@@ -501,6 +509,27 @@ func composeBar(m *Model) ggui.Widget {
 			widget.Expanded(label),
 			ui.ButtonWith(lucide.X.Icon().Size(14), m.CancelCompose).Ghost().Size(ui.ButtonIconExtraSmall).Name(cancel),
 		).Gap(8).Align(widget.AlignCenter)).Pad(4, 6, 4, 14).Radius(8).Fill(theme.Card).Border(1, theme.Border)
+	})
+}
+
+// pendingView lists the files the next message carries, each with a
+// button that takes it off.
+func pendingView(m *Model) ggui.Widget {
+	return ggui.View(m.Pending, func(files []backend.Upload) ggui.Widget {
+		if len(files) == 0 {
+			return ggui.Empty()
+		}
+		chips := make([]ggui.Widget, len(files))
+		for i, f := range files {
+			chips[i] = widget.Box(widget.Row(
+				fileIcon(backend.Attachment{Name: f.Name}).Size(16).Color(theme.MutedFg),
+				widget.Box(widget.Text(f.Name).Size(13).NoWrap().Ellipsis()).MaxWidth(200),
+				ui.Caption(byteSize(int64(len(f.Data)))).NoWrap(),
+				ui.ButtonWith(lucide.X.Icon().Size(14), func(u ggui.UI) { m.Detach(u, i) }).
+					Ghost().Size(ui.ButtonIconSmall).Name("Remove "+f.Name),
+			).Gap(6).Align(widget.AlignCenter)).Pad(2, 2, 2, 8).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+		}
+		return widget.Padding(widget.Wrap(chips...).Gap(6), 2, 0, 6, 0)
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -86,7 +87,27 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 				MessageID string `json:"message_id"`
 			} `json:"message_reference"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		// A message with files is a form: its JSON in one part, a file in
+		// each of the others.
+		var files []any
+		payload := io.Reader(r.Body)
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			payload = strings.NewReader(r.FormValue("payload_json"))
+			for field, parts := range r.MultipartForm.File {
+				for _, part := range parts {
+					files = append(files, map[string]any{
+						"id": fmt.Sprint(9000 + len(files)), "filename": part.Filename, "size": part.Size,
+						"url": "https://cdn.discordapp.com/attachments/1/2/" + part.Filename, "proxy_url": "https://media.discordapp.net/attachments/1/2/" + part.Filename,
+						"description": field,
+					})
+				}
+			}
+		}
+		if err := json.NewDecoder(payload).Decode(&body); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -96,6 +117,9 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 		}
 		msg := m.add(meID, "juniper", body.Content)
 		msg["nonce"] = body.Nonce
+		if files != nil {
+			msg["attachments"] = files
+		}
 		if body.Reference != nil {
 			msg["type"] = 19
 			msg["message_reference"] = map[string]any{"message_id": body.Reference.MessageID, "channel_id": textID, "guild_id": guildID}
@@ -898,5 +922,34 @@ func TestMemberList(t *testing.T) {
 	dm := s.Members(3001)
 	if dm.Total != 2 || len(dm.Rows) != 3 || dm.Rows[1].Member.User.Name != "June" || dm.Rows[2].Member.User.Name != "Marlow" {
 		t.Fatalf("members of a direct message = %+v", dm)
+	}
+}
+
+func TestSendWithFiles(t *testing.T) {
+	_, s := connectMock(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	msg, err := s.Send(ctx, backend.ID(1002), backend.Outgoing{
+		Content: "two files",
+		Files: []backend.Upload{
+			{Name: "notes.txt", Data: []byte("hello")},
+			{Name: "pixel.png", Data: []byte("not really a picture")},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Content != "two files" || len(msg.Attachments) != 2 {
+		t.Fatalf("sent = %+v", msg)
+	}
+	names := []string{msg.Attachments[0].Name, msg.Attachments[1].Name}
+	slices.Sort(names)
+	if names[0] != "notes.txt" || names[1] != "pixel.png" {
+		t.Errorf("attachments = %v", names)
+	}
+	for _, a := range msg.Attachments {
+		if a.Name == "notes.txt" && a.Size != 5 {
+			t.Errorf("notes.txt arrived as %d bytes, want 5", a.Size)
+		}
 	}
 }

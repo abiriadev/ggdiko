@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/ironpark/ggui/platform"
 	"image"
 	"image/png"
 	"os"
@@ -1030,4 +1031,69 @@ func TestReactFromThePicker(t *testing.T) {
 		}
 		return false
 	})
+}
+
+func TestAttachAndSendFiles(t *testing.T) {
+	h := ready(t, desktop)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{path}})
+	h.p.Tap("Attach files")
+	h.wait("the file", func() bool { return len(h.p.Read(h.m.Pending)) == 1 })
+	// A picture pasted into the composer joins it.
+	h.p.Do(func(u ggui.UI) { h.m.PasteImage(u, []byte("png")) })
+	h.p.Frame()
+	if _, ok := h.p.Find("Remove image.png"); !ok {
+		t.Fatal("the pasted picture is not listed")
+	}
+	h.shot("pending-files", desktop)
+
+	// One is taken off again; the other goes with no text at all.
+	h.p.Tap("Remove image.png")
+	h.p.Frame()
+	if got := h.p.Read(h.m.Pending); len(got) != 1 || got[0].Name != "notes.txt" {
+		t.Fatalf("pending = %+v", got)
+	}
+	before := len(h.p.Read(h.m.Messages))
+	h.p.Tap("Send")
+	h.wait("the message", func() bool { return len(h.p.Read(h.m.Messages)) == before+1 })
+	msgs := h.p.Read(h.m.Messages)
+	if last := msgs[len(msgs)-1]; len(last.Attachments) != 1 || last.Attachments[0].Name != "notes.txt" || last.Attachments[0].Size != 5 {
+		t.Fatalf("sent = %+v", last)
+	}
+	if len(h.p.Read(h.m.Pending)) != 0 {
+		t.Error("the file is still pending after it was sent")
+	}
+}
+
+func TestAttachRefusesWhatDiscordWould(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) {
+		h.m.Attach(u, backend.Upload{Name: "huge.bin", Data: make([]byte, backend.MaxUploadSize+1)})
+	})
+	if len(h.p.Read(h.m.Pending)) != 0 || !strings.Contains(h.p.Read(h.m.SendErr), "huge.bin") {
+		t.Fatalf("pending = %d, note = %q", len(h.p.Read(h.m.Pending)), h.p.Read(h.m.SendErr))
+	}
+	h.p.Do(func(u ggui.UI) {
+		for range backend.MaxUploads + 1 {
+			h.m.Attach(u, backend.Upload{Name: "a.txt", Data: []byte("a")})
+		}
+	})
+	if got := len(h.p.Read(h.m.Pending)); got != backend.MaxUploads {
+		t.Fatalf("pending = %d, want %d", got, backend.MaxUploads)
+	}
+}
+
+func TestFailedSendKeepsFiles(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.SendErr = errors.New("no network")
+	h.p.Do(func(u ggui.UI) { h.m.Attach(u, backend.Upload{Name: "a.txt", Data: []byte("a")}) })
+	h.p.Tap("Send")
+	h.wait("the failure", func() bool { return h.p.Read(h.m.SendErr) != "" })
+	if got := h.p.Read(h.m.Pending); len(got) != 1 {
+		t.Fatalf("pending after a failed send = %+v", got)
+	}
 }
