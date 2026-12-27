@@ -50,7 +50,7 @@
         );
     in
     {
-      devShells = forAllSystems (pkgs: {
+      devShells = forAllSystems (pkgs: rec {
         default = pkgs.mkShell {
           packages = with pkgs; [
             # The version go.mod names; nixpkgs-unstable follows Go's releases.
@@ -68,6 +68,26 @@
           # the libraries.
           LD_LIBRARY_PATH = lib.makeLibraryPath (runtimeLibraries pkgs);
         };
+
+        # The default shell for a machine with no display and no GPU: Mesa
+        # draws in software into a surfaceless EGL context, which is all the
+        # render tests (ggui's dev/uitest) need. `nix develop .#headless`.
+        headless = default.overrideAttrs (old: {
+          # fc-match, which ggui asks for the system's fonts.
+          nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.fontconfig ];
+          LD_LIBRARY_PATH = old.LD_LIBRARY_PATH + ":" + lib.makeLibraryPath [ pkgs.mesa ];
+          __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
+          LIBGL_ALWAYS_SOFTWARE = "1";
+          EGL_PLATFORM = "surfaceless";
+          # Fonts for the pictures: this machine may have none with Hangul.
+          FONTCONFIG_FILE = pkgs.makeFontsConf {
+            fontDirectories = [
+              pkgs.noto-fonts
+              pkgs.noto-fonts-cjk-sans
+              pkgs.noto-fonts-color-emoji
+            ];
+          };
+        });
       });
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
