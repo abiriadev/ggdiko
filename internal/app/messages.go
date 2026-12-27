@@ -1,11 +1,9 @@
 package app
 
 import (
-	"regexp"
 	"time"
 
 	"github.com/ironpark/ggui"
-	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/chat"
 	"github.com/ironpark/ggui/ui/theme"
@@ -81,7 +79,7 @@ func messageList(m *Model) ggui.Widget {
 				}
 				shape := shapeOf(prev, msg)
 				row, ok := rows[msg.ID]
-				if !ok || row.msg != msg || row.shape != shape {
+				if !ok || !row.msg.Equal(msg) || row.shape != shape {
 					row = built{msg, shape, messageRow(m, msg, shape)}
 				}
 				live[msg.ID] = row
@@ -158,7 +156,7 @@ func historyStatus(m *Model) ggui.Widget {
 // messageRow draws one message: under its author's name and picture when
 // it starts a run, under the one before it otherwise.
 func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
-	body := messageText(msg)
+	body := messageBody(m, msg)
 	var row ggui.Widget
 	if shape.head {
 		header := widget.Row(
@@ -173,6 +171,9 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else {
 		row = widget.Padding(body, 2, 16, 2, 16+messageInset)
 	}
+	if msg.MentionsMe {
+		row = widget.Box(row).Fill(mentionedFill)
+	}
 	if !shape.day {
 		return row
 	}
@@ -186,47 +187,6 @@ func authorTag(u backend.User) ggui.Widget {
 		return ggui.Empty()
 	}
 	return ui.Badge("BOT")
-}
-
-// linkPattern finds the addresses Discord turns into links.
-var linkPattern = regexp.MustCompile(`https?://[^\s<>]+`)
-
-// messageText is a message's content with its addresses made links, and a
-// note after it once it was edited.
-func messageText(msg backend.Message) ggui.Widget {
-	var spans []widget.TextSpan
-	text := msg.Content
-	for len(text) > 0 {
-		loc := linkPattern.FindStringIndex(text)
-		if loc == nil {
-			spans = append(spans, widget.Span(text))
-			break
-		}
-		if loc[0] > 0 {
-			spans = append(spans, widget.Span(text[:loc[0]]))
-		}
-		url := trimLink(text[loc[0]:loc[1]])
-		spans = append(spans, widget.Span(url).Color(linkColor).OnTap(func() { _ = platform.OpenURL(url) }))
-		text = text[loc[0]+len(url):]
-	}
-	if !msg.Edited.IsZero() {
-		spans = append(spans, widget.Span(" (edited)").Size(11).Color(theme.MutedFg))
-	}
-	return widget.RichText(spans...).Selectable()
-}
-
-// trimLink drops the punctuation that ends a sentence rather than an
-// address.
-func trimLink(url string) string {
-	for len(url) > 0 {
-		switch url[len(url)-1] {
-		case '.', ',', ';', ':', '!', '?', ')', '\'', '"':
-			url = url[:len(url)-1]
-			continue
-		}
-		break
-	}
-	return url
 }
 
 // stamp is how a message's time reads beside its author.

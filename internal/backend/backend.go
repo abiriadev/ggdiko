@@ -7,6 +7,7 @@ package backend
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -101,6 +102,23 @@ func (c Channel) Title() string {
 	return "#" + c.Name
 }
 
+// MentionKind says what a Mention names.
+type MentionKind int
+
+const (
+	MentionUser MentionKind = iota
+	MentionRole
+	MentionChannel
+)
+
+// Mention is the name behind a mention token in a message's content:
+// <@id>, <@&id> or <#id>.
+type Mention struct {
+	Kind MentionKind
+	ID   ID
+	Name string
+}
+
 // Message is one message of a channel.
 type Message struct {
 	ID        ID
@@ -112,6 +130,30 @@ type Message struct {
 	// Nonce is what Send was given, on the echo of a message this client
 	// sent.
 	Nonce string
+	// Mentions names the mention tokens in Content, as far as the session
+	// knows them.
+	Mentions []Mention
+	// MentionsMe is true for a message that mentions the account: by
+	// name, through a role, or with @everyone.
+	MentionsMe bool
+}
+
+// Equal reports whether two messages show the same.
+func (m Message) Equal(o Message) bool {
+	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
+		m.Content == o.Content && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
+		m.Nonce == o.Nonce && m.MentionsMe == o.MentionsMe && slices.Equal(m.Mentions, o.Mentions)
+}
+
+// MentionName is the name of the mention of kind and id in the message,
+// if the session knew it.
+func (m Message) MentionName(kind MentionKind, id ID) (string, bool) {
+	for _, mn := range m.Mentions {
+		if mn.Kind == kind && mn.ID == id {
+			return mn.Name, true
+		}
+	}
+	return "", false
 }
 
 // Event is something the session heard. The concrete types are below.

@@ -82,6 +82,8 @@
           # Fonts for the pictures: this machine may have none with Hangul.
           FONTCONFIG_FILE = pkgs.makeFontsConf {
             fontDirectories = [
+              # Sans and monospaced, each with bold and italic.
+              pkgs.dejavu_fonts
               pkgs.noto-fonts
               pkgs.noto-fonts-cjk-sans
               pkgs.noto-fonts-color-emoji

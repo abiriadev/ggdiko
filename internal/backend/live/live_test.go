@@ -421,3 +421,41 @@ func TestDirectMessages(t *testing.T) {
 		t.Fatalf("direct messages after a message = %v, want %v", got, want)
 	}
 }
+
+func TestMentionsAreNamed(t *testing.T) {
+	m, s := connectMock(t)
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+	m.dispatch("MESSAGE_CREATE", map[string]any{
+		"id": "9100", "channel_id": textID, "guild_id": guildID, "timestamp": "2026-12-27T12:00:00Z",
+		"content":  "<@" + meID + "> and <@101> in <#" + textID + ">, not <@&555> or <@777>",
+		"author":   map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"},
+		"mentions": []any{map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"}, map[string]any{"id": meID, "username": "juniper", "global_name": "June"}},
+	})
+	var msg backend.Message
+	for msg.ID == 0 {
+		select {
+		case ev := <-events:
+			if created, ok := ev.(backend.MessageCreated); ok {
+				msg = created.Message
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no message event")
+		}
+	}
+	if !msg.MentionsMe {
+		t.Error("the message does not count as mentioning the account")
+	}
+	// A role and a user nothing names are left out.
+	if len(msg.Mentions) != 3 {
+		t.Fatalf("mentions = %+v, want three", msg.Mentions)
+	}
+	for _, mn := range msg.Mentions {
+		if mn.Name == "" {
+			t.Errorf("mention %+v has no name", mn)
+		}
+	}
+	if name, _ := msg.MentionName(backend.MentionUser, 101); name != "Marlow" {
+		t.Errorf("name of the mentioned user = %q, want Marlow", name)
+	}
+}

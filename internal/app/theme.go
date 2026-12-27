@@ -14,3 +14,14 @@ func Theme() *theme.Theme {
 // linkColor is the color of an address in a message: the theme's primary is
 // too dark to read as text on the dark page.
 var linkColor = color.RGBA{0x58, 0xa6, 0xff, 0xff}
+
+// Colors of message formatting the theme has no token for.
+var (
+	// spoilerColor hides a spoiler: its text and its background alike.
+	spoilerColor = color.RGBA{0x1e, 0x1f, 0x22, 0xff}
+	// mentionColor and mentionFill draw a mention's chip.
+	mentionColor = color.RGBA{0xc9, 0xcd, 0xfb, 0xff}
+	mentionFill  = color.RGBA{0x3c, 0x42, 0x70, 0xff}
+	// mentionedFill tints a message that mentions the account.
+	mentionedFill = color.RGBA{0x44, 0x3b, 0x21, 0xff}
+)

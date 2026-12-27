@@ -14,6 +14,7 @@ import (
 	"github.com/ironpark/ggfx"
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/dev/uitest"
+	"github.com/ironpark/ggui/fonts/gofont"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
@@ -78,6 +79,10 @@ func start(t *testing.T, stored string, size ggui.Size) *harness {
 	if stored != "" {
 		h.tokens.Set(context.Background(), tokenKey, stored)
 	}
+	// A probe draws in Go Regular alone; the Go family gives the pictures
+	// their bold, italic and monospaced text.
+	gofont.Enable()
+	gofont.EnableItalic()
 	h.p = ggui.ProbeBuilder(func() ggui.Widget {
 		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(fake.Connector(h.s, goodToken), h.tokens, func(m *Model) {
 			h.m = m
@@ -387,4 +392,25 @@ func TestDirectMessages(t *testing.T) {
 	h.wait("the server", func() bool { return h.p.Read(h.m.Guild) == fake.DemoGuild })
 	h.p.Tap("Direct Messages")
 	h.wait("home", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDMGroup })
+}
+
+func TestFormattedMessages(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("ggui")
+	h.wait("the channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoDev && len(h.p.Read(h.m.Messages)) == 5
+	})
+	h.shot("formatted", desktop)
+
+	// A tap on a spoiler shows it.
+	spoiler, ok := h.p.Find("Spoiler")
+	if !ok {
+		t.Fatal("no spoiler to tap")
+	}
+	h.p.Click(spoiler.Center())
+	h.p.Frame()
+	if _, still := h.p.Find("Spoiler"); still {
+		t.Fatal("the spoiler is still hidden after a tap")
+	}
+	h.shot("formatted-revealed", desktop)
 }

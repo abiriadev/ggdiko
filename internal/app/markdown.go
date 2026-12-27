@@ -1,0 +1,352 @@
+package app
+
+import (
+	"fmt"
+	"image/color"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/platform"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/markup"
+)
+
+const (
+	emojiSize = 22
+	// jumboEmojiSize is the size of emoji in a message of nothing else.
+	jumboEmojiSize = 48
+	// jumboLimit is how many emoji a message of nothing else may hold and
+	// still show them large.
+	jumboLimit = 27
+)
+
+// inlineStyle is what the spans around a piece of text make of it.
+type inlineStyle struct {
+	bold, italic, underline, strike, spoiler bool
+	link                                     string
+	size                                     float64
+	color                                    color.Color
+}
+
+// bodyBuilder turns one message's content into widgets.
+type bodyBuilder struct {
+	m   *Model
+	msg backend.Message
+	// revealed is whether the message's spoilers are shown; it is made
+	// for the first paragraph that holds one.
+	revealed *ggui.StateValue[bool]
+}
+
+// messageBody is a message's content, formatted, with a note once it was
+// edited.
+func messageBody(m *Model, msg backend.Message) ggui.Widget {
+	b := &bodyBuilder{m: m, msg: msg}
+	blocks := markup.Parse(msg.Content)
+	edited := !msg.Edited.IsZero()
+
+	widgets := make([]ggui.Widget, 0, len(blocks)+1)
+	for i, block := range blocks {
+		last := i == len(blocks)-1
+		widgets = append(widgets, b.block(block, 0, edited && last))
+	}
+	// The note sits at the end of the last paragraph, or on a line of its
+	// own after a block that is not text.
+	if edited && (len(blocks) == 0 || !isText(blocks[len(blocks)-1])) {
+		widgets = append(widgets, widget.RichText(editedSpan()))
+	}
+	switch len(widgets) {
+	case 0:
+		return ggui.Empty()
+	case 1:
+		return widgets[0]
+	}
+	return widget.Column(widgets...).Gap(4).Stretch()
+}
+
+func isText(b markup.Block) bool {
+	return b.Kind == markup.Paragraph || b.Kind == markup.Heading || b.Kind == markup.Subtext
+}
+
+func editedSpan() widget.TextSpan {
+	return widget.Span(" (edited)").Size(11).Color(theme.MutedFg)
+}
+
+// block draws one block. depth is how many quotes it is inside.
+func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Widget {
+	switch block.Kind {
+	case markup.Heading:
+		size := []float64{24, 20, 16}[block.Level-1]
+		return b.text(block.Inlines, inlineStyle{bold: true, size: size}, edited)
+	case markup.Subtext:
+		return b.text(block.Inlines, inlineStyle{size: 12, color: theme.MutedFg}, edited)
+	case markup.Code:
+		return codeBlock(block)
+	case markup.Quote:
+		children := make([]ggui.Widget, len(block.Children))
+		for i, child := range block.Children {
+			children[i] = b.block(child, depth+1, false)
+		}
+		// The bar is as tall as the quote: the row stretches it.
+		return widget.Row(
+			widget.EmptyBox().Width(4).Radius(2).Fill(theme.Border),
+			widget.Expanded(widget.Column(children...).Gap(4).Stretch()),
+		).Gap(12).Stretch()
+	case markup.ListItem:
+		mark := "\u2022"
+		if block.Ordered {
+			mark = strconv.Itoa(block.Number) + "."
+		}
+		return widget.Padding(widget.Row(
+			widget.Text(mark).Color(theme.MutedFg),
+			widget.Expanded(b.text(block.Inlines, inlineStyle{}, edited)),
+		).Gap(8).Align(widget.AlignStart), 0, 0, 0, 8+16*float64(block.Level))
+	}
+	style := inlineStyle{}
+	if n := jumboCount(block.Inlines); n > 0 && n <= jumboLimit && depth == 0 {
+		style.size = jumboEmojiSize
+	}
+	return b.text(block.Inlines, style, edited)
+}
+
+// jumboCount is how many custom emoji a paragraph holds, or 0 if it holds
+// anything else but the spaces between them.
+func jumboCount(nodes []markup.Inline) int {
+	n := 0
+	for _, node := range nodes {
+		switch {
+		case node.Kind == markup.Emoji:
+			n++
+		case node.Kind == markup.Text && isBlank(node.Text):
+		default:
+			return 0
+		}
+	}
+	return n
+}
+
+// text draws inline nodes as one paragraph.
+func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool) ggui.Widget {
+	spoilers := containsSpoiler(nodes)
+	if spoilers && b.revealed == nil {
+		b.revealed = ggui.State(false)
+	}
+	build := func(revealed bool) []widget.TextSpan {
+		spans := b.spans(nil, nodes, style, revealed)
+		if edited {
+			spans = append(spans, editedSpan())
+		}
+		return spans
+	}
+	spans := build(false)
+	rich := widget.RichText(spans...).Selectable()
+	if style.size > 0 && style.size != jumboEmojiSize {
+		rich = rich.Size(style.size)
+	}
+	if spoilers {
+		// The spans are made again when the spoilers are shown.
+		rich.BindSpans(ggui.Map(b.revealed, build))
+	}
+	return rich
+}
+
+func containsSpoiler(nodes []markup.Inline) bool {
+	for _, n := range nodes {
+		if n.Kind == markup.Spoiler || containsSpoiler(n.Children) {
+			return true
+		}
+	}
+	return false
+}
+
+// spans appends the spans of nodes, drawn in style, to out.
+func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style inlineStyle, revealed bool) []widget.TextSpan {
+	for _, n := range nodes {
+		switch n.Kind {
+		case markup.Text:
+			out = append(out, b.styled(n.Text, style, revealed))
+		case markup.Bold, markup.Italic, markup.Underline, markup.Strike, markup.Spoiler, markup.Link:
+			inner := style
+			switch n.Kind {
+			case markup.Bold:
+				inner.bold = true
+			case markup.Italic:
+				inner.italic = true
+			case markup.Underline:
+				inner.underline = true
+			case markup.Strike:
+				inner.strike = true
+			case markup.Spoiler:
+				inner.spoiler = true
+			case markup.Link:
+				inner.link = n.URL
+			}
+			out = b.spans(out, n.Children, inner, revealed)
+		case markup.CodeSpan:
+			sp := b.styled(n.Text, style, revealed).Font(ggui.DefaultMonoFont()).Pad(4, 0).Radius(4)
+			if !style.spoiler || revealed {
+				sp = sp.Background(theme.Muted)
+			}
+			out = append(out, sp)
+		case markup.UserMention:
+			out = append(out, b.mention(n, backend.MentionUser, "@", "unknown-user", style, revealed))
+		case markup.RoleMention:
+			out = append(out, b.mention(n, backend.MentionRole, "@", "unknown-role", style, revealed))
+		case markup.ChannelMention:
+			out = append(out, b.mention(n, backend.MentionChannel, "#", "unknown", style, revealed))
+		case markup.Everyone:
+			out = append(out, mentionChip(b.styled(n.Text, style, revealed), style, revealed))
+		case markup.Emoji:
+			out = append(out, b.emoji(n, style))
+		case markup.Timestamp:
+			sp := b.styled(formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, b.m.Now()), style, revealed)
+			if !style.spoiler || revealed {
+				sp = sp.Background(theme.Muted)
+			}
+			out = append(out, sp.Radius(4))
+		}
+	}
+	return out
+}
+
+// styled is a span of text drawn in style.
+func (b *bodyBuilder) styled(text string, style inlineStyle, revealed bool) widget.TextSpan {
+	sp := widget.Span(text)
+	if style.bold {
+		sp = sp.Weight(ggui.WeightBold)
+	}
+	if style.italic {
+		sp = sp.Italic()
+	}
+	if style.underline {
+		sp = sp.Underline()
+	}
+	if style.strike {
+		sp = sp.Strike()
+	}
+	if style.size > 0 {
+		sp = sp.Size(style.size)
+	}
+	if style.color != nil {
+		sp = sp.Color(style.color)
+	}
+	if style.link != "" {
+		url := style.link
+		sp = sp.Color(linkColor).OnTap(func() { _ = platform.OpenURL(url) })
+	}
+	if style.spoiler && !revealed {
+		// Hidden: the text is drawn in the color of its own background,
+		// and a tap shows every spoiler of the message.
+		reveal := b.revealed
+		sp = sp.Color(spoilerColor).Background(spoilerColor).Radius(4).Name("Spoiler").
+			OnTap(func() { ggui.RunAction(ggui.SetTo(reveal, true)) })
+	} else if style.spoiler {
+		sp = sp.Background(theme.Muted).Radius(4)
+	}
+	return sp
+}
+
+// mention is the name a mention token stands for, as a chip.
+func (b *bodyBuilder) mention(n markup.Inline, kind backend.MentionKind, sigil, unknown string, style inlineStyle, revealed bool) widget.TextSpan {
+	name, ok := b.msg.MentionName(kind, backend.ID(n.ID))
+	if !ok {
+		name = unknown
+	}
+	return mentionChip(b.styled(sigil+name, style, revealed), style, revealed)
+}
+
+func mentionChip(sp widget.TextSpan, style inlineStyle, revealed bool) widget.TextSpan {
+	if style.spoiler && !revealed {
+		return sp
+	}
+	return sp.Color(mentionColor).Background(mentionFill).Radius(4).Pad(2, 0).Weight(ggui.WeightMedium)
+}
+
+// emoji is a custom emoji, set in the line as a picture. Copied, it reads
+// as its name.
+func (b *bodyBuilder) emoji(n markup.Inline, style inlineStyle) widget.TextSpan {
+	size := float64(emojiSize)
+	if style.size == jumboEmojiSize {
+		size = jumboEmojiSize
+	}
+	name := ":" + n.Text + ":"
+	img := widget.AsyncImage(emojiURL(backend.ID(n.ID), n.Animated)).Loader(loadImage).
+		Size(size, size).Fit(ggui.FitContain).Alt(name).
+		Placeholder(widget.EmptyBox().Size(size, size)).
+		Fallback(widget.Text(name).Color(theme.MutedFg))
+	return widget.WidgetSpan(img).Alt(name)
+}
+
+// emojiURL is where Discord's CDN serves a custom emoji. An animated one
+// is asked for as a still picture: the client does not animate yet.
+func emojiURL(id backend.ID, _ bool) string {
+	return "https://cdn.discordapp.com/emojis/" + id.String() + ".png?size=96"
+}
+
+// codeBlock draws a fenced block: its code in the monospaced font on a
+// surface of its own, scrolling sideways rather than wrapping.
+func codeBlock(block markup.Block) ggui.Widget {
+	// A tab has no glyph: it is drawn as the four spaces it usually
+	// stands for.
+	text := strings.ReplaceAll(block.Text, "\t", "    ")
+	code := widget.Text(text).Font(ggui.DefaultMonoFont()).Size(13).NoWrap().Selectable()
+	return widget.Box(widget.Scroll(code).Horizontal()).Pad(8, 12).Radius(6).
+		Fill(theme.Muted).Border(1, theme.Border)
+}
+
+// formatTimestamp writes a <t:...> token's moment in the style its letter
+// asks for, as Discord does.
+func formatTimestamp(t time.Time, format string, now time.Time) string {
+	t = t.Local()
+	switch format {
+	case "t":
+		return t.Format("3:04 PM")
+	case "T":
+		return t.Format("3:04:05 PM")
+	case "d":
+		return t.Format("2006-01-02")
+	case "D":
+		return t.Format("January 2, 2006")
+	case "F":
+		return t.Format("Monday, January 2, 2006 3:04 PM")
+	case "R":
+		return relativeTime(t, now)
+	}
+	return t.Format("January 2, 2006 3:04 PM")
+}
+
+// relativeTime says how far t is from now: "5 minutes ago", "in 2 days".
+func relativeTime(t, now time.Time) string {
+	d := t.Sub(now)
+	past := d < 0
+	if past {
+		d = -d
+	}
+	var n int
+	var unit string
+	switch {
+	case d < time.Minute:
+		n, unit = int(d/time.Second), "second"
+	case d < time.Hour:
+		n, unit = int(d/time.Minute), "minute"
+	case d < 24*time.Hour:
+		n, unit = int(d/time.Hour), "hour"
+	case d < 30*24*time.Hour:
+		n, unit = int(d/(24*time.Hour)), "day"
+	case d < 365*24*time.Hour:
+		n, unit = int(d/(30*24*time.Hour)), "month"
+	default:
+		n, unit = int(d/(365*24*time.Hour)), "year"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	if past {
+		return fmt.Sprintf("%d %s ago", n, unit)
+	}
+	return fmt.Sprintf("in %d %s", n, unit)
+}

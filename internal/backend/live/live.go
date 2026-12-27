@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -406,6 +407,55 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	}
 	if out.Time.IsZero() {
 		out.Time = out.ID.Time()
+	}
+	out.Mentions = s.mentions(msg)
+	out.MentionsMe = s.state.MessageMentions(&msg) != 0
+	return out
+}
+
+var mentionPattern = regexp.MustCompile(`<(@!?|@&|#)(\d{1,20})>`)
+
+// mentions names the mention tokens in a message's content from what the
+// message carries and the state holds. It never asks Discord: a name it
+// does not have is left out.
+func (s *Session) mentions(msg discord.Message) []backend.Mention {
+	var out []backend.Mention
+	seen := map[backend.Mention]bool{}
+	for _, m := range mentionPattern.FindAllStringSubmatch(msg.Content, -1) {
+		raw, _ := strconv.ParseUint(m[2], 10, 64)
+		mn := backend.Mention{ID: backend.ID(raw)}
+		switch m[1] {
+		case "@&":
+			mn.Kind = backend.MentionRole
+			if role, err := s.state.Cabinet.Role(msg.GuildID, discord.RoleID(raw)); err == nil {
+				mn.Name = role.Name
+			}
+		case "#":
+			mn.Kind = backend.MentionChannel
+			if ch, err := s.state.Cabinet.Channel(discord.ChannelID(raw)); err == nil {
+				mn.Name = ch.Name
+			}
+		default:
+			mn.Kind = backend.MentionUser
+			for _, u := range msg.Mentions {
+				if uint64(u.ID) != raw {
+					continue
+				}
+				mn.Name = u.DisplayOrUsername()
+				if u.Member != nil && u.Member.Nick != "" {
+					mn.Name = u.Member.Nick
+				}
+			}
+			if mn.Name == "" {
+				if member, err := s.state.Cabinet.Member(msg.GuildID, discord.UserID(raw)); err == nil {
+					mn.Name = cmp.Or(member.Nick, member.User.DisplayOrUsername())
+				}
+			}
+		}
+		if key := (backend.Mention{Kind: mn.Kind, ID: mn.ID}); mn.Name != "" && !seen[key] {
+			seen[key] = true
+			out = append(out, mn)
+		}
 	}
 	return out
 }

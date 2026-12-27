@@ -69,6 +69,16 @@ func Demo(at time.Time) *Session {
 	say(DemoDMFriend, DemoFriend, time.Minute, "psst, a direct message")
 	say(DemoDMFriend, DemoMe, time.Minute, "got it")
 	say(DemoDev, DemoMe, 0, "ggui v0.36 is out")
+	say(DemoDev, DemoFriend, time.Minute, "# Release notes\n**Bold**, *italic*, __underline__, ~~strike~~ and `inline code`.\n- a list item with a [masked link](https://example.com)\n- another, with a ||spoiler||\n  - nested\n1. numbered")
+	say(DemoDev, DemoFriend, time.Minute, "> a quote\n> over two lines\nand the reply to it")
+	say(DemoDev, DemoMe, 2*time.Minute, "```go\nfunc main() {\n\tfmt.Println(\"hello\")\n}\n```")
+	s.Seed(DemoDev, backend.Message{
+		Author: DemoFriend, Time: t.Add(time.Minute),
+		Content:    "hey <@100>, see <#1002> and ask <@&7>. Released <t:1798350000:R> on <t:1798350000:D>.\n-# sent from the demo",
+		Mentions:   []backend.Mention{{Kind: backend.MentionUser, ID: 100, Name: "June"}, {Kind: backend.MentionChannel, ID: 1002, Name: "general"}, {Kind: backend.MentionRole, ID: 7, Name: "maintainers"}},
+		MentionsMe: true,
+		Edited:     t.Add(2 * time.Minute),
+	})
 
 	t = at.Add(-200 * time.Minute)
 	for i := 1; i <= 180; i++ {

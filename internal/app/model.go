@@ -111,7 +111,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Guild:      ggui.State(backend.ID(0)),
 		Channels:   ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
 		Channel:    ggui.State(backend.ID(0)),
-		Messages:   ggui.State([]backend.Message(nil)).WithEqual(slices.Equal[[]backend.Message]),
+		Messages:   ggui.State([]backend.Message(nil)).WithEqual(equalMessages),
 		History:    ggui.State(History{}),
 		Draft:      ggui.State(""),
 		SendErr:    ggui.State(""),
@@ -319,6 +319,10 @@ func (m *Model) edit(u ggui.UI, channel backend.ID, fn func([]backend.Message) [
 	if u.Peek(m.Channel) == channel {
 		u.Set(m.Messages, log.msgs)
 	}
+}
+
+func equalMessages(a, b []backend.Message) bool {
+	return slices.EqualFunc(a, b, backend.Message.Equal)
 }
 
 // insertMessage returns msgs with msg in its place by ID, or msgs itself
