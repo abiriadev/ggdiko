@@ -162,6 +162,13 @@ func historyStatus(m *Model) ggui.Widget {
 // it starts a run, under the one before it otherwise.
 func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	body := messageBody(m, msg)
+	if extras := messageExtras(m, msg); len(extras) > 0 {
+		parts := extras
+		if msg.Content != "" || !msg.Edited.IsZero() {
+			parts = append([]ggui.Widget{body}, extras...)
+		}
+		body = widget.Column(parts...).Gap(6).Stretch()
+	}
 	var row ggui.Widget
 	if shape.head {
 		header := widget.Row(

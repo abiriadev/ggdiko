@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -465,6 +466,12 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	}
 	out.Mentions = s.mentions(msg)
 	out.MentionsMe = s.state.MessageMentions(&msg) != 0
+	for _, a := range msg.Attachments {
+		out.Attachments = append(out.Attachments, attachment(a))
+	}
+	for _, e := range msg.Embeds {
+		out.Embeds = append(out.Embeds, embed(e))
+	}
 	switch ref := msg.ReferencedMessage; {
 	case ref != nil:
 		guild := msg.GuildID
@@ -552,4 +559,69 @@ func sized(url string, size int) string {
 		sep = "&"
 	}
 	return url + sep + "size=" + strconv.Itoa(size)
+}
+
+func attachment(a discord.Attachment) backend.Attachment {
+	out := backend.Attachment{
+		Name: a.Filename, URL: a.URL, ContentType: a.ContentType, Size: int64(a.Size),
+		Spoiler: strings.HasPrefix(a.Filename, "SPOILER_"),
+	}
+	kind, _, _ := strings.Cut(a.ContentType, "/")
+	if kind == "" {
+		// An old attachment has no type; its name has to do.
+		switch strings.ToLower(path.Ext(a.Filename)) {
+		case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+			kind = "image"
+		case ".mp4", ".webm", ".mov":
+			kind = "video"
+		}
+	}
+	if (kind == "image" || kind == "video") && a.Width > 0 && a.Height > 0 {
+		out.Picture = backend.Picture{URL: a.Proxy, Width: int(a.Width), Height: int(a.Height)}
+		out.Video = kind == "video"
+		if out.Video {
+			// The proxy serves a video's first frame on request.
+			sep := "?"
+			if strings.Contains(a.Proxy, "?") {
+				sep = "&"
+			}
+			out.Picture.URL = a.Proxy + sep + "format=webp"
+		}
+	}
+	return out
+}
+
+func embed(e discord.Embed) backend.Embed {
+	out := backend.Embed{
+		Title: e.Title, URL: e.URL, Description: e.Description,
+		Video: e.Video != nil || e.Type == discord.GIFVEmbed,
+	}
+	if e.Color > 0 {
+		out.Color = uint32(e.Color) & 0xffffff
+	}
+	if e.Provider != nil {
+		out.Provider = e.Provider.Name
+	}
+	if e.Author != nil {
+		out.Author = e.Author.Name
+	}
+	if e.Footer != nil {
+		out.Footer = e.Footer.Text
+	}
+	if e.Image != nil {
+		out.Image = backend.Picture{URL: cmp.Or(e.Image.Proxy, e.Image.URL), Width: int(e.Image.Width), Height: int(e.Image.Height)}
+	}
+	if e.Thumbnail != nil {
+		out.Thumbnail = backend.Picture{URL: cmp.Or(e.Thumbnail.Proxy, e.Thumbnail.URL), Width: int(e.Thumbnail.Width), Height: int(e.Thumbnail.Height)}
+	}
+	// The preview of a bare picture or video carries it as a thumbnail;
+	// here it is the card's picture.
+	bare := e.Type == discord.ImageEmbed || e.Type == discord.GIFVEmbed || (e.Type == discord.VideoEmbed && e.Title == "")
+	if bare && out.Image.URL == "" {
+		out.Image, out.Thumbnail = out.Thumbnail, backend.Picture{}
+	}
+	for _, f := range e.Fields {
+		out.Fields = append(out.Fields, backend.EmbedField{Name: f.Name, Value: f.Value, Inline: f.Inline})
+	}
+	return out
 }

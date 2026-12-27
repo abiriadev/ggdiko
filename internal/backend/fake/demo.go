@@ -20,6 +20,7 @@ const (
 	DemoGeneral    backend.ID = 1002
 	DemoRandom     backend.ID = 1003
 	DemoDev        backend.ID = 1005
+	DemoNews       backend.ID = 1006
 	DemoLongGuild  backend.ID = 2000
 	DemoLongLounge backend.ID = 2001
 	DemoDMFriend   backend.ID = 3001
@@ -94,6 +95,35 @@ func Demo(at time.Time) *Session {
 		}
 		say(DemoLongLounge, who, time.Minute, fmt.Sprintf("메시지 %d", i))
 	}
+	// Files and cards. The pictures are drawn by the client itself (see
+	// the demo: addresses in package app), so the demo needs no network.
+	news := func(msg backend.Message) {
+		t = t.Add(time.Minute)
+		msg.Time = t
+		s.Seed(DemoNews, msg)
+	}
+	news(backend.Message{Author: DemoFriend, Content: "a picture and a file", Attachments: []backend.Attachment{
+		{Name: "sunset.png", URL: "https://example.com/sunset.png", ContentType: "image/png", Size: 482133,
+			Picture: backend.Picture{URL: "demo:sunset", Width: 1600, Height: 900}},
+		{Name: "notes.txt", URL: "https://example.com/notes.txt", ContentType: "text/plain", Size: 1834},
+	}})
+	news(backend.Message{Author: DemoMe, Attachments: []backend.Attachment{
+		{Name: "SPOILER_ending.png", URL: "https://example.com/ending.png", ContentType: "image/png", Size: 90211,
+			Picture: backend.Picture{URL: "demo:forest", Width: 800, Height: 800}, Spoiler: true},
+	}})
+	news(backend.Message{Author: DemoBot, Embeds: []backend.Embed{{
+		Author: "ggui", Title: "v0.36.2", URL: "https://github.com/ironpark/ggui/releases",
+		Description: "**Fixed**\n- text fields keep their caret on resize\n- `MessageScroller` follows the last row",
+		Color:       0x5865f2, Footer: "Released today",
+		Fields:    []backend.EmbedField{{Name: "Downloads", Value: "[linux](https://example.com/l), [macOS](https://example.com/m)"}},
+		Thumbnail: backend.Picture{URL: "demo:ocean", Width: 256, Height: 256},
+	}}})
+	news(backend.Message{Author: DemoFriend, Content: "https://example.com/article", Embeds: []backend.Embed{{
+		Provider: "Example News", Title: "A link with a preview", URL: "https://example.com/article",
+		Description: "What a site says about itself when it is linked.",
+		Image:       backend.Picture{URL: "demo:ocean", Width: 1200, Height: 630},
+	}}})
+
 	// Something to read: two messages in a channel, one of them a
 	// mention, and a direct message.
 	s.Unread(DemoRandom, 2)

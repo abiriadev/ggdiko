@@ -68,6 +68,20 @@ func messageBody(m *Model, msg backend.Message) ggui.Widget {
 	return widget.Column(widgets...).Gap(4).Stretch()
 }
 
+// markupBlocks draws src, formatted, as one widget for each block.
+func markupBlocks(b *bodyBuilder, src string) []ggui.Widget {
+	blocks := markup.Parse(src)
+	widgets := make([]ggui.Widget, len(blocks))
+	for i, block := range blocks {
+		// Inside a card nothing is drawn large: depth 1.
+		widgets[i] = b.block(block, 1, false)
+	}
+	if len(widgets) == 0 {
+		return []ggui.Widget{ggui.Empty()}
+	}
+	return widgets
+}
+
 func isText(b markup.Block) bool {
 	return b.Kind == markup.Paragraph || b.Kind == markup.Heading || b.Kind == markup.Subtext
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -128,6 +129,73 @@ type Mention struct {
 	Name string
 }
 
+// Picture is a remote image and the size Discord says it has; either
+// side is zero when it did not say.
+type Picture struct {
+	URL           string
+	Width, Height int
+}
+
+// Attachment is a file sent with a message.
+type Attachment struct {
+	Name string
+	// URL is the file itself.
+	URL         string
+	ContentType string
+	Size        int64
+	// Picture is set for an image or a video: a still copy on Discord's
+	// media proxy, which resizes it on request (see Resized).
+	Picture Picture
+	Video   bool
+	// Spoiler hides the file until the reader asks for it.
+	Spoiler bool
+}
+
+// EmbedField is one titled value of an embed.
+type EmbedField struct {
+	Name, Value string
+	Inline      bool
+}
+
+// Embed is a card under a message: the preview of a link, or what a bot
+// composed.
+type Embed struct {
+	Provider    string
+	Author      string
+	Title       string
+	URL         string
+	Description string
+	Footer      string
+	// Color is the card's accent as 0xRRGGBB, or 0 for none.
+	Color uint32
+	// Image is the card's large picture and Thumbnail its small one. A
+	// card of nothing but an Image is a picture's or a video's preview.
+	Image     Picture
+	Thumbnail Picture
+	Video     bool
+	Fields    []EmbedField
+}
+
+// Equal reports whether two embeds show the same.
+func (e Embed) Equal(o Embed) bool {
+	return e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
+		e.Description == o.Description && e.Footer == o.Footer && e.Color == o.Color &&
+		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video && slices.Equal(e.Fields, o.Fields)
+}
+
+// Resized is the address of a picture on Discord's media proxy scaled to
+// about width by height. Addresses elsewhere are returned as they are.
+func Resized(url string, width, height int) string {
+	if width <= 0 || height <= 0 || !(strings.HasPrefix(url, "https://media.discordapp.net/") || strings.HasPrefix(url, "https://images-ext-")) {
+		return url
+	}
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	return url + sep + "width=" + strconv.Itoa(width) + "&height=" + strconv.Itoa(height)
+}
+
 // Reply is the message another one answers, as far as it is shown above
 // the answer.
 type Reply struct {
@@ -167,7 +235,9 @@ type Message struct {
 	// name, through a role, or with @everyone.
 	MentionsMe bool
 	// Reply is the message this one answers, if any.
-	Reply Reply
+	Reply       Reply
+	Attachments []Attachment
+	Embeds      []Embed
 }
 
 // Equal reports whether two messages show the same.
@@ -175,7 +245,8 @@ func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
 		m.Content == o.Content && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply &&
-		slices.Equal(m.Mentions, o.Mentions)
+		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) &&
+		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal)
 }
 
 // MentionName is the name of the mention of kind and id in the message,

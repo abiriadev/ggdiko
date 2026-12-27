@@ -618,3 +618,50 @@ func TestMessageActionsOnHover(t *testing.T) {
 		t.Fatal("the Reply button did not start a reply")
 	}
 }
+
+func TestAttachmentsAndEmbeds(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("announcements")
+	h.wait("the channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoNews && len(h.p.Read(h.m.Messages)) == 4
+	})
+	// A window tall enough to show every message; the pictures load on
+	// workers.
+	tall := ggui.Sz(1100, 1100)
+	h.p.Resize(tall)
+	h.p.WaitFor(func() bool { h.p.Frame(); return false }, 300*time.Millisecond)
+	h.shot("attachments", tall)
+
+	if _, ok := h.p.Find("Show spoiler"); !ok {
+		t.Fatal("the spoiler attachment is not covered")
+	}
+	h.p.Tap("Show spoiler")
+	h.p.Frame()
+	if _, ok := h.p.Find("Show spoiler"); ok {
+		t.Fatal("the spoiler attachment is still covered after a tap")
+	}
+}
+
+func TestByteSize(t *testing.T) {
+	for n, want := range map[int64]string{0: "0 bytes", 1023: "1023 bytes", 1834: "1.8 KB", 5 << 20: "5.0 MB", 3 << 30: "3.0 GB"} {
+		if got := byteSize(n); got != want {
+			t.Errorf("byteSize(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestFitWithin(t *testing.T) {
+	for _, tc := range []struct {
+		w, h         int
+		wantW, wantH float64
+	}{
+		{1600, 900, 400, 225},
+		{800, 800, 300, 300},
+		{100, 50, 100, 50},
+		{0, 0, 400, 300},
+	} {
+		if w, h := fitWithin(tc.w, tc.h, mediaMaxWidth, mediaMaxHeight); w != tc.wantW || h != tc.wantH {
+			t.Errorf("fitWithin(%d, %d) = %v, %v; want %v, %v", tc.w, tc.h, w, h, tc.wantW, tc.wantH)
+		}
+	}
+}
