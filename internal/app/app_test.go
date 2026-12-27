@@ -18,6 +18,7 @@ import (
 	"github.com/ironpark/ggui/dev/uitest"
 	"github.com/ironpark/ggui/fonts/gofont"
 	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/keychain"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
@@ -39,7 +40,7 @@ func (t *memTokens) Get(_ context.Context, key string) (string, error) {
 	defer t.mu.Unlock()
 	v, ok := t.m[key]
 	if !ok {
-		return "", errors.New("not found")
+		return "", keychain.ErrNotFound
 	}
 	return v, nil
 }
@@ -70,6 +71,8 @@ type harness struct {
 	s      *fake.Session
 	tokens *memTokens
 	prefs  string
+	// others are more accounts, by token.
+	others map[string]*fake.Session
 }
 
 const goodToken = "good-token"
@@ -79,6 +82,13 @@ const goodToken = "good-token"
 func start(t *testing.T, stored string, size ggui.Size) *harness {
 	t.Helper()
 	return startWith(t, stored, "", size)
+}
+
+func (h *harness) connect(ctx context.Context, token string) (backend.Session, error) {
+	if s, ok := h.others[token]; ok {
+		return fake.Connector(s, token)(ctx, token)
+	}
+	return fake.Connector(h.s, goodToken)(ctx, token)
 }
 
 // startWith is start with the settings kept in a file.
@@ -94,7 +104,7 @@ func startWith(t *testing.T, stored, prefs string, size ggui.Size) *harness {
 	gofont.Enable()
 	gofont.EnableItalic()
 	h.p = ggui.ProbeBuilder(func() ggui.Widget {
-		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(fake.Connector(h.s, goodToken), h.tokens, h.prefs, func(m *Model) {
+		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(h.connect, h.tokens, h.prefs, func(m *Model) {
 			h.m = m
 			m.Now = func() time.Time { return demoNow }
 		}))
@@ -177,7 +187,7 @@ func TestLoginThenClient(t *testing.T) {
 	h.p.Set(h.m.TokenDraft, "  \""+goodToken+"\"\n")
 	h.p.Tap("Sign in")
 	h.waitPhase(func(p Phase) bool { return p == PhaseReady })
-	if got, _ := h.tokens.Get(context.Background(), tokenKey); got != goodToken {
+	if got, _ := h.tokens.Get(context.Background(), accountKey+fake.DemoMe.ID.String()); got != goodToken {
 		t.Fatalf("stored token = %q, want %q", got, goodToken)
 	}
 	h.wait("messages", func() bool { return len(h.p.Read(h.m.Messages)) > 0 })
@@ -332,7 +342,7 @@ func TestLogout(t *testing.T) {
 	h.p.Tap("Sign Out")
 	h.waitPhase(func(p Phase) bool { return p == PhaseLogin })
 	h.wait("the token to go", func() bool {
-		_, err := h.tokens.Get(context.Background(), tokenKey)
+		_, err := h.tokens.Get(context.Background(), accountKey+fake.DemoMe.ID.String())
 		return err != nil
 	})
 	if n := len(h.p.Read(h.m.Guilds)); n != 0 {

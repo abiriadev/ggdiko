@@ -91,36 +91,45 @@ func accountBar(m *Model) ggui.Widget {
 		}
 		return u.Username
 	})
-	avatar := ggui.View(m.Me, func(u backend.User) ggui.Widget {
-		return ggui.View(m.Self, func(s backend.Self) ggui.Widget {
-			return withStatus(picture(u.AvatarURL, u.Name, 32, 16), s.Status, theme.Card)
+	avatar := func() ggui.Widget {
+		return ggui.View(m.Me, func(u backend.User) ggui.Widget {
+			return ggui.View(m.Self, func(s backend.Self) ggui.Widget {
+				return withStatus(picture(u.AvatarURL, u.Name, 32, 16), s.Status, theme.Card)
+			})
 		})
-	})
+	}
 	status := func(label string, s backend.Status) ui.MenuEntry {
 		return ui.MenuItem(label, func(u ggui.UI) { m.SetStatus(u, s) }).
 			Leading(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(s))))
 	}
-	menu := ui.MenuWith(
-		widget.Row(
-			avatar,
+	face := func() ggui.Widget {
+		return widget.Row(
+			avatar(),
 			widget.Expanded(widget.Column(
 				widget.TextOf(name).NoWrap().Ellipsis(),
 				ui.CaptionOf(line).NoWrap().Ellipsis(),
 			).Stretch()),
-		).Gap(8).Align(widget.AlignCenter),
-		status("Online", backend.StatusOnline),
-		status("Idle", backend.StatusIdle),
-		status("Do Not Disturb", backend.StatusDND),
-		status("Invisible", backend.StatusInvisible),
-		ui.MenuSeparator(),
-		ui.MenuItem("Set Custom Status", func(ggui.UI) { m.port.Post(m.customStatusDialog) }).Leading(lucide.Pencil.Icon().Size(16)),
-		ui.MenuItem("View Profile", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.ShowProfile(u, u.Peek(m.Me)) })
-		}).Leading(lucide.CircleUser.Icon().Size(16)),
-		ui.MenuSeparator(),
-		ui.MenuItem("Sign Out", m.Logout).Leading(lucide.LogOut.Icon().Size(16)),
-	).Name("Account").Width(220)
-	menu.Trigger().Ghost().Start().Pad(4, 6)
+		).Gap(8).Align(widget.AlignCenter)
+	}
+	menu := ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {
+		menu := ui.MenuWith(
+			face(),
+			status("Online", backend.StatusOnline),
+			status("Idle", backend.StatusIdle),
+			status("Do Not Disturb", backend.StatusDND),
+			status("Invisible", backend.StatusInvisible),
+			ui.MenuSeparator(),
+			ui.MenuItem("Set Custom Status", func(ggui.UI) { m.port.Post(m.customStatusDialog) }).Leading(lucide.Pencil.Icon().Size(16)),
+			ui.MenuItem("View Profile", func(ggui.UI) {
+				m.port.Post(func(u ggui.UI) { m.ShowProfile(u, u.Peek(m.Me)) })
+			}).Leading(lucide.CircleUser.Icon().Size(16)),
+			ui.MenuSeparator(),
+			accountEntry(m, accounts, m.self),
+			ui.MenuItem("Sign Out", m.Logout).Leading(lucide.LogOut.Icon().Size(16)),
+		).Name("Account").Width(220)
+		menu.Trigger().Ghost().Start().Pad(4, 6)
+		return menu
+	})
 	return widget.Box(widget.Row(
 		widget.Expanded(menu),
 		ui.Tooltip(

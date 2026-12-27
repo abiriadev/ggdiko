@@ -64,6 +64,7 @@ func loginView(m *Model) ggui.Widget {
 	form := widget.Column(
 		ui.Title("ggdiko"),
 		ui.Caption("Sign in with the token of your Discord account. It is kept in this system's keychain."),
+		keptAccounts(m, busy),
 		ui.Field("Token", field).BindError(m.LoginErr),
 		widget.Row(
 			widget.Spacer(),

@@ -558,6 +558,10 @@ func (s *Session) Close() error {
 // want and refuses every other.
 func Connector(s *Session, want string) backend.Connector {
 	return func(ctx context.Context, token string) (backend.Session, error) {
+		// Signing in again takes up the session signed out of.
+		s.mu.Lock()
+		s.closed = false
+		s.mu.Unlock()
 		if err := s.wait(ctx); err != nil {
 			return nil, err
 		}

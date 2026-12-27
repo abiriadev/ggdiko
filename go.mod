@@ -11,6 +11,7 @@ require (
 	github.com/ironpark/ggfx v0.17.0
 	github.com/ironpark/ggui v0.36.2
 	github.com/ironpark/ggui/icons/lucide v0.0.0-20261226155927-a5f410ef643f
+	github.com/ironpark/keychain v0.1.1
 	golang.org/x/image v0.49.0
 )
 
@@ -26,7 +27,6 @@ require (
 	github.com/gogpu/naga v0.22.8 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
 	github.com/ironpark/ggwd v0.11.1 // indirect
-	github.com/ironpark/keychain v0.1.1 // indirect
 	github.com/ironpark/svgx v0.5.0 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/molecule-man/go-brrr v1.2.0 // indirect

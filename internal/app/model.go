@@ -37,9 +37,6 @@ const pageSize = 50
 // connectTimeout is how long signing in may take.
 const connectTimeout = 45 * time.Second
 
-// tokenKey names the token in the keychain.
-const tokenKey = "discord-token"
-
 // TokenStore keeps the token between runs. *keychain.Scoped, which
 // ggui.CurrentAppKeychain returns, is one. Its calls may block.
 type TokenStore interface {
@@ -74,7 +71,7 @@ type channelLog struct {
 // goroutine: workers hand results back through Async and the port.
 type Model struct {
 	connect backend.Connector
-	tokens  TokenStore
+	vault   *vault
 	port    ggui.Port
 	// Now is the clock message times are read against.
 	Now func() time.Time
@@ -87,11 +84,13 @@ type Model struct {
 	ThemeMode *ggui.StateValue[theme.Mode]
 	TextScale *ggui.StateValue[float64]
 
-	Me     *ggui.StateValue[backend.User]
-	Self   *ggui.StateValue[backend.Self]
-	Conn   *ggui.StateValue[backend.ConnState]
-	Guilds *ggui.StateValue[[]backend.Guild]
-	Guild  *ggui.StateValue[backend.ID]
+	// Accounts are the ones whose tokens are kept, the last used first.
+	Accounts *ggui.StateValue[[]Account]
+	Me       *ggui.StateValue[backend.User]
+	Self     *ggui.StateValue[backend.Self]
+	Conn     *ggui.StateValue[backend.ConnState]
+	Guilds   *ggui.StateValue[[]backend.Guild]
+	Guild    *ggui.StateValue[backend.ID]
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders *ggui.StateValue[[]int64]
 	// HomeUnread counts the unread messages of the direct messages.
@@ -170,7 +169,7 @@ type Model struct {
 // given, then Start.
 func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Model {
 	m := &Model{
-		connect: connect, tokens: tokens, port: port, Now: time.Now,
+		connect: connect, vault: &vault{store: tokens}, port: port, Now: time.Now,
 		Phase:       ggui.State(PhaseStarting),
 		TokenDraft:  ggui.State(""),
 		LoginErr:    ggui.State(""),
@@ -213,6 +212,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.ThemeMode = ggui.State(theme.ModeDark)
 	m.TextScale = ggui.State(1.0)
 	m.Self = ggui.State(backend.Self{})
+	m.Accounts = ggui.State([]Account(nil))
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
@@ -248,26 +248,6 @@ func (m *Model) reset() {
 	m.placed = false
 }
 
-// Start looks for a stored token and signs in with it, or shows the login
-// screen.
-func (m *Model) Start(u ggui.UI) {
-	tokens := m.tokens
-	u.Async(tokenKey, func(ctx context.Context, key string) (string, error) {
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		return tokens.Get(ctx, key)
-	}, func(u ggui.UI, token string, err error) {
-		if u.Peek(m.Phase) != PhaseStarting {
-			return
-		}
-		if err != nil || token == "" {
-			u.Set(m.Phase, PhaseLogin)
-			return
-		}
-		m.signIn(u, token, false)
-	})
-}
-
 // SubmitToken signs in with the token typed on the login screen.
 func (m *Model) SubmitToken(u ggui.UI) {
 	token := cleanToken(u.Peek(m.TokenDraft))
@@ -275,54 +255,13 @@ func (m *Model) SubmitToken(u ggui.UI) {
 		u.Set(m.LoginErr, "Enter a token.")
 		return
 	}
-	m.signIn(u, token, true)
+	m.signIn(u, token, 0)
 }
 
 // cleanToken takes what a user pastes for a token: surrounding space and
 // the quotes a browser's console prints around a string.
 func cleanToken(s string) string {
 	return strings.Trim(strings.TrimSpace(s), `"'`)
-}
-
-func (m *Model) signIn(u ggui.UI, token string, save bool) {
-	u.Set(m.LoginErr, "")
-	u.Set(m.Phase, PhaseConnecting)
-	connect, tokens := m.connect, m.tokens
-	u.Async(token, func(ctx context.Context, token string) (backend.Session, error) {
-		ctx, cancel := context.WithTimeout(ctx, connectTimeout)
-		defer cancel()
-		s, err := connect(ctx, token)
-		if err != nil {
-			if errors.Is(err, backend.ErrBadToken) {
-				_ = tokens.Delete(ctx, tokenKey)
-			}
-			return nil, err
-		}
-		if save {
-			// A keychain that is not there (a headless session) is no
-			// reason to refuse the sign-in: the token is asked for again
-			// next time.
-			_ = tokens.Set(ctx, tokenKey, token)
-		}
-		return s, nil
-	}, func(u ggui.UI, s backend.Session, err error) {
-		if u.Peek(m.Phase) != PhaseConnecting {
-			if s != nil {
-				s.Close()
-			}
-			return
-		}
-		switch {
-		case errors.Is(err, backend.ErrBadToken):
-			u.Set(m.LoginErr, "Discord refused this token. Check it and try again.")
-			u.Set(m.Phase, PhaseLogin)
-		case err != nil:
-			u.Set(m.LoginErr, "Could not connect: "+err.Error())
-			u.Set(m.Phase, PhaseLogin)
-		default:
-			m.attach(u, s)
-		}
-	})
 }
 
 // attach takes a session up: its events, its guilds and the first channel.
@@ -345,15 +284,6 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)
 	m.refreshGuilds(u)
-}
-
-// Logout ends the session, forgets the token and shows the login screen.
-func (m *Model) Logout(u ggui.UI) {
-	m.detach(u)
-	tokens := m.tokens
-	u.Async(tokenKey, func(ctx context.Context, key string) (struct{}, error) {
-		return struct{}{}, tokens.Delete(ctx, key)
-	}, func(ggui.UI, struct{}, error) {})
 }
 
 // Close ends the session, keeping the token: for when the window closes.
