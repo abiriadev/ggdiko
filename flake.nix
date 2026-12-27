@@ -72,6 +72,11 @@
         # The default shell for a machine with no display and no GPU: Mesa
         # draws in software into a surfaceless EGL context, which is all the
         # render tests (ggui's dev/uitest) need. `nix develop .#headless`.
+        #
+        # Listing Mesa here does not keep it from the garbage collector: a
+        # shell entered without a profile roots nothing. Give it one, as
+        # direnv does for the default shell:
+        #   nix develop --profile .direnv/headless-profile .#headless
         headless = default.overrideAttrs (old: {
           # fc-match, which ggui asks for the system's fonts.
           nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.fontconfig ];
