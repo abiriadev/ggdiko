@@ -901,3 +901,22 @@ func TestMentionAutocomplete(t *testing.T) {
 		t.Fatal("no suggestions after the draft changed")
 	}
 }
+
+func TestSystemMessages(t *testing.T) {
+	h := ready(t, desktop)
+	channel := h.p.Read(h.m.Channel)
+	before := len(h.p.Read(h.m.Messages))
+	h.s.Receive(channel, backend.Message{Author: fake.DemoFriend, System: "Marlow pinned a message to this channel."})
+	h.s.Receive(channel, backend.Message{Author: fake.DemoFriend, Content: "after the notice"})
+	h.wait("the notice and the message", func() bool { return len(h.p.Read(h.m.Messages)) == before+2 })
+	h.p.Frame()
+	if _, ok := h.p.FindText("Marlow pinned a message to this channel."); !ok {
+		t.Error("the notice is not shown")
+	}
+	// A notice ends a run: the message after it has its author again.
+	msgs := h.p.Read(h.m.Messages)
+	if shape := shapeOf(&msgs[len(msgs)-2], msgs[len(msgs)-1]); !shape.head {
+		t.Error("the message after a notice continues a run")
+	}
+	h.shot("system-message", desktop)
+}

@@ -1,6 +1,7 @@
 package live
 
 import (
+	"github.com/diamondburned/arikawa/v3/discord"
 	"github.com/diamondburned/arikawa/v3/gateway"
 	"github.com/diamondburned/arikawa/v3/session"
 	"github.com/diamondburned/arikawa/v3/state"
@@ -22,10 +23,15 @@ func newState(token string) *ningen.State {
 
 	id := gateway.DefaultIdentifier(token)
 	id.Properties = p.identify()
-	// What ningen.New asks of the gateway.
+	// As the web client does, name no status: Discord then shows the one
+	// in the account's settings. Without this the session shows offline.
+	id.Presence = &gateway.UpdatePresenceCommand{Status: "unknown", Activities: []discord.Activity{}}
+	// What ningen.New asks of the gateway, less DedupeUserObjects and
+	// PrioritizedReadyPayload: with those Discord sends the accounts of
+	// a direct message apart from it, by ID, where arikawa does not look,
+	// and a group loses its members and so its name.
 	id.Capabilities = gateway.LazyUserNotes | gateway.VersionedReadStates |
-		gateway.VersionedUserGuildSetttings | gateway.DedupeUserObjects |
-		gateway.PrioritizedReadyPayload | gateway.MultipleGuildExperimentPopulations |
+		gateway.VersionedUserGuildSetttings | gateway.MultipleGuildExperimentPopulations |
 		gateway.NonChannelReadStates
 
 	codec := ws.NewCodec(gateway.OpUnmarshalers)

@@ -43,7 +43,7 @@ func shapeOf(prev *backend.Message, msg backend.Message) rowShape {
 	}
 	day := !sameDay(prev.Time, msg.Time)
 	// An answer shows what it answers, and so begins a run of its own.
-	head := day || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid()
+	head := day || prev.System != "" || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid()
 	return rowShape{head: head, day: day}
 }
 
@@ -161,6 +161,9 @@ func historyStatus(m *Model) ggui.Widget {
 // messageRow draws one message: under its author's name and picture when
 // it starts a run, under the one before it otherwise.
 func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
+	if msg.System != "" {
+		return withDay(msg, shape, systemRow(m, msg))
+	}
 	body := messageBody(m, msg)
 	if extras := messageExtras(m, msg); len(extras) > 0 {
 		parts := extras
@@ -188,17 +191,35 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			row = widget.Column(replyPreview(m, msg.Reply), row).Stretch()
 		}
 	} else {
-		row = widget.Padding(body, 2, 16, 2, 16+messageInset)
+		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 16, 2, 16+messageInset)))
 	}
 	if msg.MentionsMe {
 		row = widget.Box(row).Fill(mentionedFill)
 	}
 	row = withActions(m, msg, row)
+	return withDay(msg, shape, row)
+}
+
+// withDay puts the day's rule over the first row of a day.
+func withDay(msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
 	if !shape.day {
 		return row
 	}
 	rule := chat.Marker(ui.Caption(msg.Time.Local().Format("January 2, 2006"))).Separator()
 	return widget.Column(widget.Padding(rule, 12, 16, 0, 16), row).Stretch()
+}
+
+// systemRow draws Discord's notice about the channel: a mark where the
+// picture would be, and the sentence.
+func systemRow(m *Model, msg backend.Message) ggui.Widget {
+	mark := widget.Box(widget.Center(lucide.ArrowRight.Icon().Size(16).Color(theme.MutedFg))).Width(avatarSize)
+	return widget.Padding(widget.Row(
+		mark,
+		widget.Expanded(widget.Wrap(
+			widget.Text(msg.System).Size(14).Color(theme.MutedFg),
+			ui.Caption(m.stamp(msg.Time)).NoWrap(),
+		).Gap(8)),
+	).Gap(messageInset-avatarSize).Align(widget.AlignCenter), 8, 16, 2, 16)
 }
 
 // authorTag marks a bot's messages.

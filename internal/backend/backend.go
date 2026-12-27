@@ -282,8 +282,12 @@ type Message struct {
 	ChannelID ID
 	Author    User
 	Content   string
-	Time      time.Time
-	Edited    time.Time // zero unless edited
+	// System, when not empty, makes the message a notice about the
+	// channel in place of something its author wrote ("Ann pinned a
+	// message."): the whole sentence, the author's name included.
+	System string
+	Time   time.Time
+	Edited time.Time // zero unless edited
 	// Nonce is what Send was given, on the echo of a message this client
 	// sent.
 	Nonce string
@@ -303,7 +307,7 @@ type Message struct {
 // Equal reports whether two messages show the same.
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
-		m.Content == o.Content && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
+		m.Content == o.Content && m.System == o.System && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.Equal(m.Reactions, o.Reactions)

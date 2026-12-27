@@ -546,11 +546,18 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 	}
 	out := backend.MemberList{Online: list.OnlineCount(), Total: list.MemberCount()}
 	roles, _ := s.state.Cabinet.Roles(ch.GuildID)
+	// A group among the items carries no count: the list's groups do.
+	counts := map[string]int{}
+	list.ViewGroups(func(groups []gateway.GuildMemberListGroup) {
+		for _, g := range groups {
+			counts[g.ID] = int(g.Count)
+		}
+	})
 	list.ViewItems(func(items []gateway.GuildMemberListOpItem) {
 		for _, it := range items {
 			switch {
 			case it.Group != nil:
-				out.Rows = append(out.Rows, backend.MemberRow{Section: s.groupName(ch.GuildID, it.Group.ID), Count: int(it.Group.Count)})
+				out.Rows = append(out.Rows, backend.MemberRow{Section: s.groupName(ch.GuildID, it.Group.ID), Count: max(counts[it.Group.ID], int(it.Group.Count))})
 			case it.Member != nil:
 				who := s.user(it.Member.User, 0)
 				if it.Member.Nick != "" {
@@ -673,6 +680,45 @@ func (s *Session) Close() error {
 	return s.state.Close()
 }
 
+// systemText is the sentence of a message that is Discord's notice about
+// the channel, or "" for a message its author wrote. name is how an
+// account reads.
+func systemText(author string, msg discord.Message, name func(discord.User) string) string {
+	other := ""
+	if len(msg.Mentions) > 0 {
+		other = name(msg.Mentions[0].User)
+	}
+	switch msg.Type {
+	case discord.RecipientAddMessage:
+		if other == "" {
+			return author + " added someone to the group."
+		}
+		return author + " added " + other + " to the group."
+	case discord.RecipientRemoveMessage:
+		if other == "" || (len(msg.Mentions) > 0 && msg.Mentions[0].ID == msg.Author.ID) {
+			return author + " left the group."
+		}
+		return author + " removed " + other + " from the group."
+	case discord.CallMessage:
+		return author + " started a call."
+	case discord.ChannelNameChangeMessage:
+		return author + " changed the group name: " + msg.Content
+	case discord.ChannelIconChangeMessage:
+		return author + " changed the group icon."
+	case discord.ChannelPinnedMessage:
+		return author + " pinned a message to this channel."
+	case discord.GuildMemberJoinMessage:
+		return author + " joined the server."
+	case discord.NitroBoostMessage, discord.NitroTier1Message, discord.NitroTier2Message, discord.NitroTier3Message:
+		return author + " boosted the server."
+	case discord.ChannelFollowAddMessage:
+		return author + " added " + msg.Content + " to this channel."
+	case discord.ThreadCreatedMessage:
+		return author + " started a thread: " + msg.Content
+	}
+	return ""
+}
+
 // message converts a Discord message.
 func (s *Session) message(msg discord.Message) backend.Message {
 	out := backend.Message{
@@ -690,7 +736,9 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		out.Time = out.ID.Time()
 	}
 	out.Mentions = s.mentions(msg)
-	out.MentionsMe = s.state.MessageMentions(&msg) != 0
+	// In a direct message every message notifies, mentioned or not.
+	out.MentionsMe = s.state.MessageMentions(&msg)&ningen.MessageMentions != 0
+	out.System = systemText(out.Author.Name, msg, func(u discord.User) string { return s.user(u, msg.GuildID).Name })
 	for _, a := range msg.Attachments {
 		out.Attachments = append(out.Attachments, attachment(a))
 	}
@@ -850,6 +898,25 @@ func embed(e discord.Embed) backend.Embed {
 	bare := e.Type == discord.ImageEmbed || e.Type == discord.GIFVEmbed || (e.Type == discord.VideoEmbed && e.Title == "")
 	if bare && out.Image.URL == "" {
 		out.Image, out.Thumbnail = out.Thumbnail, backend.Picture{}
+	}
+	// Discord's own notices about the account ("safety_policy_notice",
+	// "safety_system_notification") come as fields for its client to lay
+	// out, most of them not for reading. Show the heading and the text.
+	if strings.HasPrefix(string(e.Type), "safety_") {
+		for _, f := range e.Fields {
+			switch f.Name {
+			case "header":
+				out.Title = f.Value
+			case "body":
+				out.Description = f.Value
+			case "learn_more_link":
+				out.URL = f.Value
+			}
+		}
+		if out.Title == "" {
+			out.Title = e.Title
+		}
+		return out
 	}
 	for _, f := range e.Fields {
 		out.Fields = append(out.Fields, backend.EmbedField{Name: f.Name, Value: f.Value, Inline: f.Inline})

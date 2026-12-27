@@ -69,3 +69,47 @@ func TestEmbedConversion(t *testing.T) {
 		t.Errorf("gif embed = %+v", gif)
 	}
 }
+
+func TestSystemText(t *testing.T) {
+	ann := discord.User{ID: 1, Username: "ann"}
+	bob := discord.GuildUser{User: discord.User{ID: 2, Username: "bob"}}
+	self := discord.GuildUser{User: ann}
+	name := func(u discord.User) string { return u.Username }
+	tests := []struct {
+		msg  discord.Message
+		want string
+	}{
+		{discord.Message{Type: discord.DefaultMessage, Content: "hi"}, ""},
+		{discord.Message{Type: discord.InlinedReplyMessage, Content: "hi"}, ""},
+		{discord.Message{Type: discord.RecipientAddMessage, Mentions: []discord.GuildUser{bob}}, "ann added bob to the group."},
+		{discord.Message{Type: discord.RecipientRemoveMessage, Mentions: []discord.GuildUser{bob}}, "ann removed bob from the group."},
+		{discord.Message{Type: discord.RecipientRemoveMessage, Mentions: []discord.GuildUser{self}}, "ann left the group."},
+		{discord.Message{Type: discord.ChannelNameChangeMessage, Content: "plans"}, "ann changed the group name: plans"},
+		{discord.Message{Type: discord.ChannelPinnedMessage}, "ann pinned a message to this channel."},
+		{discord.Message{Type: discord.GuildMemberJoinMessage}, "ann joined the server."},
+	}
+	for _, tt := range tests {
+		tt.msg.Author = ann
+		if got := systemText("ann", tt.msg, name); got != tt.want {
+			t.Errorf("type %d: %q, want %q", tt.msg.Type, got, tt.want)
+		}
+	}
+}
+
+func TestSafetyNoticeEmbed(t *testing.T) {
+	got := embed(discord.Embed{
+		Type:  "safety_system_notification",
+		Title: "Important message from Discord regarding your account",
+		Fields: []discord.EmbedField{
+			{Name: "client_version_message", Value: "To see the details, update the app."},
+			{Name: "body", Value: "We removed this violation."},
+			{Name: "header", Value: "We removed a violation from your account"},
+			{Name: "theme", Value: "default"},
+			{Name: "learn_more_link", Value: "https://support.discord.com/x"},
+		},
+	})
+	if got.Title != "We removed a violation from your account" || got.Description != "We removed this violation." ||
+		got.URL != "https://support.discord.com/x" || len(got.Fields) != 0 {
+		t.Errorf("embed = %+v", got)
+	}
+}
