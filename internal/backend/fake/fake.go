@@ -3,6 +3,7 @@
 package fake
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -178,7 +179,27 @@ func (s *Session) Guilds() []backend.Guild {
 func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.channels[guild])
+	chs := slices.Clone(s.channels[guild])
+	if guild == backend.Home {
+		// The conversation with the latest message first.
+		last := func(c backend.Channel) backend.ID {
+			if msgs := s.messages[c.ID]; len(msgs) > 0 {
+				return msgs[len(msgs)-1].ID
+			}
+			return c.ID
+		}
+		slices.SortStableFunc(chs, func(a, b backend.Channel) int { return cmp.Compare(last(b), last(a)) })
+	}
+	return chs
+}
+
+// AddDM adds a direct message channel.
+func (s *Session) AddDM(c backend.Channel) {
+	s.mu.Lock()
+	c.GuildID = backend.Home
+	s.channels[backend.Home] = append(s.channels[backend.Home], c)
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
 }
 
 func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limit int) ([]backend.Message, error) {

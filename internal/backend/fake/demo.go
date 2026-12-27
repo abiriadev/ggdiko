@@ -22,6 +22,8 @@ const (
 	DemoDev        backend.ID = 1005
 	DemoLongGuild  backend.ID = 2000
 	DemoLongLounge backend.ID = 2001
+	DemoDMFriend   backend.ID = 3001
+	DemoDMGroup    backend.ID = 3002
 )
 
 // Demo is a session with a little of everything the client shows: two
@@ -45,6 +47,9 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: DemoLongLounge, Name: "라운지", Kind: backend.KindText},
 	)
 
+	s.AddDM(backend.Channel{ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM})
+	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM})
+
 	t := at.Add(-26 * time.Hour)
 	say := func(ch backend.ID, who backend.User, after time.Duration, text string) {
 		t = t.Add(after)
@@ -60,6 +65,9 @@ func Demo(at time.Time) *Session {
 	say(DemoGeneral, DemoFriend, 30*time.Second, "great\nsecond line of the same message")
 
 	say(DemoRandom, DemoFriend, -time.Hour, "nothing to see here")
+	say(DemoDMGroup, DemoBot, 0, "Welcome to the group.")
+	say(DemoDMFriend, DemoFriend, time.Minute, "psst, a direct message")
+	say(DemoDMFriend, DemoMe, time.Minute, "got it")
 	say(DemoDev, DemoMe, 0, "ggui v0.36 is out")
 
 	t = at.Add(-200 * time.Minute)

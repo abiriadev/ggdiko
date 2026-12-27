@@ -353,3 +353,38 @@ func TestScrollingUpLoadsHistory(t *testing.T) {
 	}
 	h.shot("history-loaded", desktop)
 }
+
+func TestDirectMessages(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Direct Messages")
+	// The conversation with the latest message is first, and shown.
+	h.wait("the direct messages", func() bool {
+		return h.p.Read(h.m.Guild) == backend.Home && h.p.Read(h.m.Channel) == fake.DemoDMFriend && len(h.p.Read(h.m.Messages)) == 2
+	})
+	h.shot("direct-messages", desktop)
+
+	h.p.Set(h.m.Draft, "a reply")
+	h.p.Tap("Send")
+	h.wait("the reply", func() bool { return len(h.p.Read(h.m.Messages)) == 3 })
+
+	// A message in the other conversation moves it to the top.
+	h.s.Receive(fake.DemoDMGroup, backend.Message{Author: fake.DemoFriend, Content: "anyone here?"})
+	h.wait("the group to move up", func() bool {
+		chs := h.p.Read(h.m.Channels)
+		return len(chs) == 2 && chs[0].ID == fake.DemoDMGroup
+	})
+	if got := h.p.Read(h.m.Channel); got != fake.DemoDMFriend {
+		t.Fatalf("shown conversation changed to %v", got)
+	}
+
+	h.p.Tap("Marlow, Clyde")
+	h.wait("the group", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoDMGroup && len(h.p.Read(h.m.Messages)) == 2
+	})
+
+	// Back in a server, then home again: the conversation last shown.
+	h.p.Tap("Maple Lodge")
+	h.wait("the server", func() bool { return h.p.Read(h.m.Guild) == fake.DemoGuild })
+	h.p.Tap("Direct Messages")
+	h.wait("home", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDMGroup })
+}

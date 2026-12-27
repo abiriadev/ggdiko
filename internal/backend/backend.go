@@ -70,15 +70,35 @@ func (k ChannelKind) Readable() bool {
 	return false
 }
 
+// Home is the ID that stands for no guild: Channels(Home) lists the
+// account's direct messages.
+const Home ID = 0
+
 // Channel is a channel of a guild, or with a zero GuildID a direct message.
 type Channel struct {
 	ID       ID
 	GuildID  ID
 	ParentID ID // the category, if any
+	// Name is the channel's name; for a direct message, who it is with.
 	Name     string
 	Topic    string
 	Kind     ChannelKind
 	Position int
+	// IconURL is the picture of a direct message: the other account's, or
+	// the group's.
+	IconURL string
+}
+
+// Title is how a channel is addressed: #name in a guild, @name for a
+// direct message, the bare name for a group.
+func (c Channel) Title() string {
+	switch c.Kind {
+	case KindDM:
+		return "@" + c.Name
+	case KindGroupDM:
+		return c.Name
+	}
+	return "#" + c.Name
 }
 
 // Message is one message of a channel.
@@ -142,7 +162,8 @@ type Session interface {
 	Guilds() []Guild
 	// Channels lists the channels of a guild the account can see, sorted
 	// as Discord shows them: channels with no category first, then each
-	// category followed by its channels.
+	// category followed by its channels. Channels(Home) lists the direct
+	// messages, the one with the latest message first.
 	Channels(guild ID) []Channel
 	// Messages returns up to limit messages of a channel, oldest first:
 	// the latest ones, or with a valid before the ones just before it.

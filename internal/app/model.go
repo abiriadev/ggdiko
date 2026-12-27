@@ -92,7 +92,9 @@ type Model struct {
 	unsubscribe func()
 	logs        map[backend.ID]*channelLog
 	lastChannel map[backend.ID]backend.ID // by guild
-	nonce       int
+	// placed is true once the session has been given its first screen.
+	placed bool
+	nonce  int
 }
 
 // NewModel makes the model. Call it in the root builder, whose port it is
@@ -130,6 +132,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 func (m *Model) reset() {
 	m.logs = map[backend.ID]*channelLog{}
 	m.lastChannel = map[backend.ID]backend.ID{}
+	m.placed = false
 }
 
 // Start looks for a stored token and signs in with it, or shows the login
@@ -267,6 +270,10 @@ func (m *Model) detach(u ggui.UI) {
 func (m *Model) handle(u ggui.UI, ev backend.Event) {
 	switch ev := ev.(type) {
 	case backend.MessageCreated:
+		if u.Peek(m.Guild) == backend.Home {
+			// A new message moves its conversation to the top.
+			u.Set(m.Channels, m.session.Channels(backend.Home))
+		}
 		m.edit(u, ev.Message.ChannelID, func(msgs []backend.Message) []backend.Message {
 			return insertMessage(msgs, ev.Message)
 		})
@@ -339,16 +346,23 @@ func (m *Model) refreshGuilds(u ggui.UI) {
 	guilds := m.session.Guilds()
 	u.Set(m.Guilds, guilds)
 	cur := u.Peek(m.Guild)
-	if !slices.ContainsFunc(guilds, func(g backend.Guild) bool { return g.ID == cur }) {
-		cur = 0
-		if len(guilds) > 0 {
-			cur = guilds[0].ID
-		}
+	has := func(id backend.ID) bool {
+		return slices.ContainsFunc(guilds, func(g backend.Guild) bool { return g.ID == id })
 	}
+	switch {
+	case !m.placed && len(guilds) > 0:
+		// A session opens on its first server.
+		cur = guilds[0].ID
+	case cur != backend.Home && !has(cur):
+		// The shown server is gone.
+		cur = backend.Home
+	}
+	m.placed = true
 	m.showGuild(u, cur)
 }
 
-// SelectGuild shows a guild and the channel last shown in it.
+// SelectGuild shows a guild and the channel last shown in it. backend.Home
+// shows the direct messages.
 func (m *Model) SelectGuild(u ggui.UI, id backend.ID) {
 	if m.session == nil || u.Peek(m.Guild) == id {
 		return
@@ -358,10 +372,7 @@ func (m *Model) SelectGuild(u ggui.UI, id backend.ID) {
 
 func (m *Model) showGuild(u ggui.UI, id backend.ID) {
 	u.Set(m.Guild, id)
-	var channels []backend.Channel
-	if id.Valid() {
-		channels = m.session.Channels(id)
-	}
+	channels := m.session.Channels(id)
 	u.Set(m.Channels, channels)
 	want := m.lastChannel[id]
 	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Readable() }) {

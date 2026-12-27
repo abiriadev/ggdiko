@@ -217,8 +217,14 @@ func (m *mockDiscord) ready() map[string]any {
 		"session_id":         "session",
 		"resume_gateway_url": "ws://" + strings.TrimPrefix(m.server.URL, "http://") + "/gw",
 		"user":               map[string]any{"id": meID, "username": "juniper", "global_name": "June"},
-		"private_channels":   []any{},
-		"user_settings":      map[string]any{"guild_positions": []string{guildID}},
+		"private_channels": []any{
+			map[string]any{"id": "3001", "type": 1, "last_message_id": "10", "recipients": []any{map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"}}},
+			map[string]any{"id": "3002", "type": 3, "last_message_id": "20", "recipients": []any{
+				map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"},
+				map[string]any{"id": "102", "username": "clyde"},
+			}},
+		},
+		"user_settings": map[string]any{"guild_positions": []string{guildID}},
 		"guilds": []any{map[string]any{
 			"id": guildID, "name": "Maple Lodge", "owner_id": "999",
 			"roles":   []any{map[string]any{"id": guildID, "name": "@everyone", "permissions": strconv.Itoa(viewChannel | 1<<11 | 1<<16)}},
@@ -373,5 +379,45 @@ func TestSendAndEvents(t *testing.T) {
 	m.dispatch("MESSAGE_DELETE", map[string]any{"id": other["id"], "channel_id": textID, "guild_id": guildID})
 	if ev, ok := next("delete").(backend.MessageDeleted); !ok || ev.ID.String() != other["id"] {
 		t.Fatalf("delete = %+v", ev)
+	}
+}
+
+func TestDirectMessages(t *testing.T) {
+	m, s := connectMock(t)
+	names := func() []string {
+		var out []string
+		for _, c := range s.Channels(backend.Home) {
+			out = append(out, c.Name)
+		}
+		return out
+	}
+	// The group has the later message.
+	if got, want := names(), []string{"Marlow, clyde", "Marlow"}; !slices.Equal(got, want) {
+		t.Fatalf("direct messages = %v, want %v", got, want)
+	}
+	if kind := s.Channels(backend.Home)[1].Kind; kind != backend.KindDM {
+		t.Fatalf("kind of a direct message = %v", kind)
+	}
+
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+	m.dispatch("MESSAGE_CREATE", map[string]any{
+		"id": "9000", "channel_id": "3001", "content": "psst", "timestamp": "2026-12-27T12:00:00Z",
+		"author": map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"},
+	})
+	for {
+		select {
+		case ev := <-events:
+			if _, ok := ev.(backend.MessageCreated); !ok {
+				continue
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no message event")
+		}
+		break
+	}
+	// A new message moves its conversation to the top.
+	if got, want := names(), []string{"Marlow", "Marlow, clyde"}; !slices.Equal(got, want) {
+		t.Fatalf("direct messages after a message = %v, want %v", got, want)
 	}
 }

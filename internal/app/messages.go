@@ -110,10 +110,24 @@ func messageList(m *Model) ggui.Widget {
 
 // beginningRow is what stands above a channel's first message.
 func beginningRow(m *Model) ggui.Widget {
-	name := ggui.Map(m.Current, func(c backend.Channel) string { return "Welcome to #" + c.Name })
+	title := ggui.Map(m.Current, func(c backend.Channel) string {
+		if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
+			return c.Name
+		}
+		return "Welcome to #" + c.Name
+	})
+	note := ggui.Map(m.Current, func(c backend.Channel) string {
+		switch c.Kind {
+		case backend.KindDM:
+			return "This is the start of your conversation with " + c.Name + "."
+		case backend.KindGroupDM:
+			return "This is the start of the group."
+		}
+		return "This is the start of the channel."
+	})
 	return widget.Padding(widget.Column(
-		ui.TitleOf(name),
-		ui.Caption("This is the start of the channel."),
+		ui.TitleOf(title),
+		ui.CaptionOf(note),
 	).Gap(4), 24, 16, 8, 16)
 }
 

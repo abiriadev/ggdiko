@@ -27,8 +27,11 @@ type Session struct {
 	state *ningen.State
 	me    backend.User
 
-	mu      sync.Mutex
-	order   []discord.GuildID // the user's own order of servers, if known
+	mu    sync.Mutex
+	order []discord.GuildID // the user's own order of servers, if known
+	// latest is the last message seen in a direct message since the
+	// session began, which the state does not keep up to date.
+	latest  map[discord.ChannelID]discord.MessageID
 	subs    map[int]func(backend.Event)
 	nextSub int
 }
@@ -39,8 +42,9 @@ var _ backend.Session = (*Session)(nil)
 // backend.Connector.
 func Connect(ctx context.Context, token string) (backend.Session, error) {
 	s := &Session{
-		state: newState(token),
-		subs:  map[int]func(backend.Event){},
+		state:  newState(token),
+		subs:   map[int]func(backend.Event){},
+		latest: map[discord.ChannelID]discord.MessageID{},
 	}
 	// The handler is synchronous so that events reach subscribers in the
 	// order Discord sent them; subscribers only queue work.
@@ -95,6 +99,11 @@ func (s *Session) handle(ev any) {
 			s.emit(backend.ConnChanged{State: backend.Reconnecting})
 		}
 	case *gateway.MessageCreateEvent:
+		if !ev.GuildID.IsValid() {
+			s.mu.Lock()
+			s.latest[ev.ChannelID] = ev.ID
+			s.mu.Unlock()
+		}
 		msg := s.message(ev.Message)
 		if ev.Member != nil && ev.Member.Nick != "" {
 			msg.Author.Name = ev.Member.Nick
@@ -190,6 +199,9 @@ var shownTypes = []discord.ChannelType{
 }
 
 func (s *Session) Channels(guild backend.ID) []backend.Channel {
+	if guild == backend.Home {
+		return s.directMessages()
+	}
 	// ningen leaves out the channels the account cannot view and the
 	// categories that are then empty.
 	chs, err := s.state.Channels(discord.GuildID(guild), shownTypes)
@@ -204,6 +216,56 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 		}
 	}
 	return SortChannels(out)
+}
+
+// directMessages lists the direct messages, the one with the latest
+// message first.
+func (s *Session) directMessages() []backend.Channel {
+	chs, err := s.state.Cabinet.PrivateChannels()
+	if err != nil {
+		return nil
+	}
+	s.mu.Lock()
+	last := func(c discord.Channel) discord.MessageID {
+		return max(c.LastMessageID, s.latest[c.ID], discord.MessageID(c.ID))
+	}
+	slices.SortStableFunc(chs, func(a, b discord.Channel) int { return cmp.Compare(last(b), last(a)) })
+	s.mu.Unlock()
+	out := make([]backend.Channel, 0, len(chs))
+	for _, c := range chs {
+		kind := kindOf(c.Type)
+		if kind != backend.KindDM && kind != backend.KindGroupDM {
+			continue
+		}
+		out = append(out, backend.Channel{
+			ID: backend.ID(c.ID), Kind: kind,
+			Name: dmName(c), IconURL: dmIcon(c),
+		})
+	}
+	return out
+}
+
+// dmName names a direct message after who it is with, and a group by its
+// name or, without one, by its members.
+func dmName(c discord.Channel) string {
+	if c.Name != "" {
+		return c.Name
+	}
+	names := make([]string, len(c.DMRecipients))
+	for i, u := range c.DMRecipients {
+		names[i] = u.DisplayOrUsername()
+	}
+	if len(names) == 0 {
+		return "Unnamed"
+	}
+	return strings.Join(names, ", ")
+}
+
+func dmIcon(c discord.Channel) string {
+	if c.Type == discord.DirectMessage && len(c.DMRecipients) == 1 {
+		return sized(c.DMRecipients[0].AvatarURLWithType(discord.PNGImage), 128)
+	}
+	return sized(c.IconURLWithType(discord.PNGImage), 128)
 }
 
 // SortChannels orders a guild's channels as Discord lists them: the ones

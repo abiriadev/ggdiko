@@ -85,13 +85,7 @@ func guildRail(m *Model) ggui.Widget {
 	guilds := widget.EachKeyed(m.Guilds, func(g backend.Guild) backend.ID { return g.ID },
 		func(_ ggui.Build, id backend.ID, g ggui.Source[backend.Guild]) ggui.Widget {
 			selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == id })
-			// The pill beside the shown server.
-			pill := widget.EmptyBox().Width(4).Radius(2).BindHeight(ggui.Map(selected, func(on bool) float64 {
-				if on {
-					return 32
-				}
-				return 0
-			})).Fill(theme.Fg)
+			pill := railPill(selected)
 			button := ggui.View(g, func(g backend.Guild) ggui.Widget {
 				icon := picture(g.IconURL, g.Name, guildIconSize, 16)
 				button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, id) }).
@@ -101,14 +95,39 @@ func guildRail(m *Model) ggui.Widget {
 			return widget.Row(widget.Box(pill).Width(8), button).Gap(4)
 		},
 	).Gap(8)
+	homeSelected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == backend.Home })
+	home := widget.Row(
+		widget.Box(railPill(homeSelected)).Width(8),
+		ui.Tooltip(
+			ui.ButtonWith(
+				widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(24))).Size(guildIconSize, guildIconSize),
+				func(u ggui.UI) { m.SelectGuild(u, backend.Home) },
+			).Secondary().Pad(0).Radius(16).Name("Direct Messages").BindSelected(homeSelected),
+			"Direct Messages",
+		).Side(widget.PopupRight),
+	).Gap(4)
+	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, 20)
 	return widget.Box(
-		widget.Scroll(widget.Padding(guilds, 12, 0)),
+		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds).Gap(8), 12, 0)),
 	).Width(railWidth).Fill(theme.Sidebar)
+}
+
+// railPill is the mark beside the rail's shown entry.
+func railPill(selected ggui.Source[bool]) ggui.Widget {
+	return widget.EmptyBox().Width(4).Radius(2).BindHeight(ggui.Map(selected, func(on bool) float64 {
+		if on {
+			return 32
+		}
+		return 0
+	})).Fill(theme.Fg)
 }
 
 // channelPane is the shown server's name, its channels and the account.
 func channelPane(m *Model) ggui.Widget {
 	guildName := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
+		if id == backend.Home {
+			return "Direct Messages"
+		}
 		for _, g := range gs {
 			if g.ID == id {
 				return g.Name
@@ -151,7 +170,13 @@ func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
 			entries = append(entries, ui.SidebarSection(c.Name))
 			continue
 		}
-		entry := ui.SidebarItem(c.ID.String(), c.Name).Leading(channelIcon(c.Kind).Size(16))
+		entry := ui.SidebarItem(c.ID.String(), c.Name)
+		if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
+			// A conversation is a taller row, with a face.
+			entry = entry.Size(ui.SidebarSizeLarge).Leading(picture(c.IconURL, c.Name, 32, 16))
+		} else {
+			entry = entry.Leading(channelIcon(c.Kind).Size(16))
+		}
 		if !c.Kind.Readable() {
 			entry = entry.Disabled(true)
 		}
@@ -168,6 +193,10 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 		return lucide.Megaphone.Icon()
 	case backend.KindForum:
 		return lucide.MessagesSquare.Icon()
+	case backend.KindDM:
+		return lucide.AtSign.Icon()
+	case backend.KindGroupDM:
+		return lucide.Users.Icon()
 	}
 	return lucide.Hash.Icon()
 }
@@ -212,7 +241,7 @@ func chatPane(m *Model) ggui.Widget {
 			composer(m),
 		).Stretch()
 	}).Else(func() ggui.Widget {
-		return ui.EmptyState("No channel", "This server has no text channel you can read.")
+		return ui.EmptyState("Nothing to show", "There is no conversation here you can read.")
 	})
 
 	return widget.Column(
@@ -235,10 +264,10 @@ func composer(m *Model) ggui.Widget {
 	// It is a bare editor in a box of our own, not a ui.TextField, which
 	// as a multiline field is never less than four lines tall: a composer
 	// is one line that grows with what is typed.
-	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
-	field := ggui.View(name, func(name string) ggui.Widget {
+	title := ggui.Map(m.Current, backend.Channel.Title)
+	field := ggui.View(title, func(title string) ggui.Widget {
 		return widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
-			Placeholder("Message #" + name).
+			Placeholder("Message " + title).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
 				// editor does on its own.
