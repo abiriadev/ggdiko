@@ -23,6 +23,7 @@ type Session struct {
 	messages map[backend.ID][]backend.Message  // by channel, oldest first
 	read     map[backend.ID]backend.ID         // by channel: the last message read
 	members  map[backend.ID]backend.MemberList // by guild
+	emojis   map[backend.ID][]backend.Emoji    // by guild
 	subs     map[int]func(backend.Event)
 	nextSub  int
 	nextID   backend.ID
@@ -419,6 +420,22 @@ func (s *Session) SetMembers(guild backend.ID, list backend.MemberList) {
 	s.members[guild] = list
 	s.mu.Unlock()
 	s.emit(backend.MembersChanged{GuildID: guild})
+}
+
+// SetEmojis gives a guild its custom emoji.
+func (s *Session) SetEmojis(guild backend.ID, emojis ...backend.Emoji) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.emojis == nil {
+		s.emojis = map[backend.ID][]backend.Emoji{}
+	}
+	s.emojis[guild] = emojis
+}
+
+func (s *Session) Emojis(guild backend.ID) []backend.Emoji {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.emojis[guild])
 }
 
 func (s *Session) Members(channel backend.ID) backend.MemberList {

@@ -408,6 +408,8 @@ type Session interface {
 	// it back. The change also arrives as a MessageUpdated.
 	React(ctx context.Context, channel, message ID, emoji Emoji) error
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
+	// Emojis are the custom emoji of a guild, none for Home.
+	Emojis(guild ID) []Emoji
 	// Members is a channel's member list as the session holds it now. It
 	// does not block: what Discord has yet to send arrives later, with a
 	// MembersChanged.

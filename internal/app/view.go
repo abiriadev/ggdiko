@@ -452,6 +452,7 @@ func composerView(m *Model) ggui.Widget {
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
 	box := widget.Box(widget.Row(
 		widget.Expanded(widget.Box(field).Pad(6, 0).MaxHeight(composerMaxHeight)),
+		emojiButton(m, lucide.Sticker.Icon().Size(16), "Emoji", nil, m.InsertEmoji),
 		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(16), m.Send).Ghost().Name("Send").BindDisabled(empty),
 	).Gap(8).Align(widget.AlignEnd)).Pad(6, 6, 6, 14).Radius(10).Fill(theme.Muted)
 	return widget.Padding(widget.Column(

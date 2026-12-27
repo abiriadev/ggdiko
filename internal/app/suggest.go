@@ -13,13 +13,14 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/emoji"
 )
 
 // maxSuggestions is how many completions the composer offers at once.
 const maxSuggestions = 8
 
 // Suggestion is a completion of the word being typed in the composer: an
-// account after @, a channel after #.
+// account after @, a channel after #, an emoji after a colon.
 type Suggestion struct {
 	// Text is what the word becomes: "@name" or "#name". It is what the
 	// draft shows; Token is what Discord is sent in its place.
@@ -29,6 +30,42 @@ type Suggestion struct {
 	Detail  string
 	IconURL string
 	Channel bool
+	// Emoji is the emoji the suggestion is, if it is one.
+	Emoji backend.Emoji
+}
+
+// minEmojiQuery is how much of an emoji's name is typed before the
+// composer offers any: ":)" and "10:30" are not the start of one.
+const minEmojiQuery = 2
+
+// completes reports whether a draft's last word asks for completions.
+func completes(word string) bool {
+	if word == "" {
+		return false
+	}
+	switch word[0] {
+	case '@', '#':
+		return true
+	case ':':
+		return len(word) > minEmojiQuery && !strings.ContainsFunc(word[1:], func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_'
+		})
+	}
+	return false
+}
+
+// emojiSuggestion is the completion that puts an emoji in the draft: a
+// Unicode emoji as itself, a custom one by its name between colons, for
+// which Discord is sent its token.
+func emojiSuggestion(e backend.Emoji) Suggestion {
+	if !e.ID.Valid() {
+		return Suggestion{Text: e.Name, Token: e.Name, Emoji: e}
+	}
+	token := "<:" + e.Name + ":" + e.ID.String() + ">"
+	if e.Animated {
+		token = "<a:" + e.Name + ":" + e.ID.String() + ">"
+	}
+	return Suggestion{Text: ":" + e.Name + ":", Token: token, Emoji: e}
 }
 
 // lastWord is the word the draft ends with, and where it begins. A draft
@@ -45,9 +82,9 @@ func lastWord(draft string) (word string, at int) {
 
 // suggest finds the completions of a draft's last word among the
 // accounts and channels the client knows of.
-func suggest(draft string, people []backend.User, channels []backend.Channel) []Suggestion {
+func suggest(draft string, people []backend.User, channels []backend.Channel, custom []backend.Emoji) []Suggestion {
 	word, _ := lastWord(draft)
-	if len(word) < 1 || (word[0] != '@' && word[0] != '#') {
+	if !completes(word) {
 		return nil
 	}
 	query := strings.ToLower(word[1:])
@@ -70,7 +107,22 @@ func suggest(draft string, people []backend.User, channels []backend.Channel) []
 			rest = append(rest, s)
 		}
 	}
-	if word[0] == '@' {
+	switch word[0] {
+	case ':':
+		// The server's own emoji first, then Unicode's.
+		for _, e := range custom {
+			s := emojiSuggestion(e)
+			s.Detail = "server emoji"
+			add(s, e.Name)
+		}
+		out := append(first, rest...)
+		for _, e := range emoji.Search(query, maxSuggestions) {
+			s := emojiSuggestion(backend.Emoji{Name: e.Glyph})
+			s.Detail = e.Name
+			out = append(out, s)
+		}
+		return out[:min(len(out), maxSuggestions)]
+	case '@':
 		seen := map[backend.ID]bool{}
 		for _, u := range people {
 			if seen[u.ID] || !u.ID.Valid() {
@@ -79,7 +131,7 @@ func suggest(draft string, people []backend.User, channels []backend.Channel) []
 			seen[u.ID] = true
 			add(Suggestion{Text: "@" + u.Name, Token: "<@" + u.ID.String() + ">", Detail: u.Username, IconURL: u.AvatarURL}, u.Name, u.Username)
 		}
-	} else {
+	default:
 		for _, c := range channels {
 			if c.Kind == backend.KindCategory || c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
 				continue
@@ -160,7 +212,9 @@ func (m *Model) AcceptSuggestion(u ggui.UI, i int) bool {
 	s := list[i]
 	draft := u.Peek(m.Draft)
 	_, at := lastWord(draft)
-	m.accepted[s.Text] = s.Token
+	if s.Token != s.Text {
+		m.accepted[s.Text] = s.Token
+	}
 	u.Set(m.Draft, draft[:at]+s.Text+" ")
 	u.Set(m.SuggestAt, 0)
 	return true
@@ -187,6 +241,28 @@ func (m *Model) DismissSuggestions(u ggui.UI) bool {
 	return true
 }
 
+// detailOf is the note beside a suggestion. An emoji's name is its label
+// already.
+func detailOf(s Suggestion) string {
+	if s.Emoji.Name != "" && !s.Emoji.ID.Valid() {
+		return ""
+	}
+	return s.Detail
+}
+
+// InsertEmoji puts an emoji at the end of the draft, as the picker does.
+func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) {
+	s := emojiSuggestion(e)
+	if s.Token != s.Text {
+		m.accepted[s.Text] = s.Token
+	}
+	draft := u.Peek(m.Draft)
+	if draft != "" && !strings.HasSuffix(draft, " ") && !strings.HasSuffix(draft, "\n") {
+		draft += " "
+	}
+	u.Set(m.Draft, draft+s.Text+" ")
+}
+
 // suggestionsView is the list of completions above the composer.
 func suggestionsView(m *Model) ggui.Widget {
 	return ggui.View(m.Suggestions, func(list []Suggestion) ggui.Widget {
@@ -196,14 +272,22 @@ func suggestionsView(m *Model) ggui.Widget {
 		rows := make([]ggui.Widget, len(list))
 		for i, s := range list {
 			var icon ggui.Widget = picture(s.IconURL, strings.TrimPrefix(s.Text, "@"), 20, 10)
-			if s.Channel {
+			label := s.Text[1:]
+			switch {
+			case s.Channel:
 				icon = lucide.Hash.Icon().Size(16).Color(theme.MutedFg)
+			case s.Emoji.Name != "":
+				icon = emojiGlyph(s.Emoji, 16)
+				label = ":" + strings.ReplaceAll(cmp(s.Detail, s.Emoji.Name), " ", "_") + ":"
+				if s.Emoji.ID.Valid() {
+					label = s.Text
+				}
 			}
 			chosen := ggui.Map(m.SuggestAt, func(at int) bool { return at == i })
 			row := widget.Row(
 				icon,
-				widget.Text(s.Text[1:]).NoWrap(),
-				widget.Expanded(widget.Text(s.Detail).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()),
+				widget.Text(label).NoWrap(),
+				widget.Expanded(widget.Text(detailOf(s)).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()),
 			).Gap(8).Align(widget.AlignCenter)
 			rows[i] = ui.ButtonWith(widget.Box(row).Pad(2, 4), func(u ggui.UI) { m.AcceptSuggestion(u, i) }).
 				Ghost().Pad(2).Name("Complete " + s.Text).BindSelected(chosen)

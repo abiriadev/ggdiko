@@ -166,13 +166,21 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.suggestOff = ggui.State("\x00")
 	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
 		draft := r.Get(m.Draft)
-		if word, _ := lastWord(draft); word == "" || (word[0] != '@' && word[0] != '#') || draft == r.Get(m.suggestOff) {
+		if word, _ := lastWord(draft); !completes(word) || draft == r.Get(m.suggestOff) {
 			return nil
 		}
-		return suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels))
+		return suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels), m.CustomEmojis(r.Get(m.Guild)))
 	})
 	m.reset()
 	return m
+}
+
+// CustomEmojis are the custom emoji of a guild, none before signing in.
+func (m *Model) CustomEmojis(guild backend.ID) []backend.Emoji {
+	if m.session == nil {
+		return nil
+	}
+	return m.session.Emojis(guild)
 }
 
 func (m *Model) reset() {

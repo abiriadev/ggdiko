@@ -527,6 +527,18 @@ func activityLine(activities []discord.Activity) string {
 	return ""
 }
 
+func (s *Session) Emojis(guild backend.ID) []backend.Emoji {
+	if guild == backend.Home {
+		return nil
+	}
+	emojis, _ := s.state.Cabinet.Emojis(discord.GuildID(guild))
+	out := make([]backend.Emoji, 0, len(emojis))
+	for _, e := range emojis {
+		out = append(out, backend.Emoji{ID: backend.ID(e.ID), Name: e.Name, Animated: e.Animated})
+	}
+	return out
+}
+
 // Members also subscribes the session to the channel's server: Discord
 // sends a user account who is typing there only after that request.
 func (s *Session) Members(channel backend.ID) backend.MemberList {

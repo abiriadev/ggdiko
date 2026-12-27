@@ -816,9 +816,10 @@ func TestSuggest(t *testing.T) {
 		{ID: 11, Name: "Text Channels", Kind: backend.KindCategory},
 		{ID: 12, Name: "gen-voice", Kind: backend.KindVoice},
 	}
+	custom := []backend.Emoji{{ID: 77, Name: "partyparrot"}, {ID: 78, Name: "blob_dance", Animated: true}}
 	texts := func(draft string) string {
 		var out []string
-		for _, s := range suggest(draft, users, channels) {
+		for _, s := range suggest(draft, users, channels, custom) {
 			out = append(out, s.Text+"="+s.Token)
 		}
 		return strings.Join(out, " ")
@@ -833,6 +834,14 @@ func TestSuggest(t *testing.T) {
 		"see #gen":   "#general=<#10> #gen-voice=<#12>",
 		"mail a@b":   "",
 		"line\n@bob": "@Bob=<@3>",
+		// Emoji: the server's own first, then Unicode's, once two
+		// letters are typed.
+		"gg :p":        "",
+		"at 10:30":     "",
+		"gg :party":    ":partyparrot:=<:partyparrot:77> \U0001F973=\U0001F973 \U0001F389=\U0001F389",
+		":blob":        ":blob_dance:=<a:blob_dance:78>",
+		":thumbs_d":    "\U0001F44E=\U0001F44E",
+		":no such one": "",
 	} {
 		if got := texts(draft); got != want {
 			t.Errorf("suggest(%q) = %q, want %q", draft, got, want)
@@ -919,4 +928,106 @@ func TestSystemMessages(t *testing.T) {
 		t.Error("the message after a notice continues a run")
 	}
 	h.shot("system-message", desktop)
+}
+
+func TestPickerRows(t *testing.T) {
+	custom := []backend.Emoji{{ID: 77, Name: "partyparrot"}}
+	rows := pickerRows("", custom)
+	if rows[0].Heading != "This Server" || len(rows[1].Emojis) != 1 || rows[2].Heading != "Smileys & Emotion" {
+		t.Fatalf("first rows = %+v", rows[:3])
+	}
+	if len(rows[3].Emojis) != pickerColumns {
+		t.Errorf("a full row holds %d emoji, want %d", len(rows[3].Emojis), pickerColumns)
+	}
+	keys := map[string]bool{}
+	for _, r := range rows {
+		if keys[r.Key] {
+			t.Fatalf("key %q is used twice", r.Key)
+		}
+		keys[r.Key] = true
+	}
+	// A search has no headings, and the server's emoji come first.
+	found := pickerRows(":party", custom)
+	if len(found) != 1 || found[0].Heading != "" || found[0].Emojis[0].Label != ":partyparrot:" || len(found[0].Emojis) < 2 {
+		t.Errorf("search = %+v", found)
+	}
+	if got := pickerRows("no such emoji", nil); len(got) != 0 {
+		t.Errorf("search for nothing = %+v", got)
+	}
+}
+
+func TestEmojiPickerInComposer(t *testing.T) {
+	h := ready(t, desktop)
+	if _, ok := h.p.Find("Search emoji"); ok {
+		t.Fatal("the picker is open before it is asked for")
+	}
+	h.p.Tap("Emoji")
+	h.wait("the picker", func() bool { _, ok := h.p.Find("grinning face"); return ok })
+	h.shot("emoji-picker", desktop)
+
+	h.p.Tap("Search emoji")
+	h.p.Text("rocket")
+	h.wait("the search", func() bool { _, ok := h.p.Find("rocket"); return ok })
+	if _, ok := h.p.Find("grinning face"); ok {
+		t.Error("the search still lists every emoji")
+	}
+	h.shot("emoji-search", desktop)
+	h.p.Set(h.m.Draft, "to the moon")
+	h.p.Tap("rocket")
+	h.p.Frame()
+	if got := h.p.Read(h.m.Draft); got != "to the moon \U0001F680 " {
+		t.Fatalf("draft after picking = %q", got)
+	}
+	if _, ok := h.p.Find("Search emoji"); ok {
+		t.Error("the picker stays open after a pick")
+	}
+}
+
+func TestCustomEmojiIsSentAsItsToken(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.SetEmojis(h.p.Read(h.m.Guild), backend.Emoji{ID: 77, Name: "partyparrot"})
+	h.p.Set(h.m.Draft, "gg :partyp")
+	list := h.p.Read(h.m.Suggestions)
+	if len(list) == 0 || list[0].Text != ":partyparrot:" {
+		t.Fatalf("suggestions = %+v", list)
+	}
+	h.p.Do(func(u ggui.UI) { h.m.AcceptSuggestion(u, 0) })
+	if got := h.p.Read(h.m.Draft); got != "gg :partyparrot: " {
+		t.Fatalf("draft = %q", got)
+	}
+	h.p.Tap("Send")
+	h.wait("the message", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		return msgs[len(msgs)-1].Content == "gg <:partyparrot:77>"
+	})
+}
+
+func TestReactFromThePicker(t *testing.T) {
+	h := ready(t, desktop)
+	field, ok := h.p.Find("Message")
+	if !ok {
+		t.Fatal("no composer")
+	}
+	h.p.Move(ggui.Pt(field.Center().X, field.Rect.Origin.Y-60))
+	h.p.Frame()
+	h.p.Tap("Add Reaction")
+	h.wait("the picker", func() bool { _, ok := h.p.Find("grinning face"); return ok })
+	// The pointer leaves the message for the picker: the bar stays.
+	h.p.Move(ggui.Pt(5, 5))
+	h.p.Frame()
+	if _, ok := h.p.Find("Search emoji"); !ok {
+		t.Fatal("the picker closed when the pointer left the message")
+	}
+	h.shot("reaction-picker", desktop)
+	h.p.Tap("grinning face")
+	h.wait("the reaction", func() bool {
+		for _, msg := range h.p.Read(h.m.Messages) {
+			for _, r := range msg.Reactions {
+				if r.Emoji.Name == "\U0001F600" && r.Me {
+					return true
+				}
+			}
+		}
+		return false
+	})
 }

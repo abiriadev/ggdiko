@@ -310,7 +310,10 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 	copyText := func(ggui.UI) { ggui.CurrentClipboard().Write(msg.Content) }
 
 	hover := ggui.State(false)
-	bar := ggui.If(hover, func() ggui.Widget {
+	// The bar stays while its picker is open, wherever the pointer goes.
+	picking := ggui.State(false)
+	shown := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(picking) })
+	bar := ggui.If(shown, func() ggui.Widget {
 		button := func(name string, icon *icons.Widget, action ggui.Action) ggui.Widget {
 			return ui.Tooltip(ui.ButtonWith(icon.Size(16), action).Ghost().Size(ui.ButtonIconSmall).Name(name), name)
 		}
@@ -323,7 +326,12 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 				"React "+name,
 			))
 		}
-		buttons = append(buttons, button("Reply", lucide.Reply.Icon(), reply))
+		buttons = append(buttons,
+			ui.Tooltip(emojiButton(m, lucide.Sticker.Icon().Size(16), "Add Reaction", picking, func(u ggui.UI, e backend.Emoji) {
+				m.ToggleReaction(u, msg, e)
+			}).Side(widget.PopupBottom), "Add Reaction"),
+			button("Reply", lucide.Reply.Icon(), reply),
+		)
 		if msg.Author.ID == m.self {
 			buttons = append(buttons,
 				button("Edit", lucide.Pencil.Icon(), edit),
