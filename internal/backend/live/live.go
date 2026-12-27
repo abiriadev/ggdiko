@@ -1,0 +1,377 @@
+// Package live is the backend.Session that talks to Discord, through
+// arikawa and ningen.
+package live
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/gateway"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
+	"github.com/diamondburned/arikawa/v3/utils/ws"
+	"github.com/diamondburned/ningen/v3"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// Session is a signed-in Discord account.
+type Session struct {
+	state *ningen.State
+	me    backend.User
+
+	mu      sync.Mutex
+	order   []discord.GuildID // the user's own order of servers, if known
+	subs    map[int]func(backend.Event)
+	nextSub int
+}
+
+var _ backend.Session = (*Session)(nil)
+
+// Connect signs in to Discord with a user token. It is a
+// backend.Connector.
+func Connect(ctx context.Context, token string) (backend.Session, error) {
+	setIdentity()
+	s := &Session{
+		state: ningen.New(token),
+		subs:  map[int]func(backend.Event){},
+	}
+	// The handler is synchronous so that events reach subscribers in the
+	// order Discord sent them; subscribers only queue work.
+	s.state.AddSyncHandler(s.handle)
+
+	// ningen's Open returns once Ready has arrived, or with why not.
+	if err := s.state.Open(ctx); err != nil {
+		s.state.Close()
+		if isAuthFailure(err) {
+			return nil, backend.ErrBadToken
+		}
+		return nil, err
+	}
+	me, err := s.state.Me()
+	if err != nil {
+		s.state.Close()
+		return nil, err
+	}
+	s.me = s.user(*me, 0)
+	return s, nil
+}
+
+// isAuthFailure reports whether err is Discord refusing the token: close
+// code 4004 on the gateway, or 401 over HTTP.
+func isAuthFailure(err error) bool {
+	var closed *ws.CloseEvent
+	if errors.As(err, &closed) && closed.Code == 4004 {
+		return true
+	}
+	var status *httputil.HTTPError
+	if errors.As(err, &status) && status.Status == 401 {
+		return true
+	}
+	return strings.Contains(err.Error(), "4004")
+}
+
+func (s *Session) handle(ev any) {
+	switch ev := ev.(type) {
+	case *gateway.ReadyEvent:
+		s.mu.Lock()
+		s.order = guildOrder(ev)
+		s.mu.Unlock()
+		s.emit(backend.GuildsChanged{})
+	case *ningen.ConnectedEvent:
+		s.emit(backend.ConnChanged{State: backend.Connected})
+	case *ningen.DisconnectedEvent:
+		if ev.IsLoggedOut() {
+			s.emit(backend.ConnChanged{State: backend.LoggedOut})
+		} else {
+			s.emit(backend.ConnChanged{State: backend.Reconnecting})
+		}
+	case *gateway.MessageCreateEvent:
+		msg := s.message(ev.Message)
+		if ev.Member != nil && ev.Member.Nick != "" {
+			msg.Author.Name = ev.Member.Nick
+		}
+		s.emit(backend.MessageCreated{Message: msg})
+	case *gateway.MessageUpdateEvent:
+		// An update carries only what changed. The state has merged it
+		// into the message it keeps, if it keeps it.
+		if full, err := s.state.Cabinet.Message(ev.ChannelID, ev.ID); err == nil {
+			s.emit(backend.MessageUpdated{Message: s.message(*full)})
+		} else if ev.Author.ID.IsValid() {
+			s.emit(backend.MessageUpdated{Message: s.message(ev.Message)})
+		}
+	case *gateway.MessageDeleteEvent:
+		s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(ev.ID)})
+	case *gateway.MessageDeleteBulkEvent:
+		for _, id := range ev.IDs {
+			s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(id)})
+		}
+	case *gateway.GuildCreateEvent, *gateway.GuildUpdateEvent, *gateway.GuildDeleteEvent,
+		*gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent,
+		*gateway.GuildRoleCreateEvent, *gateway.GuildRoleUpdateEvent, *gateway.GuildRoleDeleteEvent:
+		s.emit(backend.GuildsChanged{})
+	}
+}
+
+// guildOrder reads the order the user keeps their servers in from the
+// settings Ready carries. Accounts whose settings Discord has moved to its
+// newer format send none, and get the order Ready lists the servers in.
+func guildOrder(ev *gateway.ReadyEvent) []discord.GuildID {
+	if ev.UserSettings == nil {
+		return nil
+	}
+	var order []discord.GuildID
+	for _, f := range ev.UserSettings.GuildFolders {
+		order = append(order, f.GuildIDs...)
+	}
+	if len(order) == 0 {
+		order = ev.UserSettings.GuildPositions
+	}
+	return order
+}
+
+func (s *Session) emit(ev backend.Event) {
+	s.mu.Lock()
+	keys := make([]int, 0, len(s.subs))
+	for k := range s.subs {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	fns := make([]func(backend.Event), 0, len(keys))
+	for _, k := range keys {
+		fns = append(fns, s.subs[k])
+	}
+	s.mu.Unlock()
+	for _, fn := range fns {
+		fn(ev)
+	}
+}
+
+func (s *Session) Me() backend.User { return s.me }
+
+func (s *Session) Guilds() []backend.Guild {
+	guilds, err := s.state.Cabinet.Guilds()
+	if err != nil {
+		return nil
+	}
+	s.mu.Lock()
+	order := s.order
+	s.mu.Unlock()
+	rank := func(id discord.GuildID) int {
+		if i := slices.Index(order, id); i >= 0 {
+			return i
+		}
+		// A server the settings do not place is a new one, which Discord
+		// shows first.
+		return -1
+	}
+	slices.SortStableFunc(guilds, func(a, b discord.Guild) int {
+		return cmp.Or(cmp.Compare(rank(a.ID), rank(b.ID)), cmp.Compare(b.ID, a.ID))
+	})
+	out := make([]backend.Guild, len(guilds))
+	for i, g := range guilds {
+		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128)}
+	}
+	return out
+}
+
+// shownTypes are the channel types the client lists.
+var shownTypes = []discord.ChannelType{
+	discord.GuildText, discord.GuildCategory, discord.GuildVoice,
+	discord.GuildAnnouncement, discord.GuildStageVoice, discord.GuildForum,
+}
+
+func (s *Session) Channels(guild backend.ID) []backend.Channel {
+	// ningen leaves out the channels the account cannot view and the
+	// categories that are then empty.
+	chs, err := s.state.Channels(discord.GuildID(guild), shownTypes)
+	if err != nil {
+		return nil
+	}
+	out := make([]backend.Channel, len(chs))
+	for i, c := range chs {
+		out[i] = backend.Channel{
+			ID: backend.ID(c.ID), GuildID: backend.ID(c.GuildID), ParentID: backend.ID(c.ParentID),
+			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
+		}
+	}
+	return SortChannels(out)
+}
+
+// SortChannels orders a guild's channels as Discord lists them: the ones
+// outside every category first, then each category followed by its
+// channels; within a group by position, text before voice.
+func SortChannels(chs []backend.Channel) []backend.Channel {
+	voice := func(c backend.Channel) int {
+		if c.Kind == backend.KindVoice || c.Kind == backend.KindStage {
+			return 1
+		}
+		return 0
+	}
+	byPosition := func(a, b backend.Channel) int {
+		return cmp.Or(cmp.Compare(voice(a), voice(b)), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID, b.ID))
+	}
+	var categories []backend.Channel
+	children := map[backend.ID][]backend.Channel{}
+	for _, c := range chs {
+		if c.Kind == backend.KindCategory {
+			categories = append(categories, c)
+		} else {
+			children[c.ParentID] = append(children[c.ParentID], c)
+		}
+	}
+	slices.SortFunc(categories, byPosition)
+	isCategory := map[backend.ID]bool{}
+	for _, c := range categories {
+		isCategory[c.ID] = true
+	}
+	out := make([]backend.Channel, 0, len(chs))
+	// Channels with no category, or whose category is not listed.
+	var loose []backend.Channel
+	for parent, cs := range children {
+		if !isCategory[parent] {
+			loose = append(loose, cs...)
+		}
+	}
+	slices.SortFunc(loose, byPosition)
+	out = append(out, loose...)
+	for _, cat := range categories {
+		out = append(out, cat)
+		cs := children[cat.ID]
+		slices.SortFunc(cs, byPosition)
+		out = append(out, cs...)
+	}
+	return out
+}
+
+func kindOf(t discord.ChannelType) backend.ChannelKind {
+	switch t {
+	case discord.GuildText:
+		return backend.KindText
+	case discord.GuildCategory:
+		return backend.KindCategory
+	case discord.GuildVoice:
+		return backend.KindVoice
+	case discord.GuildAnnouncement:
+		return backend.KindAnnouncement
+	case discord.GuildForum:
+		return backend.KindForum
+	case discord.GuildStageVoice:
+		return backend.KindStage
+	case discord.GuildPublicThread, discord.GuildPrivateThread, discord.GuildAnnouncementThread:
+		return backend.KindThread
+	case discord.DirectMessage:
+		return backend.KindDM
+	case discord.GroupDM:
+		return backend.KindGroupDM
+	}
+	return backend.KindOther
+}
+
+func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limit int) ([]backend.Message, error) {
+	client := s.state.Client.WithContext(ctx)
+	var (
+		msgs []discord.Message
+		err  error
+	)
+	if before.Valid() {
+		msgs, err = client.MessagesBefore(discord.ChannelID(channel), discord.MessageID(before), uint(limit))
+	} else {
+		msgs, err = client.Messages(discord.ChannelID(channel), uint(limit))
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Discord answers newest first.
+	out := make([]backend.Message, len(msgs))
+	for i, msg := range msgs {
+		out[len(msgs)-1-i] = s.message(msg)
+	}
+	return out, nil
+}
+
+func (s *Session) Send(ctx context.Context, channel backend.ID, content, nonce string) (backend.Message, error) {
+	msg, err := s.state.Client.WithContext(ctx).SendMessageComplex(discord.ChannelID(channel), api.SendMessageData{
+		Content: content,
+		Nonce:   nonce,
+	})
+	if err != nil {
+		return backend.Message{}, err
+	}
+	return s.message(*msg), nil
+}
+
+func (s *Session) Subscribe(fn func(backend.Event)) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := s.nextSub
+	s.nextSub++
+	s.subs[k] = fn
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.subs, k)
+	}
+}
+
+func (s *Session) Close() error {
+	s.mu.Lock()
+	s.subs = map[int]func(backend.Event){}
+	s.mu.Unlock()
+	return s.state.Close()
+}
+
+// message converts a Discord message.
+func (s *Session) message(msg discord.Message) backend.Message {
+	out := backend.Message{
+		ID:        backend.ID(msg.ID),
+		ChannelID: backend.ID(msg.ChannelID),
+		Author:    s.user(msg.Author, msg.GuildID),
+		Content:   msg.Content,
+		Time:      msg.Timestamp.Time(),
+		Nonce:     msg.Nonce,
+	}
+	if msg.EditedTimestamp.IsValid() {
+		out.Edited = msg.EditedTimestamp.Time()
+	}
+	if out.Time.IsZero() {
+		out.Time = out.ID.Time()
+	}
+	return out
+}
+
+// user converts a Discord user, named as the guild knows them when the
+// state already holds their membership there. It never asks Discord.
+func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
+	out := backend.User{
+		ID:        backend.ID(u.ID),
+		Name:      u.DisplayOrUsername(),
+		Username:  u.Username,
+		AvatarURL: sized(u.AvatarURLWithType(discord.PNGImage), 128),
+		Bot:       u.Bot,
+	}
+	if guild.IsValid() {
+		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil && m.Nick != "" {
+			out.Name = m.Nick
+		}
+	}
+	return out
+}
+
+// sized asks Discord's CDN for a picture size pixels a side.
+func sized(url string, size int) string {
+	if url == "" {
+		return ""
+	}
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	return url + sep + "size=" + strconv.Itoa(size)
+}
