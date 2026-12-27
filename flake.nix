@@ -1,0 +1,75 @@
+{
+  description = "ggdiko: a Discord GUI client built on ggui";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    ggui = {
+      url = "github:ironpark/ggui";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      ggui,
+    }:
+    let
+      inherit (nixpkgs) lib;
+
+      forAllSystems =
+        f:
+        lib.genAttrs [
+          "x86_64-linux"
+          "aarch64-linux"
+          "aarch64-darwin"
+        ] (system: f nixpkgs.legacyPackages.${system});
+
+      # A ggui app is Go without cgo: what it needs of the system it opens at
+      # run time through purego, by name. Nix has no global library path for
+      # those names to resolve in, so the Linux ones are listed here.
+      runtimeLibraries =
+        pkgs:
+        lib.optionals pkgs.stdenv.hostPlatform.isLinux (
+          with pkgs;
+          [
+            # The window: Wayland or X11, drawn with Vulkan or OpenGL.
+            libGL
+            vulkan-loader
+            wayland
+            libxkbcommon
+            libx11
+            libxcursor
+            libxext
+            libxi
+            libxinerama
+            libxrandr
+            libxrender
+          ]
+        );
+    in
+    {
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            # The version go.mod names; nixpkgs-unstable follows Go's releases.
+            go
+            gopls
+            # staticcheck.
+            go-tools
+            # `ggui dev`, `ggui build`, `ggui doctor`.
+            ggui.packages.${pkgs.stdenv.hostPlatform.system}.default
+          ];
+
+          env.CGO_ENABLED = 0;
+
+          # The binaries go builds have no run path, so the shell lends them
+          # the libraries.
+          LD_LIBRARY_PATH = lib.makeLibraryPath (runtimeLibraries pkgs);
+        };
+      });
+
+      formatter = forAllSystems (pkgs: pkgs.nixfmt);
+    };
+}

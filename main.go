@@ -1,0 +1,41 @@
+// Command ggdiko is a ggui application. Run it with ggui dev, which
+// rebuilds and restarts it as you edit, and bundle it with ggui build.
+package main
+
+import (
+	"log"
+
+	"github.com/ironpark/ggui"
+	_ "github.com/ironpark/ggui/inspect/panel" // the inspector; empty unless built with ggui_inspector, as ggui dev does
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/widget"
+)
+
+func main() {
+	// State is a signal: what reads it follows it. DevKeep has ggui dev carry
+	// the count over to the build it restarts the app on after each save.
+	count := ggui.State(0).DevKeep("count")
+
+	app := ggui.NewApp(ggui.AppConfig{
+		ID:        "com.github.abiriadev.ggdiko",
+		Title:     "ggdiko",
+		Width:     480,
+		Height:    320,
+		Resizable: true,
+		// F1 toggles the widget inspector in a ggui dev build.
+		Inspector: "f1",
+	}, func(b ggui.Build) ggui.Widget {
+		return widget.Center(
+			widget.Column(
+				ui.Titlef("Count: %d", count),
+				widget.Row(
+					ui.Button("-", ggui.AddBy(count, -1)),
+					ui.Button("+", ggui.AddBy(count, 1)),
+				).Space(1),
+			).Space(1.5).Align(widget.AlignCenter),
+		)
+	})
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
