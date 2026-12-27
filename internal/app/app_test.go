@@ -1097,3 +1097,39 @@ func TestFailedSendKeepsFiles(t *testing.T) {
 		t.Fatalf("pending after a failed send = %+v", got)
 	}
 }
+
+func TestPinnedMessages(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Pinned Messages")
+	h.wait("the empty panel", func() bool { _, ok := h.p.FindText("This channel has no pinned messages."); return ok })
+	h.p.Tap("Pinned Messages") // closes it
+
+	channel := h.p.Read(h.m.Channel)
+	msgs := h.p.Read(h.m.Messages)
+	first := msgs[0]
+	if err := h.s.Pin(context.Background(), channel, first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	h.wait("the pin to arrive", func() bool { return h.p.Read(h.m.Messages)[0].Pinned })
+	h.p.Tap("Pinned Messages")
+	h.wait("the panel to load", func() bool {
+		_, loading := h.p.Find("Loading pins")
+		_, empty := h.p.FindText("This channel has no pinned messages.")
+		return !loading && !empty
+	})
+	h.shot("pins", desktop)
+}
+
+func TestPinInADirectMessage(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Direct Messages")
+	h.wait("the direct messages", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDMFriend && len(h.p.Read(h.m.Messages)) > 0 })
+	msg := h.p.Read(h.m.Messages)[0]
+	if kind := h.m.kindOf(msg.ChannelID); kind != backend.KindDM {
+		t.Fatalf("kind = %v", kind)
+	}
+	h.p.Do(func(u ggui.UI) { h.m.PinMessage(u, msg, true) })
+	h.wait("the pin", func() bool { return h.p.Read(h.m.Messages)[0].Pinned })
+	h.p.Do(func(u ggui.UI) { h.m.PinMessage(u, h.p.Read(h.m.Messages)[0], false) })
+	h.wait("the unpin", func() bool { return !h.p.Read(h.m.Messages)[0].Pinned })
+}

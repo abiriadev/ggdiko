@@ -309,6 +309,8 @@ type Message struct {
 	// Mentions names the mention tokens in Content, as far as the session
 	// knows them.
 	Mentions []Mention
+	// Pinned is true for a message pinned to its channel.
+	Pinned bool
 	// MentionsMe is true for a message that mentions the account: by
 	// name, through a role, or with @everyone.
 	MentionsMe bool
@@ -323,7 +325,7 @@ type Message struct {
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
 		m.Content == o.Content && m.System == o.System && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
-		m.Nonce == o.Nonce && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply &&
+		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.Equal(m.Reactions, o.Reactions)
 }
@@ -423,6 +425,11 @@ type Session interface {
 	// it back. The change also arrives as a MessageUpdated.
 	React(ctx context.Context, channel, message ID, emoji Emoji) error
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
+	// Pins are the pinned messages of a channel, the latest pinned first.
+	Pins(ctx context.Context, channel ID) ([]Message, error)
+	// Pin pins a message to its channel, or takes it down again. The
+	// change also arrives as a MessageUpdated.
+	Pin(ctx context.Context, channel, message ID, pinned bool) error
 	// Emojis are the custom emoji of a guild, none for Home.
 	Emojis(guild ID) []Emoji
 	// Members is a channel's member list as the session holds it now. It

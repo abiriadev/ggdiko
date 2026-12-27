@@ -1,0 +1,79 @@
+package app
+
+import (
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+const (
+	pinsWidth     = 400.0
+	pinsMaxHeight = 420.0
+)
+
+// pinsState is what the pins panel has to show.
+type pinsState struct {
+	loading bool
+	err     string
+	msgs    []backend.Message
+}
+
+// pinsButton is the header's button that lists the pinned messages of
+// the shown channel. They are asked for each time it opens.
+func pinsButton(m *Model) ggui.Widget {
+	open := ggui.State(false)
+	popover := ui.PopoverWith(lucide.Pin.Icon().Size(18), ggui.If(open, func() ggui.Widget {
+		return pinsPanel(m)
+	})).BindOpen(open).Name("Pinned Messages").Title("Pinned Messages").Align(widget.PopupEnd).Width(pinsWidth)
+	popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
+	return ui.Tooltip(popover, "Pinned Messages")
+}
+
+func pinsPanel(m *Model) ggui.Widget {
+	return ggui.Component(func(ggui.Build) ggui.Widget {
+		state := ggui.State(pinsState{loading: true}).WithEqual(func(a, b pinsState) bool { return false })
+		ggui.RunAction(func(u ggui.UI) {
+			m.Pins(u, func(u ggui.UI, msgs []backend.Message, err error) {
+				next := pinsState{msgs: msgs}
+				if err != nil {
+					next.err = "Could not load the pins: " + err.Error()
+				}
+				u.Set(state, next)
+			})
+		})
+		return ggui.View(state, func(s pinsState) ggui.Widget {
+			switch {
+			case s.loading:
+				return widget.Padding(widget.Row(ui.Spinner().Size(14).Name("Loading pins"), ui.Caption("Loading...")).Gap(8), 12, 0)
+			case s.err != "":
+				return widget.Padding(widget.Text(s.err).Size(13).Color(theme.Destructive), 12, 0)
+			case len(s.msgs) == 0:
+				return widget.Padding(ui.Caption("This channel has no pinned messages."), 12, 0)
+			}
+			cards := make([]ggui.Widget, len(s.msgs))
+			for i, msg := range s.msgs {
+				cards[i] = pinCard(m, msg)
+			}
+			return widget.Box(widget.Scroll(widget.Column(cards...).Gap(8).Stretch())).MaxHeight(pinsMaxHeight)
+		})
+	})
+}
+
+// pinCard is one pinned message: who wrote it, when, and what.
+func pinCard(m *Model, msg backend.Message) ggui.Widget {
+	header := widget.Row(
+		picture(msg.Author.AvatarURL, msg.Author.Name, 20, 10),
+		widget.Text(msg.Author.Name).Weight(ggui.WeightSemibold).Size(14).NoWrap(),
+		ui.Caption(m.stamp(msg.Time)).NoWrap(),
+	).Gap(8).Align(widget.AlignCenter)
+	parts := []ggui.Widget{header}
+	if msg.Content != "" {
+		parts = append(parts, messageBody(m, msg))
+	}
+	parts = append(parts, messageExtras(m, msg)...)
+	return widget.Box(widget.Column(parts...).Gap(6).Stretch()).Pad(10).Radius(8).Fill(theme.Muted)
+}

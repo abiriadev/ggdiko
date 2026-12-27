@@ -278,6 +278,7 @@ func chatPane(m *Model) ggui.Widget {
 		ui.HeadingOf(name).NoWrap(),
 		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
 		connBadge(m),
+		pinsButton(m),
 		ui.Tooltip(
 			ui.ButtonWith(lucide.Users.Icon().Size(18), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
 				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),

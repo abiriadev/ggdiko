@@ -677,6 +677,26 @@ func (s *Session) Delete(ctx context.Context, channel, message backend.ID) error
 	return s.state.Client.WithContext(ctx).DeleteMessage(discord.ChannelID(channel), discord.MessageID(message), "")
 }
 
+func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Message, error) {
+	msgs, err := s.state.Client.WithContext(ctx).PinnedMessages(discord.ChannelID(channel))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]backend.Message, len(msgs))
+	for i, msg := range msgs {
+		out[i] = s.message(msg)
+	}
+	return out, nil
+}
+
+func (s *Session) Pin(ctx context.Context, channel, message backend.ID, pinned bool) error {
+	client := s.state.Client.WithContext(ctx)
+	if pinned {
+		return client.PinMessage(discord.ChannelID(channel), discord.MessageID(message), "")
+	}
+	return client.UnpinMessage(discord.ChannelID(channel), discord.MessageID(message), "")
+}
+
 func (s *Session) Subscribe(fn func(backend.Event)) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -745,6 +765,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		Content:   msg.Content,
 		Time:      msg.Timestamp.Time(),
 		Nonce:     msg.Nonce,
+		Pinned:    msg.Pinned,
 	}
 	if msg.EditedTimestamp.IsValid() {
 		out.Edited = msg.EditedTimestamp.Time()

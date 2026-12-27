@@ -1025,3 +1025,47 @@ func (m *Model) ChooseFiles(u ggui.UI) {
 func (m *Model) PasteImage(u ggui.UI, png []byte) {
 	m.Attach(u, backend.Upload{Name: "image.png", Data: png})
 }
+
+// PinMessage pins a message to its channel, or takes it down again.
+func (m *Model) PinMessage(u ggui.UI, msg backend.Message, pinned bool) {
+	if m.session == nil {
+		return
+	}
+	s, id := m.session, msg.ChannelID
+	u.Set(m.SendErr, "")
+	u.Async(msg.ID, func(ctx context.Context, message backend.ID) (struct{}, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return struct{}{}, s.Pin(ctx, id, message, pinned)
+	}, func(u ggui.UI, _ struct{}, err error) {
+		if err != nil && m.session == s && u.Peek(m.Channel) == id {
+			u.Set(m.SendErr, "Pin not changed: "+err.Error())
+		}
+	})
+}
+
+// Pins asks for the pinned messages of the shown channel and hands them,
+// or why they did not come, to done.
+func (m *Model) Pins(u ggui.UI, done func(ggui.UI, []backend.Message, error)) {
+	if m.session == nil {
+		return
+	}
+	s := m.session
+	u.Async(u.Peek(m.Channel), func(ctx context.Context, channel backend.ID) ([]backend.Message, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return s.Pins(ctx, channel)
+	}, done)
+}
+
+// kindOf is the kind of the shown channel, if channel is the one shown.
+// It is for handlers, which run outside the widgets' reads.
+func (m *Model) kindOf(channel backend.ID) backend.ChannelKind {
+	var kind backend.ChannelKind
+	ggui.RunAction(func(u ggui.UI) {
+		if cur := u.Peek(m.Current); cur.ID == channel {
+			kind = cur.Kind
+		}
+	})
+	return kind
+}

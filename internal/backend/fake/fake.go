@@ -177,6 +177,44 @@ func (s *Session) Deleted(channel, id backend.ID) {
 	}
 }
 
+func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Message, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []backend.Message
+	for _, m := range slices.Backward(s.messages[channel]) {
+		if m.Pinned {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (s *Session) Pin(ctx context.Context, channel, id backend.ID, pinned bool) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	var changed *backend.Message
+	for i := range s.messages[channel] {
+		if m := &s.messages[channel][i]; m.ID == id {
+			m.Pinned = pinned
+			changed = new(*m)
+		}
+	}
+	s.mu.Unlock()
+	if changed != nil {
+		s.emit(backend.MessageUpdated{Message: *changed})
+	}
+	return nil
+}
+
 // SetConn announces a connection state.
 func (s *Session) SetConn(state backend.ConnState) { s.emit(backend.ConnChanged{State: state}) }
 
