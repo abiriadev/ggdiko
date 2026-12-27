@@ -23,7 +23,7 @@ import (
 const appID = "com.github.abiriadev.ggdiko"
 
 func main() {
-	demo := flag.Bool("demo", false, "show made-up servers held in memory instead of signing in to Discord: any token is taken")
+	demo := flag.Bool("demo", false, "show made-up servers held in memory instead of signing in to Discord: any token is taken, and nothing is kept")
 	flag.Parse()
 
 	connect := live.Connect
@@ -43,6 +43,11 @@ func main() {
 		// F1 toggles the widget inspector in a ggui dev build.
 		Inspector: "f1",
 	}, func(ggui.Build) ggui.Widget {
+		if *demo {
+			// Neither the user's accounts nor their settings are the
+			// demo's to read or change.
+			return app.Mount(connect, app.DemoTokens(), "", nil)
+		}
 		return app.Mount(connect, ggui.CurrentAppKeychain(), app.PrefsPath(), nil)
 	})
 	if err := a.Run(); err != nil {

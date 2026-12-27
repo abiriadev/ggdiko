@@ -320,3 +320,11 @@ func keptAccounts(m *Model, busy ggui.Readable[bool]) ggui.Widget {
 		return widget.Column(append(rows, ui.Divider(), ui.Caption("Or sign in to another"))...).Gap(8).Stretch()
 	})
 }
+
+// DemoTokens is a store in memory that has a token already, for a client
+// that opens signed in and leaves nothing behind.
+func DemoTokens() TokenStore {
+	store := keychain.Scope(keychain.NewMemory(), "demo")
+	_ = store.Set(context.Background(), tokenKey, "demo")
+	return store
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -55,6 +56,21 @@ func TestAccounts(t *testing.T) {
 	}
 	h.p.Tap("Continue as June")
 	h.wait("the first account", func() bool { return h.p.Read(h.m.Phase) == PhaseReady && h.p.Read(h.m.Me).ID == mine })
+}
+
+func TestDemoOpensSignedIn(t *testing.T) {
+	var m *Model
+	p := ggui.ProbeBuilder(func() ggui.Widget {
+		return Mount(func(context.Context, string) (backend.Session, error) { return fake.Demo(demoNow), nil }, DemoTokens(), "", func(x *Model) { m = x })
+	}, desktop)
+	defer p.Close()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		p.Frame()
+		if p.Read(m.Phase) == PhaseReady {
+			return
+		}
+	}
+	t.Errorf("the demo is at phase %v", p.Read(m.Phase))
 }
 
 // lockedStore is a keychain that cannot be read for now.
