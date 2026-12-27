@@ -1,0 +1,250 @@
+// Package fake is a backend.Session held in memory: what the tests drive
+// and what the demo mode shows.
+package fake
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// Session is an in-memory backend.Session. The zero value is not usable:
+// make one with New or Demo.
+type Session struct {
+	mu       sync.Mutex
+	me       backend.User
+	guilds   []backend.Guild
+	channels map[backend.ID][]backend.Channel // by guild
+	messages map[backend.ID][]backend.Message // by channel, oldest first
+	subs     map[int]func(backend.Event)
+	nextSub  int
+	nextID   backend.ID
+	now      func() time.Time
+	closed   bool
+
+	// SendErr, when set, is what Send returns.
+	SendErr error
+	// Delay is how long Messages and Send take.
+	Delay time.Duration
+}
+
+var _ backend.Session = (*Session)(nil)
+
+// New makes an empty session signed in as me.
+func New(me backend.User) *Session {
+	return &Session{
+		me:       me,
+		channels: map[backend.ID][]backend.Channel{},
+		messages: map[backend.ID][]backend.Message{},
+		subs:     map[int]func(backend.Event){},
+		nextID:   1 << 40,
+		now:      time.Now,
+	}
+}
+
+// SetClock replaces the clock new messages are stamped with.
+func (s *Session) SetClock(now func() time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.now = now
+}
+
+// AddGuild adds a guild with its channels, which take its ID.
+func (s *Session) AddGuild(g backend.Guild, channels ...backend.Channel) {
+	s.mu.Lock()
+	for i := range channels {
+		channels[i].GuildID = g.ID
+	}
+	s.guilds = append(s.guilds, g)
+	s.channels[g.ID] = channels
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+}
+
+// Seed puts messages into a channel without events, as history that was
+// there before the session began. A message with no ID or time gets one.
+func (s *Session) Seed(channel backend.ID, msgs ...backend.Message) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, m := range msgs {
+		s.messages[channel] = append(s.messages[channel], s.stamp(channel, m))
+	}
+}
+
+// Receive adds a message to a channel as one arriving from someone else
+// and returns it as stored.
+func (s *Session) Receive(channel backend.ID, m backend.Message) backend.Message {
+	s.mu.Lock()
+	m = s.stamp(channel, m)
+	s.messages[channel] = append(s.messages[channel], m)
+	s.mu.Unlock()
+	s.emit(backend.MessageCreated{Message: m})
+	return m
+}
+
+// Edit replaces the content of a message.
+func (s *Session) Edit(channel, id backend.ID, content string) {
+	s.mu.Lock()
+	var out backend.Message
+	found := false
+	for i, m := range s.messages[channel] {
+		if m.ID == id {
+			m.Content, m.Edited = content, s.now()
+			s.messages[channel][i] = m
+			out, found = m, true
+		}
+	}
+	s.mu.Unlock()
+	if found {
+		s.emit(backend.MessageUpdated{Message: out})
+	}
+}
+
+// Delete removes a message.
+func (s *Session) Delete(channel, id backend.ID) {
+	s.mu.Lock()
+	before := len(s.messages[channel])
+	s.messages[channel] = slices.DeleteFunc(s.messages[channel], func(m backend.Message) bool { return m.ID == id })
+	found := len(s.messages[channel]) != before
+	s.mu.Unlock()
+	if found {
+		s.emit(backend.MessageDeleted{ChannelID: channel, ID: id})
+	}
+}
+
+// SetConn announces a connection state.
+func (s *Session) SetConn(state backend.ConnState) { s.emit(backend.ConnChanged{State: state}) }
+
+// stamp fills in what a stored message needs. The lock is held.
+func (s *Session) stamp(channel backend.ID, m backend.Message) backend.Message {
+	m.ChannelID = channel
+	if !m.ID.Valid() {
+		s.nextID++
+		m.ID = s.nextID
+	}
+	if m.Time.IsZero() {
+		m.Time = s.now()
+	}
+	return m
+}
+
+func (s *Session) emit(ev backend.Event) {
+	s.mu.Lock()
+	keys := make([]int, 0, len(s.subs))
+	for k := range s.subs {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	fns := make([]func(backend.Event), 0, len(keys))
+	for _, k := range keys {
+		fns = append(fns, s.subs[k])
+	}
+	s.mu.Unlock()
+	for _, fn := range fns {
+		fn(ev)
+	}
+}
+
+func (s *Session) wait(ctx context.Context) error {
+	s.mu.Lock()
+	d, closed := s.Delay, s.closed
+	s.mu.Unlock()
+	if closed {
+		return errors.New("fake: session closed")
+	}
+	if d <= 0 {
+		return ctx.Err()
+	}
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Session) Me() backend.User { return s.me }
+
+func (s *Session) Guilds() []backend.Guild {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.guilds)
+}
+
+func (s *Session) Channels(guild backend.ID) []backend.Channel {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.channels[guild])
+}
+
+func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limit int) ([]backend.Message, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := s.messages[channel]
+	end := len(all)
+	if before.Valid() {
+		end = slices.IndexFunc(all, func(m backend.Message) bool { return m.ID >= before })
+		if end < 0 {
+			end = len(all)
+		}
+	}
+	return slices.Clone(all[max(0, end-limit):end]), nil
+}
+
+func (s *Session) Send(ctx context.Context, channel backend.ID, content, nonce string) (backend.Message, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Message{}, err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return backend.Message{}, err
+	}
+	m := s.stamp(channel, backend.Message{Author: s.me, Content: content, Nonce: nonce})
+	s.messages[channel] = append(s.messages[channel], m)
+	s.mu.Unlock()
+	s.emit(backend.MessageCreated{Message: m})
+	return m, nil
+}
+
+func (s *Session) Subscribe(fn func(backend.Event)) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := s.nextSub
+	s.nextSub++
+	s.subs[k] = fn
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.subs, k)
+	}
+}
+
+func (s *Session) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	s.subs = map[int]func(backend.Event){}
+	return nil
+}
+
+// Connector returns a backend.Connector that hands out s for the token
+// want and refuses every other.
+func Connector(s *Session, want string) backend.Connector {
+	return func(ctx context.Context, token string) (backend.Session, error) {
+		if err := s.wait(ctx); err != nil {
+			return nil, err
+		}
+		if token != want {
+			return nil, backend.ErrBadToken
+		}
+		return s, nil
+	}
+}

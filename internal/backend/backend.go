@@ -1,0 +1,162 @@
+// Package backend is what the UI knows of Discord: plain values and one
+// interface. The UI never imports a Discord library, so it runs the same
+// against the live session (package live) and the in-memory one the tests
+// and the demo mode use (package fake).
+package backend
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+)
+
+// ID is a Discord snowflake. The zero ID names nothing.
+type ID uint64
+
+func (id ID) String() string { return strconv.FormatUint(uint64(id), 10) }
+
+// Valid reports whether id names something.
+func (id ID) Valid() bool { return id != 0 }
+
+// Time is when the snowflake was made, which for a message is when it was
+// sent.
+func (id ID) Time() time.Time {
+	const discordEpoch = 1420070400000
+	return time.UnixMilli(int64(id>>22) + discordEpoch)
+}
+
+// User is an account as shown beside a message.
+type User struct {
+	ID ID
+	// Name is the name to show: the server nickname, else the display
+	// name, else the username.
+	Name      string
+	Username  string
+	AvatarURL string
+	Bot       bool
+}
+
+// Guild is a server.
+type Guild struct {
+	ID      ID
+	Name    string
+	IconURL string
+}
+
+// ChannelKind says what a channel is for.
+type ChannelKind int
+
+const (
+	KindText ChannelKind = iota
+	KindCategory
+	KindVoice
+	KindAnnouncement
+	KindForum
+	KindStage
+	KindThread
+	KindDM
+	KindGroupDM
+	KindOther
+)
+
+// Readable reports whether a channel of this kind holds messages the
+// client can show.
+func (k ChannelKind) Readable() bool {
+	switch k {
+	case KindText, KindAnnouncement, KindThread, KindDM, KindGroupDM:
+		return true
+	}
+	return false
+}
+
+// Channel is a channel of a guild, or with a zero GuildID a direct message.
+type Channel struct {
+	ID       ID
+	GuildID  ID
+	ParentID ID // the category, if any
+	Name     string
+	Topic    string
+	Kind     ChannelKind
+	Position int
+}
+
+// Message is one message of a channel.
+type Message struct {
+	ID        ID
+	ChannelID ID
+	Author    User
+	Content   string
+	Time      time.Time
+	Edited    time.Time // zero unless edited
+	// Nonce is what Send was given, on the echo of a message this client
+	// sent.
+	Nonce string
+}
+
+// Event is something the session heard. The concrete types are below.
+type Event interface{ event() }
+
+// MessageCreated is a new message in a channel.
+type MessageCreated struct{ Message Message }
+
+// MessageUpdated is an edit. Only the fields Discord sent are trustworthy;
+// the session fills the rest from what it knows.
+type MessageUpdated struct{ Message Message }
+
+// MessageDeleted is a message taken away.
+type MessageDeleted struct{ ChannelID, ID ID }
+
+// GuildsChanged says Guilds or some guild's Channels differ from before.
+type GuildsChanged struct{}
+
+// ConnState is how the session's connection is doing.
+type ConnState int
+
+const (
+	Connecting ConnState = iota
+	Connected
+	Reconnecting
+	// LoggedOut is final: Discord refused the token.
+	LoggedOut
+)
+
+// ConnChanged is a change of ConnState.
+type ConnChanged struct{ State ConnState }
+
+func (MessageCreated) event() {}
+func (MessageUpdated) event() {}
+func (MessageDeleted) event() {}
+func (GuildsChanged) event()  {}
+func (ConnChanged) event()    {}
+
+// ErrBadToken is what a Connector returns when Discord refuses the token.
+var ErrBadToken = errors.New("discord refused the token")
+
+// Session is one signed-in account. Its methods are safe to call from any
+// goroutine; the ones taking a context may block on the network.
+type Session interface {
+	// Me is the account signed in.
+	Me() User
+	// Guilds lists the servers in the order the user keeps them.
+	Guilds() []Guild
+	// Channels lists the channels of a guild the account can see, sorted
+	// as Discord shows them: channels with no category first, then each
+	// category followed by its channels.
+	Channels(guild ID) []Channel
+	// Messages returns up to limit messages of a channel, oldest first:
+	// the latest ones, or with a valid before the ones just before it.
+	Messages(ctx context.Context, channel ID, before ID, limit int) ([]Message, error)
+	// Send posts content to a channel. The message also arrives as a
+	// MessageCreated carrying nonce.
+	Send(ctx context.Context, channel ID, content, nonce string) (Message, error)
+	// Subscribe has fn called with every event, on a goroutine of the
+	// session's, in order. The returned func ends it.
+	Subscribe(fn func(Event)) (cancel func())
+	// Close ends the session.
+	Close() error
+}
+
+// Connector signs in with a token. It returns once the session has its
+// first state, or with ErrBadToken, or with the context's error.
+type Connector func(ctx context.Context, token string) (Session, error)
