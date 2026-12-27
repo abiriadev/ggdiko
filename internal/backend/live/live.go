@@ -34,6 +34,8 @@ type Session struct {
 
 	mu    sync.Mutex
 	order []discord.GuildID // the user's own order of servers, if known
+	// folders are the ones the user keeps servers in, if known.
+	folders []gateway.GuildFolder
 	// latest is the last message seen in a direct message since the
 	// session began, which the state does not keep up to date.
 	latest map[discord.ChannelID]discord.MessageID
@@ -94,8 +96,21 @@ func (s *Session) handle(ev any) {
 	switch ev := ev.(type) {
 	case *gateway.ReadyEvent:
 		s.mu.Lock()
-		s.order = guildOrder(ev)
+		s.order = nil
+		if ev.UserSettings != nil {
+			s.order, s.folders = guildOrder(*ev.UserSettings), ev.UserSettings.GuildFolders
+		}
 		s.mu.Unlock()
+		s.emit(backend.GuildsChanged{})
+	case *gateway.UserSettingsUpdateEvent:
+		// It carries only what changed.
+		if len(ev.GuildFolders) > 0 {
+			s.mu.Lock()
+			s.order, s.folders = guildOrder(ev.UserSettings), ev.GuildFolders
+			s.mu.Unlock()
+			s.emit(backend.GuildsChanged{})
+		}
+	case *gateway.UserGuildSettingsUpdateEvent:
 		s.emit(backend.GuildsChanged{})
 	case *ws.BackgroundErrorEvent:
 		slog.Warn("discord gateway", "err", ev.Err)
@@ -167,18 +182,15 @@ func (s *Session) handle(ev any) {
 }
 
 // guildOrder reads the order the user keeps their servers in from the
-// settings Ready carries. Accounts whose settings Discord has moved to its
-// newer format send none, and get the order Ready lists the servers in.
-func guildOrder(ev *gateway.ReadyEvent) []discord.GuildID {
-	if ev.UserSettings == nil {
-		return nil
-	}
+// settings. Accounts whose settings Discord has moved to its newer format
+// send none, and get the order Ready lists the servers in.
+func guildOrder(settings gateway.UserSettings) []discord.GuildID {
 	var order []discord.GuildID
-	for _, f := range ev.UserSettings.GuildFolders {
+	for _, f := range settings.GuildFolders {
 		order = append(order, f.GuildIDs...)
 	}
 	if len(order) == 0 {
-		order = ev.UserSettings.GuildPositions
+		order = settings.GuildPositions
 	}
 	return order
 }
@@ -208,7 +220,7 @@ func (s *Session) Guilds() []backend.Guild {
 		return nil
 	}
 	s.mu.Lock()
-	order := s.order
+	order, folders := s.order, s.folders
 	s.mu.Unlock()
 	rank := func(id discord.GuildID) int {
 		if i := slices.Index(order, id); i >= 0 {
@@ -224,12 +236,13 @@ func (s *Session) Guilds() []backend.Guild {
 	out := make([]backend.Guild, len(guilds))
 	for i, g := range guilds {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128)}
+		out[i].Folder, out[i].Muted = folderOf(folders, g.ID), s.guildMuted(g.ID)
 		// A guild is as unread as the channels the client lists.
 		chs, _ := s.state.Channels(g.ID, readTypes)
 		chs = append(chs, s.listedThreads(g.ID)...)
 		for _, c := range chs {
 			unread, mentions := s.unread(c)
-			out[i].Unread = out[i].Unread || unread
+			out[i].Unread = out[i].Unread || unread && (!out[i].Muted || mentions > 0)
 			out[i].Mentions += mentions
 		}
 	}
@@ -284,6 +297,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 		out[i] = backend.Channel{
 			ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
+			Muted: s.state.MutedState.Channel(c.ID),
 		}
 		if out[i].Kind.Readable() {
 			out[i].Unread, out[i].Mentions = s.unread(c)
@@ -317,7 +331,7 @@ func (s *Session) directMessages() []backend.Channel {
 		}
 		ch := backend.Channel{
 			ID: backend.ID(c.ID), Kind: kind,
-			Name: dmName(c), IconURL: dmIcon(c),
+			Name: dmName(c), IconURL: dmIcon(c), Muted: s.state.MutedState.Channel(c.ID),
 		}
 		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
 			ch.Status, _ = s.presence(c.DMRecipients[0].ID)

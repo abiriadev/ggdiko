@@ -125,7 +125,7 @@ func (s *Session) unread(c backend.Channel) (unread bool, mentions int) {
 			mentions++
 		}
 	}
-	return unread, mentions
+	return unread && (!c.Muted || mentions > 0), mentions
 }
 
 func (s *Session) MarkRead(channel, message backend.ID) {
@@ -280,7 +280,7 @@ func (s *Session) Guilds() []backend.Guild {
 	for i := range guilds {
 		for _, c := range s.channels[guilds[i].ID] {
 			unread, mentions := s.unread(c)
-			guilds[i].Unread = guilds[i].Unread || unread
+			guilds[i].Unread = guilds[i].Unread || unread && (!guilds[i].Muted || mentions > 0)
 			guilds[i].Mentions += mentions
 		}
 	}

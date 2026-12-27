@@ -32,6 +32,8 @@ type mockDiscord struct {
 	t      *testing.T
 	server *httptest.Server
 	mux    *http.ServeMux
+	// ready changes the first event, for the test that needs it.
+	tweak func(ready map[string]any)
 
 	mu        sync.Mutex
 	identify  map[string]any
@@ -306,6 +308,9 @@ func (m *mockDiscord) gateway(w http.ResponseWriter, r *http.Request) {
 			m.conn = conn
 			m.mu.Unlock()
 			ready := m.ready()
+			if m.tweak != nil {
+				m.tweak(ready)
+			}
 			// A client that asks for versioned lists gets them in an object.
 			caps, _ := id["capabilities"].(float64)
 			for bit, key := range map[gateway.Capabilities]string{
@@ -404,7 +409,13 @@ func (m *mockDiscord) ready() map[string]any {
 
 func connectMock(t *testing.T) (*mockDiscord, backend.Session) {
 	t.Helper()
+	return connectTweaked(t, nil)
+}
+
+func connectTweaked(t *testing.T, tweak func(ready map[string]any)) (*mockDiscord, backend.Session) {
+	t.Helper()
 	m := newMockDiscord(t)
+	m.tweak = tweak
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	s, err := Connect(ctx, mockToken)

@@ -1,0 +1,90 @@
+package live
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+func textChannel(s backend.Session) backend.Channel {
+	for _, c := range s.Channels(1000) {
+		if c.ID == 1002 {
+			return c
+		}
+	}
+	return backend.Channel{}
+}
+
+func TestStartsWithUnreadMarks(t *testing.T) {
+	_, s := connectTweaked(t, func(ready map[string]any) {
+		ready["read_state"] = []any{map[string]any{"id": textID, "last_message_id": "1", "mention_count": 2}}
+	})
+	if c := textChannel(s); !c.Unread || c.Mentions != 2 {
+		t.Errorf("unread %v, %d mentions; want unread with 2", c.Unread, c.Mentions)
+	}
+}
+
+func TestStartsWithMutes(t *testing.T) {
+	_, s := connectTweaked(t, func(ready map[string]any) {
+		ready["user_guild_settings"] = []any{map[string]any{"guild_id": guildID, "muted": true, "channel_overrides": []any{
+			map[string]any{"channel_id": textID, "muted": true, "mute_config": nil},
+		}}}
+	})
+	if !textChannel(s).Muted || !s.Guilds()[0].Muted {
+		t.Errorf("channel muted %v, server muted %v; want both", textChannel(s).Muted, s.Guilds()[0].Muted)
+	}
+}
+
+func TestSetMuted(t *testing.T) {
+	m, s := connectMock(t)
+	var body map[string]any
+	m.handle("PATCH /api/v9/users/@me/guilds/{guild}/settings", func(w http.ResponseWriter, r *http.Request) {
+		body = nil
+		json.NewDecoder(r.Body).Decode(&body)
+		body["guild"] = r.PathValue("guild")
+		writeJSON(w, map[string]any{})
+	})
+	ctx := context.Background()
+	if err := s.SetMuted(ctx, 1000, 1002, backend.Mute{On: true, For: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	over := body["channel_overrides"].(map[string]any)[textID].(map[string]any)
+	config := over["mute_config"].(map[string]any)
+	if over["muted"] != true || config["selected_time_window"] != 3600.0 || config["end_time"] == nil || body["guild"] != guildID {
+		t.Errorf("body = %v", body)
+	}
+	if err := s.SetMuted(ctx, backend.Home, 3001, backend.Mute{}); err != nil {
+		t.Fatal(err)
+	}
+	if body["guild"] != "@me" {
+		t.Errorf("a direct message is muted in %v", body["guild"])
+	}
+
+	// Discord's word for it changes the marks.
+	heard[backend.GuildsChanged](t, s, func() {
+		m.dispatch("USER_GUILD_SETTINGS_UPDATE", map[string]any{"guild_id": guildID, "channel_overrides": []any{map[string]any{"channel_id": textID, "muted": true}}})
+	})
+	if !textChannel(s).Muted {
+		t.Error("the channel is not muted")
+	}
+}
+
+func TestFolders(t *testing.T) {
+	m, s := connectTweaked(t, func(ready map[string]any) {
+		ready["user_settings"] = map[string]any{"guild_folders": []any{map[string]any{"id": nil, "guild_ids": []string{guildID}}}}
+	})
+	if f := s.Guilds()[0].Folder; f.ID != 0 {
+		t.Errorf("folder = %+v, want none", f)
+	}
+	heard[backend.GuildsChanged](t, s, func() {
+		m.dispatch("USER_SETTINGS_UPDATE", map[string]any{"guild_folders": []any{
+			map[string]any{"id": 77, "name": "Work", "color": 0x112233, "guild_ids": []string{guildID}}}})
+	})
+	if f := s.Guilds()[0].Folder; f != (backend.Folder{ID: 77, Name: "Work", Color: 0x112233}) {
+		t.Errorf("folder = %+v", f)
+	}
+}

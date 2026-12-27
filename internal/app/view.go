@@ -82,39 +82,6 @@ func clientView(m *Model) ggui.Widget {
 	).Stretch()
 }
 
-// guildRail is the column of servers on the window's left edge.
-func guildRail(m *Model) ggui.Widget {
-	guilds := widget.EachKeyed(m.Guilds, func(g backend.Guild) backend.ID { return g.ID },
-		func(_ ggui.Build, id backend.ID, g ggui.Source[backend.Guild]) ggui.Widget {
-			selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == id })
-			pill := railPill(selected, ggui.Map(g, func(g backend.Guild) bool { return g.Unread }))
-			button := ggui.View(g, func(g backend.Guild) ggui.Widget {
-				icon := picture(g.IconURL, g.Name, guildIconSize, 16)
-				button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, id) }).
-					Ghost().Pad(0).Radius(16).Name(g.Name).BindSelected(selected)
-				return railBadge(ui.Tooltip(button, g.Name).Side(widget.PopupRight), g.Mentions)
-			})
-			return widget.Row(widget.Box(pill).Width(8), button).Gap(4)
-		},
-	).Gap(8)
-	homeSelected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == backend.Home })
-	homeButton := ui.Tooltip(
-		ui.ButtonWith(
-			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(24))).Size(guildIconSize, guildIconSize),
-			func(u ggui.UI) { m.SelectGuild(u, backend.Home) },
-		).Secondary().Pad(0).Radius(16).Name("Direct Messages").BindSelected(homeSelected),
-		"Direct Messages",
-	).Side(widget.PopupRight)
-	home := widget.Row(
-		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(8),
-		ggui.View(m.HomeUnread, func(n int) ggui.Widget { return railBadge(homeButton, n) }),
-	).Gap(4)
-	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, 20)
-	return widget.Box(
-		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds).Gap(8), 12, 0)),
-	).Width(railWidth).Fill(theme.Sidebar)
-}
-
 // railPill is the mark beside a rail entry: tall for the shown one, a dot
 // for one with something unread.
 func railPill(selected, unread ggui.Source[bool]) ggui.Widget {
@@ -255,8 +222,11 @@ func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
 		if !c.Kind.Opens() {
 			entry = entry.Disabled(true)
 		}
-		if c.Unread {
+		switch {
+		case c.Unread:
 			entry = entry.Action(unreadMark(c))
+		case c.Muted:
+			entry = entry.Action(lucide.BellOff.Icon().Size(14).Color(theme.MutedFg))
 		}
 		entries = append(entries, entry)
 	}
@@ -337,6 +307,7 @@ func channelPage(m *Model) ggui.Widget {
 		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
 		connBadge(m),
 		threadsButton(m),
+		muteButton(m),
 		ggui.View(forum, func(f backend.Channel) ggui.Widget {
 			if f.ID.Valid() {
 				return ggui.Empty()

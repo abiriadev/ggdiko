@@ -1,0 +1,224 @@
+package app
+
+import (
+	"context"
+	"image/color"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// railEntry is one entry of the server rail: a folder with its servers,
+// or with a zero folder one server.
+type railEntry struct {
+	folder backend.Folder
+	guilds []backend.Guild
+}
+
+func (e railEntry) key() string {
+	if e.folder.ID != 0 {
+		return "folder " + strconv.FormatInt(e.folder.ID, 10)
+	}
+	return e.guilds[0].ID.String()
+}
+
+// railEntries gathers the servers of each folder, where its first one is.
+func railEntries(guilds []backend.Guild) []railEntry {
+	var out []railEntry
+	at := map[int64]int{}
+	for _, g := range guilds {
+		if i, ok := at[g.Folder.ID]; ok && g.Folder.ID != 0 {
+			out[i].guilds = append(out[i].guilds, g)
+			continue
+		}
+		at[g.Folder.ID] = len(out)
+		out = append(out, railEntry{folder: g.Folder, guilds: []backend.Guild{g}})
+	}
+	return out
+}
+
+// ToggleFolder opens or closes a folder of servers.
+func (m *Model) ToggleFolder(u ggui.UI, id int64) {
+	open := slices.Clone(u.Peek(m.OpenFolders))
+	if i := slices.Index(open, id); i >= 0 {
+		open = slices.Delete(open, i, i+1)
+	} else {
+		open = append(open, id)
+	}
+	u.Set(m.OpenFolders, open)
+}
+
+// SetMuted mutes a channel, or without one a whole server, or ends that.
+func (m *Model) SetMuted(_ ggui.UI, guild, channel backend.ID, mute backend.Mute) {
+	m.do("That did not work", func(ctx context.Context, s backend.Session) error {
+		return s.SetMuted(ctx, guild, channel, mute)
+	}, nil)
+}
+
+// muteEntries are what a menu offers to mute something, or to end that.
+func muteEntries(what string, muted bool, set func(ggui.UI, backend.Mute)) []ui.MenuEntry {
+	if muted {
+		return []ui.MenuEntry{ui.MenuItem("Unmute "+what, func(u ggui.UI) { set(u, backend.Mute{}) }).Leading(lucide.Bell.Icon().Size(16))}
+	}
+	var times []ui.MenuEntry
+	for _, t := range []struct {
+		label string
+		d     time.Duration
+	}{
+		{"For 15 Minutes", 15 * time.Minute}, {"For 1 Hour", time.Hour}, {"For 3 Hours", 3 * time.Hour},
+		{"For 8 Hours", 8 * time.Hour}, {"For 24 Hours", 24 * time.Hour}, {"Until I Turn It Back On", 0},
+	} {
+		times = append(times, ui.MenuItem(t.label, func(u ggui.UI) { set(u, backend.Mute{On: true, For: t.d}) }))
+	}
+	return []ui.MenuEntry{ui.Submenu("Mute "+what, times...).Leading(lucide.BellOff.Icon().Size(16))}
+}
+
+// muteButton is the header's menu that mutes the shown channel.
+func muteButton(m *Model) ggui.Widget {
+	type state struct {
+		id, guild backend.ID
+		muted     bool
+	}
+	cur := ggui.Map(m.Current, func(c backend.Channel) state {
+		if c.Kind == backend.KindThread {
+			// A thread is muted another way, which the client lacks.
+			return state{}
+		}
+		return state{c.ID, c.GuildID, c.Muted}
+	})
+	return ggui.View(cur, func(s state) ggui.Widget {
+		if !s.id.Valid() {
+			return ggui.Empty()
+		}
+		icon, name := lucide.Bell, "Mute Channel"
+		if s.muted {
+			icon, name = lucide.BellOff, "Unmute Channel"
+		}
+		entries := muteEntries("Channel", s.muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })
+		if s.muted {
+			return ui.Tooltip(ui.ButtonWith(icon.Icon().Size(18), func(u ggui.UI) { m.SetMuted(u, s.guild, s.id, backend.Mute{}) }).
+				Ghost().Size(ui.ButtonIconSmall).Name(name), name)
+		}
+		menu := ui.MenuWith(icon.Icon().Size(18), entries...).Name(name)
+		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		return ui.Tooltip(menu, name)
+	})
+}
+
+// guildRail is the column of servers on the window's left edge.
+func guildRail(m *Model) ggui.Widget {
+	guilds := widget.EachKeyed(ggui.Map(m.Guilds, railEntries), railEntry.key,
+		func(_ ggui.Build, key string, e ggui.Source[railEntry]) ggui.Widget {
+			return ggui.View(e, func(e railEntry) ggui.Widget {
+				if e.folder.ID == 0 {
+					return guildEntry(m, e.guilds[0])
+				}
+				return folderEntry(m, e)
+			})
+		},
+	).Gap(8)
+	homeSelected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == backend.Home })
+	homeButton := ui.Tooltip(
+		ui.ButtonWith(
+			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(24))).Size(guildIconSize, guildIconSize),
+			func(u ggui.UI) { m.SelectGuild(u, backend.Home) },
+		).Secondary().Pad(0).Radius(16).Name("Direct Messages").BindSelected(homeSelected),
+		"Direct Messages",
+	).Side(widget.PopupRight)
+	home := widget.Row(
+		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(8),
+		ggui.View(m.HomeUnread, func(n int) ggui.Widget { return railBadge(homeButton, n) }),
+	).Gap(4)
+	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, 20)
+	return widget.Box(
+		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds).Gap(8), 12, 0)),
+	).Width(railWidth).Fill(theme.Sidebar)
+}
+
+// guildEntry is a server's icon, with its marks and its menu.
+func guildEntry(m *Model, g backend.Guild) ggui.Widget {
+	selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == g.ID })
+	icon := picture(g.IconURL, g.Name, guildIconSize, 16)
+	button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, g.ID) }).
+		Ghost().Pad(0).Radius(16).Name(g.Name).BindSelected(selected)
+	tip := g.Name
+	if g.Muted {
+		tip += " (muted)"
+	}
+	entry := railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions)
+	return widget.Row(
+		pillFor(selected, g.Unread),
+		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
+			return muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })
+		}),
+	).Gap(4)
+}
+
+// pillFor is the mark beside an entry whose unread state is settled.
+func pillFor(selected ggui.Source[bool], unread bool) ggui.Widget {
+	return widget.Box(railPill(selected, ggui.Map(selected, func(bool) bool { return unread }))).Width(8)
+}
+
+// folderEntry is a folder: a button that opens it, and once open its
+// servers under it, on a ground of their own.
+func folderEntry(m *Model, e railEntry) ggui.Widget {
+	name := e.folder.Name
+	if name == "" {
+		name = "Folder"
+	}
+	var tint color.Color = theme.Primary
+	if e.folder.Color != 0 {
+		tint = rgb(e.folder.Color)
+	}
+	open := ggui.Map(m.OpenFolders, func(ids []int64) bool { return slices.Contains(ids, e.folder.ID) })
+	holdsShown := ggui.Map(m.Guild, func(cur backend.ID) bool {
+		return slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.ID == cur })
+	})
+	unread, mentions := false, 0
+	for _, g := range e.guilds {
+		unread = unread || g.Unread
+		mentions += g.Mentions
+	}
+	button := func(content ggui.Widget) ggui.Widget {
+		return ui.Tooltip(
+			ui.ButtonWith(widget.Box(widget.Center(content)).Size(guildIconSize, guildIconSize), func(u ggui.UI) { m.ToggleFolder(u, e.folder.ID) }).
+				Secondary().Pad(0).Radius(16).Name(name),
+			name,
+		).Side(widget.PopupRight)
+	}
+	return ggui.View(open, func(open bool) ggui.Widget {
+		if open {
+			rows := []ggui.Widget{widget.Row(widget.EmptyBox().Width(8), button(lucide.FolderOpen.Icon().Size(22).Color(tint))).Gap(4)}
+			for _, g := range e.guilds {
+				rows = append(rows, guildEntry(m, g))
+			}
+			return widget.Box(widget.Column(rows...).Gap(8)).Radius(16).Fill(theme.Muted)
+		}
+		mark := pillFor(holdsShown, unread)
+		if !slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.IconURL != "" }) {
+			// Initials cannot be read that small.
+			return widget.Row(mark, railBadge(button(lucide.Folder.Icon().Size(22).Color(tint)), mentions)).Gap(4)
+		}
+		// Closed, it shows the first four of its servers, small.
+		var lines []ggui.Widget
+		for pair := range slices.Chunk(e.guilds[:min(len(e.guilds), 4)], 2) {
+			var small []ggui.Widget
+			for _, g := range pair {
+				small = append(small, picture(g.IconURL, g.Name, 17, 6))
+			}
+			lines = append(lines, widget.Row(small...).Gap(3))
+		}
+		return widget.Row(
+			mark,
+			railBadge(button(widget.Column(lines...).Gap(3)), mentions),
+		).Gap(4)
+	})
+}

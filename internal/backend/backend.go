@@ -80,13 +80,33 @@ func (l MemberList) Equal(o MemberList) bool {
 	return l.Online == o.Online && l.Total == o.Total && slices.Equal(l.Rows, o.Rows)
 }
 
+// Folder is a group the user keeps servers in. The zero ID is no folder.
+type Folder struct {
+	ID   int64
+	Name string
+	// Color is 0xRRGGBB, or 0 for none.
+	Color uint32
+}
+
+// Mute is a change of whether a server or a channel is muted.
+type Mute struct {
+	On bool
+	// For is how long, or 0 for good.
+	For time.Duration
+}
+
 // Guild is a server.
 type Guild struct {
 	ID      ID
 	Name    string
 	IconURL string
+	// Folder is the one it is kept in. The servers of a folder follow one
+	// another.
+	Folder Folder
+	// Muted is true while the account has muted the server.
+	Muted bool
 	// Unread is true while some channel of the guild is, and Mentions
-	// adds up theirs.
+	// adds up theirs. A muted one is unread only for its mentions.
 	Unread   bool
 	Mentions int
 }
@@ -140,6 +160,8 @@ type Channel struct {
 	IconURL string
 	// Status is how the other account of a direct message is doing.
 	Status Status
+	// Muted is true while the account has muted the channel itself.
+	Muted bool
 	// Joined is whether the account is in a thread.
 	Joined bool
 	// Unread is true while the channel holds a message the account has
@@ -479,6 +501,9 @@ type Session interface {
 	// JoinThread puts the account in a thread, or takes it out, which
 	// also ends its listing.
 	JoinThread(ctx context.Context, id ID, join bool) error
+	// SetMuted mutes a channel, or without one a whole guild, or ends
+	// that. The change arrives as a GuildsChanged.
+	SetMuted(ctx context.Context, guild, channel ID, m Mute) error
 	// ChannelName is the name of a channel or thread, or "" if the
 	// session does not know it.
 	ChannelName(channel ID) string

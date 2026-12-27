@@ -86,6 +86,8 @@ type Model struct {
 	Conn   *ggui.StateValue[backend.ConnState]
 	Guilds *ggui.StateValue[[]backend.Guild]
 	Guild  *ggui.StateValue[backend.ID]
+	// OpenFolders are the folders of servers that are open.
+	OpenFolders *ggui.StateValue[[]int64]
 	// HomeUnread counts the unread messages of the direct messages.
 	HomeUnread *ggui.StateValue[int]
 	Channels   *ggui.StateValue[[]backend.Channel]
@@ -202,6 +204,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.ShowSearch = ggui.State(false)
 	m.SearchDraft = ggui.State("")
 	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
+	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
 	m.FriendDraft = ggui.State("")
