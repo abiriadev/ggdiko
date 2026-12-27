@@ -74,6 +74,7 @@ const goodToken = "good-token"
 func start(t *testing.T, stored string, size ggui.Size) *harness {
 	t.Helper()
 	h := &harness{t: t, s: fake.Demo(demoNow), tokens: &memTokens{}}
+	h.s.SetClock(func() time.Time { return demoNow })
 	if stored != "" {
 		h.tokens.Set(context.Background(), tokenKey, stored)
 	}
@@ -321,4 +322,34 @@ func TestLogout(t *testing.T) {
 	if n := len(h.p.Read(h.m.Guilds)); n != 0 {
 		t.Fatalf("guilds after signing out = %d", n)
 	}
+}
+
+// Scrolling up to the first loaded message brings the page before it, and
+// only that one: the list keeps its place rather than staying at its start,
+// where it would ask for page after page.
+func TestScrollingUpLoadsHistory(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("한글 서버")
+	h.wait("the long channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	h.p.Frame()
+	list, ok := h.p.Find("Messages")
+	if !ok {
+		t.Fatal("no message list")
+	}
+	// Wheel up until the list is at its start.
+	for i := 0; i < 400 && len(h.p.Read(h.m.Messages)) == pageSize; i++ {
+		h.p.Scroll(list.Rect.Center(), ggui.Pt(0, 3))
+	}
+	h.wait("the second page", func() bool { return len(h.p.Read(h.m.Messages)) == 2*pageSize })
+	h.p.Frame()
+	h.p.Frame()
+	// One page came, not all of them: the list did not stay at its start.
+	time.Sleep(50 * time.Millisecond)
+	h.p.Frame()
+	if n := len(h.p.Read(h.m.Messages)); n != 2*pageSize {
+		t.Fatalf("messages = %d after one scroll to the start, want %d", n, 2*pageSize)
+	}
+	h.shot("history-loaded", desktop)
 }

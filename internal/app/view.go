@@ -19,6 +19,8 @@ const (
 	channelsWidth = 240
 	headerHeight  = 48
 	guildIconSize = 48
+	// composerMaxHeight is where the composer stops growing and scrolls.
+	composerMaxHeight = 240
 )
 
 // Root is the window's content: the login screen until a session is up,
@@ -229,9 +231,13 @@ func connBadge(m *Model) ggui.Widget {
 func composer(m *Model) ggui.Widget {
 	// The field is built again for each channel, which names it in its
 	// placeholder; its key hands the focus on to the new one.
+	//
+	// It is a bare editor in a box of our own, not a ui.TextField, which
+	// as a multiline field is never less than four lines tall: a composer
+	// is one line that grows with what is typed.
 	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
 	field := ggui.View(name, func(name string) ggui.Widget {
-		return ui.TextField(m.Draft).Multiline().Name("Message").Key("composer").
+		return widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Placeholder("Message #" + name).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
@@ -245,15 +251,16 @@ func composer(m *Model) ggui.Widget {
 	})
 	empty := ggui.Map(m.Draft, func(s string) bool { return isBlank(s) })
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
-	return widget.Box(widget.Column(
+	box := widget.Box(widget.Row(
+		widget.Expanded(widget.Box(field).Pad(6, 0).MaxHeight(composerMaxHeight)),
+		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(16), m.Send).Ghost().Name("Send").BindDisabled(empty),
+	).Gap(8).Align(widget.AlignEnd)).Pad(6, 6, 6, 14).Radius(10).Fill(theme.Muted)
+	return widget.Padding(widget.Column(
 		ggui.If(failed, func() ggui.Widget {
 			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)
 		}),
-		widget.Row(
-			widget.Expanded(field),
-			ui.ButtonWith(lucide.SendHorizontal.Icon().Size(16), m.Send).Name("Send").BindDisabled(empty),
-		).Gap(8).Align(widget.AlignEnd),
-	).Gap(6).Stretch()).Pad(0, 16, 16, 16)
+		box,
+	).Gap(6).Stretch(), 0, 16, 16, 16)
 }
 
 func isBlank(s string) bool {

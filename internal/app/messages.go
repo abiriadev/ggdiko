@@ -65,6 +65,7 @@ func messageList(m *Model) ggui.Widget {
 		}
 		rows := map[backend.ID]built{}
 		beginning := beginningRow(m)
+		end := widget.EmptyBox().Height(16)
 		entries := ggui.Derived(func(r ggui.Read) []chat.MessageEntry {
 			msgs := r.Get(m.Messages)
 			atStart := r.Get(m.History).AtStart
@@ -87,6 +88,8 @@ func messageList(m *Model) ggui.Widget {
 				out = append(out, chat.MessageEntry{ID: msg.ID.String(), Content: row.row})
 			}
 			rows = live
+			// Air between the last message and the composer.
+			out = append(out, chat.MessageEntry{ID: "end", Content: end})
 			return out
 		})
 
@@ -189,7 +192,7 @@ func messageText(msg backend.Message) ggui.Widget {
 			spans = append(spans, widget.Span(text[:loc[0]]))
 		}
 		url := trimLink(text[loc[0]:loc[1]])
-		spans = append(spans, widget.Span(url).Color(theme.Primary).OnTap(func() { _ = platform.OpenURL(url) }))
+		spans = append(spans, widget.Span(url).Color(linkColor).OnTap(func() { _ = platform.OpenURL(url) }))
 		text = text[loc[0]+len(url):]
 	}
 	if !msg.Edited.IsZero() {
