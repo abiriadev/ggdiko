@@ -298,6 +298,17 @@ func connBadge(m *Model) ggui.Widget {
 }
 
 func composer(m *Model) ggui.Widget {
+	return ggui.Component(func(b ggui.Build) ggui.Widget {
+		// Typing in the composer is told to the channel.
+		b.Watch(m.Draft, func(u ggui.UI, _ string) ggui.Cleanup {
+			m.NoteTyping(u)
+			return nil
+		})
+		return composerView(m)
+	})
+}
+
+func composerView(m *Model) ggui.Widget {
 	// The field is built again for each channel, which names it in its
 	// placeholder; its key hands the focus on to the new one.
 	//
@@ -355,7 +366,12 @@ func composer(m *Model) ggui.Widget {
 		}),
 		composeBar(m),
 		box,
-	).Gap(6).Stretch(), 0, 16, 16, 16)
+		// The line is always there, so the composer does not jump when
+		// someone starts typing.
+		widget.Box(
+			widget.Align(widget.TextOf(ggui.Map(m.Typing, typingLine)).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()).Left(),
+		).Height(16).Pad(0, 4),
+	).Gap(4).Stretch(), 0, 16, 4, 16)
 }
 
 // composeBar says what the draft is, above the composer, while it is an

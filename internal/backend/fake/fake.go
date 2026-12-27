@@ -28,6 +28,8 @@ type Session struct {
 	now      func() time.Time
 	closed   bool
 
+	// TypingCalls counts the calls of Typing.
+	TypingCalls int
 	// SendErr, when set, is what Send returns.
 	SendErr error
 	// Delay is how long Messages and Send take.
@@ -407,6 +409,25 @@ func (s *Session) react(ctx context.Context, channel, id backend.ID, emoji backe
 	}
 	s.emit(backend.MessageUpdated{Message: out})
 	return nil
+}
+
+// Typed announces that who began typing in a channel.
+func (s *Session) Typed(channel backend.ID, who backend.User) {
+	s.emit(backend.TypingStarted{ChannelID: channel, User: who})
+}
+
+func (s *Session) Typing(ctx context.Context, channel backend.ID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.TypingCalls++
+	return nil
+}
+
+// TypingCount is how often Typing was called.
+func (s *Session) TypingCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.TypingCalls
 }
 
 func (s *Session) Subscribe(fn func(backend.Event)) func() {

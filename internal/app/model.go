@@ -86,6 +86,9 @@ type Model struct {
 	History    *ggui.StateValue[History]
 	Draft      *ggui.StateValue[string]
 	SendErr    *ggui.StateValue[string]
+	// Typing names who is typing in the shown channel, the earliest
+	// first.
+	Typing *ggui.StateValue[[]string]
 	// Replying is the message the draft answers, and Editing the one it
 	// rewrites; either has a zero ID when there is none, and at most one
 	// has not.
@@ -101,6 +104,11 @@ type Model struct {
 	lastChannel map[backend.ID]backend.ID // by guild
 	// placed is true once the session has been given its first screen.
 	placed bool
+	// typers are who is typing, by channel and account.
+	typers map[backend.ID]map[backend.ID]typer
+	// typed is when the session was last told the account is typing, by
+	// channel.
+	typed map[backend.ID]time.Time
 	// self is the account's ID, for code with no UI handle to read Me.
 	self backend.ID
 	// stashed is the draft set aside while a message is edited.
@@ -127,6 +135,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		History:    ggui.State(History{}),
 		Draft:      ggui.State(""),
 		SendErr:    ggui.State(""),
+		Typing:     ggui.State([]string(nil)).WithEqual(slices.Equal[[]string]),
 		Replying:   ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 		Editing:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 	}
@@ -146,6 +155,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 func (m *Model) reset() {
 	m.logs = map[backend.ID]*channelLog{}
 	m.lastChannel = map[backend.ID]backend.ID{}
+	m.typers = map[backend.ID]map[backend.ID]typer{}
+	m.typed = map[backend.ID]time.Time{}
 	m.placed = false
 }
 
@@ -283,6 +294,7 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.SendErr, "")
 	u.Set(m.Replying, backend.Message{})
 	u.Set(m.Editing, backend.Message{})
+	u.Set(m.Typing, nil)
 	m.stashed = ""
 }
 
@@ -299,6 +311,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		if u.Peek(m.Channel) == ev.Message.ChannelID {
 			m.markRead(u)
 		}
+		// A message ends its author's typing.
+		m.stopTyping(u, ev.Message.ChannelID, ev.Message.Author.ID)
 	case backend.MessageUpdated:
 		m.edit(u, ev.Message.ChannelID, func(msgs []backend.Message) []backend.Message {
 			i := slices.IndexFunc(msgs, func(x backend.Message) bool { return x.ID == ev.Message.ID })
@@ -326,6 +340,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		})
 	case backend.GuildsChanged:
 		m.refreshGuilds(u)
+	case backend.TypingStarted:
+		m.startTyping(u, ev.ChannelID, ev.User)
 	case backend.ReadChanged:
 		m.refreshRead(u)
 	case backend.ConnChanged:
@@ -475,6 +491,7 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 		return
 	}
 	m.lastChannel[u.Peek(m.Guild)] = id
+	m.publishTyping(u)
 	log := m.log(id)
 	u.Set(m.Messages, log.msgs)
 	u.Set(m.History, log.hist)
@@ -577,6 +594,8 @@ func (m *Model) Send(u ggui.UI) {
 		return
 	}
 	s := m.session
+	// The next key typed tells the channel again.
+	delete(m.typed, id)
 	replying := u.Peek(m.Replying)
 	u.Set(m.Replying, backend.Message{})
 	m.nonce++
@@ -750,4 +769,118 @@ func (m *Model) ToggleReaction(u ggui.UI, msg backend.Message, emoji backend.Emo
 			u.Set(m.SendErr, "Reaction not sent: "+err.Error())
 		}
 	})
+}
+
+// typer is someone typing in a channel.
+type typer struct {
+	name string
+	// since orders the typers; until is when the typing lapses.
+	since, until time.Time
+}
+
+const (
+	// typingLasts is how long a typing event holds without another.
+	typingLasts = 10 * time.Second
+	// typingEvery is how often the account's own typing is told again.
+	typingEvery = 8 * time.Second
+)
+
+func (m *Model) startTyping(u ggui.UI, channel backend.ID, who backend.User) {
+	if who.ID == m.self {
+		return
+	}
+	now := m.Now()
+	in := m.typers[channel]
+	if in == nil {
+		in = map[backend.ID]typer{}
+		m.typers[channel] = in
+	}
+	t := in[who.ID]
+	if t.since.IsZero() {
+		t.since = now
+	}
+	t.name, t.until = who.Name, now.Add(typingLasts)
+	in[who.ID] = t
+	m.publishTyping(u)
+	// Look again once it has lapsed, unless it was renewed by then.
+	port, s := m.port, m.session
+	time.AfterFunc(typingLasts+100*time.Millisecond, func() {
+		port.Post(func(u ggui.UI) {
+			if m.session == s {
+				m.publishTyping(u)
+			}
+		})
+	})
+}
+
+func (m *Model) stopTyping(u ggui.UI, channel, who backend.ID) {
+	if _, ok := m.typers[channel][who]; ok {
+		delete(m.typers[channel], who)
+		m.publishTyping(u)
+	}
+}
+
+// publishTyping drops the typing that has lapsed and shows the shown
+// channel's.
+func (m *Model) publishTyping(u ggui.UI) {
+	now := m.Now()
+	for _, in := range m.typers {
+		for id, t := range in {
+			if !now.Before(t.until) {
+				delete(in, id)
+			}
+		}
+	}
+	in := m.typers[u.Peek(m.Channel)]
+	typing := make([]typer, 0, len(in))
+	for _, t := range in {
+		typing = append(typing, t)
+	}
+	slices.SortFunc(typing, func(a, b typer) int {
+		if c := a.since.Compare(b.since); c != 0 {
+			return c
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	names := make([]string, len(typing))
+	for i, t := range typing {
+		names[i] = t.name
+	}
+	u.Set(m.Typing, names)
+}
+
+// NoteTyping tells the shown channel the account is typing, at most once
+// in a while. Call it when the draft changes.
+func (m *Model) NoteTyping(u ggui.UI) {
+	id := u.Peek(m.Channel)
+	if m.session == nil || !id.Valid() || isBlank(u.Peek(m.Draft)) || u.Peek(m.Editing).ID.Valid() {
+		return
+	}
+	now := m.Now()
+	if last, ok := m.typed[id]; ok && now.Sub(last) < typingEvery {
+		return
+	}
+	m.typed[id] = now
+	s := m.session
+	u.Async(id, func(ctx context.Context, id backend.ID) (struct{}, error) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return struct{}{}, s.Typing(ctx, id)
+	}, func(ggui.UI, struct{}, error) {})
+}
+
+// typingLine says who is typing: "A is typing...", "A and B are
+// typing...", or for a crowd that several people are.
+func typingLine(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0] + " is typing..."
+	case 2:
+		return names[0] + " and " + names[1] + " are typing..."
+	case 3:
+		return names[0] + ", " + names[1] + " and " + names[2] + " are typing..."
+	}
+	return "Several people are typing..."
 }

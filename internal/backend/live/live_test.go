@@ -104,6 +104,11 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 		writeJSON(w, msg)
 		m.dispatch("MESSAGE_CREATE", msg)
 	})
+	mux.HandleFunc("POST /api/v9/channels/{id}/typing", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		m.reactions <- "typing " + r.PathValue("id")
+		w.WriteHeader(http.StatusNoContent)
+	})
 	// A reaction of the account's: PUT adds it, DELETE takes it back.
 	reaction := func(w http.ResponseWriter, r *http.Request) {
 		m.note(r)
@@ -739,5 +744,46 @@ func TestReactions(t *testing.T) {
 	}
 	if got := next("the removal").Reactions; len(got) != 1 {
 		t.Fatalf("after taking it back = %+v", got)
+	}
+}
+
+func TestTyping(t *testing.T) {
+	m, s := connectMock(t)
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+	typist := func() backend.TypingStarted {
+		t.Helper()
+		for {
+			select {
+			case ev := <-events:
+				if typing, ok := ev.(backend.TypingStarted); ok {
+					return typing
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("no typing event")
+			}
+		}
+	}
+	// In a guild the event names the member, by nickname.
+	m.dispatch("TYPING_START", map[string]any{
+		"channel_id": textID, "guild_id": guildID, "user_id": "101", "timestamp": 1798372800,
+		"member": map[string]any{"nick": "Mar", "roles": []string{}, "user": map[string]any{"id": "101", "username": "marlow"}},
+	})
+	if got := typist(); got.ChannelID != 1002 || got.User.ID != 101 || got.User.Name != "Mar" {
+		t.Fatalf("typing in a guild = %+v", got)
+	}
+	// In a direct message the channel's recipients name the typist; the
+	// account's own typing is not announced.
+	m.dispatch("TYPING_START", map[string]any{"channel_id": "3001", "user_id": meID, "timestamp": 1798372800})
+	m.dispatch("TYPING_START", map[string]any{"channel_id": "3001", "user_id": "101", "timestamp": 1798372800})
+	if got := typist(); got.ChannelID != 3001 || got.User.Name != "Marlow" {
+		t.Fatalf("typing in a direct message = %+v", got)
+	}
+
+	if err := s.Typing(context.Background(), 1002); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-m.reactions; got != "typing "+textID {
+		t.Fatalf("request = %q", got)
 	}
 }

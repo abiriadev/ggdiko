@@ -710,3 +710,64 @@ func TestReactions(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { h.m.ToggleReaction(u, last(), eyes) })
 	h.wait("the failure", func() bool { return h.p.Read(h.m.SendErr) != "" })
 }
+
+func TestTypingIndicator(t *testing.T) {
+	h := ready(t, desktop)
+	now := demoNow
+	h.p.Do(func(ggui.UI) { h.m.Now = func() time.Time { return now } })
+	typing := func() string { return typingLine(h.p.Read(h.m.Typing)) }
+
+	h.s.Typed(fake.DemoGeneral, fake.DemoFriend)
+	h.wait("Marlow typing", func() bool { return typing() == "Marlow is typing..." })
+	h.shot("typing", desktop)
+	h.p.Do(func(ggui.UI) { now = now.Add(time.Second) })
+	h.s.Typed(fake.DemoGeneral, fake.DemoBot)
+	h.wait("two typing", func() bool { return typing() == "Marlow and Clyde are typing..." })
+
+	// Typing elsewhere is not shown here, but is there.
+	h.s.Typed(fake.DemoRandom, fake.DemoFriend)
+	h.p.Tap("random")
+	h.wait("typing in #random", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoRandom && typing() == "Marlow is typing..."
+	})
+	h.p.Tap("general")
+	h.wait("back in #general", func() bool { return typing() == "Marlow and Clyde are typing..." })
+
+	// A message ends its author's typing; time ends the rest.
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "done"})
+	h.wait("one typing", func() bool { return typing() == "Clyde is typing..." })
+	h.p.Do(func(u ggui.UI) {
+		now = now.Add(typingLasts)
+		h.m.publishTyping(u)
+	})
+	if got := typing(); got != "" {
+		t.Fatalf("typing after it lapsed = %q", got)
+	}
+
+	// The account's own typing is told once in a while, and again after
+	// a message is sent.
+	h.p.Set(h.m.Draft, "h")
+	h.p.Set(h.m.Draft, "he")
+	h.wait("the first notice", func() bool { return h.s.TypingCount() == 1 })
+	h.p.Do(func(ggui.UI) { now = now.Add(typingEvery) })
+	h.p.Set(h.m.Draft, "hel")
+	h.wait("the second notice", func() bool { return h.s.TypingCount() == 2 })
+	h.p.Tap("Send")
+	h.wait("the message", func() bool { return h.p.Read(h.m.Draft) == "" })
+	h.p.Set(h.m.Draft, "again")
+	h.wait("a notice for the next message", func() bool { return h.s.TypingCount() == 3 })
+}
+
+func TestTypingLine(t *testing.T) {
+	for want, names := range map[string][]string{
+		"":                             nil,
+		"a is typing...":               {"a"},
+		"a and b are typing...":        {"a", "b"},
+		"a, b and c are typing...":     {"a", "b", "c"},
+		"Several people are typing...": {"a", "b", "c", "d"},
+	} {
+		if got := typingLine(names); got != want {
+			t.Errorf("typingLine(%v) = %q, want %q", names, got, want)
+		}
+	}
+}

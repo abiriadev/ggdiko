@@ -122,6 +122,10 @@ func (s *Session) handle(ev any) {
 		} else if ev.Author.ID.IsValid() {
 			s.emit(backend.MessageUpdated{Message: s.message(ev.Message)})
 		}
+	case *gateway.TypingStartEvent:
+		if who, ok := s.typist(ev); ok {
+			s.emit(backend.TypingStarted{ChannelID: backend.ID(ev.ChannelID), User: who})
+		}
 	case *gateway.MessageReactionAddEvent:
 		s.reacted(ev.ChannelID, ev.MessageID)
 	case *gateway.MessageReactionRemoveEvent:
@@ -463,6 +467,34 @@ func (s *Session) React(ctx context.Context, channel, message backend.ID, emoji 
 
 func (s *Session) Unreact(ctx context.Context, channel, message backend.ID, emoji backend.Emoji) error {
 	return s.state.Client.WithContext(ctx).Unreact(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji))
+}
+
+// typist is who a typing event is about, if it is someone else the
+// session can name.
+func (s *Session) typist(ev *gateway.TypingStartEvent) (backend.User, bool) {
+	if backend.ID(ev.UserID) == s.me.ID {
+		return backend.User{}, false
+	}
+	if ev.Member != nil && ev.Member.User.ID.IsValid() {
+		who := s.user(ev.Member.User, ev.GuildID)
+		if ev.Member.Nick != "" {
+			who.Name = ev.Member.Nick
+		}
+		return who, true
+	}
+	// A direct message names no member: the channel's recipients do.
+	if ch, err := s.state.Cabinet.Channel(ev.ChannelID); err == nil {
+		for _, u := range ch.DMRecipients {
+			if u.ID == ev.UserID {
+				return s.user(u, 0), true
+			}
+		}
+	}
+	return backend.User{}, false
+}
+
+func (s *Session) Typing(ctx context.Context, channel backend.ID) error {
+	return s.state.Client.WithContext(ctx).Typing(discord.ChannelID(channel))
 }
 
 func (s *Session) Delete(ctx context.Context, channel, message backend.ID) error {

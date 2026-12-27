@@ -290,6 +290,13 @@ type MessageUpdated struct{ Message Message }
 // MessageDeleted is a message taken away.
 type MessageDeleted struct{ ChannelID, ID ID }
 
+// TypingStarted says someone began typing in a channel. Nothing says they
+// stopped: it lapses after about ten seconds, or with their message.
+type TypingStarted struct {
+	ChannelID ID
+	User      User
+}
+
 // GuildsChanged says Guilds or some guild's Channels differ from before.
 type GuildsChanged struct{}
 
@@ -316,6 +323,7 @@ func (MessageUpdated) event() {}
 func (MessageDeleted) event() {}
 func (GuildsChanged) event()  {}
 func (ReadChanged) event()    {}
+func (TypingStarted) event()  {}
 func (ConnChanged) event()    {}
 
 // ErrBadToken is what a Connector returns when Discord refuses the token.
@@ -348,6 +356,9 @@ type Session interface {
 	// it back. The change also arrives as a MessageUpdated.
 	React(ctx context.Context, channel, message ID, emoji Emoji) error
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
+	// Typing tells a channel the account is typing in it, for about ten
+	// seconds.
+	Typing(ctx context.Context, channel ID) error
 	// MarkRead records that the account has read a channel up to a
 	// message. It does not block: Discord is told in the background.
 	MarkRead(channel, message ID)
