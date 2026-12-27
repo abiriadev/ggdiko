@@ -17,7 +17,6 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/dev/uitest"
 	"github.com/ironpark/ggui/fonts/gofont"
-	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/keychain"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -148,11 +147,12 @@ func (h *harness) shot(name string, size ggui.Size) {
 		h.t.Fatal(err)
 	}
 	h.p.Frame()
-	// The window paints the theme's background behind the widgets; a bare
-	// probe has none.
+	// The window clears to the background ggui finds in the tree; a bare
+	// probe has none. Asked of ggui rather than of the theme, so that a
+	// picture shows what the window does.
 	img := ggfx.NewImage(int(size.W), int(size.H))
 	defer img.Deallocate()
-	img.Fill(Theme(h.p.Read(h.m.ThemeMode) != theme.ModeLight, 1).Bg)
+	img.Fill(h.p.SurfaceEnv().Background())
 	h.p.Resize(size)
 	h.p.Draw(img)
 	out := image.NewRGBA(img.Bounds())

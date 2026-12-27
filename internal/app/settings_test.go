@@ -35,6 +35,19 @@ func TestSettingsAreKept(t *testing.T) {
 	}
 }
 
+// The window is cleared to the theme's background, with the settings kept
+// in a file as they are in the real client.
+func TestWindowBackground(t *testing.T) {
+	h := startWith(t, goodToken, filepath.Join(t.TempDir(), "settings.json"), desktop)
+	for _, mode := range []theme.Mode{theme.ModeDark, theme.ModeLight, theme.ModeDark} {
+		h.p.Set(h.m.ThemeMode, mode)
+		h.p.Frame()
+		if got, want := h.p.SurfaceEnv().Background(), Theme(mode == theme.ModeDark, 1).Bg; got != want {
+			t.Errorf("%s: the window's background is %v, want %v", mode, got, want)
+		}
+	}
+}
+
 func TestOddSettingsAreFixed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	for _, text := range []string{`{"theme":"pink","text_scale":90}`, `not json`} {

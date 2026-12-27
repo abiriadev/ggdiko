@@ -24,19 +24,7 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 				slog.Warn("reading the settings", "err", err)
 			}
 		}
-		// Before the watch: it would keep the defaults over what was read.
 		ggui.RunAction(func(u ggui.UI) { m.UsePrefs(u, saved) })
-		if prefs != "" {
-			b.Watch(m.Prefs(), func(_ ggui.UI, now Prefs) ggui.Cleanup {
-				if !now.equal(saved) {
-					saved = now
-					if err := SavePrefs(prefs, now); err != nil {
-						slog.Warn("saving the settings", "err", err)
-					}
-				}
-				return nil
-			})
-		}
 		if setup != nil {
 			setup(m)
 		}
@@ -44,6 +32,22 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 		look := ggui.Combine3(m.ThemeMode, ggui.SystemDark(), m.TextScale, func(mode theme.Mode, system bool, scale float64) *theme.Theme {
 			return Theme(mode.Dark(system), scale)
 		})
-		return provideLook(look, Root(m))
+		return provideLook(look, ggui.Component(func(b ggui.Build) ggui.Widget {
+			// Watched here, under the theme: ggui takes the window's
+			// background from the theme only where no component above it
+			// watches anything, and leaves the window white otherwise.
+			if prefs != "" {
+				b.Watch(m.Prefs(), func(_ ggui.UI, now Prefs) ggui.Cleanup {
+					if !now.equal(saved) {
+						saved = now
+						if err := SavePrefs(prefs, now); err != nil {
+							slog.Warn("saving the settings", "err", err)
+						}
+					}
+					return nil
+				})
+			}
+			return Root(m)
+		}))
 	})
 }
