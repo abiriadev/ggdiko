@@ -26,13 +26,15 @@ func newState(token string) *ningen.State {
 	// As the web client does, name no status: Discord then shows the one
 	// in the account's settings. Without this the session shows offline.
 	id.Presence = &gateway.UpdatePresenceCommand{Status: "unknown", Activities: []discord.Activity{}}
-	// What ningen.New asks of the gateway, less DedupeUserObjects and
-	// PrioritizedReadyPayload: with those Discord sends the accounts of
-	// a direct message apart from it, by ID, where arikawa does not look,
-	// and a group loses its members and so its name.
+	// What ningen.New asks of the gateway, less what arikawa cannot read:
+	//   - DedupeUserObjects and PrioritizedReadyPayload send the accounts
+	//     of a direct message apart from it, by ID, and a group loses its
+	//     members and so its name.
+	//   - VersionedUserGuildSetttings wraps that list in an object. It is
+	//     then dropped, and nothing is muted until that changes. (The same
+	//     for VersionedReadStates is fine: ningen looks for the object.)
 	id.Capabilities = gateway.LazyUserNotes | gateway.VersionedReadStates |
-		gateway.VersionedUserGuildSetttings | gateway.MultipleGuildExperimentPopulations |
-		gateway.NonChannelReadStates
+		gateway.MultipleGuildExperimentPopulations | gateway.NonChannelReadStates
 
 	codec := ws.NewCodec(gateway.OpUnmarshalers)
 	codec.Headers.Set("User-Agent", browserUserAgent())

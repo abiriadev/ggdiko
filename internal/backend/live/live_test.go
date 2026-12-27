@@ -20,6 +20,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/diamondburned/arikawa/v3/gateway"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
@@ -303,7 +305,18 @@ func (m *mockDiscord) gateway(w http.ResponseWriter, r *http.Request) {
 			m.mu.Lock()
 			m.conn = conn
 			m.mu.Unlock()
-			m.dispatch("READY", m.ready())
+			ready := m.ready()
+			// A client that asks for versioned lists gets them in an object.
+			caps, _ := id["capabilities"].(float64)
+			for bit, key := range map[gateway.Capabilities]string{
+				gateway.VersionedReadStates:         "read_state",
+				gateway.VersionedUserGuildSetttings: "user_guild_settings",
+			} {
+				if gateway.Capabilities(caps)&bit != 0 {
+					ready[key] = map[string]any{"entries": ready[key], "partial": false, "version": 1}
+				}
+			}
+			m.dispatch("READY", ready)
 		case 14: // subscribe to a guild's member list
 			var sub struct {
 				Channels map[string][][2]int `json:"channels"`
