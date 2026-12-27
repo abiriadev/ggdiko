@@ -119,14 +119,15 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 	})
 }
 
-// emojiButton is a button that opens the picker beside it. open, if not
+// pickerButton is a button that opens a picker beside it. open, if not
 // nil, follows whether it is open.
-func emojiButton(m *Model, face ggui.Widget, name string, open *ggui.StateValue[bool], pick func(ggui.UI, backend.Emoji)) *ui.PopoverWidget {
+func pickerButton[T any](m *Model, face ggui.Widget, name string, open *ggui.StateValue[bool],
+	picker func(*Model, func(ggui.UI, T)) ggui.Widget, pick func(ggui.UI, T)) *ui.PopoverWidget {
 	if open == nil {
 		open = ggui.State(false)
 	}
 	popover := ui.PopoverWith(face, ggui.If(open, func() ggui.Widget {
-		return emojiPicker(m, func(u ggui.UI, e backend.Emoji) {
+		return picker(m, func(u ggui.UI, e T) {
 			u.Set(open, false)
 			// On the client's own port: work begun from the picker's
 			// would be given up as the picker closes.

@@ -79,7 +79,7 @@ func messageCard(m *Model, msg backend.Message, show ggui.Action) ggui.Widget {
 		ui.Button("Jump", show).Outline().Size(ui.ButtonSmall).Name("Jump to message"),
 	).Gap(8).Align(widget.AlignCenter)
 	parts := []ggui.Widget{header}
-	if msg.Content != "" {
+	if msg.Content != "" && !justItsPicture(msg) {
 		parts = append(parts, messageBody(m, msg))
 	}
 	parts = append(parts, messageExtras(m, msg)...)

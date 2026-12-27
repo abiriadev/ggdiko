@@ -9,6 +9,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
 	"github.com/diamondburned/arikawa/v3/gateway"
+	"github.com/diamondburned/arikawa/v3/utils/handler"
 	"github.com/diamondburned/arikawa/v3/utils/httputil"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -26,6 +27,39 @@ func folderOf(folders []gateway.GuildFolder, id discord.GuildID) backend.Folder 
 }
 
 func (s *Session) guildMuted(id discord.GuildID) bool { return s.state.MutedState.Guild(id, false) }
+
+// keepOverrides makes up for how Discord says that a channel is no longer
+// muted: it leaves the channel out of the server's list, where ningen,
+// which adds what it is told to what it knows, would hold it muted still.
+// The channels that went missing are put back as not muted before ningen
+// sees the list.
+func (s *Session) keepOverrides() {
+	known := map[discord.GuildID][]discord.ChannelID{}
+	note := func(g gateway.UserGuildSetting) {
+		var ids []discord.ChannelID
+		for _, o := range g.ChannelOverrides {
+			ids = append(ids, o.ChannelID)
+		}
+		known[g.GuildID] = ids
+	}
+	s.state.PreHandler = handler.New()
+	// Synchronous handlers run one event at a time: known needs no lock.
+	s.state.PreHandler.AddSyncHandler(func(ev *gateway.ReadyEvent) {
+		clear(known)
+		for _, g := range ev.UserGuildSettings {
+			note(g)
+		}
+	})
+	s.state.PreHandler.AddSyncHandler(func(ev *gateway.UserGuildSettingsUpdateEvent) {
+		old := known[ev.GuildID]
+		note(ev.UserGuildSetting)
+		for _, id := range old {
+			if !slices.Contains(known[ev.GuildID], id) {
+				ev.ChannelOverrides = append(ev.ChannelOverrides, gateway.UserChannelOverride{ChannelID: id})
+			}
+		}
+	})
+}
 
 func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m backend.Mute) error {
 	setting := map[string]any{"muted": m.On}

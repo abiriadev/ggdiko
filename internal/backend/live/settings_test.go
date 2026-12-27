@@ -73,6 +73,13 @@ func TestSetMuted(t *testing.T) {
 	if !textChannel(s).Muted {
 		t.Error("the channel is not muted")
 	}
+	// A channel no longer muted is left out of the list.
+	heard[backend.GuildsChanged](t, s, func() {
+		m.dispatch("USER_GUILD_SETTINGS_UPDATE", map[string]any{"guild_id": guildID, "channel_overrides": []any{}})
+	})
+	if textChannel(s).Muted {
+		t.Error("the channel is muted still")
+	}
 }
 
 func TestFolders(t *testing.T) {

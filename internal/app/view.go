@@ -491,7 +491,9 @@ func composerView(m *Model) ggui.Widget {
 		ui.Tooltip(ui.ButtonWith(lucide.Paperclip.Icon().Size(16), m.ChooseFiles).Ghost().Size(ui.ButtonIconSmall).
 			Name("Attach files").BindDisabled(editing), "Attach files"),
 		widget.Expanded(widget.Box(field).Pad(6, 0).MaxHeight(composerMaxHeight)),
-		emojiButton(m, lucide.Sticker.Icon().Size(16), "Emoji", nil, m.InsertEmoji),
+		pickerButton(m, lucide.ImagePlay.Icon().Size(16), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
+		pickerButton(m, lucide.Sticker.Icon().Size(16), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
+		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(16), "Emoji", nil, emojiPicker, m.InsertEmoji),
 		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(16), m.Send).Ghost().Name("Send").BindDisabled(empty),
 	).Gap(8).Align(widget.AlignEnd)).Stretch()).Pad(6, 6, 6, 8).Radius(10).Fill(theme.Muted)
 	return widget.Padding(widget.Column(

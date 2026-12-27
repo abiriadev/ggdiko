@@ -306,6 +306,8 @@ type Outgoing struct {
 	ReplyTo ID
 	// Files are sent with the message as its attachments.
 	Files []Upload
+	// Sticker, when valid, is sent with the message. Files are not then.
+	Sticker ID
 }
 
 // Upload is a file to send with a message.
@@ -347,6 +349,7 @@ type Message struct {
 	// Reply is the message this one answers, if any.
 	Reply       Reply
 	Attachments []Attachment
+	Stickers    []Sticker
 	Embeds      []Embed
 	Reactions   []Reaction
 	// Thread is the thread that was started from this message, if any.
@@ -358,7 +361,7 @@ func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
 		m.Content == o.Content && m.System == o.System && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
-		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) &&
+		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.Equal(m.Reactions, o.Reactions)
 }
 
@@ -533,6 +536,10 @@ type Session interface {
 	OpenDM(ctx context.Context, user ID) (ID, error)
 	// Emojis are the custom emoji of a guild, none for Home.
 	Emojis(guild ID) []Emoji
+	// Stickers are the stickers of a guild, none for Home.
+	Stickers(ctx context.Context, guild ID) ([]Sticker, error)
+	// GIFs searches for GIFs, or with no query gives the popular ones.
+	GIFs(ctx context.Context, query string) ([]GIF, error)
 	// Members is a channel's member list as the session holds it now. It
 	// does not block: what Discord has yet to send arrives later, with a
 	// MembersChanged.

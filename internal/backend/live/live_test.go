@@ -87,8 +87,9 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 	mux.HandleFunc("POST /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		m.note(r)
 		var body struct {
-			Content   string `json:"content"`
-			Nonce     string `json:"nonce"`
+			Content   string   `json:"content"`
+			Nonce     string   `json:"nonce"`
+			Stickers  []string `json:"sticker_ids"`
 			Reference *struct {
 				MessageID string `json:"message_id"`
 			} `json:"message_reference"`
@@ -123,6 +124,11 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 		}
 		msg := m.add(meID, "juniper", body.Content)
 		msg["nonce"] = body.Nonce
+		var items []any
+		for _, id := range body.Stickers {
+			items = append(items, map[string]any{"id": id, "name": "still", "format_type": 1})
+		}
+		msg["sticker_items"] = items
 		if files != nil {
 			msg["attachments"] = files
 		}

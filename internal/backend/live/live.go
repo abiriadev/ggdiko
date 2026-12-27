@@ -58,6 +58,7 @@ func Connect(ctx context.Context, token string) (backend.Session, error) {
 		latest: map[discord.ChannelID]discord.MessageID{},
 		opened: map[discord.ChannelID]bool{},
 	}
+	s.keepOverrides()
 	// The handler is synchronous so that events reach subscribers in the
 	// order Discord sent them; subscribers only queue work.
 	s.state.AddSyncHandler(s.handle)
@@ -463,6 +464,13 @@ func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limi
 }
 
 func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outgoing) (backend.Message, error) {
+	if out.Sticker.Valid() {
+		msg, err := s.sendSticker(ctx, channel, out)
+		if err != nil {
+			return backend.Message{}, err
+		}
+		return s.message(*msg), nil
+	}
 	data := api.SendMessageData{Content: out.Content, Nonce: out.Nonce}
 	if out.ReplyTo.Valid() {
 		data.Reference = &discord.MessageReference{MessageID: discord.MessageID(out.ReplyTo)}
@@ -831,6 +839,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	for _, a := range msg.Attachments {
 		out.Attachments = append(out.Attachments, attachment(a))
 	}
+	out.Stickers = stickers(msg.Stickers)
 	for _, e := range msg.Embeds {
 		out.Embeds = append(out.Embeds, embed(e))
 	}
@@ -963,6 +972,10 @@ func embed(e discord.Embed) backend.Embed {
 	out := backend.Embed{
 		Title: e.Title, URL: e.URL, Description: e.Description,
 		Video: e.Video != nil || e.Type == discord.GIFVEmbed,
+	}
+	if e.Type == discord.GIFVEmbed {
+		// A GIF is its picture: who keeps it is of no interest.
+		e.Title, out.Title, e.Provider, e.Color = "", "", nil, 0
 	}
 	if e.Color > 0 {
 		out.Color = uint32(e.Color) & 0xffffff

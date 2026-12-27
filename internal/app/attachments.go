@@ -33,6 +33,9 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	for _, a := range msg.Attachments {
 		out = append(out, attachmentView(a))
 	}
+	for _, st := range msg.Stickers {
+		out = append(out, widget.Align(stickerView(st, stickerSize)).Left())
+	}
 	for _, e := range msg.Embeds {
 		out = append(out, embedView(m, msg, e))
 	}

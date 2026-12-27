@@ -161,6 +161,9 @@ func Demo(at time.Time) *Session {
 	say(DemoPost, DemoFriend, time.Minute, "A light theme, and one with more contrast.")
 	say(DemoPost, DemoMe, time.Minute, "Yes please")
 
+	s.SetStickers(DemoGuild,
+		backend.Sticker{ID: 701, Name: "sunset", URL: "demo:sunset"}, backend.Sticker{ID: 702, Name: "forest", URL: "demo:forest"},
+		backend.Sticker{ID: 703, Name: "ocean", URL: "demo:ocean"}, backend.Sticker{ID: 704, Name: "dancing teapot"})
 	s.SetContacts(
 		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go"},
 		backend.Contact{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan.w"}, Relation: backend.RelationFriend},

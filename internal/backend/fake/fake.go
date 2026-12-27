@@ -27,6 +27,7 @@ type Session struct {
 	read     map[backend.ID]backend.ID         // by channel: the last message read
 	members  map[backend.ID]backend.MemberList // by guild
 	emojis   map[backend.ID][]backend.Emoji    // by guild
+	stickers map[backend.ID][]backend.Sticker  // by guild
 	contacts []backend.Contact
 	profiles map[backend.ID]backend.Profile
 	threads  map[backend.ID]backend.Thread
@@ -357,6 +358,7 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 		}
 		m.Attachments = append(m.Attachments, a)
 	}
+	s.attach(&m, out.Sticker)
 	if out.ReplyTo.Valid() {
 		m.Reply = backend.Reply{ID: out.ReplyTo, Gone: true}
 		for _, old := range s.messages[channel] {

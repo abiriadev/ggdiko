@@ -183,7 +183,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	body := messageBody(m, msg)
 	if extras := messageExtras(m, msg); len(extras) > 0 {
 		parts := extras
-		if msg.Content != "" || !msg.Edited.IsZero() {
+		if msg.Content != "" && !justItsPicture(msg) || !msg.Edited.IsZero() {
 			parts = append([]ggui.Widget{body}, extras...)
 		}
 		body = widget.Column(parts...).Gap(6).Stretch()
@@ -350,7 +350,7 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 			))
 		}
 		buttons = append(buttons,
-			ui.Tooltip(emojiButton(m, lucide.Sticker.Icon().Size(16), "Add Reaction", picking, func(u ggui.UI, e backend.Emoji) {
+			ui.Tooltip(pickerButton(m, lucide.FaceSlightlySmilingPlus.Icon().Size(16), "Add Reaction", picking, emojiPicker, func(u ggui.UI, e backend.Emoji) {
 				m.ToggleReaction(u, msg, e)
 			}).Side(widget.PopupBottom), "Add Reaction"),
 			button("Reply", lucide.Reply.Icon(), reply),
@@ -374,7 +374,7 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 			reactions[i] = ui.MenuItem(name, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) })
 		}
 		entries := []ui.MenuEntry{
-			ui.Submenu("Add Reaction", reactions...).Leading(lucide.Sticker.Icon().Size(16)),
+			ui.Submenu("Add Reaction", reactions...).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)),
 			ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)),
 		}
 		if msg.Author.ID == m.self {

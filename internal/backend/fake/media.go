@@ -1,0 +1,66 @@
+package fake
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// SetStickers gives a guild its stickers.
+func (s *Session) SetStickers(guild backend.ID, stickers ...backend.Sticker) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stickers == nil {
+		s.stickers = map[backend.ID][]backend.Sticker{}
+	}
+	s.stickers[guild] = stickers
+}
+
+func (s *Session) Stickers(ctx context.Context, guild backend.ID) ([]backend.Sticker, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.stickers[guild]), s.SendErr
+}
+
+// gifs are what every search for a GIF looks through.
+var gifs = []backend.GIF{
+	{Title: "Tea time", URL: "https://example.com/tea", Preview: backend.Picture{URL: "demo:sunset", Width: 320, Height: 240}},
+	{Title: "Waves", URL: "https://example.com/waves", Preview: backend.Picture{URL: "demo:ocean", Width: 320, Height: 240}},
+	{Title: "Falling leaves", URL: "https://example.com/leaves", Preview: backend.Picture{URL: "demo:forest", Width: 320, Height: 240}},
+}
+
+func (s *Session) GIFs(ctx context.Context, query string) ([]backend.GIF, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	var out []backend.GIF
+	for _, g := range gifs {
+		if strings.Contains(strings.ToLower(g.Title), strings.ToLower(query)) {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+
+// attach puts in a message what is sent beside its text: its sticker, or
+// the picture its text is the address of.
+func (s *Session) attach(m *backend.Message, sticker backend.ID) {
+	for _, list := range s.stickers {
+		for _, st := range list {
+			if st.ID == sticker {
+				m.Stickers = []backend.Sticker{st}
+				return
+			}
+		}
+	}
+	for _, g := range gifs {
+		if g.URL == m.Content {
+			m.Embeds = []backend.Embed{{URL: g.URL, Image: g.Preview, Video: true}}
+		}
+	}
+}

@@ -729,20 +729,30 @@ func (m *Model) Send(u ggui.UI) {
 		return
 	}
 	u.Set(m.Pending, nil)
-	s := m.session
+	u.Set(m.Draft, "")
+	m.deliver(u, backend.Outgoing{Content: content, Files: files}, text)
+}
+
+// deliver sends a message to the open channel, as an answer if one was
+// being written. If it fails, draft and the files are put back.
+func (m *Model) deliver(u ggui.UI, out backend.Outgoing, draft string) {
+	id, s := u.Peek(m.Channel), m.session
+	if s == nil || !id.Valid() {
+		return
+	}
 	// The next key typed tells the channel again.
 	delete(m.typed, id)
 	replying := u.Peek(m.Replying)
 	u.Set(m.Replying, backend.Message{})
 	m.nonce++
-	nonce := strconv.FormatInt(time.Now().UnixNano(), 10) + strconv.Itoa(m.nonce)
-	u.Set(m.Draft, "")
+	out.Nonce, out.ReplyTo = strconv.FormatInt(time.Now().UnixNano(), 10)+strconv.Itoa(m.nonce), replying.ID
+	files := out.Files
 	u.Set(m.SendErr, "")
-	u.Async(content, func(ctx context.Context, content string) (backend.Message, error) {
+	u.Async(out, func(ctx context.Context, out backend.Outgoing) (backend.Message, error) {
 		// A file takes longer than a line of text.
 		ctx, cancel := context.WithTimeout(ctx, time.Duration(1+len(files))*30*time.Second)
 		defer cancel()
-		return s.Send(ctx, id, backend.Outgoing{Content: content, Nonce: nonce, ReplyTo: replying.ID, Files: files})
+		return s.Send(ctx, id, out)
 	}, func(u ggui.UI, msg backend.Message, err error) {
 		if m.session != s {
 			return
@@ -751,7 +761,7 @@ func (m *Model) Send(u ggui.UI) {
 			if u.Peek(m.Channel) == id {
 				u.Set(m.SendErr, "Message not sent: "+err.Error())
 				if u.Peek(m.Draft) == "" && !u.Peek(m.Editing).ID.Valid() {
-					u.Set(m.Draft, text)
+					u.Set(m.Draft, draft)
 					if len(u.Peek(m.Pending)) == 0 {
 						u.Set(m.Pending, files)
 					}

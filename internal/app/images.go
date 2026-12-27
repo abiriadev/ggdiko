@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -40,11 +39,9 @@ func loadImage(ctx context.Context, url string) (image.Image, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("load image: %s", resp.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes))
-	if err != nil {
-		return nil, err
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	// Decoded as it arrives: a GIF is read no further than its first
+	// picture.
+	img, _, err := image.Decode(io.LimitReader(resp.Body, maxImageBytes))
 	return img, err
 }
 
