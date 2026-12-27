@@ -9,9 +9,9 @@ import (
 
 // Users of the demo data.
 var (
-	DemoMe     = backend.User{ID: 100, Name: "June", Username: "juniper"}
-	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k"}
-	DemoBot    = backend.User{ID: 102, Name: "Clyde", Username: "clyde", Bot: true}
+	DemoMe     = backend.User{ID: 100, Name: "June", Username: "juniper", AvatarURL: "demo:sunset"}
+	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean"}
+	DemoBot    = backend.User{ID: 102, Name: "Clyde", Username: "clyde", Bot: true, AvatarURL: "demo:forest"}
 )
 
 // IDs of the demo data's guilds and channels, for tests to name.
