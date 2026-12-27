@@ -19,6 +19,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/utils/httputil"
 	"github.com/diamondburned/arikawa/v3/utils/ws"
 	"github.com/diamondburned/ningen/v3"
+	"github.com/diamondburned/ningen/v3/states/read"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -110,6 +111,8 @@ func (s *Session) handle(ev any) {
 			msg.Author.Name = ev.Member.Nick
 		}
 		s.emit(backend.MessageCreated{Message: msg})
+	case *read.UpdateEvent:
+		s.emit(backend.ReadChanged{ChannelID: backend.ID(ev.ChannelID)})
 	case *gateway.MessageUpdateEvent:
 		// An update carries only what changed. The state has merged it
 		// into the message it keeps, if it keeps it.
@@ -189,8 +192,42 @@ func (s *Session) Guilds() []backend.Guild {
 	out := make([]backend.Guild, len(guilds))
 	for i, g := range guilds {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128)}
+		// A guild is as unread as the channels the client lists.
+		chs, _ := s.state.Channels(g.ID, readTypes)
+		for _, c := range chs {
+			unread, mentions := s.unread(c)
+			out[i].Unread = out[i].Unread || unread
+			out[i].Mentions += mentions
+		}
 	}
 	return out
+}
+
+// readTypes are the channel types whose messages the client shows, and so
+// the ones that count as unread.
+var readTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnouncement}
+
+// unread is whether a channel holds unread messages, and how many of them
+// mention the account. A muted channel is unread only for its mentions.
+func (s *Session) unread(c discord.Channel) (unread bool, mentions int) {
+	switch s.state.ChannelIsUnread(c.ID, ningen.UnreadOpts{}) {
+	case ningen.ChannelRead:
+		return false, 0
+	case ningen.ChannelMentioned:
+		if rs := s.state.ReadState.ReadState(c.ID); rs != nil {
+			mentions = rs.MentionCount
+		}
+	}
+	if c.Type == discord.DirectMessage || c.Type == discord.GroupDM {
+		// Every message of a direct message counts; Discord's count is
+		// only as fresh as the session's start.
+		mentions = max(mentions, 1)
+	}
+	return true, mentions
+}
+
+func (s *Session) MarkRead(channel, message backend.ID) {
+	s.state.ReadState.MarkRead(discord.ChannelID(channel), discord.MessageID(message))
 }
 
 // shownTypes are the channel types the client lists.
@@ -215,6 +252,9 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			ID: backend.ID(c.ID), GuildID: backend.ID(c.GuildID), ParentID: backend.ID(c.ParentID),
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
 		}
+		if out[i].Kind.Readable() {
+			out[i].Unread, out[i].Mentions = s.unread(c)
+		}
 	}
 	return SortChannels(out)
 }
@@ -238,10 +278,12 @@ func (s *Session) directMessages() []backend.Channel {
 		if kind != backend.KindDM && kind != backend.KindGroupDM {
 			continue
 		}
-		out = append(out, backend.Channel{
+		ch := backend.Channel{
 			ID: backend.ID(c.ID), Kind: kind,
 			Name: dmName(c), IconURL: dmIcon(c),
-		})
+		}
+		ch.Unread, ch.Mentions = s.unread(c)
+		out = append(out, ch)
 	}
 	return out
 }

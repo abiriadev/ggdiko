@@ -30,6 +30,7 @@ type mockDiscord struct {
 	mu         sync.Mutex
 	identify   map[string]any
 	userAgents map[string]string // by path
+	acks       chan string       // channel/message of each ack
 	messages   []map[string]any  // of the text channel, oldest first
 	nextID     int
 	conn       *websocket.Conn
@@ -46,7 +47,7 @@ const (
 )
 
 func newMockDiscord(t *testing.T) *mockDiscord {
-	m := &mockDiscord{t: t, userAgents: map[string]string{}, nextID: 5000}
+	m := &mockDiscord{t: t, userAgents: map[string]string{}, acks: make(chan string, 16), nextID: 5000}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /gw", m.gateway)
 	mux.HandleFunc("GET /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
@@ -86,6 +87,11 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 		msg["nonce"] = body.Nonce
 		writeJSON(w, msg)
 		m.dispatch("MESSAGE_CREATE", msg)
+	})
+	mux.HandleFunc("POST /api/v9/channels/{id}/messages/{message}/ack", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		m.acks <- r.PathValue("id") + "/" + r.PathValue("message")
+		json.NewEncoder(w).Encode(map[string]any{"token": nil})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		m.note(r)
@@ -217,6 +223,8 @@ func (m *mockDiscord) ready() map[string]any {
 		"session_id":         "session",
 		"resume_gateway_url": "ws://" + strings.TrimPrefix(m.server.URL, "http://") + "/gw",
 		"user":               map[string]any{"id": meID, "username": "juniper", "global_name": "June"},
+		// The account has read the text channel up to its first message.
+		"read_state": []any{map[string]any{"id": textID, "last_message_id": "1", "mention_count": 0}},
 		"private_channels": []any{
 			map[string]any{"id": "3001", "type": 1, "last_message_id": "10", "recipients": []any{map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"}}},
 			map[string]any{"id": "3002", "type": 3, "last_message_id": "20", "recipients": []any{
@@ -353,6 +361,9 @@ func TestSendAndEvents(t *testing.T) {
 				if _, ok := ev.(backend.ConnChanged); ok {
 					continue
 				}
+				if _, ok := ev.(backend.ReadChanged); ok {
+					continue
+				}
 				return ev
 			case <-time.After(5 * time.Second):
 				t.Fatalf("no %s event", what)
@@ -457,5 +468,64 @@ func TestMentionsAreNamed(t *testing.T) {
 	}
 	if name, _ := msg.MentionName(backend.MentionUser, 101); name != "Marlow" {
 		t.Errorf("name of the mentioned user = %q, want Marlow", name)
+	}
+}
+
+func TestUnreadAndMarkRead(t *testing.T) {
+	m, s := connectMock(t)
+	text := func() backend.Channel {
+		for _, c := range s.Channels(1000) {
+			if c.ID.String() == textID {
+				return c
+			}
+		}
+		t.Fatal("the text channel is not listed")
+		return backend.Channel{}
+	}
+	if c := text(); c.Unread {
+		t.Fatal("the channel starts unread")
+	}
+
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+	waitRead := func() {
+		t.Helper()
+		for {
+			select {
+			case ev := <-events:
+				if _, ok := ev.(backend.ReadChanged); ok {
+					return
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("no read event")
+			}
+		}
+	}
+	msg := m.add("101", "marlow", "look")
+	msg["mentions"] = []any{map[string]any{"id": meID, "username": "juniper"}}
+	m.dispatch("MESSAGE_CREATE", msg)
+	waitRead()
+	if c := text(); !c.Unread || c.Mentions != 1 {
+		t.Fatalf("after a mention: unread %v, %d mentions; want unread with one", c.Unread, c.Mentions)
+	}
+	if g := s.Guilds()[0]; !g.Unread || g.Mentions != 1 {
+		t.Fatalf("the guild after a mention: unread %v, %d mentions", g.Unread, g.Mentions)
+	}
+
+	id, _ := strconv.ParseUint(msg["id"].(string), 10, 64)
+	s.MarkRead(text().ID, backend.ID(id))
+	select {
+	case ack := <-m.acks:
+		if want := textID + "/" + msg["id"].(string); ack != want {
+			t.Fatalf("acked %s, want %s", ack, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Discord was not told")
+	}
+	if c := text(); c.Unread || c.Mentions != 0 {
+		t.Fatalf("after reading: unread %v, %d mentions", c.Unread, c.Mentions)
+	}
+	if g := s.Guilds()[0]; g.Unread {
+		t.Fatal("the guild is still unread")
 	}
 }

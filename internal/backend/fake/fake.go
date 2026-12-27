@@ -21,6 +21,7 @@ type Session struct {
 	guilds   []backend.Guild
 	channels map[backend.ID][]backend.Channel // by guild
 	messages map[backend.ID][]backend.Message // by channel, oldest first
+	read     map[backend.ID]backend.ID        // by channel: the last message read
 	subs     map[int]func(backend.Event)
 	nextSub  int
 	nextID   backend.ID
@@ -41,6 +42,7 @@ func New(me backend.User) *Session {
 		me:       me,
 		channels: map[backend.ID][]backend.Channel{},
 		messages: map[backend.ID][]backend.Message{},
+		read:     map[backend.ID]backend.ID{},
 		subs:     map[int]func(backend.Event){},
 		nextID:   1 << 40,
 		now:      time.Now,
@@ -72,7 +74,57 @@ func (s *Session) Seed(channel backend.ID, msgs ...backend.Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, m := range msgs {
-		s.messages[channel] = append(s.messages[channel], s.stamp(channel, m))
+		m = s.stamp(channel, m)
+		s.messages[channel] = append(s.messages[channel], m)
+		// History is read.
+		s.read[channel] = max(s.read[channel], m.ID)
+	}
+}
+
+// Unread makes the last n messages of a channel unread, without events.
+func (s *Session) Unread(channel backend.ID, n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	msgs := s.messages[channel]
+	s.read[channel] = 0
+	if i := len(msgs) - n - 1; i >= 0 {
+		s.read[channel] = msgs[i].ID
+	}
+}
+
+// ReadUpTo is the last message of a channel the account has read.
+func (s *Session) ReadUpTo(channel backend.ID) backend.ID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.read[channel]
+}
+
+// unread counts a channel's unread messages and the mentions among them.
+// The lock is held.
+func (s *Session) unread(c backend.Channel) (unread bool, mentions int) {
+	direct := c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM
+	msgs := s.messages[c.ID]
+	for i := len(msgs) - 1; i >= 0 && msgs[i].ID > s.read[c.ID]; i-- {
+		if msgs[i].Author.ID == s.me.ID {
+			continue
+		}
+		unread = true
+		if direct || msgs[i].MentionsMe {
+			mentions++
+		}
+	}
+	return unread, mentions
+}
+
+func (s *Session) MarkRead(channel, message backend.ID) {
+	s.mu.Lock()
+	changed := s.read[channel] < message
+	if changed {
+		s.read[channel] = message
+	}
+	s.mu.Unlock()
+	if changed {
+		s.emit(backend.ReadChanged{ChannelID: channel})
 	}
 }
 
@@ -84,6 +136,7 @@ func (s *Session) Receive(channel backend.ID, m backend.Message) backend.Message
 	s.messages[channel] = append(s.messages[channel], m)
 	s.mu.Unlock()
 	s.emit(backend.MessageCreated{Message: m})
+	s.emit(backend.ReadChanged{ChannelID: channel})
 	return m
 }
 
@@ -173,13 +226,24 @@ func (s *Session) Me() backend.User { return s.me }
 func (s *Session) Guilds() []backend.Guild {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.guilds)
+	guilds := slices.Clone(s.guilds)
+	for i := range guilds {
+		for _, c := range s.channels[guilds[i].ID] {
+			unread, mentions := s.unread(c)
+			guilds[i].Unread = guilds[i].Unread || unread
+			guilds[i].Mentions += mentions
+		}
+	}
+	return guilds
 }
 
 func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	chs := slices.Clone(s.channels[guild])
+	for i := range chs {
+		chs[i].Unread, chs[i].Mentions = s.unread(chs[i])
+	}
 	if guild == backend.Home {
 		// The conversation with the latest message first.
 		last := func(c backend.Channel) backend.ID {
@@ -230,6 +294,7 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, content, nonce s
 	}
 	m := s.stamp(channel, backend.Message{Author: s.me, Content: content, Nonce: nonce})
 	s.messages[channel] = append(s.messages[channel], m)
+	s.read[channel] = m.ID
 	s.mu.Unlock()
 	s.emit(backend.MessageCreated{Message: m})
 	return m, nil

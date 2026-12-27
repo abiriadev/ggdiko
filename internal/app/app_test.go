@@ -205,7 +205,7 @@ func TestSelectChannelAndGuild(t *testing.T) {
 	h.p.Tap("random")
 	h.wait("random's messages", func() bool {
 		msgs := h.p.Read(h.m.Messages)
-		return h.p.Read(h.m.Channel) == fake.DemoRandom && len(msgs) == 1
+		return h.p.Read(h.m.Channel) == fake.DemoRandom && len(msgs) == 3
 	})
 
 	h.p.Tap("한글 서버")
@@ -413,4 +413,69 @@ func TestFormattedMessages(t *testing.T) {
 		t.Fatal("the spoiler is still hidden after a tap")
 	}
 	h.shot("formatted-revealed", desktop)
+}
+
+func TestUnreadMarks(t *testing.T) {
+	h := ready(t, desktop)
+	channel := func(id backend.ID) backend.Channel {
+		for _, c := range h.p.Read(h.m.Channels) {
+			if c.ID == id {
+				return c
+			}
+		}
+		t.Fatalf("channel %v is not listed", id)
+		return backend.Channel{}
+	}
+	guild := func(id backend.ID) backend.Guild {
+		for _, g := range h.p.Read(h.m.Guilds) {
+			if g.ID == id {
+				return g
+			}
+		}
+		t.Fatalf("guild %v is not listed", id)
+		return backend.Guild{}
+	}
+
+	// The demo opens with two unread messages in #random, one a mention,
+	// and an unread direct message.
+	if c := channel(fake.DemoRandom); !c.Unread || c.Mentions != 1 {
+		t.Fatalf("#random = unread %v, %d mentions; want unread with one", c.Unread, c.Mentions)
+	}
+	if g := guild(fake.DemoGuild); !g.Unread || g.Mentions != 1 {
+		t.Fatalf("the server = unread %v, %d mentions; want unread with one", g.Unread, g.Mentions)
+	}
+	if n := h.p.Read(h.m.HomeUnread); n != 1 {
+		t.Fatalf("unread direct messages = %d, want 1", n)
+	}
+	h.shot("unread", desktop)
+
+	// Showing a channel reads it.
+	h.p.Tap("random")
+	h.wait("#random to be read", func() bool {
+		return !channel(fake.DemoRandom).Unread && !guild(fake.DemoGuild).Unread
+	})
+	if got := h.s.ReadUpTo(fake.DemoRandom); got == 0 {
+		t.Fatal("the session was not told the channel is read")
+	}
+
+	// A message elsewhere marks its channel and server; one in the shown
+	// channel is read as it arrives.
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "over here"})
+	h.wait("#general to be unread", func() bool { return channel(fake.DemoGeneral).Unread })
+	if c := channel(fake.DemoGeneral); c.Mentions != 0 {
+		t.Fatalf("#general has %d mentions, want none", c.Mentions)
+	}
+	h.s.Receive(fake.DemoRandom, backend.Message{Author: fake.DemoFriend, Content: "and here", MentionsMe: true})
+	h.wait("the new message", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		return len(msgs) > 0 && msgs[len(msgs)-1].Content == "and here"
+	})
+	h.wait("#random to stay read", func() bool { return !channel(fake.DemoRandom).Unread })
+
+	// A direct message counts on the home button until it is opened.
+	h.s.Receive(fake.DemoDMFriend, backend.Message{Author: fake.DemoFriend, Content: "psst"})
+	h.wait("two unread direct messages", func() bool { return h.p.Read(h.m.HomeUnread) == 2 })
+	h.p.Tap("Direct Messages")
+	h.wait("the newest conversation to be read", func() bool { return h.p.Read(h.m.HomeUnread) == 1 })
+	h.shot("unread-home", desktop)
 }

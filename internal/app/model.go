@@ -74,16 +74,18 @@ type Model struct {
 	TokenDraft *ggui.StateValue[string]
 	LoginErr   *ggui.StateValue[string]
 
-	Me       *ggui.StateValue[backend.User]
-	Conn     *ggui.StateValue[backend.ConnState]
-	Guilds   *ggui.StateValue[[]backend.Guild]
-	Guild    *ggui.StateValue[backend.ID]
-	Channels *ggui.StateValue[[]backend.Channel]
-	Channel  *ggui.StateValue[backend.ID]
-	Messages *ggui.StateValue[[]backend.Message]
-	History  *ggui.StateValue[History]
-	Draft    *ggui.StateValue[string]
-	SendErr  *ggui.StateValue[string]
+	Me     *ggui.StateValue[backend.User]
+	Conn   *ggui.StateValue[backend.ConnState]
+	Guilds *ggui.StateValue[[]backend.Guild]
+	Guild  *ggui.StateValue[backend.ID]
+	// HomeUnread counts the unread messages of the direct messages.
+	HomeUnread *ggui.StateValue[int]
+	Channels   *ggui.StateValue[[]backend.Channel]
+	Channel    *ggui.StateValue[backend.ID]
+	Messages   *ggui.StateValue[[]backend.Message]
+	History    *ggui.StateValue[History]
+	Draft      *ggui.StateValue[string]
+	SendErr    *ggui.StateValue[string]
 
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
@@ -109,6 +111,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Conn:       ggui.State(backend.Connecting),
 		Guilds:     ggui.State([]backend.Guild(nil)).WithEqual(slices.Equal[[]backend.Guild]),
 		Guild:      ggui.State(backend.ID(0)),
+		HomeUnread: ggui.State(0),
 		Channels:   ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
 		Channel:    ggui.State(backend.ID(0)),
 		Messages:   ggui.State([]backend.Message(nil)).WithEqual(equalMessages),
@@ -259,6 +262,7 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Phase, PhaseLogin)
 	u.Set(m.Guilds, nil)
 	u.Set(m.Guild, 0)
+	u.Set(m.HomeUnread, 0)
 	u.Set(m.Channels, nil)
 	u.Set(m.Channel, 0)
 	u.Set(m.Messages, nil)
@@ -277,6 +281,9 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		m.edit(u, ev.Message.ChannelID, func(msgs []backend.Message) []backend.Message {
 			return insertMessage(msgs, ev.Message)
 		})
+		if u.Peek(m.Channel) == ev.Message.ChannelID {
+			m.markRead(u)
+		}
 	case backend.MessageUpdated:
 		m.edit(u, ev.Message.ChannelID, func(msgs []backend.Message) []backend.Message {
 			i := slices.IndexFunc(msgs, func(x backend.Message) bool { return x.ID == ev.Message.ID })
@@ -297,6 +304,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		})
 	case backend.GuildsChanged:
 		m.refreshGuilds(u)
+	case backend.ReadChanged:
+		m.refreshRead(u)
 	case backend.ConnChanged:
 		if ev.State == backend.LoggedOut {
 			m.Logout(u)
@@ -343,12 +352,45 @@ func insertMessage(msgs []backend.Message, msg backend.Message) []backend.Messag
 	return slices.Insert(slices.Clone(msgs), i, msg)
 }
 
+// markRead tells the session the shown channel is read up to its last
+// loaded message. The prototype takes a shown channel for a read one,
+// wherever it is scrolled to and whether or not the window has the focus.
+func (m *Model) markRead(u ggui.UI) {
+	id := u.Peek(m.Channel)
+	log := m.logs[id]
+	if m.session == nil || log == nil || !log.loaded || len(log.msgs) == 0 {
+		return
+	}
+	m.session.MarkRead(id, log.msgs[len(log.msgs)-1].ID)
+}
+
+// refreshRead reads the unread marks again: of the servers, of the shown
+// channels and of the direct messages.
+func (m *Model) refreshRead(u ggui.UI) {
+	if m.session == nil {
+		return
+	}
+	u.Set(m.Guilds, m.session.Guilds())
+	cur := u.Peek(m.Guild)
+	u.Set(m.Channels, m.session.Channels(cur))
+	m.countHome(u)
+}
+
+func (m *Model) countHome(u ggui.UI) {
+	n := 0
+	for _, c := range m.session.Channels(backend.Home) {
+		n += c.Mentions
+	}
+	u.Set(m.HomeUnread, n)
+}
+
 func (m *Model) refreshGuilds(u ggui.UI) {
 	if m.session == nil {
 		return
 	}
 	guilds := m.session.Guilds()
 	u.Set(m.Guilds, guilds)
+	m.countHome(u)
 	cur := u.Peek(m.Guild)
 	has := func(id backend.ID) bool {
 		return slices.ContainsFunc(guilds, func(g backend.Guild) bool { return g.ID == id })
@@ -414,6 +456,7 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	if !log.loaded && !log.hist.Loading {
 		m.load(u, id)
 	}
+	m.markRead(u)
 }
 
 func (m *Model) log(id backend.ID) *channelLog {
@@ -484,6 +527,7 @@ func (m *Model) load(u ggui.UI, id backend.ID) {
 		m.publishHistory(u, id, log)
 		if u.Peek(m.Channel) == id {
 			u.Set(m.Messages, log.msgs)
+			m.markRead(u)
 		}
 	})
 }

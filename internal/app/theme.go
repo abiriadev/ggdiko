@@ -22,6 +22,9 @@ var (
 	// mentionColor and mentionFill draw a mention's chip.
 	mentionColor = color.RGBA{0xc9, 0xcd, 0xfb, 0xff}
 	mentionFill  = color.RGBA{0x3c, 0x42, 0x70, 0xff}
+	// badgeFill and badgeText draw a count of mentions.
+	badgeFill = color.RGBA{0xda, 0x37, 0x3c, 0xff}
+	badgeText = color.RGBA{0xff, 0xff, 0xff, 0xff}
 	// mentionedFill tints a message that mentions the account.
 	mentionedFill = color.RGBA{0x44, 0x3b, 0x21, 0xff}
 )

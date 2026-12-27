@@ -85,26 +85,27 @@ func guildRail(m *Model) ggui.Widget {
 	guilds := widget.EachKeyed(m.Guilds, func(g backend.Guild) backend.ID { return g.ID },
 		func(_ ggui.Build, id backend.ID, g ggui.Source[backend.Guild]) ggui.Widget {
 			selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == id })
-			pill := railPill(selected)
+			pill := railPill(selected, ggui.Map(g, func(g backend.Guild) bool { return g.Unread }))
 			button := ggui.View(g, func(g backend.Guild) ggui.Widget {
 				icon := picture(g.IconURL, g.Name, guildIconSize, 16)
 				button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, id) }).
 					Ghost().Pad(0).Radius(16).Name(g.Name).BindSelected(selected)
-				return ui.Tooltip(button, g.Name).Side(widget.PopupRight)
+				return railBadge(ui.Tooltip(button, g.Name).Side(widget.PopupRight), g.Mentions)
 			})
 			return widget.Row(widget.Box(pill).Width(8), button).Gap(4)
 		},
 	).Gap(8)
 	homeSelected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == backend.Home })
+	homeButton := ui.Tooltip(
+		ui.ButtonWith(
+			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(24))).Size(guildIconSize, guildIconSize),
+			func(u ggui.UI) { m.SelectGuild(u, backend.Home) },
+		).Secondary().Pad(0).Radius(16).Name("Direct Messages").BindSelected(homeSelected),
+		"Direct Messages",
+	).Side(widget.PopupRight)
 	home := widget.Row(
-		widget.Box(railPill(homeSelected)).Width(8),
-		ui.Tooltip(
-			ui.ButtonWith(
-				widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(24))).Size(guildIconSize, guildIconSize),
-				func(u ggui.UI) { m.SelectGuild(u, backend.Home) },
-			).Secondary().Pad(0).Radius(16).Name("Direct Messages").BindSelected(homeSelected),
-			"Direct Messages",
-		).Side(widget.PopupRight),
+		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(8),
+		ggui.View(m.HomeUnread, func(n int) ggui.Widget { return railBadge(homeButton, n) }),
 	).Gap(4)
 	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, 20)
 	return widget.Box(
@@ -112,14 +113,50 @@ func guildRail(m *Model) ggui.Widget {
 	).Width(railWidth).Fill(theme.Sidebar)
 }
 
-// railPill is the mark beside the rail's shown entry.
-func railPill(selected ggui.Source[bool]) ggui.Widget {
-	return widget.EmptyBox().Width(4).Radius(2).BindHeight(ggui.Map(selected, func(on bool) float64 {
-		if on {
+// railPill is the mark beside a rail entry: tall for the shown one, a dot
+// for one with something unread.
+func railPill(selected, unread ggui.Source[bool]) ggui.Widget {
+	height := ggui.Combine(selected, unread, func(on, unread bool) float64 {
+		switch {
+		case on:
 			return 32
+		case unread:
+			return 8
 		}
 		return 0
-	})).Fill(theme.Fg)
+	})
+	return widget.Center(widget.EmptyBox().Width(4).Radius(2).BindHeight(height).Fill(theme.Fg))
+}
+
+// railBadge puts a count of mentions on the corner of a rail entry.
+func railBadge(entry ggui.Widget, mentions int) ggui.Widget {
+	if mentions == 0 {
+		return entry
+	}
+	// The ring in the rail's color sets the badge off from the icon.
+	badge := widget.Box(mentionBadge(mentions)).Pad(2).Radius(11).Fill(theme.Sidebar)
+	return widget.Stack(entry).Over(widget.Align(badge).Right().Bottom(), ggui.EdgeInsets{Right: -4, Bottom: -4})
+}
+
+// mentionBadge is a count of mentions, as a red pill.
+func mentionBadge(n int) ggui.Widget {
+	text := strconv.Itoa(n)
+	if n > 99 {
+		text = "99+"
+	}
+	// No Center here: it would take all the width it is offered.
+	return widget.Box(
+		widget.Text(text).Size(11).Weight(ggui.WeightBold).Color(badgeText).NoWrap(),
+	).Pad(1, 5).Radius(8).Fill(badgeFill)
+}
+
+// unreadMark is what a channel's row carries at its end: its mentions, or
+// a dot while it only has something unread.
+func unreadMark(c backend.Channel) ggui.Widget {
+	if c.Mentions > 0 {
+		return mentionBadge(c.Mentions)
+	}
+	return widget.EmptyBox().Size(8, 8).Radius(4).Fill(theme.Fg)
 }
 
 // channelPane is the shown server's name, its channels and the account.
@@ -179,6 +216,9 @@ func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
 		}
 		if !c.Kind.Readable() {
 			entry = entry.Disabled(true)
+		}
+		if c.Unread {
+			entry = entry.Action(unreadMark(c))
 		}
 		entries = append(entries, entry)
 	}

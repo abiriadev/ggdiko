@@ -65,6 +65,12 @@ func Demo(at time.Time) *Session {
 	say(DemoGeneral, DemoFriend, 30*time.Second, "great\nsecond line of the same message")
 
 	say(DemoRandom, DemoFriend, -time.Hour, "nothing to see here")
+	say(DemoRandom, DemoBot, time.Minute, "a message nobody has read yet")
+	s.Seed(DemoRandom, backend.Message{
+		Author: DemoFriend, Time: t.Add(time.Minute), Content: "<@100> are you there?",
+		Mentions:   []backend.Mention{{Kind: backend.MentionUser, ID: 100, Name: "June"}},
+		MentionsMe: true,
+	})
 	say(DemoDMGroup, DemoBot, 0, "Welcome to the group.")
 	say(DemoDMFriend, DemoFriend, time.Minute, "psst, a direct message")
 	say(DemoDMFriend, DemoMe, time.Minute, "got it")
@@ -88,5 +94,9 @@ func Demo(at time.Time) *Session {
 		}
 		say(DemoLongLounge, who, time.Minute, fmt.Sprintf("메시지 %d", i))
 	}
+	// Something to read: two messages in a channel, one of them a
+	// mention, and a direct message.
+	s.Unread(DemoRandom, 2)
+	s.Unread(DemoDMGroup, 1)
 	return s
 }

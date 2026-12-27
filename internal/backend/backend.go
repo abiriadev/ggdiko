@@ -43,6 +43,10 @@ type Guild struct {
 	ID      ID
 	Name    string
 	IconURL string
+	// Unread is true while some channel of the guild is, and Mentions
+	// adds up theirs.
+	Unread   bool
+	Mentions int
 }
 
 // ChannelKind says what a channel is for.
@@ -88,6 +92,11 @@ type Channel struct {
 	// IconURL is the picture of a direct message: the other account's, or
 	// the group's.
 	IconURL string
+	// Unread is true while the channel holds a message the account has
+	// not read. Mentions counts the unread ones that mention the account;
+	// in a direct message every one does.
+	Unread   bool
+	Mentions int
 }
 
 // Title is how a channel is addressed: #name in a guild, @name for a
@@ -172,6 +181,10 @@ type MessageDeleted struct{ ChannelID, ID ID }
 // GuildsChanged says Guilds or some guild's Channels differ from before.
 type GuildsChanged struct{}
 
+// ReadChanged says a channel's Unread or Mentions, and so maybe its
+// guild's, differ from before.
+type ReadChanged struct{ ChannelID ID }
+
 // ConnState is how the session's connection is doing.
 type ConnState int
 
@@ -190,6 +203,7 @@ func (MessageCreated) event() {}
 func (MessageUpdated) event() {}
 func (MessageDeleted) event() {}
 func (GuildsChanged) event()  {}
+func (ReadChanged) event()    {}
 func (ConnChanged) event()    {}
 
 // ErrBadToken is what a Connector returns when Discord refuses the token.
@@ -213,6 +227,9 @@ type Session interface {
 	// Send posts content to a channel. The message also arrives as a
 	// MessageCreated carrying nonce.
 	Send(ctx context.Context, channel ID, content, nonce string) (Message, error)
+	// MarkRead records that the account has read a channel up to a
+	// message. It does not block: Discord is told in the background.
+	MarkRead(channel, message ID)
 	// Subscribe has fn called with every event, on a goroutine of the
 	// session's, in order. The returned func ends it.
 	Subscribe(fn func(Event)) (cancel func())
