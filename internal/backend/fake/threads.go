@@ -1,0 +1,157 @@
+package fake
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// AddThread adds a thread to a channel. The account is in it if
+// t.Channel.Joined.
+func (s *Session) AddThread(parent backend.ID, t backend.Thread) backend.ID {
+	s.mu.Lock()
+	t.Channel.Kind, t.Channel.ParentID = backend.KindThread, parent
+	if !t.Channel.ID.Valid() {
+		s.nextID++
+		t.Channel.ID = s.nextID
+	}
+	for guild, chs := range s.channels {
+		if slices.ContainsFunc(chs, func(c backend.Channel) bool { return c.ID == parent }) {
+			t.Channel.GuildID = guild
+			s.channels[guild] = append(chs, t.Channel)
+		}
+	}
+	if s.threads == nil {
+		s.threads = map[backend.ID]backend.Thread{}
+	}
+	s.threads[t.Channel.ID] = t
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	return t.Channel.ID
+}
+
+// SetTags gives a forum its tags.
+func (s *Session) SetTags(forum backend.ID, tags ...backend.Tag) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tags == nil {
+		s.tags = map[backend.ID][]backend.Tag{}
+	}
+	s.tags[forum] = tags
+}
+
+func (s *Session) Tags(forum backend.ID) []backend.Tag {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.tags[forum])
+}
+
+func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool, offset int) (backend.ThreadPage, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.ThreadPage{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return backend.ThreadPage{}, s.SendErr
+	}
+	var out []backend.Thread
+	for _, t := range s.threads {
+		if t.Channel.ParentID != channel || t.Archived != archived {
+			continue
+		}
+		msgs := s.messages[t.Channel.ID]
+		t.Messages = max(t.Messages, len(msgs))
+		if len(msgs) > 0 {
+			t.First, t.Last = msgs[0], msgs[len(msgs)-1].Time
+		}
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b backend.Thread) int {
+		return cmp.Or(b.Last.Compare(a.Last), cmp.Compare(b.Channel.ID, a.Channel.ID))
+	})
+	from := min(offset, len(out))
+	to := min(from+backend.ThreadPageSize, len(out))
+	return backend.ThreadPage{Threads: out[from:to], More: to < len(out)}, nil
+}
+
+func (s *Session) ShowThread(id backend.ID) bool {
+	return s.setThread(id, func(c *backend.Channel) {}) == nil
+}
+
+// setThread changes a thread and lists it from now on.
+func (s *Session) setThread(id backend.ID, change func(*backend.Channel)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.threads[id]
+	if !ok {
+		return errors.New("fake: unknown thread")
+	}
+	change(&t.Channel)
+	s.threads[id] = t
+	if s.shown == nil {
+		s.shown = map[backend.ID]bool{}
+	}
+	s.shown[id] = true
+	chs := s.channels[t.Channel.GuildID]
+	for i := range chs {
+		if chs[i].ID == id {
+			chs[i] = t.Channel
+		}
+	}
+	return nil
+}
+
+func (s *Session) StartThread(ctx context.Context, channel backend.ID, n backend.NewThread) (backend.ID, error) {
+	if err := s.wait(ctx); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	err := s.SendErr
+	t := backend.Thread{Channel: backend.Channel{ID: n.From, Name: n.Name, Joined: true}, Last: s.now()}
+	for _, tag := range s.tags[channel] {
+		if slices.Contains(n.Tags, tag.ID) {
+			t.Tags = append(t.Tags, tag.Name)
+		}
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return 0, err
+	}
+	id := s.AddThread(channel, t)
+	if !n.From.Valid() {
+		s.Seed(id, backend.Message{Author: s.me, Content: n.Content})
+		return id, nil
+	}
+	s.mu.Lock()
+	var from *backend.Message
+	for i, m := range s.messages[channel] {
+		if m.ID == n.From {
+			m.Thread = backend.ThreadRef{ID: id, Name: n.Name}
+			s.messages[channel][i] = m
+			from = &m
+		}
+	}
+	s.mu.Unlock()
+	if from != nil {
+		s.emit(backend.MessageUpdated{Message: *from})
+	}
+	return id, nil
+}
+
+func (s *Session) JoinThread(ctx context.Context, id backend.ID, join bool) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	if err := s.setThread(id, func(c *backend.Channel) { c.Joined = join }); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.shown[id] = join
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	return nil
+}

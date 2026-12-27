@@ -113,6 +113,9 @@ func (m *Model) resetSearch(u ggui.UI) {
 func (m *Model) OpenMessage(u ggui.UI, msg backend.Message) {
 	if u.Peek(m.Channel) != msg.ChannelID {
 		m.SelectChannel(u, msg.ChannelID)
+		if u.Peek(m.Channel) != msg.ChannelID && m.session != nil && m.session.ShowThread(msg.ChannelID) {
+			m.OpenThread(u, msg.ChannelID)
+		}
 		if u.Peek(m.Channel) != msg.ChannelID {
 			u.Set(m.SendErr, "That message is in a channel that cannot be opened here.")
 			return

@@ -1,0 +1,104 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/ironpark/ggui"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
+)
+
+func (h *harness) open(channel backend.ID) {
+	h.t.Helper()
+	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, channel) })
+	h.wait("the channel", func() bool { return h.p.Read(h.m.Channel) == channel })
+}
+
+func (h *harness) listed(id backend.ID) bool {
+	for _, c := range h.p.Read(h.m.Channels) {
+		if c.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestThreads(t *testing.T) {
+	h := ready(t, desktop)
+	// A thread is listed after its channel once the account is in it.
+	chs := h.p.Read(h.m.Channels)
+	for i, c := range chs {
+		if c.ID == fake.DemoThread && chs[i-1].ID != fake.DemoDev {
+			t.Errorf("the thread comes after %s", chs[i-1].Name)
+		}
+	}
+	h.open(fake.DemoThread)
+	h.see("I will take the notes")
+	h.shot("thread", desktop)
+	h.p.Tap("Leave Thread")
+	h.wait("the thread to go", func() bool { return !h.listed(fake.DemoThread) })
+
+	// One of the others is opened from the channel's list.
+	h.open(fake.DemoDev)
+	h.p.Tap("Threads")
+	h.named("Open Old plans")
+	h.shot("threads", desktop)
+	h.p.Tap("Open Old plans")
+	h.wait("the old thread", func() bool { return h.p.Read(h.m.Current).Name == "Old plans" })
+	h.p.Tap("Join Thread")
+	h.wait("joining", func() bool { return h.p.Read(h.m.Current).Joined })
+}
+
+func TestStartThread(t *testing.T) {
+	h := ready(t, desktop)
+	msg := h.p.Read(h.m.Messages)[0]
+	h.p.Do(func(u ggui.UI) { h.m.newThreadDialog(u, msg) })
+	h.named("Thread name")
+	h.p.Tap("Start Thread")
+	h.wait("the thread", func() bool { c := h.p.Read(h.m.Current); return c.Kind == backend.KindThread && c.Name == msg.Content })
+	h.open(fake.DemoGeneral)
+	h.named("Open thread " + msg.Content) // on the message it began with
+	h.shot("thread-chip", desktop)
+}
+
+func TestForum(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoForum)
+	h.named("Open Themes for the client")
+	h.shot("forum", desktop)
+	if _, ok := h.p.Find("Message"); ok {
+		t.Error("a forum has a composer")
+	}
+	h.p.Tap("New Post")
+	h.named("Tag feature")
+	h.p.Tap("Tag feature")
+	h.shot("new-post", desktop)
+	h.p.Do(func(u ggui.UI) {
+		h.m.StartThread(u, fake.DemoForum, backend.NewThread{Name: "Stickers", Content: "all of them", Tags: []backend.ID{1}})
+	})
+	h.see("all of them")
+	if c := h.p.Read(h.m.Current); c.Name != "Stickers" || c.ParentID != fake.DemoForum {
+		t.Errorf("shown = %+v", c)
+	}
+}
+
+func TestThreadPages(t *testing.T) {
+	h := ready(t, desktop)
+	for range 30 {
+		h.s.AddThread(fake.DemoRandom, backend.Thread{Channel: backend.Channel{Name: "active"}, Last: demoNow})
+		h.s.AddThread(fake.DemoRandom, backend.Thread{Channel: backend.Channel{Name: "old"}, Last: demoNow, Archived: true})
+	}
+	list := ggui.State(ThreadList{})
+	for _, want := range []int{25, 55, 60} { // the last active page brings the first archived one
+		h.p.Do(func(u ggui.UI) { h.m.nextThreads(u, fake.DemoRandom, list) })
+		h.wait("a page", func() bool { l := h.p.Read(list); return !l.Loading && len(l.Threads) == want })
+	}
+	seen := map[backend.ID]bool{}
+	for _, th := range h.p.Read(list).Threads {
+		seen[th.Channel.ID] = true
+	}
+	if len(seen) != 60 || !h.p.Read(list).done {
+		t.Errorf("%d different threads, done %v", len(seen), h.p.Read(list).done)
+	}
+}

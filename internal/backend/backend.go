@@ -117,6 +117,10 @@ func (k ChannelKind) Readable() bool {
 	return false
 }
 
+// Opens reports whether a channel of this kind has a page to show: its
+// messages, or a forum's posts.
+func (k ChannelKind) Opens() bool { return k.Readable() || k == KindForum }
+
 // Home is the ID that stands for no guild: Channels(Home) lists the
 // account's direct messages.
 const Home ID = 0
@@ -125,7 +129,7 @@ const Home ID = 0
 type Channel struct {
 	ID       ID
 	GuildID  ID
-	ParentID ID // the category, if any
+	ParentID ID // the category, if any, or the channel a thread is in
 	// Name is the channel's name; for a direct message, who it is with.
 	Name     string
 	Topic    string
@@ -136,6 +140,8 @@ type Channel struct {
 	IconURL string
 	// Status is how the other account of a direct message is doing.
 	Status Status
+	// Joined is whether the account is in a thread.
+	Joined bool
 	// Unread is true while the channel holds a message the account has
 	// not read. Mentions counts the unread ones that mention the account;
 	// in a direct message every one does.
@@ -149,7 +155,7 @@ func (c Channel) Title() string {
 	switch c.Kind {
 	case KindDM:
 		return "@" + c.Name
-	case KindGroupDM:
+	case KindGroupDM, KindThread:
 		return c.Name
 	}
 	return "#" + c.Name
@@ -319,13 +325,15 @@ type Message struct {
 	Attachments []Attachment
 	Embeds      []Embed
 	Reactions   []Reaction
+	// Thread is the thread that was started from this message, if any.
+	Thread ThreadRef
 }
 
 // Equal reports whether two messages show the same.
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
 		m.Content == o.Content && m.System == o.System && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
-		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply &&
+		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.Equal(m.Reactions, o.Reactions)
 }
@@ -457,6 +465,20 @@ type Session interface {
 	Pin(ctx context.Context, channel, message ID, pinned bool) error
 	// Search looks for messages.
 	Search(ctx context.Context, q SearchQuery) (SearchPage, error)
+	// Threads asks for a page of a channel's threads, or a forum's posts:
+	// the active ones or the archived ones.
+	Threads(ctx context.Context, channel ID, archived bool, offset int) (ThreadPage, error)
+	// Tags are the tags a forum offers.
+	Tags(forum ID) []Tag
+	// ShowThread lists a thread among its guild's channels from now on,
+	// whether or not the account is in it. It reports whether the session
+	// knows the thread.
+	ShowThread(id ID) bool
+	// StartThread starts a thread in a channel and lists it.
+	StartThread(ctx context.Context, channel ID, n NewThread) (ID, error)
+	// JoinThread puts the account in a thread, or takes it out, which
+	// also ends its listing.
+	JoinThread(ctx context.Context, id ID, join bool) error
 	// ChannelName is the name of a channel or thread, or "" if the
 	// session does not know it.
 	ChannelName(channel ID) string

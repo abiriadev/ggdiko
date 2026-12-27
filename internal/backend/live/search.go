@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
-	"github.com/diamondburned/arikawa/v3/utils/httputil"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -18,47 +19,60 @@ import (
 // still indexing the place searched.
 const searchTries = 4
 
-// searchAnswer is Discord's answer to a search. While it has yet to index
-// the server it answers with a code and when to ask again. arikawa's own
-// type leaves those out, and would read them as nothing found.
+// rawAnswer is an answer kept as it came, to be looked at twice.
+type rawAnswer struct{ json.RawMessage }
+
+// notReady is how long Discord asks to wait for its index, zero when the
+// answer is an answer, and the error to give up with.
+func (r rawAnswer) notReady() (time.Duration, error) {
+	var head struct {
+		Code       int     `json:"code"`
+		Message    string  `json:"message"`
+		RetryAfter float64 `json:"retry_after"`
+	}
+	if json.Unmarshal(r.RawMessage, &head) != nil || head.Code == 0 {
+		return 0, nil
+	}
+	return max(time.Duration(head.RetryAfter*float64(time.Second)), 500*time.Millisecond),
+		errors.New(cmp.Or(head.Message, "the index is not ready yet"))
+}
+
+func (r rawAnswer) decode(out any) error { return json.Unmarshal(r.RawMessage, out) }
+
 type searchAnswer struct {
-	Total      int                 `json:"total_results"`
-	Messages   [][]json.RawMessage `json:"messages"`
-	Code       int                 `json:"code"`
-	Message    string              `json:"message"`
-	RetryAfter float64             `json:"retry_after"`
+	Total    int                 `json:"total_results"`
+	Messages [][]json.RawMessage `json:"messages"`
+	// Threads are the ones the messages are in.
+	Threads []discord.Channel `json:"threads"`
 }
 
 func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.SearchPage, error) {
-	client := s.state.Client.WithContext(ctx)
-	data := api.SearchData{
-		Offset: uint(q.Offset), Content: q.Content, Has: q.Has,
-		AuthorID: discord.UserID(q.Author), Mentions: discord.UserID(q.Mentions),
+	query := url.Values{}
+	set := func(key, value string, on bool) {
+		if on {
+			query.Set(key, value)
+		}
 	}
-	where := api.EndpointGuilds + q.Guild.String()
+	set("content", q.Content, q.Content != "")
+	set("has", q.Has, q.Has != "")
+	set("author_id", q.Author.String(), q.Author.Valid())
+	set("mentions", q.Mentions.String(), q.Mentions.Valid())
+	set("offset", strconv.Itoa(q.Offset), q.Offset > 0)
+	path := api.EndpointGuilds + q.Guild.String()
 	if q.Guild == backend.Home {
-		where = api.EndpointChannels + q.Channel.String()
+		path = api.EndpointChannels + q.Channel.String()
 	} else {
-		data.ChannelID = discord.ChannelID(q.Channel)
+		set("channel_id", q.Channel.String(), q.Channel.Valid())
 	}
-	for try := 1; ; try++ {
-		var ans searchAnswer
-		if err := client.RequestJSON(&ans, "GET", where+"/messages/search", httputil.WithSchema(client, data)); err != nil {
-			return backend.SearchPage{}, err
-		}
-		if ans.Code == 0 {
-			return s.searchPage(ans, discord.GuildID(q.Guild))
-		}
-		if try == searchTries {
-			return backend.SearchPage{}, errors.New(cmp.Or(ans.Message, "the index is not ready yet"))
-		}
-		wait := time.Duration(ans.RetryAfter * float64(time.Second))
-		select {
-		case <-time.After(max(wait, 500*time.Millisecond)):
-		case <-ctx.Done():
-			return backend.SearchPage{}, ctx.Err()
-		}
+	var ans searchAnswer
+	if err := s.askIndex(ctx, path+"/messages/search", query, &ans); err != nil {
+		return backend.SearchPage{}, err
 	}
+	for _, c := range ans.Threads {
+		c.GuildID = discord.GuildID(q.Guild)
+		s.state.Cabinet.ChannelSet(&c, false)
+	}
+	return s.searchPage(ans, discord.GuildID(q.Guild))
 }
 
 // searchPage reads the results. Each comes as a list, in which the match

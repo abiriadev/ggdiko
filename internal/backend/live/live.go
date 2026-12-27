@@ -36,7 +36,10 @@ type Session struct {
 	order []discord.GuildID // the user's own order of servers, if known
 	// latest is the last message seen in a direct message since the
 	// session began, which the state does not keep up to date.
-	latest  map[discord.ChannelID]discord.MessageID
+	latest map[discord.ChannelID]discord.MessageID
+	// opened are the threads opened in this session, which are listed
+	// whether or not the account is in them.
+	opened  map[discord.ChannelID]bool
 	subs    map[int]func(backend.Event)
 	nextSub int
 }
@@ -50,6 +53,7 @@ func Connect(ctx context.Context, token string) (backend.Session, error) {
 		state:  newState(token),
 		subs:   map[int]func(backend.Event){},
 		latest: map[discord.ChannelID]discord.MessageID{},
+		opened: map[discord.ChannelID]bool{},
 	}
 	// The handler is synchronous so that events reach subscribers in the
 	// order Discord sent them; subscribers only queue work.
@@ -154,6 +158,8 @@ func (s *Session) handle(ev any) {
 			s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(id)})
 		}
 	case *gateway.GuildCreateEvent, *gateway.GuildUpdateEvent, *gateway.GuildDeleteEvent,
+		*gateway.ThreadCreateEvent, *gateway.ThreadUpdateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent,
+		*gateway.ThreadMemberUpdateEvent, *gateway.ThreadMembersUpdateEvent,
 		*gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent,
 		*gateway.GuildRoleCreateEvent, *gateway.GuildRoleUpdateEvent, *gateway.GuildRoleDeleteEvent:
 		s.emit(backend.GuildsChanged{})
@@ -220,6 +226,7 @@ func (s *Session) Guilds() []backend.Guild {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128)}
 		// A guild is as unread as the channels the client lists.
 		chs, _ := s.state.Channels(g.ID, readTypes)
+		chs = append(chs, s.listedThreads(g.ID)...)
 		for _, c := range chs {
 			unread, mentions := s.unread(c)
 			out[i].Unread = out[i].Unread || unread
@@ -282,7 +289,11 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			out[i].Unread, out[i].Mentions = s.unread(c)
 		}
 	}
-	return SortChannels(out)
+	out = SortChannels(out)
+	for _, c := range s.listedThreads(discord.GuildID(guild)) {
+		out = append(out, s.thread(c))
+	}
+	return backend.PlaceThreads(out)
 }
 
 // directMessages lists the direct messages, the one with the latest
@@ -556,6 +567,12 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 	if !ch.GuildID.IsValid() {
 		return s.recipients(*ch)
 	}
+	if slices.Contains(threadTypes, ch.Type) {
+		// A thread is seen by whoever sees its channel.
+		if ch, err = s.state.Cabinet.Channel(ch.ParentID); err != nil {
+			return backend.MemberList{}
+		}
+	}
 	// Ask for the first part of the list, and keep being told of it. The
 	// answer comes as an event; until then there may be nothing to show.
 	s.state.MemberState.RequestMemberList(ch.GuildID, ch.ID, 0)
@@ -760,6 +777,13 @@ func systemText(author string, msg discord.Message, name func(discord.User) stri
 
 // message converts a Discord message.
 func (s *Session) message(msg discord.Message) backend.Message {
+	if first := msg.ReferencedMessage; msg.Type == discord.ThreadStarterMessage && first != nil {
+		// A thread's first message stands for the one it was started
+		// from. Show that, without the way to the thread it is in.
+		shown := *first
+		shown.ID, shown.ChannelID, shown.GuildID, shown.Thread = msg.ID, msg.ChannelID, msg.GuildID, nil
+		return s.message(shown)
+	}
 	out := backend.Message{
 		ID:        backend.ID(msg.ID),
 		ChannelID: backend.ID(msg.ChannelID),
@@ -768,6 +792,12 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		Time:      msg.Timestamp.Time(),
 		Nonce:     msg.Nonce,
 		Pinned:    msg.Pinned,
+	}
+	switch th := msg.Thread; {
+	case th != nil:
+		out.Thread = backend.ThreadRef{ID: backend.ID(th.ID), Name: th.Name, Messages: th.MessageCount}
+	case msg.Type == discord.ThreadCreatedMessage && msg.Reference != nil:
+		out.Thread = backend.ThreadRef{ID: backend.ID(msg.Reference.ChannelID), Name: msg.Content}
 	}
 	if msg.EditedTimestamp.IsValid() {
 		out.Edited = msg.EditedTimestamp.Time()

@@ -559,7 +559,7 @@ func (m *Model) showGuild(u ggui.UI, id backend.ID) {
 		return // the friends stay up
 	}
 	want := m.lastChannel[id]
-	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Readable() }) {
+	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Opens() }) {
 		want = 0
 		if i := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.Kind.Readable() }); i >= 0 {
 			want = channels[i].ID
@@ -573,7 +573,7 @@ func (m *Model) SelectChannel(u ggui.UI, id backend.ID) {
 	if m.session == nil || u.Peek(m.Channel) == id {
 		return
 	}
-	if !slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == id && c.Kind.Readable() }) {
+	if !slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == id && c.Kind.Opens() }) {
 		return
 	}
 	m.showChannel(u, id)
@@ -598,6 +598,12 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	m.refreshMembers(u)
 	m.lastChannel[u.Peek(m.Guild)] = id
 	m.publishTyping(u)
+	if u.Peek(m.Current).Kind == backend.KindForum {
+		// A forum holds posts, not messages of its own.
+		u.Set(m.Messages, nil)
+		u.Set(m.History, History{})
+		return
+	}
 	log := m.log(id)
 	u.Set(m.Messages, log.msgs)
 	u.Set(m.History, log.hist)

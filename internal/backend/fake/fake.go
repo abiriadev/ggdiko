@@ -28,6 +28,9 @@ type Session struct {
 	emojis   map[backend.ID][]backend.Emoji    // by guild
 	contacts []backend.Contact
 	profiles map[backend.ID]backend.Profile
+	threads  map[backend.ID]backend.Thread
+	tags     map[backend.ID][]backend.Tag // by forum
+	shown    map[backend.ID]bool          // threads opened without being in them
 	subs     map[int]func(backend.Event)
 	nextSub  int
 	nextID   backend.ID
@@ -287,10 +290,13 @@ func (s *Session) Guilds() []backend.Guild {
 func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	chs := slices.Clone(s.channels[guild])
+	chs := slices.DeleteFunc(slices.Clone(s.channels[guild]), func(c backend.Channel) bool {
+		return c.Kind == backend.KindThread && !c.Joined && !s.shown[c.ID]
+	})
 	for i := range chs {
 		chs[i].Unread, chs[i].Mentions = s.unread(chs[i])
 	}
+	chs = backend.PlaceThreads(chs)
 	if guild == backend.Home {
 		// The conversation with the latest message first.
 		last := func(c backend.Channel) backend.ID {

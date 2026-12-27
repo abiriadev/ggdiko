@@ -124,7 +124,8 @@ func messageList(m *Model) ggui.Widget {
 // beginningRow is what stands above a channel's first message.
 func beginningRow(m *Model) ggui.Widget {
 	title := ggui.Map(m.Current, func(c backend.Channel) string {
-		if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
+		switch c.Kind {
+		case backend.KindDM, backend.KindGroupDM, backend.KindThread:
 			return c.Name
 		}
 		return "Welcome to #" + c.Name
@@ -135,6 +136,8 @@ func beginningRow(m *Model) ggui.Widget {
 			return "This is the start of your conversation with " + c.Name + "."
 		case backend.KindGroupDM:
 			return "This is the start of the group."
+		case backend.KindThread:
+			return "This is the start of the thread."
 		}
 		return "This is the start of the channel."
 	})
@@ -224,12 +227,16 @@ func withDay(msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
 // picture would be, and the sentence.
 func systemRow(m *Model, msg backend.Message) ggui.Widget {
 	mark := widget.Box(widget.Center(lucide.ArrowRight.Icon().Size(16).Color(theme.MutedFg))).Width(avatarSize)
+	parts := []ggui.Widget{widget.Wrap(
+		widget.Text(msg.System).Size(14).Color(theme.MutedFg),
+		ui.Caption(m.stamp(msg.Time)).NoWrap(),
+	).Gap(8)}
+	if msg.Thread.ID.Valid() {
+		parts = append(parts, threadChip(m, msg.Thread))
+	}
 	return widget.Padding(widget.Row(
 		mark,
-		widget.Expanded(widget.Wrap(
-			widget.Text(msg.System).Size(14).Color(theme.MutedFg),
-			ui.Caption(m.stamp(msg.Time)).NoWrap(),
-		).Gap(8)),
+		widget.Expanded(widget.Column(parts...).Gap(4).Stretch()),
 	).Gap(messageInset-avatarSize).Align(widget.AlignCenter), 8, 16, 2, 16)
 }
 
@@ -381,6 +388,11 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 				label, pin = "Unpin Message", false
 			}
 			entries = append(entries, ui.MenuItem(label, func(u ggui.UI) { m.PinMessage(u, msg, pin) }).Leading(lucide.Pin.Icon().Size(16)))
+		}
+		if kind := m.kindOf(msg.ChannelID); !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
+			entries = append(entries, ui.MenuItem("Create Thread", func(u ggui.UI) {
+				m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, msg) })
+			}).Leading(lucide.MessagesSquare.Icon().Size(16)))
 		}
 		if msg.Content != "" {
 			entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))

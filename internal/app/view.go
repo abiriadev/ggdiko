@@ -246,10 +246,13 @@ func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
 				face = withStatus(face, c.Status, theme.Card)
 			}
 			entry = entry.Size(ui.SidebarSizeLarge).Leading(face)
+		} else if c.Kind == backend.KindThread {
+			// Under its channel.
+			entry = entry.Leading(widget.Padding(channelIcon(c.Kind).Size(14).Color(theme.MutedFg), 0, 0, 0, 16))
 		} else {
 			entry = entry.Leading(channelIcon(c.Kind).Size(16))
 		}
-		if !c.Kind.Readable() {
+		if !c.Kind.Opens() {
 			entry = entry.Disabled(true)
 		}
 		if c.Unread {
@@ -268,6 +271,8 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 		return lucide.Megaphone.Icon()
 	case backend.KindForum:
 		return lucide.MessagesSquare.Icon()
+	case backend.KindThread:
+		return lucide.CornerDownRight.Icon()
 	case backend.KindDM:
 		return lucide.AtSign.Icon()
 	case backend.KindGroupDM:
@@ -313,14 +318,31 @@ func chatPane(m *Model) ggui.Widget {
 
 func channelPage(m *Model) ggui.Widget {
 	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
-	topic := ggui.Map(m.Current, func(c backend.Channel) string { return c.Topic })
+	topic := ggui.Map(m.Current, func(c backend.Channel) string {
+		if c.Kind == backend.KindThread {
+			return "Thread in #" + m.channelName(c.ParentID)
+		}
+		return c.Topic
+	})
+	forum := ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
+		if c.Kind != backend.KindForum {
+			return backend.Channel{}
+		}
+		return backend.Channel{ID: c.ID, Name: c.Name, Topic: c.Topic, Kind: c.Kind}
+	})
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
 	header := widget.Box(widget.Row(
 		ggui.View(kind, func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(18).Color(theme.MutedFg) }),
-		ui.HeadingOf(name).NoWrap(),
+		widget.Box(ui.HeadingOf(name).NoWrap().Ellipsis()).MaxWidth(360),
 		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
 		connBadge(m),
-		pinsButton(m),
+		threadsButton(m),
+		ggui.View(forum, func(f backend.Channel) ggui.Widget {
+			if f.ID.Valid() {
+				return ggui.Empty()
+			}
+			return pinsButton(m)
+		}),
 		searchButton(m),
 		ui.Tooltip(
 			ui.ButtonWith(lucide.Users.Icon().Size(18), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
@@ -331,10 +353,15 @@ func channelPage(m *Model) ggui.Widget {
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
 	body := ggui.If(hasChannel, func() ggui.Widget {
-		return widget.Column(
-			widget.Expanded(messageList(m)),
-			composer(m),
-		).Stretch()
+		return ggui.View(forum, func(f backend.Channel) ggui.Widget {
+			if f.ID.Valid() {
+				return forumPage(m, f)
+			}
+			return widget.Column(
+				widget.Expanded(messageList(m)),
+				composer(m),
+			).Stretch()
+		})
 	}).Else(func() ggui.Widget {
 		return ui.EmptyState("Nothing to show", "There is no conversation here you can read.")
 	})

@@ -21,6 +21,9 @@ const (
 	DemoRandom     backend.ID = 1003
 	DemoDev        backend.ID = 1005
 	DemoNews       backend.ID = 1006
+	DemoForum      backend.ID = 1009
+	DemoThread     backend.ID = 1010
+	DemoPost       backend.ID = 1011
 	DemoLongGuild  backend.ID = 2000
 	DemoLongLounge backend.ID = 2001
 	DemoDMFriend   backend.ID = 3001
@@ -41,6 +44,7 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: 1004, Name: "Development", Kind: backend.KindCategory},
 		backend.Channel{ID: DemoDev, ParentID: 1004, Name: "ggui", Kind: backend.KindText, Topic: "The toolkit under this client"},
 		backend.Channel{ID: 1006, ParentID: 1004, Name: "announcements", Kind: backend.KindAnnouncement},
+		backend.Channel{ID: DemoForum, ParentID: 1004, Name: "ideas", Kind: backend.KindForum, Topic: "One post for each idea"},
 		backend.Channel{ID: 1007, Name: "Voice Channels", Kind: backend.KindCategory},
 		backend.Channel{ID: 1008, ParentID: 1007, Name: "General", Kind: backend.KindVoice},
 	)
@@ -142,6 +146,20 @@ func Demo(at time.Time) *Session {
 		{Section: "Offline", Count: 1},
 		member(backend.User{ID: 103, Name: "nobody", Username: "nobody"}, backend.StatusOffline, "", 0),
 	}})
+
+	// A thread the account is in, one it is not in, and a forum's posts.
+	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: DemoThread, Name: "Release checklist", Joined: true}})
+	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: 1012, Name: "Old plans"}, Archived: true})
+	s.SetTags(DemoForum, backend.Tag{ID: 1, Name: "feature"}, backend.Tag{ID: 2, Name: "question"})
+	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: DemoPost, Name: "Themes for the client"}, Tags: []string{"feature"}})
+	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: 1013, Name: "Does it run on a phone?"}, Tags: []string{"question"}})
+	t = at.Add(-3 * time.Hour)
+	say(DemoThread, DemoFriend, 0, "Things to do before the release")
+	say(DemoThread, DemoMe, time.Minute, "I will take the notes")
+	say(1012, DemoFriend, 0, "Plans from last year")
+	say(1013, DemoBot, time.Minute, "Asking for a friend.")
+	say(DemoPost, DemoFriend, time.Minute, "A light theme, and one with more contrast.")
+	say(DemoPost, DemoMe, time.Minute, "Yes please")
 
 	s.SetContacts(
 		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go"},

@@ -39,6 +39,9 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	if len(msg.Reactions) > 0 {
 		out = append(out, reactionsView(m, msg))
 	}
+	if msg.Thread.ID.Valid() {
+		out = append(out, threadChip(m, msg.Thread))
+	}
 	return out
 }
 
