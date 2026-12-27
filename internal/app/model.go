@@ -29,6 +29,9 @@ const (
 // pageSize is how many messages one request for history asks for.
 const pageSize = 50
 
+// connectTimeout is how long signing in may take.
+const connectTimeout = 45 * time.Second
+
 // tokenKey names the token in the keychain.
 const tokenKey = "discord-token"
 
@@ -170,6 +173,8 @@ func (m *Model) signIn(u ggui.UI, token string, save bool) {
 	u.Set(m.Phase, PhaseConnecting)
 	connect, tokens := m.connect, m.tokens
 	u.Async(token, func(ctx context.Context, token string) (backend.Session, error) {
+		ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+		defer cancel()
 		s, err := connect(ctx, token)
 		if err != nil {
 			if errors.Is(err, backend.ErrBadToken) {

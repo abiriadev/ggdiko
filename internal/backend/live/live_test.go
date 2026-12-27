@@ -1,0 +1,377 @@
+package live
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// mockDiscord stands in for Discord: the REST endpoints and the gateway
+// the session uses, with one guild in it. It records what the client sent
+// so tests can see how the session presents itself.
+type mockDiscord struct {
+	t      *testing.T
+	server *httptest.Server
+
+	mu         sync.Mutex
+	identify   map[string]any
+	userAgents map[string]string // by path
+	messages   []map[string]any  // of the text channel, oldest first
+	nextID     int
+	conn       *websocket.Conn
+	seq        int
+}
+
+const (
+	mockToken = "mock-token"
+	meID      = "100"
+	guildID   = "1000"
+	textID    = "1002"
+	voiceID   = "1004"
+	hiddenID  = "1005"
+)
+
+func newMockDiscord(t *testing.T) *mockDiscord {
+	m := &mockDiscord{t: t, userAgents: map[string]string{}, nextID: 5000}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /gw", m.gateway)
+	mux.HandleFunc("GET /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		if r.Header.Get("Authorization") != mockToken {
+			http.Error(w, `{"message":"401: Unauthorized","code":0}`, http.StatusUnauthorized)
+			return
+		}
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		before := r.URL.Query().Get("before")
+		m.mu.Lock()
+		all := slices.Clone(m.messages)
+		m.mu.Unlock()
+		if before != "" {
+			i := slices.IndexFunc(all, func(msg map[string]any) bool { return msg["id"] == before })
+			if i >= 0 {
+				all = all[:i]
+			}
+		}
+		if len(all) > limit {
+			all = all[len(all)-limit:]
+		}
+		slices.Reverse(all) // Discord answers newest first
+		writeJSON(w, all)
+	})
+	mux.HandleFunc("POST /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		var body struct {
+			Content string `json:"content"`
+			Nonce   string `json:"nonce"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		msg := m.add(meID, "juniper", body.Content)
+		msg["nonce"] = body.Nonce
+		writeJSON(w, msg)
+		m.dispatch("MESSAGE_CREATE", msg)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		t.Errorf("mock Discord: unexpected request %s %s", r.Method, r.URL.Path)
+		http.NotFound(w, r)
+	})
+	m.server = httptest.NewServer(mux)
+	t.Cleanup(m.server.Close)
+
+	// arikawa's endpoints are fixed at discord.com: send them here.
+	target, _ := url.Parse(m.server.URL)
+	old := http.DefaultTransport
+	http.DefaultTransport = rewrite{to: target, next: old}
+	oldGateway := gatewayURL
+	gatewayURL = "ws://" + target.Host + "/gw"
+	t.Cleanup(func() { http.DefaultTransport, gatewayURL = old, oldGateway })
+	return m
+}
+
+// rewrite sends every request to one host.
+type rewrite struct {
+	to   *url.URL
+	next http.RoundTripper
+}
+
+func (r rewrite) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.URL.Scheme, req.URL.Host = r.to.Scheme, r.to.Host
+	return r.next.RoundTrip(req)
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func (m *mockDiscord) note(r *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.userAgents[r.URL.Path] = r.Header.Get("User-Agent")
+}
+
+// add stores a message of the text channel and returns it.
+func (m *mockDiscord) add(authorID, author, content string) map[string]any {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.nextID++
+	msg := map[string]any{
+		"id":         strconv.Itoa(m.nextID),
+		"channel_id": textID,
+		"guild_id":   guildID,
+		"content":    content,
+		"timestamp":  time.Date(2026, 12, 27, 12, 0, m.nextID%60, 0, time.UTC).Format(time.RFC3339),
+		"author":     map[string]any{"id": authorID, "username": author, "global_name": strings.ToUpper(author[:1]) + author[1:]},
+	}
+	m.messages = append(m.messages, msg)
+	return msg
+}
+
+// dispatch sends a gateway event to the connected client.
+func (m *mockDiscord) dispatch(kind string, data any) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.conn == nil {
+		m.t.Errorf("mock Discord: %s with no gateway connection", kind)
+		return
+	}
+	m.seq++
+	if err := m.conn.WriteJSON(map[string]any{"op": 0, "t": kind, "s": m.seq, "d": data}); err != nil {
+		m.t.Logf("mock Discord: writing %s: %v", kind, err)
+	}
+}
+
+func (m *mockDiscord) gateway(w http.ResponseWriter, r *http.Request) {
+	m.note(r)
+	conn, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(w, r, nil)
+	if err != nil {
+		m.t.Errorf("mock Discord: upgrade: %v", err)
+		return
+	}
+	defer conn.Close()
+	conn.WriteJSON(map[string]any{"op": 10, "d": map[string]any{"heartbeat_interval": 41250}})
+	for {
+		var frame struct {
+			Op int             `json:"op"`
+			D  json.RawMessage `json:"d"`
+		}
+		if err := conn.ReadJSON(&frame); err != nil {
+			return
+		}
+		switch frame.Op {
+		case 1: // heartbeat
+			m.mu.Lock()
+			conn.WriteJSON(map[string]any{"op": 11})
+			m.mu.Unlock()
+		case 2: // identify
+			var id map[string]any
+			json.Unmarshal(frame.D, &id)
+			m.mu.Lock()
+			m.identify = id
+			m.mu.Unlock()
+			if id["token"] != mockToken {
+				conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(4004, "Authentication failed."))
+				return
+			}
+			m.mu.Lock()
+			m.conn = conn
+			m.mu.Unlock()
+			m.dispatch("READY", m.ready())
+		}
+	}
+}
+
+// ready is the first event: the account and its one guild, with a
+// channel in a category, a voice channel, and a channel the account may
+// not view.
+func (m *mockDiscord) ready() map[string]any {
+	const viewChannel = 1 << 10
+	channel := func(id, name string, kind, position int, parent string, overwrites ...map[string]any) map[string]any {
+		c := map[string]any{"id": id, "guild_id": guildID, "name": name, "type": kind, "position": position, "permission_overwrites": overwrites}
+		if parent != "" {
+			c["parent_id"] = parent
+		}
+		return c
+	}
+	deny := map[string]any{"id": guildID, "type": 0, "allow": "0", "deny": strconv.Itoa(viewChannel)}
+	return map[string]any{
+		"v":                  9,
+		"session_id":         "session",
+		"resume_gateway_url": "ws://" + strings.TrimPrefix(m.server.URL, "http://") + "/gw",
+		"user":               map[string]any{"id": meID, "username": "juniper", "global_name": "June"},
+		"private_channels":   []any{},
+		"user_settings":      map[string]any{"guild_positions": []string{guildID}},
+		"guilds": []any{map[string]any{
+			"id": guildID, "name": "Maple Lodge", "owner_id": "999",
+			"roles":   []any{map[string]any{"id": guildID, "name": "@everyone", "permissions": strconv.Itoa(viewChannel | 1<<11 | 1<<16)}},
+			"members": []any{map[string]any{"user": map[string]any{"id": meID, "username": "juniper"}, "roles": []string{}, "nick": "mik"}},
+			"channels": []any{
+				channel(voiceID, "General", 2, 0, "1003"),
+				channel("1003", "Voice Channels", 4, 1, ""),
+				channel(textID, "general", 0, 0, "1001"),
+				channel("1001", "Text Channels", 4, 0, ""),
+				channel(hiddenID, "secret", 0, 1, "1001", deny),
+			},
+		}},
+	}
+}
+
+func connectMock(t *testing.T) (*mockDiscord, backend.Session) {
+	t.Helper()
+	m := newMockDiscord(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	s, err := Connect(ctx, mockToken)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return m, s
+}
+
+func TestConnectShowsGuildsAndChannels(t *testing.T) {
+	_, s := connectMock(t)
+	if me := s.Me(); me.Username != "juniper" || me.Name != "June" {
+		t.Fatalf("Me = %+v", me)
+	}
+	guilds := s.Guilds()
+	if len(guilds) != 1 || guilds[0].Name != "Maple Lodge" {
+		t.Fatalf("Guilds = %+v", guilds)
+	}
+	var names []string
+	for _, c := range s.Channels(guilds[0].ID) {
+		names = append(names, c.Name)
+	}
+	// Sorted as Discord lists them, without the channel the account may
+	// not view.
+	want := []string{"Text Channels", "general", "Voice Channels", "General"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("channels = %v, want %v", names, want)
+	}
+}
+
+func TestIdentifiesAsTheWebClient(t *testing.T) {
+	m, _ := connectMock(t)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	props, _ := m.identify["properties"].(map[string]any)
+	if props["browser"] != browserName || props["browser_user_agent"] != browserUserAgent {
+		t.Errorf("identify properties = %v", props)
+	}
+	if _, bot := m.identify["intents"]; bot {
+		t.Error("identify carries intents, as a bot's does")
+	}
+	for path, agent := range m.userAgents {
+		if agent != browserUserAgent {
+			t.Errorf("%s was asked for as %q, want the browser's user agent", path, agent)
+		}
+	}
+}
+
+func TestBadTokenIsRefused(t *testing.T) {
+	newMockDiscord(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, err := Connect(ctx, "wrong")
+	if !errors.Is(err, backend.ErrBadToken) {
+		t.Fatalf("Connect with a bad token: %v, want ErrBadToken", err)
+	}
+}
+
+func TestMessages(t *testing.T) {
+	m, s := connectMock(t)
+	for i := range 7 {
+		m.add("101", "marlow", fmt.Sprintf("message %d", i))
+	}
+	ctx := context.Background()
+	channel, _ := strconv.ParseUint(textID, 10, 64)
+
+	page, err := s.Messages(ctx, backend.ID(channel), 0, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) != 3 || page[0].Content != "message 4" || page[2].Content != "message 6" {
+		t.Fatalf("latest page = %+v", page)
+	}
+	if page[0].Author.Name != "Marlow" || page[0].Time.IsZero() {
+		t.Fatalf("message = %+v", page[0])
+	}
+	older, err := s.Messages(ctx, backend.ID(channel), page[0].ID, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(older) != 3 || older[0].Content != "message 1" || older[2].Content != "message 3" {
+		t.Fatalf("older page = %+v", older)
+	}
+}
+
+func TestSendAndEvents(t *testing.T) {
+	m, s := connectMock(t)
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+	channel, _ := strconv.ParseUint(textID, 10, 64)
+
+	sent, err := s.Send(context.Background(), backend.ID(channel), "hello", "nonce-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.Content != "hello" || sent.Nonce != "nonce-1" {
+		t.Fatalf("sent = %+v", sent)
+	}
+	next := func(what string) backend.Event {
+		t.Helper()
+		for {
+			select {
+			case ev := <-events:
+				if _, ok := ev.(backend.GuildsChanged); ok {
+					continue
+				}
+				if _, ok := ev.(backend.ConnChanged); ok {
+					continue
+				}
+				return ev
+			case <-time.After(5 * time.Second):
+				t.Fatalf("no %s event", what)
+			}
+		}
+	}
+	if ev, ok := next("create").(backend.MessageCreated); !ok || ev.Message.ID != sent.ID || ev.Message.Nonce != "nonce-1" {
+		t.Fatalf("echo = %+v", ev)
+	}
+	// The account's nickname in the guild names its messages there.
+	if sent.Author.Name != "mik" {
+		t.Errorf("author of a guild message = %q, want the nickname", sent.Author.Name)
+	}
+
+	other := m.add("101", "marlow", "hi")
+	m.dispatch("MESSAGE_CREATE", other)
+	if ev, ok := next("create").(backend.MessageCreated); !ok || ev.Message.Content != "hi" {
+		t.Fatalf("incoming = %+v", ev)
+	}
+	m.dispatch("MESSAGE_UPDATE", map[string]any{"id": other["id"], "channel_id": textID, "guild_id": guildID, "content": "hi!", "edited_timestamp": "2026-12-27T12:30:00Z", "author": other["author"]})
+	if ev, ok := next("update").(backend.MessageUpdated); !ok || ev.Message.Content != "hi!" || ev.Message.Edited.IsZero() {
+		t.Fatalf("update = %+v", ev)
+	}
+	m.dispatch("MESSAGE_DELETE", map[string]any{"id": other["id"], "channel_id": textID, "guild_id": guildID})
+	if ev, ok := next("delete").(backend.MessageDeleted); !ok || ev.ID.String() != other["id"] {
+		t.Fatalf("delete = %+v", ev)
+	}
+}

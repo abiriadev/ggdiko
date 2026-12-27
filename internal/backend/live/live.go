@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,9 +38,8 @@ var _ backend.Session = (*Session)(nil)
 // Connect signs in to Discord with a user token. It is a
 // backend.Connector.
 func Connect(ctx context.Context, token string) (backend.Session, error) {
-	setIdentity()
 	s := &Session{
-		state: ningen.New(token),
+		state: newState(token),
 		subs:  map[int]func(backend.Event){},
 	}
 	// The handler is synchronous so that events reach subscribers in the
@@ -84,6 +84,8 @@ func (s *Session) handle(ev any) {
 		s.order = guildOrder(ev)
 		s.mu.Unlock()
 		s.emit(backend.GuildsChanged{})
+	case *ws.BackgroundErrorEvent:
+		slog.Warn("discord gateway", "err", ev.Err)
 	case *ningen.ConnectedEvent:
 		s.emit(backend.ConnChanged{State: backend.Connected})
 	case *ningen.DisconnectedEvent:
