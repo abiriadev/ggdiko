@@ -1,0 +1,107 @@
+package app
+
+import (
+	"context"
+	"image/color"
+	"slices"
+	"time"
+
+	"github.com/ironpark/ggui"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+const (
+	// maxJumpPages is how many pages of history a jump loads on its way
+	// to an old message before it gives up.
+	maxJumpPages = 20
+	// jumpMark is how long the message jumped to stays marked.
+	jumpMark = 2 * time.Second
+)
+
+// jump is a request to bring a message into view. N tells apart two jumps
+// to the same message.
+type jump struct {
+	ID backend.ID
+	N  int
+}
+
+// JumpTo brings a message of the shown channel into view and marks it for
+// a moment. History is loaded back to it if need be, so that the list has
+// no gap between it and the latest message.
+func (m *Model) JumpTo(u ggui.UI, id backend.ID) {
+	channel := u.Peek(m.Channel)
+	if m.session == nil || !channel.Valid() || !id.Valid() {
+		return
+	}
+	log := m.log(channel)
+	u.Set(m.SendErr, "")
+	log.want, log.wantPages = id, maxJumpPages
+	m.seek(u, channel, log)
+}
+
+// seek goes on with the jump a channel is in the middle of, if any: to
+// the message if it is loaded, else to the page before the first.
+func (m *Model) seek(u ggui.UI, channel backend.ID, log *channelLog) {
+	if !log.want.Valid() {
+		return
+	}
+	if u.Peek(m.Channel) != channel {
+		// The reader has gone elsewhere.
+		log.want = 0
+		return
+	}
+	found := slices.ContainsFunc(log.msgs, func(msg backend.Message) bool { return msg.ID == log.want })
+	switch {
+	case found:
+		m.reveal(u, log.want)
+		log.want = 0
+	case log.hist.Loading:
+		// It goes on when the page arrives.
+	case log.loaded && (log.hist.AtStart || len(log.msgs) > 0 && log.msgs[0].ID < log.want):
+		// IDs grow with time: the message would be among those loaded.
+		log.want = 0
+		u.Set(m.SendErr, "That message is no longer there.")
+	case log.wantPages == 0:
+		log.want = 0
+		u.Set(m.SendErr, "That message is too far back to jump to.")
+	default:
+		log.wantPages--
+		m.load(u, channel)
+	}
+}
+
+// reveal scrolls to a loaded message and marks it for a moment.
+func (m *Model) reveal(u ggui.UI, id backend.ID) {
+	next := jump{ID: id, N: u.Peek(m.Jumped).N + 1}
+	u.Set(m.Jumped, next)
+	u.Set(m.Marked, id)
+	port := m.port
+	u.Async(next, func(ctx context.Context, _ jump) (struct{}, error) {
+		select {
+		case <-time.After(jumpMark):
+		case <-ctx.Done():
+		}
+		return struct{}{}, nil
+	}, func(ggui.UI, struct{}, error) {
+		port.Post(func(u ggui.UI) {
+			if u.Peek(m.Jumped) == next {
+				u.Set(m.Marked, 0)
+			}
+		})
+	})
+}
+
+// rowFill is what is behind a message's row: a tint while it is marked by
+// a jump, or for as long as it mentions the account.
+func rowFill(m *Model, msg backend.Message) ggui.Source[color.Color] {
+	return ggui.Map(m.Marked, func(id backend.ID) color.Color {
+		switch {
+		case id == msg.ID:
+			return markedFill
+		case msg.MentionsMe:
+			return mentionedFill
+		}
+		return color.RGBA{}
+	})
+}

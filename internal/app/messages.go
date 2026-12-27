@@ -107,6 +107,12 @@ func messageList(m *Model) ggui.Widget {
 					port.Post(m.LoadOlder)
 				}
 			})
+		b.Watch(m.Jumped, func(_ ggui.UI, to jump) ggui.Cleanup {
+			if to.ID.Valid() {
+				scroller.ScrollToMessage(to.ID.String(), chat.ScrollAlignCenter)
+			}
+			return nil
+		})
 		return widget.Stack(scroller).Expand().Over(historyStatus(m))
 	})
 }
@@ -193,9 +199,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else {
 		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 16, 2, 16+messageInset)))
 	}
-	if msg.MentionsMe {
-		row = widget.Box(row).Fill(mentionedFill)
-	}
+	row = widget.Box(row).BindFill(rowFill(m, msg))
 	row = withActions(m, msg, row)
 	return withDay(msg, shape, row)
 }
@@ -258,7 +262,8 @@ func picture(url, name string, size, radius float64) ggui.Widget {
 	return widget.Box(img).Size(size, size).Radius(radius).Clip()
 }
 
-// replyPreview is the line above an answer that says what it answers.
+// replyPreview is the line above an answer that says what it answers. A
+// tap on it goes there.
 func replyPreview(m *Model, r backend.Reply) ggui.Widget {
 	arrow := lucide.CornerUpRight.Icon().Size(14).Color(theme.MutedFg)
 	var parts []ggui.Widget
@@ -277,7 +282,11 @@ func replyPreview(m *Model, r backend.Reply) ggui.Widget {
 		}
 	}
 	// The arrow stands over the middle of the author's picture below.
-	return widget.Padding(widget.Row(parts...).Gap(6).Align(widget.AlignCenter), 14, 16, 0, 16+avatarSize/2-7)
+	var line ggui.Widget = widget.Row(parts...).Gap(6).Align(widget.AlignCenter)
+	if !r.Gone {
+		line = widget.Pointer(line).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.JumpTo(u, r.ID) })
+	}
+	return widget.Padding(line, 14, 16, 0, 16+avatarSize/2-7)
 }
 
 // previewText is a message's first line as plain text.

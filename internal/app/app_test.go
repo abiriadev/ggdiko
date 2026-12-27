@@ -1133,3 +1133,99 @@ func TestPinInADirectMessage(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { h.m.PinMessage(u, h.p.Read(h.m.Messages)[0], false) })
 	h.wait("the unpin", func() bool { return !h.p.Read(h.m.Messages)[0].Pinned })
 }
+
+func TestJumpToAnOldMessage(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("한글 서버")
+	h.wait("the long channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	// Two pages before the first one loaded.
+	all, err := h.s.Messages(context.Background(), fake.DemoLongLounge, 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := all[20]
+	h.p.Do(func(u ggui.UI) { h.m.JumpTo(u, old.ID) })
+	h.wait("the jump", func() bool { return h.p.Read(h.m.Jumped).ID == old.ID })
+	msgs := h.p.Read(h.m.Messages)
+	if len(msgs) != len(all) {
+		t.Fatalf("%d messages loaded, want all %d: the list may have no gap", len(msgs), len(all))
+	}
+	if h.p.Read(h.m.Marked) != old.ID {
+		t.Error("the message jumped to is not marked")
+	}
+	h.shot("jumped", desktop)
+	h.wait("the mark to go", func() bool { return h.p.Read(h.m.Marked) == 0 })
+
+	// One that was deleted is said to be gone, not looked for.
+	h.s.Deleted(fake.DemoLongLounge, old.ID)
+	h.wait("the deletion", func() bool { return len(h.p.Read(h.m.Messages)) == len(all)-1 })
+	h.p.Do(func(u ggui.UI) { h.m.JumpTo(u, old.ID) })
+	if note := h.p.Read(h.m.SendErr); !strings.Contains(note, "no longer there") {
+		t.Errorf("note = %q", note)
+	}
+}
+
+func TestJumpEndsWithTheChannel(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("한글 서버")
+	h.wait("the long channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	all, _ := h.s.Messages(context.Background(), fake.DemoLongLounge, 0, 1000)
+	h.p.Do(func(u ggui.UI) {
+		h.m.JumpTo(u, all[0].ID)
+		h.m.SelectGuild(u, fake.DemoGuild)
+	})
+	h.wait("the page to arrive", func() bool { return !h.m.log(fake.DemoLongLounge).hist.Loading })
+	if h.p.Read(h.m.Jumped).ID.Valid() || h.m.log(fake.DemoLongLounge).want.Valid() {
+		t.Error("the jump went on after the channel was left")
+	}
+}
+
+func TestJumpFromAPin(t *testing.T) {
+	h := ready(t, desktop)
+	first := h.p.Read(h.m.Messages)[0]
+	if err := h.s.Pin(context.Background(), h.p.Read(h.m.Channel), first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	h.p.Tap("Pinned Messages")
+	h.wait("the pin", func() bool { _, ok := h.p.Find("Jump to message"); return ok })
+	h.shot("pins", desktop)
+	h.p.Tap("Jump to message")
+	h.wait("the jump", func() bool { return h.p.Read(h.m.Jumped).ID == first.ID })
+	h.p.Frame()
+	if _, open := h.p.Find("Jump to message"); open {
+		t.Error("the panel stays open after a jump")
+	}
+}
+
+func TestReplyPreviewJumps(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("한글 서버")
+	h.wait("the long channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	old := h.p.Read(h.m.Messages)[5]
+	h.p.Do(func(u ggui.UI) { h.m.StartReply(u, old) })
+	h.p.Set(h.m.Draft, "an answer")
+	h.p.Tap("Send")
+	h.wait("the answer", func() bool { return len(h.p.Read(h.m.Messages)) == pageSize+1 })
+	h.p.Frame()
+	h.shot("reply-preview", desktop)
+	// The preview is the first line of the last row, over its author and
+	// its text.
+	field, ok := h.p.Find("Message")
+	if !ok {
+		t.Fatal("no composer")
+	}
+	for y := 60.0; y <= 120 && !h.p.Read(h.m.Jumped).ID.Valid(); y += 6 {
+		h.p.Click(ggui.Pt(450, field.Rect.Origin.Y-y))
+		h.p.Frame()
+	}
+	if got := h.p.Read(h.m.Jumped).ID; got != old.ID {
+		t.Fatalf("jumped to %v, want %v", got, old.ID)
+	}
+	h.shot("reply-jumped", desktop)
+}

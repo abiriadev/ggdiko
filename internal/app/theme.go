@@ -32,4 +32,6 @@ var (
 	statusOffline = color.RGBA{0x80, 0x84, 0x8e, 0xff}
 	// mentionedFill tints a message that mentions the account.
 	mentionedFill = color.RGBA{0x44, 0x3b, 0x21, 0xff}
+	// markedFill tints the message just jumped to.
+	markedFill = color.RGBA{0x2c, 0x30, 0x55, 0xff}
 )

@@ -27,13 +27,19 @@ type pinsState struct {
 func pinsButton(m *Model) ggui.Widget {
 	open := ggui.State(false)
 	popover := ui.PopoverWith(lucide.Pin.Icon().Size(18), ggui.If(open, func() ggui.Widget {
-		return pinsPanel(m)
+		return pinsPanel(m, func(u ggui.UI, id backend.ID) {
+			u.Set(open, false)
+			// On the client's own port: work begun from the panel's
+			// would be given up as the panel closes.
+			m.port.Post(func(u ggui.UI) { m.JumpTo(u, id) })
+		})
 	})).BindOpen(open).Name("Pinned Messages").Title("Pinned Messages").Align(widget.PopupEnd).Width(pinsWidth)
 	popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
 	return ui.Tooltip(popover, "Pinned Messages")
 }
 
-func pinsPanel(m *Model) ggui.Widget {
+// pinsPanel lists the pins. show is told the one to go to.
+func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		state := ggui.State(pinsState{loading: true}).WithEqual(func(a, b pinsState) bool { return false })
 		ggui.RunAction(func(u ggui.UI) {
@@ -56,7 +62,7 @@ func pinsPanel(m *Model) ggui.Widget {
 			}
 			cards := make([]ggui.Widget, len(s.msgs))
 			for i, msg := range s.msgs {
-				cards[i] = pinCard(m, msg)
+				cards[i] = pinCard(m, msg, show)
 			}
 			return widget.Box(widget.Scroll(widget.Column(cards...).Gap(8).Stretch())).MaxHeight(pinsMaxHeight)
 		})
@@ -64,11 +70,12 @@ func pinsPanel(m *Model) ggui.Widget {
 }
 
 // pinCard is one pinned message: who wrote it, when, and what.
-func pinCard(m *Model, msg backend.Message) ggui.Widget {
+func pinCard(m *Model, msg backend.Message, show func(ggui.UI, backend.ID)) ggui.Widget {
 	header := widget.Row(
 		picture(msg.Author.AvatarURL, msg.Author.Name, 20, 10),
 		widget.Text(msg.Author.Name).Weight(ggui.WeightSemibold).Size(14).NoWrap(),
-		ui.Caption(m.stamp(msg.Time)).NoWrap(),
+		widget.Expanded(ui.Caption(m.stamp(msg.Time)).NoWrap()),
+		ui.Button("Jump", func(u ggui.UI) { show(u, msg.ID) }).Outline().Size(ui.ButtonSmall).Name("Jump to message"),
 	).Gap(8).Align(widget.AlignCenter)
 	parts := []ggui.Widget{header}
 	if msg.Content != "" {

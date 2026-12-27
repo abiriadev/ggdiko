@@ -63,6 +63,10 @@ type channelLog struct {
 	hist History
 	// loaded is true once the latest page has arrived.
 	loaded bool
+	// want is the message a jump is loading history for, if any, and
+	// wantPages how many more pages it may ask for.
+	want      backend.ID
+	wantPages int
 }
 
 // Model is the state of the window. Everything in it belongs to the UI
@@ -112,6 +116,11 @@ type Model struct {
 	// has not.
 	Replying *ggui.StateValue[backend.Message]
 	Editing  *ggui.StateValue[backend.Message]
+
+	// Jumped is the latest jump to a message, and Marked the message it
+	// marks, for a moment.
+	Jumped *ggui.StateValue[jump]
+	Marked *ggui.StateValue[backend.ID]
 
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
@@ -173,6 +182,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 			return x.Name == y.Name && len(x.Data) == len(y.Data) && (len(x.Data) == 0 || &x.Data[0] == &y.Data[0])
 		})
 	})
+	m.Jumped = ggui.State(jump{})
+	m.Marked = ggui.State(backend.ID(0))
 	m.SuggestAt = ggui.State(0)
 	m.suggestOff = ggui.State("\x00")
 	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
@@ -531,6 +542,9 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	if u.Peek(m.Channel) != id {
 		m.CancelCompose(u)
 	}
+	// A jump belongs to the channel it was made in.
+	u.Set(m.Jumped, jump{N: u.Peek(m.Jumped).N})
+	u.Set(m.Marked, 0)
 	u.Set(m.Channel, id)
 	u.Set(m.SendErr, "")
 	if !id.Valid() {
@@ -606,6 +620,7 @@ func (m *Model) load(u ggui.UI, id backend.ID) {
 		log.hist.Loading = false
 		if err != nil {
 			log.hist.Err = "Could not load messages: " + err.Error()
+			log.want = 0
 			m.publishHistory(u, id, log)
 			return
 		}
@@ -621,6 +636,7 @@ func (m *Model) load(u ggui.UI, id backend.ID) {
 			u.Set(m.Messages, log.msgs)
 			m.markRead(u)
 		}
+		m.seek(u, id, log)
 	})
 }
 
