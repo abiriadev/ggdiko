@@ -1,41 +1,56 @@
-// Command ggdiko is a ggui application. Run it with ggui dev, which
-// rebuilds and restarts it as you edit, and bundle it with ggui build.
+// Command ggdiko is a Discord client built on ggui. Run it with ggui dev,
+// which rebuilds and restarts it as you edit, and bundle it with ggui
+// build.
 package main
 
 import (
+	"context"
+	"flag"
 	"log"
+	"time"
 
 	"github.com/ironpark/ggui"
 	_ "github.com/ironpark/ggui/inspect/panel" // the inspector; empty unless built with ggui_inspector, as ggui dev does
-	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/app"
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
+	"github.com/abiriadev/ggdiko/internal/backend/live"
 )
 
-func main() {
-	// State is a signal: what reads it follows it. DevKeep has ggui dev carry
-	// the count over to the build it restarts the app on after each save.
-	count := ggui.State(0).DevKeep("count")
+// appID names the app to the system: its window class, its keychain
+// entries, its single instance.
+const appID = "com.github.abiriadev.ggdiko"
 
-	app := ggui.NewApp(ggui.AppConfig{
-		ID:        "com.github.abiriadev.ggdiko",
+func main() {
+	demo := flag.Bool("demo", false, "show made-up servers held in memory instead of signing in to Discord: any token is taken")
+	flag.Parse()
+
+	connect := live.Connect
+	if *demo {
+		connect = fake.Connector(fake.Demo(time.Now()), "")
+		connect = anyToken(connect)
+	}
+
+	a := ggui.NewApp(ggui.AppConfig{
+		ID:        appID,
 		Title:     "ggdiko",
-		Width:     480,
-		Height:    320,
+		Width:     1100,
+		Height:    720,
+		MinWidth:  640,
+		MinHeight: 400,
 		Resizable: true,
 		// F1 toggles the widget inspector in a ggui dev build.
 		Inspector: "f1",
-	}, func(b ggui.Build) ggui.Widget {
-		return widget.Center(
-			widget.Column(
-				ui.Titlef("Count: %d", count),
-				widget.Row(
-					ui.Button("-", ggui.AddBy(count, -1)),
-					ui.Button("+", ggui.AddBy(count, 1)),
-				).Space(1),
-			).Space(1.5).Align(widget.AlignCenter),
-		)
+	}, func(ggui.Build) ggui.Widget {
+		return app.Mount(connect, ggui.CurrentAppKeychain(), nil)
 	})
-	if err := app.Run(); err != nil {
+	if err := a.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// anyToken makes a connector take whatever is typed as the token.
+func anyToken(c backend.Connector) backend.Connector {
+	return func(ctx context.Context, _ string) (backend.Session, error) { return c(ctx, "") }
 }

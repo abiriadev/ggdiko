@@ -1,0 +1,324 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ironpark/ggfx"
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/dev/uitest"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
+)
+
+func TestMain(m *testing.M) { uitest.Main(m) }
+
+// demoNow is the moment the tests' demo data ends at.
+var demoNow = time.Date(2026, 12, 27, 15, 30, 0, 0, time.Local)
+
+// memTokens is a TokenStore held in memory.
+type memTokens struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func (t *memTokens) Get(_ context.Context, key string) (string, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	v, ok := t.m[key]
+	if !ok {
+		return "", errors.New("not found")
+	}
+	return v, nil
+}
+
+func (t *memTokens) Set(_ context.Context, key, value string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.m == nil {
+		t.m = map[string]string{}
+	}
+	t.m[key] = value
+	return nil
+}
+
+func (t *memTokens) Delete(_ context.Context, key string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.m, key)
+	return nil
+}
+
+// harness is a client under test: the probe, its model and the session
+// behind it.
+type harness struct {
+	t      *testing.T
+	p      *ggui.Probe
+	m      *Model
+	s      *fake.Session
+	tokens *memTokens
+}
+
+const goodToken = "good-token"
+
+// start mounts the client over the demo session. With a stored token it
+// signs in by itself; without, it stops at the login screen.
+func start(t *testing.T, stored string, size ggui.Size) *harness {
+	t.Helper()
+	h := &harness{t: t, s: fake.Demo(demoNow), tokens: &memTokens{}}
+	if stored != "" {
+		h.tokens.Set(context.Background(), tokenKey, stored)
+	}
+	h.p = ggui.ProbeBuilder(func() ggui.Widget {
+		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(fake.Connector(h.s, goodToken), h.tokens, func(m *Model) {
+			h.m = m
+			m.Now = func() time.Time { return demoNow }
+		}))
+	}, size)
+	t.Cleanup(h.p.Close)
+	h.waitPhase(func(p Phase) bool { return p != PhaseStarting && p != PhaseConnecting })
+	return h
+}
+
+func (h *harness) waitPhase(ok func(Phase) bool) {
+	h.t.Helper()
+	h.wait("phase", func() bool { return ok(h.p.Read(h.m.Phase)) })
+}
+
+func (h *harness) wait(what string, cond func() bool) {
+	h.t.Helper()
+	if !h.p.WaitFor(cond, 5*time.Second) {
+		h.t.Fatalf("timed out waiting for %s", what)
+	}
+}
+
+// ready is a client signed in and showing its first channel's messages.
+func ready(t *testing.T, size ggui.Size) *harness {
+	t.Helper()
+	h := start(t, goodToken, size)
+	if got := h.p.Read(h.m.Phase); got != PhaseReady {
+		t.Fatalf("phase = %v, want ready", got)
+	}
+	h.wait("messages", func() bool { return len(h.p.Read(h.m.Messages)) > 0 })
+	return h
+}
+
+// shot writes a picture of the client to GGDIKO_RENDER_DIR, if set.
+func (h *harness) shot(name string, size ggui.Size) {
+	dir := os.Getenv("GGDIKO_RENDER_DIR")
+	if dir == "" {
+		return
+	}
+	h.t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	h.p.Frame()
+	// The window paints the theme's background behind the widgets; a bare
+	// probe has none.
+	img := ggfx.NewImage(int(size.W), int(size.H))
+	defer img.Deallocate()
+	img.Fill(Theme().Bg)
+	h.p.Resize(size)
+	h.p.Draw(img)
+	out := image.NewRGBA(img.Bounds())
+	img.ReadPixels(out.Pix)
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, out); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+var desktop = ggui.Sz(1100, 720)
+
+func TestLoginThenClient(t *testing.T) {
+	h := start(t, "", desktop)
+	if got := h.p.Read(h.m.Phase); got != PhaseLogin {
+		t.Fatalf("phase = %v, want login", got)
+	}
+	h.shot("login", desktop)
+
+	h.p.Set(h.m.TokenDraft, "wrong")
+	h.p.Tap("Sign in")
+	h.wait("refusal", func() bool { return h.p.Read(h.m.LoginErr) != "" })
+	if got := h.p.Read(h.m.Phase); got != PhaseLogin {
+		t.Fatalf("phase after a refused token = %v, want login", got)
+	}
+	h.shot("login-refused", desktop)
+
+	h.p.Set(h.m.TokenDraft, "  \""+goodToken+"\"\n")
+	h.p.Tap("Sign in")
+	h.waitPhase(func(p Phase) bool { return p == PhaseReady })
+	if got, _ := h.tokens.Get(context.Background(), tokenKey); got != goodToken {
+		t.Fatalf("stored token = %q, want %q", got, goodToken)
+	}
+	h.wait("messages", func() bool { return len(h.p.Read(h.m.Messages)) > 0 })
+	h.shot("client", desktop)
+}
+
+func TestStoredTokenSignsIn(t *testing.T) {
+	h := ready(t, desktop)
+	if got := h.p.Read(h.m.Guild); got != fake.DemoGuild {
+		t.Fatalf("guild = %v, want the first", got)
+	}
+	if got := h.p.Read(h.m.Channel); got != fake.DemoGeneral {
+		t.Fatalf("channel = %v, want the first text channel", got)
+	}
+	if n := len(h.p.Read(h.m.Messages)); n != 8 {
+		t.Fatalf("messages = %d, want 8", n)
+	}
+	if !h.p.Read(h.m.History).AtStart {
+		t.Fatal("a short channel is not at its start")
+	}
+}
+
+func TestBadStoredTokenIsForgotten(t *testing.T) {
+	h := start(t, "stale", desktop)
+	if got := h.p.Read(h.m.Phase); got != PhaseLogin {
+		t.Fatalf("phase = %v, want login", got)
+	}
+	if _, err := h.tokens.Get(context.Background(), tokenKey); err == nil {
+		t.Fatal("a refused token is still stored")
+	}
+}
+
+func TestSelectChannelAndGuild(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("random")
+	h.wait("random's messages", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		return h.p.Read(h.m.Channel) == fake.DemoRandom && len(msgs) == 1
+	})
+
+	h.p.Tap("한글 서버")
+	h.wait("the other guild", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	h.shot("long-channel", desktop)
+
+	// Coming back shows the channel last shown there.
+	h.p.Tap("Maple Lodge")
+	h.wait("the first guild again", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
+
+	// A voice channel is listed but not opened.
+	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, 1008) })
+	h.p.Frame()
+	if got := h.p.Read(h.m.Channel); got != fake.DemoRandom {
+		t.Fatalf("channel after tapping a voice channel = %v", got)
+	}
+}
+
+func TestSendAndReceive(t *testing.T) {
+	h := ready(t, desktop)
+	before := len(h.p.Read(h.m.Messages))
+
+	h.p.Set(h.m.Draft, "  hello there  ")
+	h.p.Tap("Send")
+	h.wait("the sent message", func() bool { return len(h.p.Read(h.m.Messages)) == before+1 })
+	msgs := h.p.Read(h.m.Messages)
+	if last := msgs[len(msgs)-1]; last.Content != "hello there" || last.Author.ID != fake.DemoMe.ID {
+		t.Fatalf("last message = %+v", last)
+	}
+	if got := h.p.Read(h.m.Draft); got != "" {
+		t.Fatalf("draft after sending = %q", got)
+	}
+
+	got := h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "and hello to you"})
+	h.wait("the received message", func() bool { return len(h.p.Read(h.m.Messages)) == before+2 })
+
+	h.s.Edit(fake.DemoGeneral, got.ID, "edited")
+	h.wait("the edit", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		return msgs[len(msgs)-1].Content == "edited"
+	})
+	h.shot("after-send", desktop)
+
+	h.s.Delete(fake.DemoGeneral, got.ID)
+	h.wait("the deletion", func() bool { return len(h.p.Read(h.m.Messages)) == before+1 })
+
+	// A message for a channel that is not shown, and not loaded, changes
+	// nothing here.
+	h.s.Receive(fake.DemoDev, backend.Message{Author: fake.DemoFriend, Content: "elsewhere"})
+	h.p.Frame()
+	if n := len(h.p.Read(h.m.Messages)); n != before+1 {
+		t.Fatalf("messages = %d after a message elsewhere, want %d", n, before+1)
+	}
+}
+
+func TestSendFailureKeepsDraft(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.SendErr = errors.New("no permission")
+	h.p.Set(h.m.Draft, "lost?")
+	h.p.Tap("Send")
+	h.wait("the error", func() bool { return h.p.Read(h.m.SendErr) != "" })
+	if got := h.p.Read(h.m.Draft); got != "lost?" {
+		t.Fatalf("draft after a failed send = %q", got)
+	}
+	h.shot("send-failed", desktop)
+}
+
+func TestEnterSends(t *testing.T) {
+	h := ready(t, desktop)
+	before := len(h.p.Read(h.m.Messages))
+	h.p.Tap("Message")
+	h.p.Text("typed")
+	h.p.Key("shift+enter")
+	h.p.Text("second line")
+	h.p.Key("enter")
+	h.wait("the sent message", func() bool { return len(h.p.Read(h.m.Messages)) == before+1 })
+	msgs := h.p.Read(h.m.Messages)
+	if got := msgs[len(msgs)-1].Content; got != "typed\nsecond line" {
+		t.Fatalf("sent %q", got)
+	}
+}
+
+func TestLoadOlder(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("한글 서버")
+	h.wait("the long channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	if h.p.Read(h.m.History).AtStart {
+		t.Fatal("at the start after one page of a long channel")
+	}
+	h.p.Do(h.m.LoadOlder)
+	h.wait("the second page", func() bool { return len(h.p.Read(h.m.Messages)) == 2*pageSize })
+	msgs := h.p.Read(h.m.Messages)
+	for i := 1; i < len(msgs); i++ {
+		if msgs[i-1].ID >= msgs[i].ID {
+			t.Fatalf("messages out of order at %d", i)
+		}
+	}
+	h.p.Do(h.m.LoadOlder)
+	h.wait("the third page", func() bool { return len(h.p.Read(h.m.Messages)) == 3*pageSize })
+	h.p.Do(h.m.LoadOlder)
+	h.wait("the last page", func() bool { return len(h.p.Read(h.m.Messages)) == 180 })
+	if !h.p.Read(h.m.History).AtStart {
+		t.Fatal("not at the start with every message loaded")
+	}
+}
+
+func TestLogout(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Sign out")
+	h.waitPhase(func(p Phase) bool { return p == PhaseLogin })
+	h.wait("the token to go", func() bool {
+		_, err := h.tokens.Get(context.Background(), tokenKey)
+		return err != nil
+	})
+	if n := len(h.p.Read(h.m.Guilds)); n != 0 {
+		t.Fatalf("guilds after signing out = %d", n)
+	}
+}

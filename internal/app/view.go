@@ -1,0 +1,266 @@
+package app
+
+import (
+	"strconv"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// Sizes of the window's fixed parts, in logical pixels.
+const (
+	railWidth     = 72
+	channelsWidth = 240
+	headerHeight  = 48
+	guildIconSize = 48
+)
+
+// Root is the window's content: the login screen until a session is up,
+// then the client.
+func Root(m *Model) ggui.Widget {
+	// Connecting keeps the login screen, with its controls held, so a
+	// refused token comes back to the field it was typed in.
+	screen := ggui.Map(m.Phase, func(p Phase) Phase {
+		if p == PhaseConnecting {
+			return PhaseLogin
+		}
+		return p
+	})
+	return ggui.View(screen, func(p Phase) ggui.Widget {
+		switch p {
+		case PhaseStarting:
+			return widget.Center(ui.Spinner().Name("Starting"))
+		case PhaseLogin:
+			return loginView(m)
+		}
+		return clientView(m)
+	})
+}
+
+func loginView(m *Model) ggui.Widget {
+	busy := ggui.Map(m.Phase, func(p Phase) bool { return p == PhaseConnecting })
+	field := ui.TextField(m.TokenDraft).Password().Name("Token").
+		Placeholder("Paste your Discord token").
+		BindDisabled(busy).
+		OnSubmit(func(string) { ggui.RunAction(m.SubmitToken) })
+	label := ggui.Map(busy, func(b bool) string {
+		if b {
+			return "Signing in..."
+		}
+		return "Sign in"
+	})
+	button := ui.Button("Sign in", m.SubmitToken).BindName(label).BindDisabled(busy)
+	button.Relabel("Sign in")
+	form := widget.Column(
+		ui.Title("ggdiko"),
+		ui.Caption("Sign in with the token of your Discord account. It is kept in this system's keychain."),
+		ui.Field("Token", field).BindError(m.LoginErr),
+		widget.Row(
+			widget.Spacer(),
+			ggui.If(busy, func() ggui.Widget { return ui.Spinner().Size(16).Name("Signing in") }),
+			button,
+		).Gap(12),
+	).Gap(16).Stretch()
+	return widget.Center(widget.Box(ui.Card(form).Pad(24)).Width(400))
+}
+
+func clientView(m *Model) ggui.Widget {
+	return widget.Row(
+		guildRail(m),
+		channelPane(m),
+		widget.Expanded(chatPane(m)),
+	).Stretch()
+}
+
+// guildRail is the column of servers on the window's left edge.
+func guildRail(m *Model) ggui.Widget {
+	guilds := widget.EachKeyed(m.Guilds, func(g backend.Guild) backend.ID { return g.ID },
+		func(_ ggui.Build, id backend.ID, g ggui.Source[backend.Guild]) ggui.Widget {
+			selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == id })
+			// The pill beside the shown server.
+			pill := widget.EmptyBox().Width(4).Radius(2).BindHeight(ggui.Map(selected, func(on bool) float64 {
+				if on {
+					return 32
+				}
+				return 0
+			})).Fill(theme.Fg)
+			button := ggui.View(g, func(g backend.Guild) ggui.Widget {
+				icon := picture(g.IconURL, g.Name, guildIconSize, 16)
+				button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, id) }).
+					Ghost().Pad(0).Radius(16).Name(g.Name).BindSelected(selected)
+				return ui.Tooltip(button, g.Name).Side(widget.PopupRight)
+			})
+			return widget.Row(widget.Box(pill).Width(8), button).Gap(4)
+		},
+	).Gap(8)
+	return widget.Box(
+		widget.Scroll(widget.Padding(guilds, 12, 0)),
+	).Width(railWidth).Fill(theme.Sidebar)
+}
+
+// channelPane is the shown server's name, its channels and the account.
+func channelPane(m *Model) ggui.Widget {
+	guildName := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
+		for _, g := range gs {
+			if g.ID == id {
+				return g.Name
+			}
+		}
+		return ""
+	})
+	header := widget.Box(
+		widget.Align(ui.HeadingOf(guildName).NoWrap().Ellipsis()).Left(),
+	).Height(headerHeight).Pad(0, 16)
+
+	selected := ggui.Bind(
+		func(r ggui.Read) string { return r.Get(m.Channel).String() },
+		func(u ggui.UI, key string) {
+			if id, err := strconv.ParseUint(key, 10, 64); err == nil {
+				m.SelectChannel(u, backend.ID(id))
+			}
+		},
+	)
+	list := ggui.View(m.Channels, func(channels []backend.Channel) ggui.Widget {
+		return ui.Sidebar(selected, channelEntries(channels)...).Name("Channels").Width(channelsWidth)
+	})
+
+	return widget.Box(widget.Column(
+		header,
+		ui.Divider(),
+		widget.Expanded(list),
+		ui.Divider(),
+		accountBar(m),
+	).Stretch()).Width(channelsWidth).Fill(theme.Card)
+}
+
+// channelEntries turns a guild's channels, sorted as the backend sorts
+// them, into sidebar rows: a section for each category, a row for each
+// channel.
+func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
+	entries := make([]ui.SidebarEntry, 0, len(channels))
+	for _, c := range channels {
+		if c.Kind == backend.KindCategory {
+			entries = append(entries, ui.SidebarSection(c.Name))
+			continue
+		}
+		entry := ui.SidebarItem(c.ID.String(), c.Name).Leading(channelIcon(c.Kind).Size(16))
+		if !c.Kind.Readable() {
+			entry = entry.Disabled(true)
+		}
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
+func channelIcon(k backend.ChannelKind) *icons.Widget {
+	switch k {
+	case backend.KindVoice, backend.KindStage:
+		return lucide.Volume2.Icon()
+	case backend.KindAnnouncement:
+		return lucide.Megaphone.Icon()
+	case backend.KindForum:
+		return lucide.MessagesSquare.Icon()
+	}
+	return lucide.Hash.Icon()
+}
+
+// accountBar is the signed-in account at the foot of the channel pane.
+func accountBar(m *Model) ggui.Widget {
+	name := ggui.Map(m.Me, func(u backend.User) string { return u.Name })
+	username := ggui.Map(m.Me, func(u backend.User) string { return u.Username })
+	avatar := ggui.View(m.Me, func(u backend.User) ggui.Widget {
+		return picture(u.AvatarURL, u.Name, 32, 16)
+	})
+	return widget.Box(widget.Row(
+		avatar,
+		widget.Expanded(widget.Column(
+			widget.TextOf(name).NoWrap().Ellipsis(),
+			ui.CaptionOf(username).NoWrap().Ellipsis(),
+		)),
+		ui.Tooltip(
+			ui.ButtonWith(lucide.LogOut.Icon().Size(16), m.Logout).Ghost().Name("Sign out"),
+			"Sign out",
+		),
+	).Gap(8)).Pad(8, 8)
+}
+
+// chatPane is the shown channel: its header, its messages and the
+// composer.
+func chatPane(m *Model) ggui.Widget {
+	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
+	topic := ggui.Map(m.Current, func(c backend.Channel) string { return c.Topic })
+	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
+	header := widget.Box(widget.Row(
+		ggui.View(kind, func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(18).Color(theme.MutedFg) }),
+		ui.HeadingOf(name).NoWrap(),
+		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
+		connBadge(m),
+	).Gap(8)).Height(headerHeight).Pad(0, 16)
+
+	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
+	body := ggui.If(hasChannel, func() ggui.Widget {
+		return widget.Column(
+			widget.Expanded(messageList(m)),
+			composer(m),
+		).Stretch()
+	}).Else(func() ggui.Widget {
+		return ui.EmptyState("No channel", "This server has no text channel you can read.")
+	})
+
+	return widget.Column(
+		header,
+		ui.Divider(),
+		widget.Expanded(body),
+	).Stretch()
+}
+
+// connBadge says so when the session is not connected.
+func connBadge(m *Model) ggui.Widget {
+	down := ggui.Map(m.Conn, func(s backend.ConnState) bool { return s != backend.Connected })
+	return ggui.If(down, func() ggui.Widget { return ui.Badge("Reconnecting...") })
+}
+
+func composer(m *Model) ggui.Widget {
+	// The field is built again for each channel, which names it in its
+	// placeholder; its key hands the focus on to the new one.
+	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
+	field := ggui.View(name, func(name string) ggui.Widget {
+		return ui.TextField(m.Draft).Multiline().Name("Message").Key("composer").
+			Placeholder("Message #" + name).
+			OnKey(func(ev ggui.KeyEvent) bool {
+				// Enter sends; with Shift it breaks the line, as the
+				// editor does on its own.
+				if ev.Kind != ggui.KeyPress || (ev.Key != ggui.KeyEnter && ev.Key != ggui.KeyNumpadEnter) || ev.Mods.Shift {
+					return false
+				}
+				ggui.RunAction(m.Send)
+				return true
+			})
+	})
+	empty := ggui.Map(m.Draft, func(s string) bool { return isBlank(s) })
+	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
+	return widget.Box(widget.Column(
+		ggui.If(failed, func() ggui.Widget {
+			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)
+		}),
+		widget.Row(
+			widget.Expanded(field),
+			ui.ButtonWith(lucide.SendHorizontal.Icon().Size(16), m.Send).Name("Send").BindDisabled(empty),
+		).Gap(8).Align(widget.AlignEnd),
+	).Gap(6).Stretch()).Pad(0, 16, 16, 16)
+}
+
+func isBlank(s string) bool {
+	for _, r := range s {
+		if r != ' ' && r != '\n' && r != '\t' && r != '\r' {
+			return false
+		}
+	}
+	return true
+}

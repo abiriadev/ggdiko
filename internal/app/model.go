@@ -1,0 +1,514 @@
+// Package app is the client's window: a model of signals the views bind
+// to, and the views. It reaches Discord only through package backend.
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ironpark/ggui"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// Phase is which screen the window shows.
+type Phase int
+
+const (
+	// PhaseStarting is before the stored token has been looked for.
+	PhaseStarting Phase = iota
+	PhaseLogin
+	PhaseConnecting
+	PhaseReady
+)
+
+// pageSize is how many messages one request for history asks for.
+const pageSize = 50
+
+// tokenKey names the token in the keychain.
+const tokenKey = "discord-token"
+
+// TokenStore keeps the token between runs. *keychain.Scoped, which
+// ggui.CurrentAppKeychain returns, is one. Its calls may block.
+type TokenStore interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string) error
+	Delete(ctx context.Context, key string) error
+}
+
+// History is how the shown channel's log is doing.
+type History struct {
+	// Loading is true while a page is on its way.
+	Loading bool
+	// AtStart is true once the channel's first message is loaded.
+	AtStart bool
+	// Err is why the last page failed, if it did.
+	Err string
+}
+
+// channelLog is what is loaded of one channel.
+type channelLog struct {
+	msgs []backend.Message // oldest first
+	hist History
+	// loaded is true once the latest page has arrived.
+	loaded bool
+}
+
+// Model is the state of the window. Everything in it belongs to the UI
+// goroutine: workers hand results back through Async and the port.
+type Model struct {
+	connect backend.Connector
+	tokens  TokenStore
+	port    ggui.Port
+	// Now is the clock message times are read against.
+	Now func() time.Time
+
+	Phase      *ggui.StateValue[Phase]
+	TokenDraft *ggui.StateValue[string]
+	LoginErr   *ggui.StateValue[string]
+
+	Me       *ggui.StateValue[backend.User]
+	Conn     *ggui.StateValue[backend.ConnState]
+	Guilds   *ggui.StateValue[[]backend.Guild]
+	Guild    *ggui.StateValue[backend.ID]
+	Channels *ggui.StateValue[[]backend.Channel]
+	Channel  *ggui.StateValue[backend.ID]
+	Messages *ggui.StateValue[[]backend.Message]
+	History  *ggui.StateValue[History]
+	Draft    *ggui.StateValue[string]
+	SendErr  *ggui.StateValue[string]
+
+	// Current is the shown channel, or the zero Channel.
+	Current *ggui.DerivedValue[backend.Channel]
+
+	session     backend.Session
+	unsubscribe func()
+	logs        map[backend.ID]*channelLog
+	lastChannel map[backend.ID]backend.ID // by guild
+	nonce       int
+}
+
+// NewModel makes the model. Call it in the root builder, whose port it is
+// given, then Start.
+func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Model {
+	m := &Model{
+		connect: connect, tokens: tokens, port: port, Now: time.Now,
+		Phase:      ggui.State(PhaseStarting),
+		TokenDraft: ggui.State(""),
+		LoginErr:   ggui.State(""),
+		Me:         ggui.State(backend.User{}),
+		Conn:       ggui.State(backend.Connecting),
+		Guilds:     ggui.State([]backend.Guild(nil)).WithEqual(slices.Equal[[]backend.Guild]),
+		Guild:      ggui.State(backend.ID(0)),
+		Channels:   ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
+		Channel:    ggui.State(backend.ID(0)),
+		Messages:   ggui.State([]backend.Message(nil)).WithEqual(slices.Equal[[]backend.Message]),
+		History:    ggui.State(History{}),
+		Draft:      ggui.State(""),
+		SendErr:    ggui.State(""),
+	}
+	m.Current = ggui.Derived(func(r ggui.Read) backend.Channel {
+		id := r.Get(m.Channel)
+		for _, c := range r.Get(m.Channels) {
+			if c.ID == id {
+				return c
+			}
+		}
+		return backend.Channel{}
+	})
+	m.reset()
+	return m
+}
+
+func (m *Model) reset() {
+	m.logs = map[backend.ID]*channelLog{}
+	m.lastChannel = map[backend.ID]backend.ID{}
+}
+
+// Start looks for a stored token and signs in with it, or shows the login
+// screen.
+func (m *Model) Start(u ggui.UI) {
+	tokens := m.tokens
+	u.Async(tokenKey, func(ctx context.Context, key string) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return tokens.Get(ctx, key)
+	}, func(u ggui.UI, token string, err error) {
+		if u.Peek(m.Phase) != PhaseStarting {
+			return
+		}
+		if err != nil || token == "" {
+			u.Set(m.Phase, PhaseLogin)
+			return
+		}
+		m.signIn(u, token, false)
+	})
+}
+
+// SubmitToken signs in with the token typed on the login screen.
+func (m *Model) SubmitToken(u ggui.UI) {
+	token := cleanToken(u.Peek(m.TokenDraft))
+	if token == "" {
+		u.Set(m.LoginErr, "Enter a token.")
+		return
+	}
+	m.signIn(u, token, true)
+}
+
+// cleanToken takes what a user pastes for a token: surrounding space and
+// the quotes a browser's console prints around a string.
+func cleanToken(s string) string {
+	return strings.Trim(strings.TrimSpace(s), `"'`)
+}
+
+func (m *Model) signIn(u ggui.UI, token string, save bool) {
+	u.Set(m.LoginErr, "")
+	u.Set(m.Phase, PhaseConnecting)
+	connect, tokens := m.connect, m.tokens
+	u.Async(token, func(ctx context.Context, token string) (backend.Session, error) {
+		s, err := connect(ctx, token)
+		if err != nil {
+			if errors.Is(err, backend.ErrBadToken) {
+				_ = tokens.Delete(ctx, tokenKey)
+			}
+			return nil, err
+		}
+		if save {
+			// A keychain that is not there (a headless session) is no
+			// reason to refuse the sign-in: the token is asked for again
+			// next time.
+			_ = tokens.Set(ctx, tokenKey, token)
+		}
+		return s, nil
+	}, func(u ggui.UI, s backend.Session, err error) {
+		if u.Peek(m.Phase) != PhaseConnecting {
+			if s != nil {
+				s.Close()
+			}
+			return
+		}
+		switch {
+		case errors.Is(err, backend.ErrBadToken):
+			u.Set(m.LoginErr, "Discord refused this token. Check it and try again.")
+			u.Set(m.Phase, PhaseLogin)
+		case err != nil:
+			u.Set(m.LoginErr, "Could not connect: "+err.Error())
+			u.Set(m.Phase, PhaseLogin)
+		default:
+			m.attach(u, s)
+		}
+	})
+}
+
+// attach takes a session up: its events, its guilds and the first channel.
+func (m *Model) attach(u ggui.UI, s backend.Session) {
+	m.reset()
+	m.session = s
+	port := m.port
+	m.unsubscribe = s.Subscribe(func(ev backend.Event) {
+		port.Post(func(u ggui.UI) {
+			if m.session == s {
+				m.handle(u, ev)
+			}
+		})
+	})
+	u.Set(m.TokenDraft, "")
+	u.Set(m.Me, s.Me())
+	u.Set(m.Conn, backend.Connected)
+	u.Set(m.Phase, PhaseReady)
+	m.refreshGuilds(u)
+}
+
+// Logout ends the session, forgets the token and shows the login screen.
+func (m *Model) Logout(u ggui.UI) {
+	m.detach(u)
+	tokens := m.tokens
+	u.Async(tokenKey, func(ctx context.Context, key string) (struct{}, error) {
+		return struct{}{}, tokens.Delete(ctx, key)
+	}, func(ggui.UI, struct{}, error) {})
+}
+
+// Close ends the session, keeping the token: for when the window closes.
+func (m *Model) Close() {
+	if m.unsubscribe != nil {
+		m.unsubscribe()
+		m.unsubscribe = nil
+	}
+	if m.session != nil {
+		s := m.session
+		m.session = nil
+		go s.Close()
+	}
+}
+
+func (m *Model) detach(u ggui.UI) {
+	m.Close()
+	m.reset()
+	u.Set(m.Phase, PhaseLogin)
+	u.Set(m.Guilds, nil)
+	u.Set(m.Guild, 0)
+	u.Set(m.Channels, nil)
+	u.Set(m.Channel, 0)
+	u.Set(m.Messages, nil)
+	u.Set(m.History, History{})
+	u.Set(m.Draft, "")
+	u.Set(m.SendErr, "")
+}
+
+func (m *Model) handle(u ggui.UI, ev backend.Event) {
+	switch ev := ev.(type) {
+	case backend.MessageCreated:
+		m.edit(u, ev.Message.ChannelID, func(msgs []backend.Message) []backend.Message {
+			return insertMessage(msgs, ev.Message)
+		})
+	case backend.MessageUpdated:
+		m.edit(u, ev.Message.ChannelID, func(msgs []backend.Message) []backend.Message {
+			i := slices.IndexFunc(msgs, func(x backend.Message) bool { return x.ID == ev.Message.ID })
+			if i < 0 {
+				return msgs
+			}
+			msgs = slices.Clone(msgs)
+			msgs[i] = ev.Message
+			return msgs
+		})
+	case backend.MessageDeleted:
+		m.edit(u, ev.ChannelID, func(msgs []backend.Message) []backend.Message {
+			i := slices.IndexFunc(msgs, func(x backend.Message) bool { return x.ID == ev.ID })
+			if i < 0 {
+				return msgs
+			}
+			return slices.Delete(slices.Clone(msgs), i, i+1)
+		})
+	case backend.GuildsChanged:
+		m.refreshGuilds(u)
+	case backend.ConnChanged:
+		if ev.State == backend.LoggedOut {
+			m.Logout(u)
+			u.Set(m.LoginErr, "Discord signed this session out. Sign in again.")
+			return
+		}
+		u.Set(m.Conn, ev.State)
+	}
+}
+
+// edit changes a channel's loaded messages, and the shown ones when that
+// is the shown channel. A channel not loaded yet has nothing to change:
+// its first page will hold the change.
+func (m *Model) edit(u ggui.UI, channel backend.ID, fn func([]backend.Message) []backend.Message) {
+	log := m.logs[channel]
+	if log == nil || !log.loaded {
+		return
+	}
+	log.msgs = fn(log.msgs)
+	if u.Peek(m.Channel) == channel {
+		u.Set(m.Messages, log.msgs)
+	}
+}
+
+// insertMessage returns msgs with msg in its place by ID, or msgs itself
+// when it is already there. msgs is not written to.
+func insertMessage(msgs []backend.Message, msg backend.Message) []backend.Message {
+	i, found := slices.BinarySearchFunc(msgs, msg.ID, func(x backend.Message, id backend.ID) int {
+		switch {
+		case x.ID < id:
+			return -1
+		case x.ID > id:
+			return 1
+		}
+		return 0
+	})
+	if found {
+		return msgs
+	}
+	return slices.Insert(slices.Clone(msgs), i, msg)
+}
+
+func (m *Model) refreshGuilds(u ggui.UI) {
+	if m.session == nil {
+		return
+	}
+	guilds := m.session.Guilds()
+	u.Set(m.Guilds, guilds)
+	cur := u.Peek(m.Guild)
+	if !slices.ContainsFunc(guilds, func(g backend.Guild) bool { return g.ID == cur }) {
+		cur = 0
+		if len(guilds) > 0 {
+			cur = guilds[0].ID
+		}
+	}
+	m.showGuild(u, cur)
+}
+
+// SelectGuild shows a guild and the channel last shown in it.
+func (m *Model) SelectGuild(u ggui.UI, id backend.ID) {
+	if m.session == nil || u.Peek(m.Guild) == id {
+		return
+	}
+	m.showGuild(u, id)
+}
+
+func (m *Model) showGuild(u ggui.UI, id backend.ID) {
+	u.Set(m.Guild, id)
+	var channels []backend.Channel
+	if id.Valid() {
+		channels = m.session.Channels(id)
+	}
+	u.Set(m.Channels, channels)
+	want := m.lastChannel[id]
+	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Readable() }) {
+		want = 0
+		if i := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.Kind.Readable() }); i >= 0 {
+			want = channels[i].ID
+		}
+	}
+	m.showChannel(u, want)
+}
+
+// SelectChannel shows a channel of the shown guild.
+func (m *Model) SelectChannel(u ggui.UI, id backend.ID) {
+	if m.session == nil || u.Peek(m.Channel) == id {
+		return
+	}
+	if !slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == id && c.Kind.Readable() }) {
+		return
+	}
+	m.showChannel(u, id)
+}
+
+func (m *Model) showChannel(u ggui.UI, id backend.ID) {
+	u.Set(m.Channel, id)
+	u.Set(m.SendErr, "")
+	if !id.Valid() {
+		u.Set(m.Messages, nil)
+		u.Set(m.History, History{})
+		return
+	}
+	m.lastChannel[u.Peek(m.Guild)] = id
+	log := m.log(id)
+	u.Set(m.Messages, log.msgs)
+	u.Set(m.History, log.hist)
+	if !log.loaded && !log.hist.Loading {
+		m.load(u, id)
+	}
+}
+
+func (m *Model) log(id backend.ID) *channelLog {
+	log := m.logs[id]
+	if log == nil {
+		log = &channelLog{}
+		m.logs[id] = log
+	}
+	return log
+}
+
+// LoadOlder asks for the page before the shown channel's first loaded
+// message. It does nothing while a page is on its way or none is left.
+func (m *Model) LoadOlder(u ggui.UI) {
+	id := u.Peek(m.Channel)
+	if m.session == nil || !id.Valid() {
+		return
+	}
+	log := m.log(id)
+	if !log.loaded || log.hist.Loading || log.hist.AtStart {
+		return
+	}
+	m.load(u, id)
+}
+
+// Retry asks again for a page that failed.
+func (m *Model) Retry(u ggui.UI) {
+	id := u.Peek(m.Channel)
+	if m.session == nil || !id.Valid() {
+		return
+	}
+	if log := m.log(id); !log.hist.Loading {
+		m.load(u, id)
+	}
+}
+
+// load fetches a channel's latest page, or once that is in the page
+// before its first message.
+func (m *Model) load(u ggui.UI, id backend.ID) {
+	s, log := m.session, m.log(id)
+	var before backend.ID
+	if log.loaded && len(log.msgs) > 0 {
+		before = log.msgs[0].ID
+	}
+	log.hist = History{Loading: true, AtStart: log.hist.AtStart}
+	m.publishHistory(u, id, log)
+	u.Async(before, func(ctx context.Context, before backend.ID) ([]backend.Message, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return s.Messages(ctx, id, before, pageSize)
+	}, func(u ggui.UI, page []backend.Message, err error) {
+		if m.session != s || m.logs[id] != log {
+			return
+		}
+		log.hist.Loading = false
+		if err != nil {
+			log.hist.Err = "Could not load messages: " + err.Error()
+			m.publishHistory(u, id, log)
+			return
+		}
+		log.hist.AtStart = len(page) < pageSize
+		// Messages that arrived while the page was on its way are in
+		// neither: a page is merged rather than put in front.
+		for _, msg := range page {
+			log.msgs = insertMessage(log.msgs, msg)
+		}
+		log.loaded = true
+		m.publishHistory(u, id, log)
+		if u.Peek(m.Channel) == id {
+			u.Set(m.Messages, log.msgs)
+		}
+	})
+}
+
+func (m *Model) publishHistory(u ggui.UI, id backend.ID, log *channelLog) {
+	if u.Peek(m.Channel) == id {
+		u.Set(m.History, log.hist)
+	}
+}
+
+// Send posts the draft to the shown channel. The draft is cleared at once
+// and put back if the send fails and nothing was typed since.
+func (m *Model) Send(u ggui.UI) {
+	id := u.Peek(m.Channel)
+	text := u.Peek(m.Draft)
+	content := strings.TrimSpace(text)
+	if m.session == nil || !id.Valid() || content == "" {
+		return
+	}
+	s := m.session
+	m.nonce++
+	nonce := strconv.FormatInt(time.Now().UnixNano(), 10) + strconv.Itoa(m.nonce)
+	u.Set(m.Draft, "")
+	u.Set(m.SendErr, "")
+	u.Async(content, func(ctx context.Context, content string) (backend.Message, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return s.Send(ctx, id, content, nonce)
+	}, func(u ggui.UI, msg backend.Message, err error) {
+		if m.session != s {
+			return
+		}
+		if err != nil {
+			if u.Peek(m.Channel) == id {
+				u.Set(m.SendErr, "Message not sent: "+err.Error())
+				if u.Peek(m.Draft) == "" {
+					u.Set(m.Draft, text)
+				}
+			}
+			return
+		}
+		// The gateway's echo usually comes first; whichever does, the
+		// message is put in once.
+		m.edit(u, id, func(msgs []backend.Message) []backend.Message {
+			return insertMessage(msgs, msg)
+		})
+	})
+}
