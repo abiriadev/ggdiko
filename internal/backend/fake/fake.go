@@ -140,8 +140,8 @@ func (s *Session) Receive(channel backend.ID, m backend.Message) backend.Message
 	return m
 }
 
-// Edit replaces the content of a message.
-func (s *Session) Edit(channel, id backend.ID, content string) {
+// Edited replaces the content of a message, as an edit made elsewhere.
+func (s *Session) Edited(channel, id backend.ID, content string) {
 	s.mu.Lock()
 	var out backend.Message
 	found := false
@@ -158,8 +158,8 @@ func (s *Session) Edit(channel, id backend.ID, content string) {
 	}
 }
 
-// Delete removes a message.
-func (s *Session) Delete(channel, id backend.ID) {
+// Deleted removes a message, as a deletion made elsewhere.
+func (s *Session) Deleted(channel, id backend.ID) {
 	s.mu.Lock()
 	before := len(s.messages[channel])
 	s.messages[channel] = slices.DeleteFunc(s.messages[channel], func(m backend.Message) bool { return m.ID == id })
@@ -283,7 +283,7 @@ func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limi
 	return slices.Clone(all[max(0, end-limit):end]), nil
 }
 
-func (s *Session) Send(ctx context.Context, channel backend.ID, content, nonce string) (backend.Message, error) {
+func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outgoing) (backend.Message, error) {
 	if err := s.wait(ctx); err != nil {
 		return backend.Message{}, err
 	}
@@ -292,12 +292,61 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, content, nonce s
 		s.mu.Unlock()
 		return backend.Message{}, err
 	}
-	m := s.stamp(channel, backend.Message{Author: s.me, Content: content, Nonce: nonce})
+	m := backend.Message{Author: s.me, Content: out.Content, Nonce: out.Nonce}
+	if out.ReplyTo.Valid() {
+		m.Reply = backend.Reply{ID: out.ReplyTo, Gone: true}
+		for _, old := range s.messages[channel] {
+			if old.ID == out.ReplyTo {
+				m.Reply = backend.Reply{ID: old.ID, Author: old.Author, Content: old.Content}
+			}
+		}
+	}
+	m = s.stamp(channel, m)
 	s.messages[channel] = append(s.messages[channel], m)
 	s.read[channel] = m.ID
 	s.mu.Unlock()
 	s.emit(backend.MessageCreated{Message: m})
 	return m, nil
+}
+
+func (s *Session) Edit(ctx context.Context, channel, id backend.ID, content string) (backend.Message, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Message{}, err
+	}
+	s.mu.Lock()
+	err := s.SendErr
+	var old backend.Message
+	for _, m := range s.messages[channel] {
+		if m.ID == id {
+			old = m
+		}
+	}
+	s.mu.Unlock()
+	switch {
+	case err != nil:
+		return backend.Message{}, err
+	case !old.ID.Valid():
+		return backend.Message{}, errors.New("fake: unknown message")
+	case old.Author.ID != s.me.ID:
+		return backend.Message{}, errors.New("fake: cannot edit a message of another author")
+	}
+	s.Edited(channel, id, content)
+	old.Content, old.Edited = content, s.now()
+	return old, nil
+}
+
+func (s *Session) Delete(ctx context.Context, channel, id backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	err := s.SendErr
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.Deleted(channel, id)
+	return nil
 }
 
 func (s *Session) Subscribe(fn func(backend.Event)) func() {

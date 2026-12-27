@@ -403,15 +403,28 @@ func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limi
 	return out, nil
 }
 
-func (s *Session) Send(ctx context.Context, channel backend.ID, content, nonce string) (backend.Message, error) {
-	msg, err := s.state.Client.WithContext(ctx).SendMessageComplex(discord.ChannelID(channel), api.SendMessageData{
-		Content: content,
-		Nonce:   nonce,
-	})
+func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outgoing) (backend.Message, error) {
+	data := api.SendMessageData{Content: out.Content, Nonce: out.Nonce}
+	if out.ReplyTo.Valid() {
+		data.Reference = &discord.MessageReference{MessageID: discord.MessageID(out.ReplyTo)}
+	}
+	msg, err := s.state.Client.WithContext(ctx).SendMessageComplex(discord.ChannelID(channel), data)
 	if err != nil {
 		return backend.Message{}, err
 	}
 	return s.message(*msg), nil
+}
+
+func (s *Session) Edit(ctx context.Context, channel, message backend.ID, content string) (backend.Message, error) {
+	msg, err := s.state.Client.WithContext(ctx).EditText(discord.ChannelID(channel), discord.MessageID(message), content)
+	if err != nil {
+		return backend.Message{}, err
+	}
+	return s.message(*msg), nil
+}
+
+func (s *Session) Delete(ctx context.Context, channel, message backend.ID) error {
+	return s.state.Client.WithContext(ctx).DeleteMessage(discord.ChannelID(channel), discord.MessageID(message), "")
 }
 
 func (s *Session) Subscribe(fn func(backend.Event)) func() {
@@ -452,6 +465,15 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	}
 	out.Mentions = s.mentions(msg)
 	out.MentionsMe = s.state.MessageMentions(&msg) != 0
+	switch ref := msg.ReferencedMessage; {
+	case ref != nil:
+		guild := msg.GuildID
+		out.Reply = backend.Reply{ID: backend.ID(ref.ID), Author: s.user(ref.Author, guild), Content: ref.Content}
+	case msg.Type == discord.InlinedReplyMessage && msg.Reference != nil:
+		// A reply whose original Discord did not send: it is deleted, or
+		// could not be loaded.
+		out.Reply = backend.Reply{ID: backend.ID(msg.Reference.MessageID), Gone: true}
+	}
 	return out
 }
 

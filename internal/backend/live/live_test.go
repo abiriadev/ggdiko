@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -76,17 +77,59 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 	mux.HandleFunc("POST /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		m.note(r)
 		var body struct {
-			Content string `json:"content"`
-			Nonce   string `json:"nonce"`
+			Content   string `json:"content"`
+			Nonce     string `json:"nonce"`
+			Reference *struct {
+				MessageID string `json:"message_id"`
+			} `json:"message_reference"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		var original map[string]any
+		if body.Reference != nil {
+			original = m.find(body.Reference.MessageID)
+		}
 		msg := m.add(meID, "juniper", body.Content)
 		msg["nonce"] = body.Nonce
+		if body.Reference != nil {
+			msg["type"] = 19
+			msg["message_reference"] = map[string]any{"message_id": body.Reference.MessageID, "channel_id": textID, "guild_id": guildID}
+			if original != nil {
+				msg["referenced_message"] = original
+			}
+		}
 		writeJSON(w, msg)
 		m.dispatch("MESSAGE_CREATE", msg)
+	})
+	mux.HandleFunc("PATCH /api/v9/channels/{id}/messages/{message}", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		var body struct {
+			Content string `json:"content"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		msg := m.find(r.PathValue("message"))
+		if msg == nil {
+			http.Error(w, `{"message":"Unknown Message","code":10008}`, http.StatusNotFound)
+			return
+		}
+		m.mu.Lock()
+		msg["content"] = body.Content
+		msg["edited_timestamp"] = "2026-12-27T12:30:00Z"
+		out := maps.Clone(msg)
+		m.mu.Unlock()
+		writeJSON(w, out)
+		m.dispatch("MESSAGE_UPDATE", out)
+	})
+	mux.HandleFunc("DELETE /api/v9/channels/{id}/messages/{message}", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		id := r.PathValue("message")
+		m.mu.Lock()
+		m.messages = slices.DeleteFunc(m.messages, func(msg map[string]any) bool { return msg["id"] == id })
+		m.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+		m.dispatch("MESSAGE_DELETE", map[string]any{"id": id, "channel_id": textID, "guild_id": guildID})
 	})
 	mux.HandleFunc("POST /api/v9/channels/{id}/messages/{message}/ack", func(w http.ResponseWriter, r *http.Request) {
 		m.note(r)
@@ -132,6 +175,18 @@ func (m *mockDiscord) note(r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.userAgents[r.URL.Path] = r.Header.Get("User-Agent")
+}
+
+// find is the stored message with an ID, or nil.
+func (m *mockDiscord) find(id string) map[string]any {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, msg := range m.messages {
+		if msg["id"] == id {
+			return msg
+		}
+	}
+	return nil
 }
 
 // add stores a message of the text channel and returns it.
@@ -343,7 +398,7 @@ func TestSendAndEvents(t *testing.T) {
 	s.Subscribe(func(ev backend.Event) { events <- ev })
 	channel, _ := strconv.ParseUint(textID, 10, 64)
 
-	sent, err := s.Send(context.Background(), backend.ID(channel), "hello", "nonce-1")
+	sent, err := s.Send(context.Background(), backend.ID(channel), backend.Outgoing{Content: "hello", Nonce: "nonce-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,5 +582,77 @@ func TestUnreadAndMarkRead(t *testing.T) {
 	}
 	if g := s.Guilds()[0]; g.Unread {
 		t.Fatal("the guild is still unread")
+	}
+}
+
+func TestReplyEditDelete(t *testing.T) {
+	m, s := connectMock(t)
+	ctx := context.Background()
+	original := m.add("101", "marlow", "the question")
+	originalID, _ := strconv.ParseUint(original["id"].(string), 10, 64)
+
+	reply, err := s.Send(ctx, 1002, backend.Outgoing{Content: "the answer", ReplyTo: backend.ID(originalID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply.Reply.ID != backend.ID(originalID) || reply.Reply.Content != "the question" || reply.Reply.Author.Name != "Marlow" || reply.Reply.Gone {
+		t.Fatalf("reply = %+v", reply.Reply)
+	}
+	// History carries the reply too.
+	page, err := s.Messages(ctx, 1002, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := page[len(page)-1]; last.ID != reply.ID || last.Reply.Content != "the question" {
+		t.Fatalf("the reply in history = %+v", last)
+	}
+
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+	edited, err := s.Edit(ctx, 1002, reply.ID, "a better answer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edited.Content != "a better answer" || edited.Edited.IsZero() {
+		t.Fatalf("edited = %+v", edited)
+	}
+	if err := s.Delete(ctx, 1002, reply.ID); err != nil {
+		t.Fatal(err)
+	}
+	var updated, deleted bool
+	for !updated || !deleted {
+		select {
+		case ev := <-events:
+			switch ev := ev.(type) {
+			case backend.MessageUpdated:
+				updated = ev.Message.ID == reply.ID && ev.Message.Content == "a better answer"
+			case backend.MessageDeleted:
+				deleted = ev.ID == reply.ID
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("events: updated %v, deleted %v", updated, deleted)
+		}
+	}
+
+	// A reply to a message Discord no longer has.
+	m.dispatch("MESSAGE_CREATE", map[string]any{
+		"id": "9200", "channel_id": textID, "guild_id": guildID, "type": 19, "content": "to nothing",
+		"timestamp": "2026-12-27T12:40:00Z", "author": original["author"],
+		"message_reference": map[string]any{"message_id": "77", "channel_id": textID},
+	})
+	for {
+		select {
+		case ev := <-events:
+			created, ok := ev.(backend.MessageCreated)
+			if !ok {
+				continue
+			}
+			if created.Message.Reply.ID != 77 || !created.Message.Reply.Gone {
+				t.Fatalf("a reply to a deleted message = %+v", created.Message.Reply)
+			}
+			return
+		case <-time.After(5 * time.Second):
+			t.Fatal("no message event")
+		}
 	}
 }

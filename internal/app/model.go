@@ -86,6 +86,11 @@ type Model struct {
 	History    *ggui.StateValue[History]
 	Draft      *ggui.StateValue[string]
 	SendErr    *ggui.StateValue[string]
+	// Replying is the message the draft answers, and Editing the one it
+	// rewrites; either has a zero ID when there is none, and at most one
+	// has not.
+	Replying *ggui.StateValue[backend.Message]
+	Editing  *ggui.StateValue[backend.Message]
 
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
@@ -96,7 +101,11 @@ type Model struct {
 	lastChannel map[backend.ID]backend.ID // by guild
 	// placed is true once the session has been given its first screen.
 	placed bool
-	nonce  int
+	// self is the account's ID, for code with no UI handle to read Me.
+	self backend.ID
+	// stashed is the draft set aside while a message is edited.
+	stashed string
+	nonce   int
 }
 
 // NewModel makes the model. Call it in the root builder, whose port it is
@@ -118,6 +127,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		History:    ggui.State(History{}),
 		Draft:      ggui.State(""),
 		SendErr:    ggui.State(""),
+		Replying:   ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
+		Editing:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 	}
 	m.Current = ggui.Derived(func(r ggui.Read) backend.Channel {
 		id := r.Get(m.Channel)
@@ -228,6 +239,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 		})
 	})
 	u.Set(m.TokenDraft, "")
+	m.self = s.Me().ID
 	u.Set(m.Me, s.Me())
 	u.Set(m.Conn, backend.Connected)
 	u.Set(m.Phase, PhaseReady)
@@ -269,6 +281,9 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.History, History{})
 	u.Set(m.Draft, "")
 	u.Set(m.SendErr, "")
+	u.Set(m.Replying, backend.Message{})
+	u.Set(m.Editing, backend.Message{})
+	m.stashed = ""
 }
 
 func (m *Model) handle(u ggui.UI, ev backend.Event) {
@@ -295,6 +310,13 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			return msgs
 		})
 	case backend.MessageDeleted:
+		// A draft cannot answer or rewrite a message that is gone.
+		if u.Peek(m.Editing).ID == ev.ID {
+			m.CancelCompose(u)
+		}
+		if u.Peek(m.Replying).ID == ev.ID {
+			u.Set(m.Replying, backend.Message{})
+		}
 		m.edit(u, ev.ChannelID, func(msgs []backend.Message) []backend.Message {
 			i := slices.IndexFunc(msgs, func(x backend.Message) bool { return x.ID == ev.ID })
 			if i < 0 {
@@ -442,6 +464,9 @@ func (m *Model) SelectChannel(u ggui.UI, id backend.ID) {
 }
 
 func (m *Model) showChannel(u ggui.UI, id backend.ID) {
+	if u.Peek(m.Channel) != id {
+		m.CancelCompose(u)
+	}
 	u.Set(m.Channel, id)
 	u.Set(m.SendErr, "")
 	if !id.Valid() {
@@ -547,7 +572,13 @@ func (m *Model) Send(u ggui.UI) {
 	if m.session == nil || !id.Valid() || content == "" {
 		return
 	}
+	if editing := u.Peek(m.Editing); editing.ID.Valid() {
+		m.saveEdit(u, editing, content)
+		return
+	}
 	s := m.session
+	replying := u.Peek(m.Replying)
+	u.Set(m.Replying, backend.Message{})
 	m.nonce++
 	nonce := strconv.FormatInt(time.Now().UnixNano(), 10) + strconv.Itoa(m.nonce)
 	u.Set(m.Draft, "")
@@ -555,7 +586,7 @@ func (m *Model) Send(u ggui.UI) {
 	u.Async(content, func(ctx context.Context, content string) (backend.Message, error) {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		return s.Send(ctx, id, content, nonce)
+		return s.Send(ctx, id, backend.Outgoing{Content: content, Nonce: nonce, ReplyTo: replying.ID})
 	}, func(u ggui.UI, msg backend.Message, err error) {
 		if m.session != s {
 			return
@@ -563,8 +594,11 @@ func (m *Model) Send(u ggui.UI) {
 		if err != nil {
 			if u.Peek(m.Channel) == id {
 				u.Set(m.SendErr, "Message not sent: "+err.Error())
-				if u.Peek(m.Draft) == "" {
+				if u.Peek(m.Draft) == "" && !u.Peek(m.Editing).ID.Valid() {
 					u.Set(m.Draft, text)
+					if !u.Peek(m.Replying).ID.Valid() {
+						u.Set(m.Replying, replying)
+					}
 				}
 			}
 			return
@@ -574,5 +608,110 @@ func (m *Model) Send(u ggui.UI) {
 		m.edit(u, id, func(msgs []backend.Message) []backend.Message {
 			return insertMessage(msgs, msg)
 		})
+	})
+}
+
+// StartReply makes the draft an answer to msg.
+func (m *Model) StartReply(u ggui.UI, msg backend.Message) {
+	if m.session == nil || msg.ChannelID != u.Peek(m.Channel) {
+		return
+	}
+	m.CancelCompose(u)
+	u.Set(m.Replying, msg)
+}
+
+// StartEdit puts one of the account's messages into the draft to be
+// rewritten. What was being typed is set aside until the edit is over.
+func (m *Model) StartEdit(u ggui.UI, msg backend.Message) {
+	if m.session == nil || msg.ChannelID != u.Peek(m.Channel) || msg.Author.ID != u.Peek(m.Me).ID {
+		return
+	}
+	m.CancelCompose(u)
+	m.stashed = u.Peek(m.Draft)
+	u.Set(m.Editing, msg)
+	u.Set(m.Draft, msg.Content)
+	u.Set(m.SendErr, "")
+}
+
+// EditLast starts editing the account's latest message among the shown
+// ones. It reports whether there was one.
+func (m *Model) EditLast(u ggui.UI) bool {
+	me := u.Peek(m.Me).ID
+	msgs := u.Peek(m.Messages)
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Author.ID == me {
+			m.StartEdit(u, msgs[i])
+			return true
+		}
+	}
+	return false
+}
+
+// Composing reports whether the draft answers or rewrites a message.
+func (m *Model) Composing(u ggui.UI) bool {
+	return u.Peek(m.Replying).ID.Valid() || u.Peek(m.Editing).ID.Valid()
+}
+
+// CancelCompose makes the draft a plain new message again: it stops
+// answering, and an edit is dropped for the draft it had set aside.
+func (m *Model) CancelCompose(u ggui.UI) {
+	if u.Peek(m.Editing).ID.Valid() {
+		u.Set(m.Editing, backend.Message{})
+		u.Set(m.Draft, m.stashed)
+		m.stashed = ""
+	}
+	u.Set(m.Replying, backend.Message{})
+}
+
+// saveEdit sends an edit's new content. The composer goes back to the
+// draft it had at once; a failure is reported beside it.
+func (m *Model) saveEdit(u ggui.UI, old backend.Message, content string) {
+	s, id := m.session, old.ChannelID
+	m.CancelCompose(u)
+	u.Set(m.SendErr, "")
+	if content == strings.TrimSpace(old.Content) {
+		return
+	}
+	u.Async(content, func(ctx context.Context, content string) (backend.Message, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return s.Edit(ctx, id, old.ID, content)
+	}, func(u ggui.UI, msg backend.Message, err error) {
+		if m.session != s {
+			return
+		}
+		if err != nil {
+			if u.Peek(m.Channel) == id {
+				u.Set(m.SendErr, "Message not edited: "+err.Error())
+			}
+			return
+		}
+		m.handle(u, backend.MessageUpdated{Message: msg})
+	})
+}
+
+// DeleteMessage takes a message away. It leaves the list when Discord
+// says it is gone.
+func (m *Model) DeleteMessage(u ggui.UI, msg backend.Message) {
+	if m.session == nil {
+		return
+	}
+	s, id := m.session, msg.ChannelID
+	u.Set(m.SendErr, "")
+	u.Async(msg.ID, func(ctx context.Context, message backend.ID) (struct{}, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return struct{}{}, s.Delete(ctx, id, message)
+	}, func(u ggui.UI, _ struct{}, err error) {
+		if m.session != s {
+			return
+		}
+		if err != nil {
+			if u.Peek(m.Channel) == id {
+				u.Set(m.SendErr, "Message not deleted: "+err.Error())
+			}
+			return
+		}
+		m.handle(u, backend.MessageDeleted{ChannelID: id, ID: msg.ID})
 	})
 }

@@ -128,6 +128,27 @@ type Mention struct {
 	Name string
 }
 
+// Reply is the message another one answers, as far as it is shown above
+// the answer.
+type Reply struct {
+	// ID is zero for a message that answers none.
+	ID      ID
+	Author  User
+	Content string
+	// Gone is true when the answered message was deleted, or Discord did
+	// not say what it was.
+	Gone bool
+}
+
+// Outgoing is a message to send.
+type Outgoing struct {
+	Content string
+	// Nonce comes back on the message's MessageCreated.
+	Nonce string
+	// ReplyTo, when valid, is the message this one answers.
+	ReplyTo ID
+}
+
 // Message is one message of a channel.
 type Message struct {
 	ID        ID
@@ -145,13 +166,16 @@ type Message struct {
 	// MentionsMe is true for a message that mentions the account: by
 	// name, through a role, or with @everyone.
 	MentionsMe bool
+	// Reply is the message this one answers, if any.
+	Reply Reply
 }
 
 // Equal reports whether two messages show the same.
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
 		m.Content == o.Content && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
-		m.Nonce == o.Nonce && m.MentionsMe == o.MentionsMe && slices.Equal(m.Mentions, o.Mentions)
+		m.Nonce == o.Nonce && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply &&
+		slices.Equal(m.Mentions, o.Mentions)
 }
 
 // MentionName is the name of the mention of kind and id in the message,
@@ -224,9 +248,14 @@ type Session interface {
 	// Messages returns up to limit messages of a channel, oldest first:
 	// the latest ones, or with a valid before the ones just before it.
 	Messages(ctx context.Context, channel ID, before ID, limit int) ([]Message, error)
-	// Send posts content to a channel. The message also arrives as a
-	// MessageCreated carrying nonce.
-	Send(ctx context.Context, channel ID, content, nonce string) (Message, error)
+	// Send posts a message to a channel. The message also arrives as a
+	// MessageCreated carrying the nonce.
+	Send(ctx context.Context, channel ID, out Outgoing) (Message, error)
+	// Edit replaces the content of one of the account's messages. The
+	// change also arrives as a MessageUpdated.
+	Edit(ctx context.Context, channel, message ID, content string) (Message, error)
+	// Delete takes a message away. That also arrives as a MessageDeleted.
+	Delete(ctx context.Context, channel, message ID) error
 	// MarkRead records that the account has read a channel up to a
 	// message. It does not block: Discord is told in the background.
 	MarkRead(channel, message ID)

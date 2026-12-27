@@ -1,11 +1,15 @@
 package app
 
 import (
+	"strings"
 	"time"
 
+	"github.com/abiriadev/ggdiko/internal/markup"
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/chat"
+	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -38,7 +42,8 @@ func shapeOf(prev *backend.Message, msg backend.Message) rowShape {
 		return rowShape{head: true, day: true}
 	}
 	day := !sameDay(prev.Time, msg.Time)
-	head := day || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow
+	// An answer shows what it answers, and so begins a run of its own.
+	head := day || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid()
 	return rowShape{head: head, day: day}
 }
 
@@ -164,16 +169,24 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			authorTag(msg.Author),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
+		top := 14.0
+		if msg.Reply.ID.Valid() {
+			top = 4
+		}
 		row = widget.Padding(widget.Row(
 			picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2),
 			widget.Expanded(widget.Column(header, body).Gap(2).Stretch()),
-		).Gap(messageInset-avatarSize).Align(widget.AlignStart), 14, 16, 2, 16)
+		).Gap(messageInset-avatarSize).Align(widget.AlignStart), top, 16, 2, 16)
+		if msg.Reply.ID.Valid() {
+			row = widget.Column(replyPreview(m, msg.Reply), row).Stretch()
+		}
 	} else {
 		row = widget.Padding(body, 2, 16, 2, 16+messageInset)
 	}
 	if msg.MentionsMe {
 		row = widget.Box(row).Fill(mentionedFill)
 	}
+	row = withActions(m, msg, row)
 	if !shape.day {
 		return row
 	}
@@ -215,4 +228,88 @@ func picture(url, name string, size, radius float64) ggui.Widget {
 	img := widget.AsyncImage(url).Loader(loadImage).Size(size, size).Fit(ggui.FitCover).
 		Placeholder(initials).Fallback(initials).Alt(name)
 	return widget.Box(img).Size(size, size).Radius(radius).Clip()
+}
+
+// replyPreview is the line above an answer that says what it answers.
+func replyPreview(m *Model, r backend.Reply) ggui.Widget {
+	arrow := lucide.CornerUpRight.Icon().Size(14).Color(theme.MutedFg)
+	var parts []ggui.Widget
+	if r.Gone {
+		parts = []ggui.Widget{arrow, widget.Text("Original message was deleted").Size(13).Italic().Color(theme.MutedFg).NoWrap()}
+	} else {
+		text := previewText(m, r.Content)
+		if text == "" {
+			text = "(no text)"
+		}
+		parts = []ggui.Widget{
+			arrow,
+			picture(r.Author.AvatarURL, r.Author.Name, 16, 8),
+			widget.Text(r.Author.Name).Size(13).Weight(ggui.WeightMedium).NoWrap(),
+			widget.Expanded(widget.Text(text).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis()),
+		}
+	}
+	// The arrow stands over the middle of the author's picture below.
+	return widget.Padding(widget.Row(parts...).Gap(6).Align(widget.AlignCenter), 14, 16, 0, 16+avatarSize/2-7)
+}
+
+// previewText is a message's first line as plain text.
+func previewText(m *Model, content string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(content), "\n")
+	return markup.Plain(markup.ParseInline(line), func(n markup.Inline) string {
+		switch n.Kind {
+		case markup.UserMention:
+			return "@user"
+		case markup.RoleMention:
+			return "@role"
+		case markup.ChannelMention:
+			return "#channel"
+		case markup.Timestamp:
+			return formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, m.Now())
+		}
+		return ""
+	})
+}
+
+// withActions gives a message's row what can be done with it: a bar of
+// buttons while the pointer is over it, and the same in a context menu.
+func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
+	reply := func(u ggui.UI) { m.StartReply(u, msg) }
+	edit := func(u ggui.UI) { m.StartEdit(u, msg) }
+	remove := func(u ggui.UI) {
+		u.Present(ui.AlertDialog("Delete message?", "This cannot be undone.").
+			Confirm("Delete", func(u ggui.UI) { m.DeleteMessage(u, msg) }).Destructive())
+	}
+	copyText := func(ggui.UI) { ggui.CurrentClipboard().Write(msg.Content) }
+
+	hover := ggui.State(false)
+	bar := ggui.If(hover, func() ggui.Widget {
+		button := func(name string, icon *icons.Widget, action ggui.Action) ggui.Widget {
+			return ui.Tooltip(ui.ButtonWith(icon.Size(16), action).Ghost().Size(ui.ButtonIconSmall).Name(name), name)
+		}
+		buttons := []ggui.Widget{button("Reply", lucide.Reply.Icon(), reply)}
+		if msg.Author.ID == m.self {
+			buttons = append(buttons,
+				button("Edit", lucide.Pencil.Icon(), edit),
+				button("Delete", lucide.Trash.Icon(), remove),
+			)
+		}
+		return widget.Box(widget.Row(buttons...).Gap(2)).Pad(2).Radius(8).Fill(theme.Popover).Border(1, theme.Border)
+	})
+	hovered := widget.Within(
+		widget.Stack(row).Over(widget.Align(bar).Right().Top(), ggui.EdgeInsets{Top: -12, Right: 16}),
+	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+
+	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry {
+		entries := []ui.MenuEntry{ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16))}
+		if msg.Author.ID == m.self {
+			entries = append(entries, ui.MenuItem("Edit", edit).Leading(lucide.Pencil.Icon().Size(16)))
+		}
+		if msg.Content != "" {
+			entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))
+		}
+		if msg.Author.ID == m.self {
+			entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Delete", remove).Leading(lucide.Trash.Icon().Size(16)).Destructive())
+		}
+		return entries
+	})
 }

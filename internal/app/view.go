@@ -311,11 +311,36 @@ func composer(m *Model) ggui.Widget {
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
 				// editor does on its own.
-				if ev.Kind != ggui.KeyPress || (ev.Key != ggui.KeyEnter && ev.Key != ggui.KeyNumpadEnter) || ev.Mods.Shift {
+				if ev.Kind != ggui.KeyPress {
 					return false
 				}
-				ggui.RunAction(m.Send)
-				return true
+				switch ev.Key {
+				case ggui.KeyEscape:
+					// Escape gives up a reply or an edit.
+					taken := false
+					ggui.RunAction(func(u ggui.UI) {
+						if taken = m.Composing(u); taken {
+							m.CancelCompose(u)
+						}
+					})
+					return taken
+				case ggui.KeyArrowUp:
+					// Up in an empty composer edits the last message sent.
+					taken := false
+					ggui.RunAction(func(u ggui.UI) {
+						if u.Peek(m.Draft) == "" && !m.Composing(u) {
+							taken = m.EditLast(u)
+						}
+					})
+					return taken
+				case ggui.KeyEnter, ggui.KeyNumpadEnter:
+					if ev.Mods.Shift {
+						return false
+					}
+					ggui.RunAction(m.Send)
+					return true
+				}
+				return false
 			})
 	})
 	empty := ggui.Map(m.Draft, func(s string) bool { return isBlank(s) })
@@ -328,8 +353,43 @@ func composer(m *Model) ggui.Widget {
 		ggui.If(failed, func() ggui.Widget {
 			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)
 		}),
+		composeBar(m),
 		box,
 	).Gap(6).Stretch(), 0, 16, 16, 16)
+}
+
+// composeBar says what the draft is, above the composer, while it is an
+// answer or an edit, with a button to make it a plain message again.
+func composeBar(m *Model) ggui.Widget {
+	type state struct {
+		editing bool
+		name    string // who is answered
+	}
+	what := ggui.Combine(m.Replying, m.Editing, func(reply, edit backend.Message) state {
+		return state{editing: edit.ID.Valid(), name: reply.Author.Name}
+	})
+	return ggui.View(what, func(s state) ggui.Widget {
+		var label ggui.Widget
+		var cancel string
+		switch {
+		case s.editing:
+			label, cancel = widget.RichText(
+				widget.Span("Editing message").Weight(ggui.WeightMedium),
+				widget.Span("  Escape to cancel, Enter to save").Color(theme.MutedFg),
+			).Size(13), "Cancel edit"
+		case s.name != "":
+			label, cancel = widget.RichText(
+				widget.Span("Replying to ").Color(theme.MutedFg),
+				widget.Span(s.name).Weight(ggui.WeightMedium),
+			).Size(13), "Cancel reply"
+		default:
+			return ggui.Empty()
+		}
+		return widget.Box(widget.Row(
+			widget.Expanded(label),
+			ui.ButtonWith(lucide.X.Icon().Size(14), m.CancelCompose).Ghost().Size(ui.ButtonIconExtraSmall).Name(cancel),
+		).Gap(8).Align(widget.AlignCenter)).Pad(4, 6, 4, 14).Radius(8).Fill(theme.Card).Border(1, theme.Border)
+	})
 }
 
 func isBlank(s string) bool {

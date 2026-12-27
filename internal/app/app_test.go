@@ -244,14 +244,14 @@ func TestSendAndReceive(t *testing.T) {
 	got := h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "and hello to you"})
 	h.wait("the received message", func() bool { return len(h.p.Read(h.m.Messages)) == before+2 })
 
-	h.s.Edit(fake.DemoGeneral, got.ID, "edited")
+	h.s.Edited(fake.DemoGeneral, got.ID, "edited")
 	h.wait("the edit", func() bool {
 		msgs := h.p.Read(h.m.Messages)
 		return msgs[len(msgs)-1].Content == "edited"
 	})
 	h.shot("after-send", desktop)
 
-	h.s.Delete(fake.DemoGeneral, got.ID)
+	h.s.Deleted(fake.DemoGeneral, got.ID)
 	h.wait("the deletion", func() bool { return len(h.p.Read(h.m.Messages)) == before+1 })
 
 	// A message for a channel that is not shown, and not loaded, changes
@@ -478,4 +478,143 @@ func TestUnreadMarks(t *testing.T) {
 	h.p.Tap("Direct Messages")
 	h.wait("the newest conversation to be read", func() bool { return h.p.Read(h.m.HomeUnread) == 1 })
 	h.shot("unread-home", desktop)
+}
+
+func TestReply(t *testing.T) {
+	h := ready(t, desktop)
+	msgs := h.p.Read(h.m.Messages)
+	target := msgs[0] // from Marlow
+	h.p.Do(func(u ggui.UI) { h.m.StartReply(u, target) })
+	h.p.Frame()
+	if _, ok := h.p.Find("Cancel reply"); !ok {
+		t.Fatal("the composer does not say it is a reply")
+	}
+	h.shot("replying", desktop)
+
+	h.p.Set(h.m.Draft, "an answer")
+	h.p.Tap("Send")
+	h.wait("the answer", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		last := msgs[len(msgs)-1]
+		return last.Content == "an answer" && last.Reply.ID == target.ID && last.Reply.Content == target.Content
+	})
+	if h.p.Read(h.m.Replying).ID.Valid() {
+		t.Fatal("still replying after the answer was sent")
+	}
+	h.shot("replied", desktop)
+
+	// Cancelled, the next message answers nothing.
+	h.p.Do(func(u ggui.UI) { h.m.StartReply(u, target) })
+	h.p.Frame()
+	h.p.Tap("Cancel reply")
+	h.p.Set(h.m.Draft, "a plain one")
+	h.p.Tap("Send")
+	h.wait("the plain message", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		last := msgs[len(msgs)-1]
+		return last.Content == "a plain one" && !last.Reply.ID.Valid()
+	})
+
+	// A failed answer keeps both the draft and what it answers.
+	h.s.SendErr = errors.New("no network")
+	h.p.Do(func(u ggui.UI) { h.m.StartReply(u, target) })
+	h.p.Set(h.m.Draft, "lost?")
+	h.p.Tap("Send")
+	h.wait("the failure", func() bool { return h.p.Read(h.m.SendErr) != "" })
+	if h.p.Read(h.m.Draft) != "lost?" || h.p.Read(h.m.Replying).ID != target.ID {
+		t.Fatalf("after a failed answer: draft %q, replying to %v", h.p.Read(h.m.Draft), h.p.Read(h.m.Replying).ID)
+	}
+}
+
+func TestEditAndDelete(t *testing.T) {
+	h := ready(t, desktop)
+	var mine, theirs backend.Message
+	for _, msg := range h.p.Read(h.m.Messages) {
+		if msg.Author.ID == fake.DemoMe.ID {
+			mine = msg
+		} else {
+			theirs = msg
+		}
+	}
+	find := func(id backend.ID) (backend.Message, bool) {
+		for _, msg := range h.p.Read(h.m.Messages) {
+			if msg.ID == id {
+				return msg, true
+			}
+		}
+		return backend.Message{}, false
+	}
+
+	// Another author's message cannot be edited.
+	h.p.Do(func(u ggui.UI) { h.m.StartEdit(u, theirs) })
+	if h.p.Read(h.m.Editing).ID.Valid() {
+		t.Fatal("editing a message of another author")
+	}
+
+	// An edit borrows the composer and gives the draft back.
+	h.p.Set(h.m.Draft, "half typed")
+	h.p.Do(func(u ggui.UI) { h.m.StartEdit(u, mine) })
+	h.p.Frame()
+	if got := h.p.Read(h.m.Draft); got != mine.Content {
+		t.Fatalf("draft while editing = %q, want the message", got)
+	}
+	h.shot("editing", desktop)
+	h.p.Set(h.m.Draft, "rewritten")
+	h.p.Tap("Send")
+	h.wait("the edit", func() bool {
+		msg, _ := find(mine.ID)
+		return msg.Content == "rewritten" && !msg.Edited.IsZero()
+	})
+	if got := h.p.Read(h.m.Draft); got != "half typed" || h.p.Read(h.m.Editing).ID.Valid() {
+		t.Fatalf("after the edit: draft %q, editing %v", got, h.p.Read(h.m.Editing).ID)
+	}
+
+	// A cancelled edit changes nothing.
+	h.p.Do(func(u ggui.UI) { h.m.StartEdit(u, mine) })
+	h.p.Frame()
+	h.p.Set(h.m.Draft, "never mind")
+	h.p.Tap("Cancel edit")
+	if got := h.p.Read(h.m.Draft); got != "half typed" {
+		t.Fatalf("draft after a cancelled edit = %q", got)
+	}
+	if msg, _ := find(mine.ID); msg.Content != "rewritten" {
+		t.Fatalf("a cancelled edit changed the message to %q", msg.Content)
+	}
+
+	// Up in an empty composer edits the last message sent.
+	h.p.Set(h.m.Draft, "")
+	h.p.Do(func(u ggui.UI) { h.m.EditLast(u) })
+	if h.p.Read(h.m.Editing).ID != mine.ID {
+		t.Fatalf("EditLast edits %v, want %v", h.p.Read(h.m.Editing).ID, mine.ID)
+	}
+	h.p.Do(h.m.CancelCompose)
+
+	h.p.Do(func(u ggui.UI) { h.m.DeleteMessage(u, mine) })
+	h.wait("the message to go", func() bool { _, ok := find(mine.ID); return !ok })
+}
+
+func TestMessageActionsOnHover(t *testing.T) {
+	h := ready(t, desktop)
+	if _, ok := h.p.Find("Reply"); ok {
+		t.Fatal("the actions show with no pointer over a message")
+	}
+	// The pointer over the last message, which sits just above the
+	// composer.
+	field, ok := h.p.Find("Message")
+	if !ok {
+		t.Fatal("no composer")
+	}
+	h.p.Move(ggui.Pt(field.Center().X, field.Rect.Origin.Y-60))
+	h.p.Frame()
+	h.shot("hover", desktop)
+	for _, name := range []string{"Reply"} {
+		if _, ok := h.p.Find(name); !ok {
+			t.Fatalf("no %s button over a hovered message", name)
+		}
+	}
+	h.p.Tap("Reply")
+	h.p.Frame()
+	if !h.p.Read(h.m.Replying).ID.Valid() {
+		t.Fatal("the Reply button did not start a reply")
+	}
 }
