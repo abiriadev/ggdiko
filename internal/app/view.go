@@ -398,6 +398,27 @@ func composerView(m *Model) ggui.Widget {
 				if ev.Kind != ggui.KeyPress {
 					return false
 				}
+				// While completions are offered the keys choose among
+				// them.
+				if ev.Key == ggui.KeyArrowUp || ev.Key == ggui.KeyArrowDown || ev.Key == ggui.KeyTab ||
+					ev.Key == ggui.KeyEnter || ev.Key == ggui.KeyNumpadEnter || ev.Key == ggui.KeyEscape {
+					taken := false
+					ggui.RunAction(func(u ggui.UI) {
+						switch ev.Key {
+						case ggui.KeyArrowUp:
+							taken = m.MoveSuggestion(u, -1)
+						case ggui.KeyArrowDown:
+							taken = m.MoveSuggestion(u, 1)
+						case ggui.KeyEscape:
+							taken = m.DismissSuggestions(u)
+						default:
+							taken = m.AcceptSuggestion(u, u.Peek(m.SuggestAt))
+						}
+					})
+					if taken {
+						return true
+					}
+				}
 				switch ev.Key {
 				case ggui.KeyEscape:
 					// Escape gives up a reply or an edit.
@@ -437,6 +458,7 @@ func composerView(m *Model) ggui.Widget {
 		ggui.If(failed, func() ggui.Widget {
 			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)
 		}),
+		suggestionsView(m),
 		composeBar(m),
 		box,
 		// The line is always there, so the composer does not jump when

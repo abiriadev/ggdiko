@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -800,5 +801,103 @@ func TestMembersPane(t *testing.T) {
 	}
 	if _, ok := h.p.FindText("No members to show yet."); ok {
 		t.Fatal("the closed pane is still drawn")
+	}
+}
+
+func TestSuggest(t *testing.T) {
+	users := []backend.User{
+		{ID: 1, Name: "Anna", Username: "anna_k"},
+		{ID: 2, Name: "Joanna", Username: "jo"},
+		{ID: 3, Name: "Bob", Username: "annabel"},
+		{ID: 1, Name: "Anna", Username: "anna_k"}, // listed twice
+	}
+	channels := []backend.Channel{
+		{ID: 10, Name: "general", Kind: backend.KindText},
+		{ID: 11, Name: "Text Channels", Kind: backend.KindCategory},
+		{ID: 12, Name: "gen-voice", Kind: backend.KindVoice},
+	}
+	texts := func(draft string) string {
+		var out []string
+		for _, s := range suggest(draft, users, channels) {
+			out = append(out, s.Text+"="+s.Token)
+		}
+		return strings.Join(out, " ")
+	}
+	for draft, want := range map[string]string{
+		"hello":      "",
+		"hello @":    "@Anna=<@1> @Joanna=<@2> @Bob=<@3>",
+		"hello @ann": "@Anna=<@1> @Bob=<@3> @Joanna=<@2>", // a prefix before a part
+		"@JO":        "@Joanna=<@2>",
+		"@zzz":       "",
+		"@anna ":     "", // the word is over
+		"see #gen":   "#general=<#10> #gen-voice=<#12>",
+		"mail a@b":   "",
+		"line\n@bob": "@Bob=<@3>",
+	} {
+		if got := texts(draft); got != want {
+			t.Errorf("suggest(%q) = %q, want %q", draft, got, want)
+		}
+	}
+}
+
+func TestExpandMentions(t *testing.T) {
+	accepted := map[string]string{"@ann": "<@1>", "@anna": "<@2>", "#general": "<#10>", "@Two Words": "<@3>"}
+	for in, want := range map[string]string{
+		"hi @anna and @ann!":       "hi <@2> and <@1>!",
+		"@annex is not a mention":  "@annex is not a mention",
+		"in #general, @Two Words.": "in <#10>, <@3>.",
+		"nothing here":             "nothing here",
+		"한글 @ann 끝":                "한글 <@1> 끝",
+	} {
+		if got := expandMentions(in, accepted); got != want {
+			t.Errorf("expandMentions(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestMentionAutocomplete(t *testing.T) {
+	h := ready(t, desktop)
+	h.wait("the members", func() bool { return len(h.p.Read(h.m.Members).Rows) > 0 })
+	h.p.Set(h.m.Draft, "ping @ma")
+	h.p.Frame()
+	list := h.p.Read(h.m.Suggestions)
+	if len(list) != 1 || list[0].Text != "@Marlow" {
+		t.Fatalf("suggestions = %+v", list)
+	}
+	h.shot("autocomplete", desktop)
+	h.p.Tap("Complete @Marlow")
+	if got := h.p.Read(h.m.Draft); got != "ping @Marlow " {
+		t.Fatalf("draft after accepting = %q", got)
+	}
+	if len(h.p.Read(h.m.Suggestions)) != 0 {
+		t.Fatal("suggestions still offered after one was accepted")
+	}
+
+	// A channel, chosen with the keys' actions.
+	h.p.Set(h.m.Draft, "ping @Marlow in #")
+	h.p.Do(func(u ggui.UI) {
+		h.m.MoveSuggestion(u, 1)
+		h.m.AcceptSuggestion(u, u.Peek(h.m.SuggestAt))
+	})
+	if got := h.p.Read(h.m.Draft); got != "ping @Marlow in #random " {
+		t.Fatalf("draft after a channel = %q", got)
+	}
+
+	// Discord is sent the tokens.
+	h.p.Tap("Send")
+	h.wait("the message", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		return msgs[len(msgs)-1].Content == "ping <@"+fake.DemoFriend.ID.String()+"> in <#"+fake.DemoRandom.String()+">"
+	})
+
+	// Dismissed, they stay away until the draft changes.
+	h.p.Set(h.m.Draft, "@")
+	h.p.Do(func(u ggui.UI) { h.m.DismissSuggestions(u) })
+	if len(h.p.Read(h.m.Suggestions)) != 0 {
+		t.Fatal("suggestions offered after being dismissed")
+	}
+	h.p.Set(h.m.Draft, "@m")
+	if len(h.p.Read(h.m.Suggestions)) == 0 {
+		t.Fatal("no suggestions after the draft changed")
 	}
 }

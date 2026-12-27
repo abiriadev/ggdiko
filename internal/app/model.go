@@ -90,6 +90,14 @@ type Model struct {
 	// whether its pane is open.
 	Members     *ggui.StateValue[backend.MemberList]
 	ShowMembers *ggui.StateValue[bool]
+	// Suggestions completes the word the draft ends with, and SuggestAt
+	// is the one chosen among them.
+	Suggestions *ggui.DerivedValue[[]Suggestion]
+	SuggestAt   *ggui.StateValue[int]
+	// suggestOff is the draft at which the suggestions were dismissed.
+	suggestOff *ggui.StateValue[string]
+	// accepted maps the completions put into drafts to Discord's tokens.
+	accepted map[string]string
 	// Typing names who is typing in the shown channel, the earliest
 	// first.
 	Typing *ggui.StateValue[[]string]
@@ -154,6 +162,15 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		}
 		return backend.Channel{}
 	})
+	m.SuggestAt = ggui.State(0)
+	m.suggestOff = ggui.State("\x00")
+	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
+		draft := r.Get(m.Draft)
+		if word, _ := lastWord(draft); word == "" || (word[0] != '@' && word[0] != '#') || draft == r.Get(m.suggestOff) {
+			return nil
+		}
+		return suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels))
+	})
 	m.reset()
 	return m
 }
@@ -163,6 +180,7 @@ func (m *Model) reset() {
 	m.lastChannel = map[backend.ID]backend.ID{}
 	m.typers = map[backend.ID]map[backend.ID]typer{}
 	m.typed = map[backend.ID]time.Time{}
+	m.accepted = map[string]string{}
 	m.placed = false
 }
 
@@ -598,7 +616,7 @@ func (m *Model) publishHistory(u ggui.UI, id backend.ID, log *channelLog) {
 func (m *Model) Send(u ggui.UI) {
 	id := u.Peek(m.Channel)
 	text := u.Peek(m.Draft)
-	content := strings.TrimSpace(text)
+	content := expandMentions(strings.TrimSpace(text), m.accepted)
 	if m.session == nil || !id.Valid() || content == "" {
 		return
 	}
