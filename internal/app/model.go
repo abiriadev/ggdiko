@@ -83,6 +83,12 @@ type Model struct {
 	// The user's choices about the client itself.
 	ThemeMode *ggui.StateValue[theme.Mode]
 	TextScale *ggui.StateValue[float64]
+	// Notify is whether to tell of new messages with notifications, and
+	// NotifySound whether they make a sound.
+	Notify      *ggui.StateValue[bool]
+	NotifySound *ggui.StateValue[bool]
+	// Focused is whether the window has the keyboard focus.
+	Focused *ggui.StateValue[bool]
 
 	// Accounts are the ones whose tokens are kept, the last used first.
 	Accounts *ggui.StateValue[[]Account]
@@ -158,6 +164,10 @@ type Model struct {
 	// typed is when the session was last told the account is typing, by
 	// channel.
 	typed map[backend.ID]time.Time
+	// notes shows notifications, or is nil where nothing does, and notified
+	// are the channels that have one, with the servers they are in.
+	notes    ggui.NotificationHost
+	notified map[backend.ID]backend.ID
 	// self is the account's ID, for code with no UI handle to read Me.
 	self backend.ID
 	// stashed is the draft set aside while a message is edited.
@@ -211,6 +221,9 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
 	m.ThemeMode = ggui.State(theme.ModeDark)
 	m.TextScale = ggui.State(1.0)
+	m.Notify = ggui.State(true)
+	m.NotifySound = ggui.State(true)
+	m.Focused = ggui.State(true)
 	m.Self = ggui.State(backend.Self{})
 	m.Accounts = ggui.State([]Account(nil))
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
@@ -245,6 +258,10 @@ func (m *Model) reset() {
 	m.typers = map[backend.ID]map[backend.ID]typer{}
 	m.typed = map[backend.ID]time.Time{}
 	m.accepted = map[string]string{}
+	for channel := range m.notified {
+		m.withdraw(channel)
+	}
+	m.notified = map[backend.ID]backend.ID{}
 	m.placed = false
 }
 
@@ -338,6 +355,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		if u.Peek(m.Channel) == ev.Message.ChannelID {
 			m.markRead(u)
 		}
+		m.notify(u, ev)
 		// A message ends its author's typing.
 		m.stopTyping(u, ev.Message.ChannelID, ev.Message.Author.ID)
 	case backend.MessageUpdated:
@@ -382,6 +400,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 	case backend.TypingStarted:
 		m.startTyping(u, ev.ChannelID, ev.User)
 	case backend.ReadChanged:
+		m.withdrawRead(ev.ChannelID)
 		m.refreshRead(u)
 	case backend.ConnChanged:
 		if ev.State == backend.LoggedOut {
@@ -431,13 +450,14 @@ func insertMessage(msgs []backend.Message, msg backend.Message) []backend.Messag
 
 // markRead tells the session the shown channel is read up to its last
 // loaded message. The prototype takes a shown channel for a read one,
-// wherever it is scrolled to and whether or not the window has the focus.
+// wherever it is scrolled to, while the window has the focus.
 func (m *Model) markRead(u ggui.UI) {
 	id := u.Peek(m.Channel)
 	log := m.logs[id]
-	if m.session == nil || log == nil || !log.loaded || len(log.msgs) == 0 {
+	if m.session == nil || log == nil || !log.loaded || len(log.msgs) == 0 || !u.Peek(m.Focused) {
 		return
 	}
+	m.withdraw(id)
 	m.session.MarkRead(id, log.msgs[len(log.msgs)-1].ID)
 }
 

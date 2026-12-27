@@ -131,9 +131,9 @@ func TestBlocks(t *testing.T) {
 }
 
 func TestPlain(t *testing.T) {
-	nodes := ParseInline("**hi** <@1> `x` <:blob:5> [docs](https://example.com)")
+	nodes := ParseInline("**hi** <@1> `x` <:blob:5> [docs](https://example.com) ||he did it||")
 	got := Plain(nodes, func(n Inline) string { return "@someone" })
-	if want := "hi @someone x :blob: docs"; got != want {
+	if want := "hi @someone x :blob: docs (spoiler)"; got != want {
 		t.Fatalf("Plain = %q, want %q", got, want)
 	}
 }

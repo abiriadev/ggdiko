@@ -100,10 +100,13 @@ func messageList(m *Model) ggui.Widget {
 			return out
 		})
 
+		// atEnd is whether the end was in view at the last paint.
+		atEnd := true
 		scroller := chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).
 			// As tall as its room, rather than the 320 it is by default.
 			Height(ggui.Unbounded).
 			OnVisibility(func(v chat.TranscriptVisibility) {
+				atEnd = !v.CanScrollEnd
 				// Reaching the first loaded message asks for the ones
 				// before it. This runs while painting: the request waits
 				// for the frame to end.
@@ -111,6 +114,21 @@ func messageList(m *Model) ggui.Widget {
 					port.Post(m.LoadOlder)
 				}
 			})
+		// The scroller stops following the end at any click or key in it. In
+		// a chat whoever is at the end stays there, and what
+		// they send is shown wherever they are.
+		var last backend.ID
+		b.Watch(m.Messages, func(_ ggui.UI, msgs []backend.Message) ggui.Cleanup {
+			if len(msgs) == 0 {
+				return nil
+			}
+			newest := msgs[len(msgs)-1]
+			if last.Valid() && newest.ID > last && (atEnd || newest.Author.ID == m.self) {
+				scroller.ScrollToEnd()
+			}
+			last = newest.ID
+			return nil
+		})
 		b.Watch(m.Jumped, func(_ ggui.UI, to jump) ggui.Cleanup {
 			if to.ID.Valid() {
 				scroller.ScrollToMessage(to.ID.String(), chat.ScrollAlignCenter)
@@ -306,14 +324,26 @@ func replyPreview(m *Model, r backend.Reply) ggui.Widget {
 // previewText is a message's first line as plain text.
 func previewText(m *Model, content string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(content), "\n")
+	return plainLine(m, line, func(backend.MentionKind, backend.ID) (string, bool) { return "", false })
+}
+
+// plainLine is a line of a message without its markup, with the mentions
+// that name knows by their names.
+func plainLine(m *Model, line string, name func(backend.MentionKind, backend.ID) (string, bool)) string {
+	mention := func(kind backend.MentionKind, id uint64, fallback string) string {
+		if s, ok := name(kind, backend.ID(id)); ok && s != "" {
+			return s
+		}
+		return fallback
+	}
 	return markup.Plain(markup.ParseInline(line), func(n markup.Inline) string {
 		switch n.Kind {
 		case markup.UserMention:
-			return "@user"
+			return "@" + mention(backend.MentionUser, n.ID, "user")
 		case markup.RoleMention:
-			return "@role"
+			return "@" + mention(backend.MentionRole, n.ID, "role")
 		case markup.ChannelMention:
-			return "#channel"
+			return "#" + mention(backend.MentionChannel, n.ID, "channel")
 		case markup.Timestamp:
 			return formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, m.Now())
 		}

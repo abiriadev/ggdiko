@@ -543,6 +543,7 @@ func bareURL(rest string) string {
 
 // Plain is the text of nodes with the markup taken away: what a
 // notification or a reply's preview shows. name gives a mention's words.
+// A spoiler stays hidden.
 func Plain(nodes []Inline, name func(Inline) string) string {
 	var b strings.Builder
 	var walk func([]Inline)
@@ -557,6 +558,8 @@ func Plain(nodes []Inline, name func(Inline) string) string {
 				}
 			case Emoji:
 				b.WriteString(":" + n.Text + ":")
+			case Spoiler:
+				b.WriteString("(spoiler)")
 			default:
 				walk(n.Children)
 			}

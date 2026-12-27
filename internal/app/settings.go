@@ -20,6 +20,7 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 		return Prefs{
 			Theme: r.Get(m.ThemeMode), TextScale: r.Get(m.TextScale),
 			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers),
+			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound),
 		}
 	}).WithEqual(Prefs.equal)
 }
@@ -30,6 +31,8 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.TextScale, p.TextScale)
 	u.Set(m.OpenFolders, p.OpenFolders)
 	u.Set(m.ShowMembers, !p.HideMembers)
+	u.Set(m.Notify, !p.NoNotifications)
+	u.Set(m.NotifySound, !p.QuietNotifications)
 }
 
 // SetStatus changes how the account shows to others.
@@ -50,6 +53,9 @@ func (m *Model) openSettings(u ggui.UI) {
 		ui.Field("Theme", ui.ThemeMode(m.ThemeMode).Name("Theme")),
 		ui.Field("Text size", ui.ToggleGroup(m.TextScale).Options(textScales).Format(percent).Name("Text size")),
 		ui.Caption("The text you read here changes as you choose."),
+		ui.Switch(m.Notify, "Notify me of new messages"),
+		ui.Switch(m.NotifySound, "Play a sound with notifications"),
+		ui.Caption("Which messages those are follows your settings on Discord. Do Not Disturb silences them all."),
 	).Gap(16).Stretch()).Width(480))
 }
 

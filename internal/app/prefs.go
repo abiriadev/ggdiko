@@ -19,13 +19,18 @@ type Prefs struct {
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders []int64 `json:"open_folders,omitempty"`
 	HideMembers bool    `json:"hide_members,omitempty"`
+	// NoNotifications turns notifications off, and QuietNotifications
+	// their sound.
+	NoNotifications    bool `json:"no_notifications,omitempty"`
+	QuietNotifications bool `json:"quiet_notifications,omitempty"`
 }
 
 // textScales are the sizes of text offered.
 var textScales = []float64{0.8, 0.9, 1, 1.1, 1.25, 1.5}
 
 func (p Prefs) equal(o Prefs) bool {
-	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.HideMembers == o.HideMembers && slices.Equal(p.OpenFolders, o.OpenFolders)
+	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.HideMembers == o.HideMembers &&
+		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && slices.Equal(p.OpenFolders, o.OpenFolders)
 }
 
 // fixed puts a sensible value in place of a missing or an odd one.

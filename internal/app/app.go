@@ -28,6 +28,11 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 		if setup != nil {
 			setup(m)
 		}
+		host := ggui.CurrentHost()
+		m.notes = host
+		host.OnNotification(func(r ggui.NotificationResponse) {
+			ggui.RunAction(func(u ggui.UI) { m.openNote(u, r.ID) })
+		})
 		ggui.RunAction(m.Start)
 		look := ggui.Combine3(m.ThemeMode, ggui.SystemDark(), m.TextScale, func(mode theme.Mode, system bool, scale float64) *theme.Theme {
 			return Theme(mode.Dark(system), scale)
@@ -44,6 +49,16 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 							slog.Warn("saving the settings", "err", err)
 						}
 					}
+					return nil
+				})
+			}
+			if w := ggui.CurrentWindow(); w != nil {
+				b.Watch(w.Focused(), func(u ggui.UI, on bool) ggui.Cleanup {
+					m.focus(u, on)
+					return nil
+				})
+				b.Watch(m.Waiting(), func(_ ggui.UI, n int) ggui.Cleanup {
+					w.App().SetBadge(badgeLabel(n))
 					return nil
 				})
 			}

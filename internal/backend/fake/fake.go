@@ -150,9 +150,31 @@ func (s *Session) Receive(channel backend.ID, m backend.Message) backend.Message
 	m = s.stamp(channel, m)
 	s.messages[channel] = append(s.messages[channel], m)
 	s.mu.Unlock()
-	s.emit(backend.MessageCreated{Message: m})
+	s.emit(s.created(m))
 	s.emit(backend.ReadChanged{ChannelID: channel})
 	return m
+}
+
+// created is the event of a new message. One in a muted channel or server
+// does not notify, nor does the account's own.
+func (s *Session) created(m backend.Message) backend.MessageCreated {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ev := backend.MessageCreated{Message: m, Notify: m.Author.ID != s.me.ID}
+	for guild, chs := range s.channels {
+		for _, c := range chs {
+			if c.ID == m.ChannelID {
+				ev.GuildID = guild
+				ev.Notify = ev.Notify && !c.Muted
+			}
+		}
+	}
+	for _, g := range s.guilds {
+		if g.ID == ev.GuildID {
+			ev.Notify = ev.Notify && !g.Muted
+		}
+	}
+	return ev
 }
 
 // Edited replaces the content of a message, as an edit made elsewhere.
@@ -371,7 +393,7 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 	s.messages[channel] = append(s.messages[channel], m)
 	s.read[channel] = m.ID
 	s.mu.Unlock()
-	s.emit(backend.MessageCreated{Message: m})
+	s.emit(s.created(m))
 	return m, nil
 }
 

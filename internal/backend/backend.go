@@ -405,7 +405,14 @@ type SearchPage struct {
 type Event interface{ event() }
 
 // MessageCreated is a new message in a channel.
-type MessageCreated struct{ Message Message }
+type MessageCreated struct {
+	Message Message
+	// GuildID is the server the channel is in, or Home.
+	GuildID ID
+	// Notify is whether the account's settings on Discord ask to be told
+	// of the message. It takes no account of its status.
+	Notify bool
+}
 
 // MessageUpdated is an edit. Only the fields Discord sent are trustworthy;
 // the session fills the rest from what it knows.

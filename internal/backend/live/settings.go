@@ -55,7 +55,7 @@ func (s *Session) keepOverrides() {
 		note(ev.UserGuildSetting)
 		for _, id := range old {
 			if !slices.Contains(known[ev.GuildID], id) {
-				ev.ChannelOverrides = append(ev.ChannelOverrides, gateway.UserChannelOverride{ChannelID: id})
+				ev.ChannelOverrides = append(ev.ChannelOverrides, gateway.UserChannelOverride{ChannelID: id, Notifications: gateway.GuildDefaults})
 			}
 		}
 	})

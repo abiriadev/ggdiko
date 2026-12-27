@@ -138,7 +138,7 @@ func (s *Session) handle(ev any) {
 		if ev.Member != nil && ev.Member.Nick != "" {
 			msg.Author.Name = ev.Member.Nick
 		}
-		s.emit(backend.MessageCreated{Message: msg})
+		s.emit(backend.MessageCreated{Message: msg, GuildID: idOf(ev.GuildID), Notify: s.notifies(&ev.Message)})
 	case *read.UpdateEvent:
 		s.emit(backend.ReadChanged{ChannelID: backend.ID(ev.ChannelID)})
 	case *gateway.MessageUpdateEvent:
@@ -833,8 +833,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		out.Time = out.ID.Time()
 	}
 	out.Mentions = s.mentions(msg)
-	// In a direct message every message notifies, mentioned or not.
-	out.MentionsMe = s.state.MessageMentions(&msg)&ningen.MessageMentions != 0
+	out.MentionsMe = s.mentionsMe(&msg)
 	out.System = systemText(out.Author.Name, msg, func(u discord.User) string { return s.user(u, msg.GuildID).Name })
 	for _, a := range msg.Attachments {
 		out.Attachments = append(out.Attachments, attachment(a))
