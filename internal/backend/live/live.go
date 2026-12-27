@@ -527,6 +527,8 @@ func activityLine(activities []discord.Activity) string {
 	return ""
 }
 
+// Members also subscribes the session to the channel's server: Discord
+// sends a user account who is typing there only after that request.
 func (s *Session) Members(channel backend.ID) backend.MemberList {
 	ch, err := s.state.Cabinet.Channel(discord.ChannelID(channel))
 	if err != nil {
