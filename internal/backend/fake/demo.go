@@ -143,6 +143,18 @@ func Demo(at time.Time) *Session {
 		member(backend.User{ID: 103, Name: "nobody", Username: "nobody"}, backend.StatusOffline, "", 0),
 	}})
 
+	s.SetContacts(
+		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go"},
+		backend.Contact{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan.w"}, Relation: backend.RelationFriend},
+		backend.Contact{User: backend.User{ID: 105, Name: "Hazel", Username: "hazel_b", AvatarURL: "demo:forest"}, Relation: backend.RelationIncoming},
+		backend.Contact{User: backend.User{ID: 106, Name: "Spam Bot", Username: "spam"}, Relation: backend.RelationBlocked},
+	)
+	s.SetProfile(backend.Profile{
+		User: DemoFriend, Bio: "Writes **toolkits** and drinks tea.\nhttps://example.com", Pronouns: "they/them",
+		Joined: at.Add(-90 * 24 * time.Hour), Roles: []backend.Role{{Name: "maintainers", Color: 0x3498db}, {Name: "tea club"}},
+		Mutual: []string{"Maple Lodge"}, MutualFriends: 1,
+	})
+
 	// Something to read: two messages in a channel, one of them a
 	// mention, and a direct message.
 	s.Unread(DemoRandom, 2)

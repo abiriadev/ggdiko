@@ -446,8 +446,9 @@ func TestUnreadMarks(t *testing.T) {
 	if g := guild(fake.DemoGuild); !g.Unread || g.Mentions != 1 {
 		t.Fatalf("the server = unread %v, %d mentions; want unread with one", g.Unread, g.Mentions)
 	}
-	if n := h.p.Read(h.m.HomeUnread); n != 1 {
-		t.Fatalf("unread direct messages = %d, want 1", n)
+	// A friend request counts with the unread direct messages.
+	if n := h.p.Read(h.m.HomeUnread); n != 2 {
+		t.Fatalf("unread direct messages and requests = %d, want 2", n)
 	}
 	h.shot("unread", desktop)
 
@@ -476,9 +477,9 @@ func TestUnreadMarks(t *testing.T) {
 
 	// A direct message counts on the home button until it is opened.
 	h.s.Receive(fake.DemoDMFriend, backend.Message{Author: fake.DemoFriend, Content: "psst"})
-	h.wait("two unread direct messages", func() bool { return h.p.Read(h.m.HomeUnread) == 2 })
+	h.wait("two unread direct messages", func() bool { return h.p.Read(h.m.HomeUnread) == 3 })
 	h.p.Tap("Direct Messages")
-	h.wait("the newest conversation to be read", func() bool { return h.p.Read(h.m.HomeUnread) == 1 })
+	h.wait("the newest conversation to be read", func() bool { return h.p.Read(h.m.HomeUnread) == 2 })
 	h.shot("unread-home", desktop)
 }
 

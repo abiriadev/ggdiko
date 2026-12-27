@@ -133,6 +133,8 @@ func (s *Session) handle(ev any) {
 			s.emit(backend.MembersChanged{GuildID: backend.Home})
 			s.emit(backend.GuildsChanged{})
 		}
+	case *gateway.RelationshipAddEvent, *gateway.RelationshipRemoveEvent:
+		s.emit(backend.RelationsChanged{})
 	case *gateway.TypingStartEvent:
 		if who, ok := s.typist(ev); ok {
 			s.emit(backend.TypingStarted{ChannelID: backend.ID(ev.ChannelID), User: who})

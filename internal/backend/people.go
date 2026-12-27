@@ -1,0 +1,65 @@
+package backend
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Relation is what another account is to this one.
+type Relation int
+
+const (
+	RelationNone Relation = iota
+	RelationFriend
+	RelationBlocked
+	// RelationIncoming is an account that asked to be a friend, and
+	// RelationOutgoing one that was asked.
+	RelationIncoming
+	RelationOutgoing
+)
+
+// Contact is an account this one has a relation to.
+type Contact struct {
+	User     User
+	Relation Relation
+	Status   Status
+	Activity string
+}
+
+// SortContacts orders contacts by name.
+func SortContacts(cs []Contact) {
+	slices.SortFunc(cs, func(a, b Contact) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.User.Name), strings.ToLower(b.User.Name)), cmp.Compare(a.User.ID, b.User.ID))
+	})
+}
+
+// Role is a role of a server's.
+type Role struct {
+	Name string
+	// Color is 0xRRGGBB, or 0 for none.
+	Color uint32
+}
+
+// Profile is what an account tells about itself, and what is known of it.
+type Profile struct {
+	User     User
+	Bio      string
+	Pronouns string
+	// Joined is when it joined the server it is seen from, or zero.
+	Joined time.Time
+	// Roles are its roles there, the highest first.
+	Roles []Role
+	// Mutual names the servers both accounts are in, and MutualFriends
+	// counts the friends they share.
+	Mutual        []string
+	MutualFriends int
+	// Note is what this account noted down about it, for itself alone.
+	Note string
+}
+
+// RelationsChanged says Contacts differ from before.
+type RelationsChanged struct{}
+
+func (RelationsChanged) event() {}

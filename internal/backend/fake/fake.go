@@ -26,6 +26,8 @@ type Session struct {
 	read     map[backend.ID]backend.ID         // by channel: the last message read
 	members  map[backend.ID]backend.MemberList // by guild
 	emojis   map[backend.ID][]backend.Emoji    // by guild
+	contacts []backend.Contact
+	profiles map[backend.ID]backend.Profile
 	subs     map[int]func(backend.Event)
 	nextSub  int
 	nextID   backend.ID

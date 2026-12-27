@@ -369,6 +369,7 @@ func (m *mockDiscord) ready() map[string]any {
 				map[string]any{"id": "102", "username": "clyde"},
 			}},
 		},
+		"relationships": []any{map[string]any{"id": "101", "type": 1, "nickname": nil, "user": map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"}}},
 		"user_settings": map[string]any{"guild_positions": []string{guildID}},
 		"guilds": []any{map[string]any{
 			"id": guildID, "name": "Maple Lodge", "owner_id": "999",

@@ -460,6 +460,22 @@ type Session interface {
 	// ChannelName is the name of a channel or thread, or "" if the
 	// session does not know it.
 	ChannelName(channel ID) string
+	// Contacts are the accounts this one has a relation to, by name.
+	Contacts() []Contact
+	// Profile asks for an account's profile, as the guild knows it, or
+	// with Home as anyone does.
+	Profile(ctx context.Context, guild, user ID) (Profile, error)
+	// SetNote replaces the account's private note about another.
+	SetNote(ctx context.Context, user ID, note string) error
+	// Befriend asks the account with a username to be a friend.
+	Befriend(ctx context.Context, username string) error
+	// SetRelation asks another account to be a friend or accepts that it
+	// asked (RelationFriend), blocks it (RelationBlocked), or ends what
+	// there is (RelationNone). The change arrives as a RelationsChanged.
+	SetRelation(ctx context.Context, user ID, r Relation) error
+	// OpenDM is the direct message channel with another account, made if
+	// there is none.
+	OpenDM(ctx context.Context, user ID) (ID, error)
 	// Emojis are the custom emoji of a guild, none for Home.
 	Emojis(guild ID) []Emoji
 	// Members is a channel's member list as the session holds it now. It

@@ -34,6 +34,8 @@ type rowShape struct {
 	// day is true for the first message of a day, which a date rule
 	// precedes.
 	day bool
+	// hidden is true for a message of a blocked account.
+	hidden bool
 }
 
 // shapeOf says how msg is drawn after prev, the message before it, if any.
@@ -72,6 +74,7 @@ func messageList(m *Model) ggui.Widget {
 		entries := ggui.Derived(func(r ggui.Read) []chat.MessageEntry {
 			msgs := r.Get(m.Messages)
 			atStart := r.Get(m.History).AtStart
+			contacts := r.Get(m.Contacts)
 			out := make([]chat.MessageEntry, 0, len(msgs)+1)
 			if atStart {
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: beginning})
@@ -83,6 +86,7 @@ func messageList(m *Model) ggui.Widget {
 					prev = &msgs[i-1]
 				}
 				shape := shapeOf(prev, msg)
+				shape.hidden = relationIn(contacts, msg.Author.ID) == backend.RelationBlocked
 				row, ok := rows[msg.ID]
 				if !ok || !row.msg.Equal(msg) || row.shape != shape {
 					row = built{msg, shape, messageRow(m, msg, shape)}
@@ -170,6 +174,9 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if msg.System != "" {
 		return withDay(msg, shape, systemRow(m, msg))
 	}
+	if shape.hidden {
+		return withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
+	}
 	body := messageBody(m, msg)
 	if extras := messageExtras(m, msg); len(extras) > 0 {
 		parts := extras
@@ -181,7 +188,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	var row ggui.Widget
 	if shape.head {
 		header := widget.Row(
-			widget.Text(msg.Author.Name).Weight(ggui.WeightSemibold).NoWrap(),
+			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Weight(ggui.WeightSemibold).NoWrap()),
 			authorTag(msg.Author),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
@@ -190,7 +197,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			top = 4
 		}
 		row = widget.Padding(widget.Row(
-			picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2),
+			opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2)),
 			widget.Expanded(widget.Column(header, body).Gap(2).Stretch()),
 		).Gap(messageInset-avatarSize).Align(widget.AlignStart), top, 16, 2, 16)
 		if msg.Reply.ID.Valid() {

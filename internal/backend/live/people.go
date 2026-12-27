@@ -1,0 +1,186 @@
+package live
+
+import (
+	"cmp"
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+func relationOf(t discord.RelationshipType) backend.Relation {
+	switch t {
+	case discord.FriendRelationship:
+		return backend.RelationFriend
+	case discord.BlockedRelationship:
+		return backend.RelationBlocked
+	case discord.IncomingFriendRequest:
+		return backend.RelationIncoming
+	case discord.SentFriendRequest:
+		return backend.RelationOutgoing
+	}
+	return backend.RelationNone
+}
+
+func (s *Session) Contacts() []backend.Contact {
+	// Collect first: asking for the rest inside Each would lock twice.
+	var ids []discord.UserID
+	s.state.RelationshipState.Each(func(id discord.UserID, _ discord.RelationshipType) bool {
+		ids = append(ids, id)
+		return false
+	})
+	out := make([]backend.Contact, 0, len(ids))
+	for _, id := range ids {
+		rel, ok := s.state.RelationshipState.FullRelationship(id)
+		kind := relationOf(rel.Type)
+		if !ok || kind == backend.RelationNone || !rel.User.ID.IsValid() {
+			continue
+		}
+		c := backend.Contact{User: s.user(rel.User, 0), Relation: kind}
+		if rel.Nickname != nil && *rel.Nickname != "" {
+			c.User.Name = *rel.Nickname
+		}
+		if kind == backend.RelationFriend {
+			c.Status, c.Activity = s.presence(id)
+		}
+		out = append(out, c)
+	}
+	backend.SortContacts(out)
+	return out
+}
+
+// from is the header in which the web client says which part of it a
+// request comes from. It goes with requests that reach another account.
+func from(context string) httputil.RequestOption {
+	return httputil.WithHeaders(http.Header{
+		"X-Context-Properties": {base64.StdEncoding.EncodeToString([]byte(context))},
+	})
+}
+
+func (s *Session) Befriend(ctx context.Context, username string) error {
+	body := struct {
+		Username      string  `json:"username"`
+		Discriminator *string `json:"discriminator"`
+	}{Username: username}
+	return s.state.Client.WithContext(ctx).FastRequest("POST", api.EndpointMe+"/relationships",
+		httputil.WithJSONBody(body), from(`{"location":"Add Friend"}`))
+}
+
+func (s *Session) SetRelation(ctx context.Context, user backend.ID, r backend.Relation) error {
+	client := s.state.Client.WithContext(ctx)
+	path := api.EndpointMe + "/relationships/" + user.String()
+	switch r {
+	case backend.RelationNone:
+		return client.FastRequest("DELETE", path, from(`{"location":"Friends"}`))
+	case backend.RelationFriend:
+		// The same request asks for a friend and accepts one who asked.
+		return client.FastRequest("PUT", path, httputil.WithJSONBody(struct{}{}), from(`{"location":"User Profile"}`))
+	case backend.RelationBlocked:
+		return client.FastRequest("PUT", path, httputil.WithJSONBody(map[string]any{"type": discord.BlockedRelationship}),
+			from(`{"location":"User Profile"}`))
+	}
+	return errors.New("not a relation to ask for")
+}
+
+func (s *Session) OpenDM(ctx context.Context, user backend.ID) (backend.ID, error) {
+	if ch, err := s.state.Cabinet.CreatePrivateChannel(discord.UserID(user)); err == nil {
+		return backend.ID(ch.ID), nil
+	}
+	var ch discord.Channel
+	err := s.state.Client.WithContext(ctx).RequestJSON(&ch, "POST", api.EndpointMe+"/channels",
+		httputil.WithJSONBody(map[string]any{"recipients": []string{user.String()}}), from(`{}`))
+	if err != nil {
+		return 0, err
+	}
+	if err := s.state.Cabinet.ChannelSet(&ch, false); err != nil {
+		return 0, err
+	}
+	s.emit(backend.GuildsChanged{})
+	return backend.ID(ch.ID), nil
+}
+
+func (s *Session) SetNote(ctx context.Context, user backend.ID, note string) error {
+	return s.state.Client.WithContext(ctx).SetNote(discord.UserID(user), note)
+}
+
+// profileAnswer is Discord's answer when asked for a profile.
+type profileAnswer struct {
+	User        discord.User `json:"user"`
+	UserProfile struct {
+		Bio      string `json:"bio"`
+		Pronouns string `json:"pronouns"`
+	} `json:"user_profile"`
+	Member *struct {
+		Nick   string            `json:"nick"`
+		Roles  []discord.RoleID  `json:"roles"`
+		Joined discord.Timestamp `json:"joined_at"`
+	} `json:"guild_member"`
+	MemberProfile struct {
+		Bio      string `json:"bio"`
+		Pronouns string `json:"pronouns"`
+	} `json:"guild_member_profile"`
+	MutualGuilds []struct {
+		ID discord.GuildID `json:"id"`
+	} `json:"mutual_guilds"`
+	MutualFriends int `json:"mutual_friends_count"`
+}
+
+func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.Profile, error) {
+	client := s.state.Client.WithContext(ctx)
+	query := url.Values{
+		"type":                      {"popout"},
+		"with_mutual_guilds":        {"true"},
+		"with_mutual_friends":       {"false"},
+		"with_mutual_friends_count": {"true"},
+	}
+	if guild.Valid() {
+		query.Set("guild_id", guild.String())
+	}
+	var ans profileAnswer
+	if err := client.RequestJSON(&ans, "GET", api.EndpointUsers+user.String()+"/profile?"+query.Encode()); err != nil {
+		return backend.Profile{}, err
+	}
+	out := backend.Profile{
+		User:          s.user(ans.User, 0),
+		Bio:           cmp.Or(ans.MemberProfile.Bio, ans.UserProfile.Bio),
+		Pronouns:      cmp.Or(ans.MemberProfile.Pronouns, ans.UserProfile.Pronouns),
+		MutualFriends: ans.MutualFriends,
+	}
+	if ans.Member != nil {
+		out.User.Name = cmp.Or(ans.Member.Nick, out.User.Name)
+		out.Joined = ans.Member.Joined.Time()
+		out.Roles = s.heldRoles(discord.GuildID(guild), ans.Member.Roles)
+	}
+	for _, g := range ans.MutualGuilds {
+		if known, err := s.state.Cabinet.Guild(g.ID); err == nil {
+			out.Mutual = append(out.Mutual, known.Name)
+		}
+	}
+	slices.SortFunc(out.Mutual, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	// Discord answers "not found" when there is no note.
+	if user != s.me.ID {
+		out.Note, _ = client.Note(discord.UserID(user))
+	}
+	return out, nil
+}
+
+// heldRoles names roles of a guild's, the highest first.
+func (s *Session) heldRoles(guild discord.GuildID, held []discord.RoleID) []backend.Role {
+	roles, _ := s.state.Cabinet.Roles(guild)
+	roles = slices.DeleteFunc(slices.Clone(roles), func(r discord.Role) bool { return !slices.Contains(held, r.ID) })
+	slices.SortFunc(roles, func(a, b discord.Role) int { return cmp.Compare(b.Position, a.Position) })
+	out := make([]backend.Role, len(roles))
+	for i, r := range roles {
+		out[i] = backend.Role{Name: r.Name, Color: uint32(max(r.Color, 0)) & 0xffffff}
+	}
+	return out
+}

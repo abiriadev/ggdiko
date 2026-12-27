@@ -179,15 +179,31 @@ func channelPane(m *Model) ggui.Widget {
 	).Height(headerHeight).Pad(0, 16)
 
 	selected := ggui.Bind(
-		func(r ggui.Read) string { return r.Get(m.Channel).String() },
+		func(r ggui.Read) string {
+			if r.Get(m.Page) == PageFriends {
+				return friendsKey
+			}
+			return r.Get(m.Channel).String()
+		},
 		func(u ggui.UI, key string) {
+			if key == friendsKey {
+				m.OpenFriends(u)
+				return
+			}
 			if id, err := strconv.ParseUint(key, 10, 64); err == nil {
 				m.SelectChannel(u, backend.ID(id))
 			}
 		},
 	)
-	list := ggui.View(m.Channels, func(channels []backend.Channel) ggui.Widget {
-		return ui.Sidebar(selected, channelEntries(channels)...).Name("Channels").Width(channelsWidth)
+	atHome := ggui.Map(m.Guild, func(id backend.ID) bool { return id == backend.Home })
+	list := ggui.View(atHome, func(home bool) ggui.Widget {
+		return ggui.View(m.Channels, func(channels []backend.Channel) ggui.Widget {
+			entries := channelEntries(channels)
+			if home {
+				entries = append([]ui.SidebarEntry{friendsEntry(m)}, entries...)
+			}
+			return ui.Sidebar(selected, entries...).Name("Channels").Width(channelsWidth)
+		})
 	})
 
 	return widget.Box(widget.Column(
@@ -197,6 +213,19 @@ func channelPane(m *Model) ggui.Widget {
 		ui.Divider(),
 		accountBar(m),
 	).Stretch()).Width(channelsWidth).Fill(theme.Card)
+}
+
+// friendsKey is the friends page among the channels of the direct messages.
+const friendsKey = "friends"
+
+func friendsEntry(m *Model) ui.SidebarEntry {
+	return ui.SidebarItem(friendsKey, "Friends").Leading(lucide.Users.Icon().Size(16)).
+		Action(ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
+			if n := incoming(cs); n > 0 {
+				return mentionBadge(n)
+			}
+			return ggui.Empty()
+		}))
 }
 
 // channelEntries turns a guild's channels, sorted as the backend sorts
@@ -270,6 +299,19 @@ func accountBar(m *Model) ggui.Widget {
 // chatPane is the shown channel: its header, its messages and the
 // composer.
 func chatPane(m *Model) ggui.Widget {
+	friends := ggui.Map(m.Page, func(p Page) bool { return p == PageFriends })
+	return ggui.If(friends, func() ggui.Widget {
+		return widget.Column(
+			widget.Box(widget.Row(
+				lucide.Users.Icon().Size(18).Color(theme.MutedFg), ui.Heading("Friends"),
+			).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16),
+			ui.Divider(),
+			widget.Expanded(friendsPage(m)),
+		).Stretch()
+	}).Else(func() ggui.Widget { return channelPage(m) })
+}
+
+func channelPage(m *Model) ggui.Widget {
 	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
 	topic := ggui.Map(m.Current, func(c backend.Channel) string { return c.Topic })
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
@@ -327,7 +369,7 @@ func membersPane(m *Model) ggui.Widget {
 					ui.Caption(row.Section+" - "+strconv.Itoa(row.Count)).NoWrap().Ellipsis(), 16, 8, 4, 8)
 				continue
 			}
-			rows[i] = memberRow(row.Member)
+			rows[i] = memberRow(m, row.Member)
 		}
 		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 8, 12, 8))
 	})
@@ -337,22 +379,23 @@ func membersPane(m *Model) ggui.Widget {
 	).Stretch()
 }
 
-func memberRow(mem backend.Member) ggui.Widget {
+func memberRow(m *Model, mem backend.Member) ggui.Widget {
 	name := widget.Text(mem.User.Name).NoWrap().Ellipsis()
 	switch {
 	case mem.Status == backend.StatusOffline:
 		name = name.Color(theme.MutedFg)
 	case mem.Color != 0:
-		name = name.Color(color.RGBA{uint8(mem.Color >> 16), uint8(mem.Color >> 8), uint8(mem.Color), 0xff})
+		name = name.Color(rgb(mem.Color))
 	}
 	text := []ggui.Widget{name}
 	if mem.Activity != "" {
 		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
 	}
-	return widget.Padding(widget.Row(
+	return ui.ButtonWith(widget.Row(
 		withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Card),
 		widget.Expanded(widget.Column(text...).Stretch()),
-	).Gap(10).Align(widget.AlignCenter), 4, 8)
+	).Gap(10).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, mem.User) }).
+		Ghost().Start().Pad(4, 8).Name("Profile of " + mem.User.Name)
 }
 
 // withStatus puts a status dot on the corner of an account's picture,

@@ -130,6 +130,13 @@ type Model struct {
 	// searches numbers the searches, to tell the latest.
 	searches int
 
+	// Page is what the wide pane shows.
+	Page *ggui.StateValue[Page]
+	// Contacts are the account's friends, requests and blocks.
+	Contacts    *ggui.StateValue[[]backend.Contact]
+	FriendDraft *ggui.StateValue[string]
+	FriendsTab  *ggui.StateValue[int]
+
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
 
@@ -195,6 +202,10 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.ShowSearch = ggui.State(false)
 	m.SearchDraft = ggui.State("")
 	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
+	m.Page = ggui.State(PageChat)
+	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
+	m.FriendDraft = ggui.State("")
+	m.FriendsTab = ggui.State(0)
 	m.SuggestAt = ggui.State(0)
 	m.suggestOff = ggui.State("\x00")
 	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
@@ -319,6 +330,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.Me, s.Me())
 	u.Set(m.Conn, backend.Connected)
 	u.Set(m.Phase, PhaseReady)
+	m.refreshContacts(u)
 	m.refreshGuilds(u)
 }
 
@@ -362,6 +374,10 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Typing, nil)
 	u.Set(m.Members, backend.MemberList{})
 	u.Set(m.ShowSearch, false)
+	u.Set(m.Page, PageChat)
+	u.Set(m.Contacts, nil)
+	u.Set(m.FriendDraft, "")
+	u.Set(m.FriendsTab, 0)
 	m.resetSearch(u)
 	m.stashed = ""
 }
@@ -412,6 +428,12 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		if ev.GuildID == u.Peek(m.Guild) {
 			m.refreshMembers(u)
 		}
+		if ev.GuildID == backend.Home {
+			// A friend's status is among them.
+			m.refreshContacts(u)
+		}
+	case backend.RelationsChanged:
+		m.refreshContacts(u)
 	case backend.TypingStarted:
 		m.startTyping(u, ev.ChannelID, ev.User)
 	case backend.ReadChanged:
@@ -487,7 +509,7 @@ func (m *Model) refreshRead(u ggui.UI) {
 }
 
 func (m *Model) countHome(u ggui.UI) {
-	n := 0
+	n := incoming(u.Peek(m.Contacts))
 	for _, c := range m.session.Channels(backend.Home) {
 		n += c.Mentions
 	}
@@ -533,6 +555,9 @@ func (m *Model) showGuild(u ggui.UI, id backend.ID) {
 	u.Set(m.Guild, id)
 	channels := m.session.Channels(id)
 	u.Set(m.Channels, channels)
+	if id == backend.Home && u.Peek(m.Page) == PageFriends {
+		return // the friends stay up
+	}
 	want := m.lastChannel[id]
 	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Readable() }) {
 		want = 0
@@ -555,6 +580,7 @@ func (m *Model) SelectChannel(u ggui.UI, id backend.ID) {
 }
 
 func (m *Model) showChannel(u ggui.UI, id backend.ID) {
+	u.Set(m.Page, PageChat)
 	if u.Peek(m.Channel) != id {
 		m.CancelCompose(u)
 	}

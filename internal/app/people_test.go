@@ -1,0 +1,101 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/ironpark/ggui"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
+)
+
+func (h *harness) see(text string) {
+	h.t.Helper()
+	h.wait("the text "+text, func() bool { _, ok := h.p.FindText(text); return ok })
+}
+
+func (h *harness) named(name string) {
+	h.t.Helper()
+	h.wait("the widget "+name, func() bool { _, ok := h.p.Find(name); return ok })
+}
+
+func (h *harness) relation(id backend.ID) backend.Relation {
+	return relationIn(h.p.Read(h.m.Contacts), id)
+}
+
+func TestFriendsPage(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(h.m.OpenFriends)
+	h.named("Profile of Marlow") // the one online
+	if _, ok := h.p.Find("Profile of Rowan"); ok {
+		t.Error("a friend who is offline is among those online")
+	}
+	h.shot("friends-online", desktop)
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.FriendsTab, 1) })
+	h.named("Profile of Rowan")
+	h.shot("friends", desktop)
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.FriendsTab, 2) })
+	h.named("Accept Hazel")
+	h.shot("friends-pending", desktop)
+	h.p.Tap("Accept Hazel")
+	h.wait("the new friend", func() bool { return h.relation(105) == backend.RelationFriend })
+
+	// The page outlasts what refreshes the channels under it.
+	h.s.Receive(fake.DemoDMGroup, backend.Message{Author: fake.DemoBot, Content: "hi"})
+	h.s.AddGuild(backend.Guild{ID: 77, Name: "New"})
+	h.wait("the new server", func() bool { return len(h.p.Read(h.m.Guilds)) == 3 })
+	if h.p.Read(h.m.Page) != PageFriends {
+		t.Error("the friends page did not stay")
+	}
+	// A conversation takes its place.
+	h.p.Do(func(u ggui.UI) { h.m.MessageUser(u, fake.DemoFriend.ID) })
+	h.wait("the conversation", func() bool {
+		return h.p.Read(h.m.Page) == PageChat && h.p.Read(h.m.Channel) == fake.DemoDMFriend
+	})
+}
+
+func TestAddFriend(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) {
+		h.m.OpenFriends(u)
+		u.Set(h.m.FriendDraft, " @clyde ")
+		h.m.AddFriend(u)
+	})
+	h.wait("the request", func() bool { return h.relation(fake.DemoBot.ID) == backend.RelationOutgoing })
+	h.see("Friend request sent")
+	h.p.Do(func(u ggui.UI) {
+		u.Set(h.m.FriendDraft, "no-one")
+		h.m.AddFriend(u)
+	})
+	h.see("The request was not sent")
+}
+
+func TestProfile(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.see("tea club")
+	h.shot("profile", desktop)
+	h.p.Tap("Message Marlow")
+	h.wait("the conversation", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDMFriend })
+	if _, ok := h.p.FindText("tea club"); ok {
+		t.Error("the profile stayed open")
+	}
+	// A profile that does not load still says who it is.
+	h.s.SendErr = errors.New("refused")
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoBot) })
+	h.see("The rest of the profile could not be loaded.")
+}
+
+func TestBlockedMessagesAreHidden(t *testing.T) {
+	h := ready(t, desktop)
+	h.see("hello from marlow_k (Maple Lodge)")
+	if err := h.s.SetRelation(context.Background(), fake.DemoFriend.ID, backend.RelationBlocked); err != nil {
+		t.Fatal(err)
+	}
+	h.wait("the messages to hide", func() bool { _, ok := h.p.FindText("hello from marlow_k (Maple Lodge)"); return !ok })
+	h.shot("blocked", desktop)
+	h.p.Tap("Show blocked message")
+	h.see("hello from marlow_k (Maple Lodge)")
+}
