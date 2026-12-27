@@ -55,9 +55,8 @@ keychain. Signing out forgets it.
 
 ## A word of caution
 
-ggdiko is not affiliated with Discord. It talks to Discord the way the official web client does, which
-Discord's terms of service do not allow for third-party programs. Accounts have been limited or closed
-for it. Use an account you can afford to lose, and do not automate anything with it.
+ggdiko is not affiliated with Discord, and we cannot guarantee that using it complies with Discord's
+Terms of Service. Use it at your own risk.
 
 ## How it is built
 
