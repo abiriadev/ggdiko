@@ -196,6 +196,22 @@ func Resized(url string, width, height int) string {
 	return url + sep + "width=" + strconv.Itoa(width) + "&height=" + strconv.Itoa(height)
 }
 
+// Emoji is a reaction's picture: a Unicode emoji in Name, or with a valid
+// ID one of a server's own, which Name names.
+type Emoji struct {
+	ID       ID
+	Name     string
+	Animated bool
+}
+
+// Reaction is how many accounts answered a message with an emoji.
+type Reaction struct {
+	Emoji Emoji
+	Count int
+	// Me is true when the account is one of them.
+	Me bool
+}
+
 // Reply is the message another one answers, as far as it is shown above
 // the answer.
 type Reply struct {
@@ -238,6 +254,7 @@ type Message struct {
 	Reply       Reply
 	Attachments []Attachment
 	Embeds      []Embed
+	Reactions   []Reaction
 }
 
 // Equal reports whether two messages show the same.
@@ -246,7 +263,7 @@ func (m Message) Equal(o Message) bool {
 		m.Content == o.Content && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) &&
-		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal)
+		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.Equal(m.Reactions, o.Reactions)
 }
 
 // MentionName is the name of the mention of kind and id in the message,
@@ -327,6 +344,10 @@ type Session interface {
 	Edit(ctx context.Context, channel, message ID, content string) (Message, error)
 	// Delete takes a message away. That also arrives as a MessageDeleted.
 	Delete(ctx context.Context, channel, message ID) error
+	// React adds the account's reaction to a message, and Unreact takes
+	// it back. The change also arrives as a MessageUpdated.
+	React(ctx context.Context, channel, message ID, emoji Emoji) error
+	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
 	// MarkRead records that the account has read a channel up to a
 	// message. It does not block: Discord is told in the background.
 	MarkRead(channel, message ID)

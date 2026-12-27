@@ -36,6 +36,9 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	for _, e := range msg.Embeds {
 		out = append(out, embedView(m, msg, e))
 	}
+	if len(msg.Reactions) > 0 {
+		out = append(out, reactionsView(m, msg))
+	}
 	return out
 }
 
@@ -225,4 +228,47 @@ func cmp(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// quickReactions are the emoji offered without a picker.
+var quickReactions = []string{"\U0001F44D", "\u2764\uFE0F", "\U0001F602", "\U0001F389", "\U0001F62E", "\U0001F622", "\U0001F64F", "\U0001F440"}
+
+// emojiGlyph draws a reaction's emoji at about size points.
+func emojiGlyph(e backend.Emoji, size float64) ggui.Widget {
+	if !e.ID.Valid() {
+		return widget.Text(e.Name).Size(size).NoWrap()
+	}
+	name := ":" + e.Name + ":"
+	return widget.AsyncImage(emojiURL(e.ID, e.Animated)).Loader(loadImage).
+		Size(size+2, size+2).Fit(ggui.FitContain).Alt(name).
+		Placeholder(widget.EmptyBox().Size(size+2, size+2)).
+		Fallback(widget.Text(name).Size(12).Color(theme.MutedFg).NoWrap())
+}
+
+// emojiName is how a reaction's emoji is said.
+func emojiName(e backend.Emoji) string {
+	if e.ID.Valid() {
+		return ":" + e.Name + ":"
+	}
+	return e.Name
+}
+
+// reactionsView is the row of a message's reactions: each a chip with
+// its count, lit when the account is among them, that a tap toggles.
+func reactionsView(m *Model, msg backend.Message) ggui.Widget {
+	chips := make([]ggui.Widget, len(msg.Reactions))
+	for i, r := range msg.Reactions {
+		emoji := r.Emoji
+		fill, border, ink := color.Color(theme.Muted), color.Color(theme.Muted), color.Color(theme.MutedFg)
+		if r.Me {
+			fill, border, ink = mentionFill, mentionColor, mentionColor
+		}
+		chip := widget.Box(widget.Row(
+			emojiGlyph(emoji, 14),
+			widget.Text(fmt.Sprint(r.Count)).Size(13).Weight(ggui.WeightMedium).Color(ink).NoWrap(),
+		).Gap(6).Align(widget.AlignCenter)).Pad(3, 8).Radius(8).Fill(fill).Border(1, border)
+		chips[i] = ui.ButtonWith(chip, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) }).
+			Ghost().Pad(0).Radius(8).Name(fmt.Sprintf("%s %d", emojiName(emoji), r.Count))
+	}
+	return widget.Wrap(chips...).Gap(4).RunGap(4)
 }

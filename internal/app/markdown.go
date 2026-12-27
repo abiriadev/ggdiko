@@ -291,7 +291,7 @@ func (b *bodyBuilder) emoji(n markup.Inline, style inlineStyle) widget.TextSpan 
 	img := widget.AsyncImage(emojiURL(backend.ID(n.ID), n.Animated)).Loader(loadImage).
 		Size(size, size).Fit(ggui.FitContain).Alt(name).
 		Placeholder(widget.EmptyBox().Size(size, size)).
-		Fallback(widget.Text(name).Color(theme.MutedFg))
+		Fallback(widget.Text(name).Color(theme.MutedFg).NoWrap())
 	return widget.WidgetSpan(img).Alt(name)
 }
 

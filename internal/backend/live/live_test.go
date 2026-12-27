@@ -32,6 +32,7 @@ type mockDiscord struct {
 	identify   map[string]any
 	userAgents map[string]string // by path
 	acks       chan string       // channel/message of each ack
+	reactions  chan string       // method and emoji of each reaction request
 	messages   []map[string]any  // of the text channel, oldest first
 	nextID     int
 	conn       *websocket.Conn
@@ -48,7 +49,7 @@ const (
 )
 
 func newMockDiscord(t *testing.T) *mockDiscord {
-	m := &mockDiscord{t: t, userAgents: map[string]string{}, acks: make(chan string, 16), nextID: 5000}
+	m := &mockDiscord{t: t, userAgents: map[string]string{}, acks: make(chan string, 16), reactions: make(chan string, 16), nextID: 5000}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /gw", m.gateway)
 	mux.HandleFunc("GET /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +104,26 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 		writeJSON(w, msg)
 		m.dispatch("MESSAGE_CREATE", msg)
 	})
+	// A reaction of the account's: PUT adds it, DELETE takes it back.
+	reaction := func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		kind := "MESSAGE_REACTION_ADD"
+		if r.Method == http.MethodDelete {
+			kind = "MESSAGE_REACTION_REMOVE"
+		}
+		m.reactions <- r.Method + " " + r.PathValue("emoji")
+		name, id, _ := strings.Cut(r.PathValue("emoji"), ":")
+		emoji := map[string]any{"name": name, "id": nil}
+		if id != "" {
+			emoji["id"] = id
+		}
+		w.WriteHeader(http.StatusNoContent)
+		m.dispatch(kind, map[string]any{
+			"user_id": meID, "channel_id": textID, "guild_id": guildID, "message_id": r.PathValue("message"), "emoji": emoji,
+		})
+	}
+	mux.HandleFunc("PUT /api/v9/channels/{id}/messages/{message}/reactions/{emoji}/{who}", reaction)
+	mux.HandleFunc("DELETE /api/v9/channels/{id}/messages/{message}/reactions/{emoji}/{who}", reaction)
 	mux.HandleFunc("PATCH /api/v9/channels/{id}/messages/{message}", func(w http.ResponseWriter, r *http.Request) {
 		m.note(r)
 		var body struct {
@@ -654,5 +675,69 @@ func TestReplyEditDelete(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("no message event")
 		}
+	}
+}
+
+func TestReactions(t *testing.T) {
+	m, s := connectMock(t)
+	ctx := context.Background()
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+	msg := m.add("101", "marlow", "react to this")
+	msg["reactions"] = []any{map[string]any{"count": 2, "me": false, "emoji": map[string]any{"id": "55", "name": "blob"}}}
+	m.dispatch("MESSAGE_CREATE", msg)
+	id, _ := strconv.ParseUint(msg["id"].(string), 10, 64)
+
+	next := func(what string) backend.Message {
+		t.Helper()
+		for {
+			select {
+			case ev := <-events:
+				switch ev := ev.(type) {
+				case backend.MessageCreated:
+					return ev.Message
+				case backend.MessageUpdated:
+					return ev.Message
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("no event for %s", what)
+			}
+		}
+	}
+	blob := backend.Emoji{ID: 55, Name: "blob"}
+	if got := next("the message").Reactions; len(got) != 1 || got[0] != (backend.Reaction{Emoji: blob, Count: 2}) {
+		t.Fatalf("reactions of the new message = %+v", got)
+	}
+
+	thumb := backend.Emoji{Name: "\U0001F44D"}
+	if err := s.React(ctx, 1002, backend.ID(id), thumb); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-m.reactions; got != "PUT \U0001F44D" {
+		t.Fatalf("request = %q", got)
+	}
+	if got := next("the reaction").Reactions; len(got) != 2 || got[1] != (backend.Reaction{Emoji: thumb, Count: 1, Me: true}) {
+		t.Fatalf("after reacting = %+v", got)
+	}
+
+	// A server's own emoji is named name:id.
+	if err := s.React(ctx, 1002, backend.ID(id), blob); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-m.reactions; got != "PUT blob:55" {
+		t.Fatalf("request = %q", got)
+	}
+	if got := next("the custom reaction").Reactions; got[0] != (backend.Reaction{Emoji: blob, Count: 3, Me: true}) {
+		t.Fatalf("after reacting with a custom emoji = %+v", got)
+	}
+
+	if err := s.Unreact(ctx, 1002, backend.ID(id), thumb); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-m.reactions; got != "DELETE \U0001F44D" {
+		t.Fatalf("request = %q", got)
+	}
+	if got := next("the removal").Reactions; len(got) != 1 {
+		t.Fatalf("after taking it back = %+v", got)
 	}
 }

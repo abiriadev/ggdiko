@@ -293,7 +293,16 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 		button := func(name string, icon *icons.Widget, action ggui.Action) ggui.Widget {
 			return ui.Tooltip(ui.ButtonWith(icon.Size(16), action).Ghost().Size(ui.ButtonIconSmall).Name(name), name)
 		}
-		buttons := []ggui.Widget{button("Reply", lucide.Reply.Icon(), reply)}
+		var buttons []ggui.Widget
+		for _, name := range quickReactions[:3] {
+			emoji := backend.Emoji{Name: name}
+			buttons = append(buttons, ui.Tooltip(
+				ui.ButtonWith(widget.Text(name).Size(15), func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) }).
+					Ghost().Size(ui.ButtonIconSmall).Name("React "+name),
+				"React "+name,
+			))
+		}
+		buttons = append(buttons, button("Reply", lucide.Reply.Icon(), reply))
 		if msg.Author.ID == m.self {
 			buttons = append(buttons,
 				button("Edit", lucide.Pencil.Icon(), edit),
@@ -307,7 +316,15 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 
 	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry {
-		entries := []ui.MenuEntry{ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16))}
+		reactions := make([]ui.MenuEntry, len(quickReactions))
+		for i, name := range quickReactions {
+			emoji := backend.Emoji{Name: name}
+			reactions[i] = ui.MenuItem(name, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) })
+		}
+		entries := []ui.MenuEntry{
+			ui.Submenu("Add Reaction", reactions...).Leading(lucide.Sticker.Icon().Size(16)),
+			ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)),
+		}
 		if msg.Author.ID == m.self {
 			entries = append(entries, ui.MenuItem("Edit", edit).Leading(lucide.Pencil.Icon().Size(16)))
 		}

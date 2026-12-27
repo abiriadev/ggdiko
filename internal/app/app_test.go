@@ -623,7 +623,7 @@ func TestAttachmentsAndEmbeds(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("announcements")
 	h.wait("the channel", func() bool {
-		return h.p.Read(h.m.Channel) == fake.DemoNews && len(h.p.Read(h.m.Messages)) == 4
+		return h.p.Read(h.m.Channel) == fake.DemoNews && len(h.p.Read(h.m.Messages)) == 5
 	})
 	// A window tall enough to show every message; the pictures load on
 	// workers.
@@ -664,4 +664,49 @@ func TestFitWithin(t *testing.T) {
 			t.Errorf("fitWithin(%d, %d) = %v, %v; want %v, %v", tc.w, tc.h, w, h, tc.wantW, tc.wantH)
 		}
 	}
+}
+
+func TestReactions(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("announcements")
+	last := func() backend.Message {
+		msgs := h.p.Read(h.m.Messages)
+		if len(msgs) == 0 {
+			return backend.Message{}
+		}
+		return msgs[len(msgs)-1]
+	}
+	h.wait("the channel", func() bool { return len(last().Reactions) == 3 })
+	h.p.Frame()
+	thumb, party := backend.Emoji{Name: "\U0001F44D"}, backend.Emoji{Name: "\U0001F389"}
+	count := func(e backend.Emoji) (int, bool) {
+		for _, r := range last().Reactions {
+			if r.Emoji == e {
+				return r.Count, r.Me
+			}
+		}
+		return 0, false
+	}
+
+	// A tap on a chip the account is in takes its reaction back.
+	h.p.Tap(thumb.Name + " 3")
+	h.wait("the reaction to go", func() bool { n, me := count(thumb); return n == 2 && !me })
+	// A tap on another joins it.
+	h.p.Tap(party.Name + " 1")
+	h.wait("the reaction to count", func() bool { n, me := count(party); return n == 2 && me })
+	h.shot("reactions", desktop)
+
+	// Someone else's reactions arrive as events.
+	eyes := backend.Emoji{Name: "\U0001F440"}
+	h.s.Reacted(fake.DemoNews, last().ID, eyes, true)
+	h.wait("a new chip", func() bool { n, me := count(eyes); return n == 1 && !me })
+	h.p.Frame()
+	if _, ok := h.p.Find(eyes.Name + " 1"); !ok {
+		t.Fatal("no chip for the new reaction")
+	}
+
+	// A failure is reported.
+	h.s.SendErr = errors.New("no network")
+	h.p.Do(func(u ggui.UI) { h.m.ToggleReaction(u, last(), eyes) })
+	h.wait("the failure", func() bool { return h.p.Read(h.m.SendErr) != "" })
 }

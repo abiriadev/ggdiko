@@ -124,6 +124,12 @@ func Demo(at time.Time) *Session {
 		Image:       backend.Picture{URL: "demo:ocean", Width: 1200, Height: 630},
 	}}})
 
+	s.Seed(DemoNews, backend.Message{Author: DemoFriend, Time: t.Add(time.Minute), Content: "what do you think?", Reactions: []backend.Reaction{
+		{Emoji: backend.Emoji{Name: "\U0001F44D"}, Count: 3, Me: true},
+		{Emoji: backend.Emoji{Name: "\U0001F389"}, Count: 1},
+		{Emoji: backend.Emoji{ID: 4001, Name: "ggui"}, Count: 12},
+	}})
+
 	// Something to read: two messages in a channel, one of them a
 	// mention, and a direct message.
 	s.Unread(DemoRandom, 2)

@@ -349,6 +349,66 @@ func (s *Session) Delete(ctx context.Context, channel, id backend.ID) error {
 	return nil
 }
 
+func (s *Session) React(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) error {
+	return s.react(ctx, channel, id, emoji, s.me.ID, true)
+}
+
+func (s *Session) Unreact(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) error {
+	return s.react(ctx, channel, id, emoji, s.me.ID, false)
+}
+
+// Reacted adds or takes back the reaction of another account.
+func (s *Session) Reacted(channel, id backend.ID, emoji backend.Emoji, add bool) {
+	s.react(context.Background(), channel, id, emoji, 0, add)
+}
+
+func (s *Session) react(ctx context.Context, channel, id backend.ID, emoji backend.Emoji, who backend.ID, add bool) error {
+	mine := who == s.me.ID
+	if mine {
+		if err := s.wait(ctx); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil && mine {
+		s.mu.Unlock()
+		return err
+	}
+	var out backend.Message
+	found := false
+	for i, m := range s.messages[channel] {
+		if m.ID != id {
+			continue
+		}
+		rs := slices.Clone(m.Reactions)
+		at := slices.IndexFunc(rs, func(r backend.Reaction) bool { return r.Emoji == emoji })
+		switch {
+		case add && at < 0:
+			rs = append(rs, backend.Reaction{Emoji: emoji, Count: 1, Me: mine})
+		case add && !(mine && rs[at].Me):
+			rs[at].Count++
+			rs[at].Me = rs[at].Me || mine
+		case !add && at >= 0 && !(mine && !rs[at].Me):
+			rs[at].Count--
+			if mine {
+				rs[at].Me = false
+			}
+			if rs[at].Count <= 0 {
+				rs = slices.Delete(rs, at, at+1)
+			}
+		}
+		m.Reactions = rs
+		s.messages[channel][i] = m
+		out, found = m, true
+	}
+	s.mu.Unlock()
+	if !found {
+		return errors.New("fake: unknown message")
+	}
+	s.emit(backend.MessageUpdated{Message: out})
+	return nil
+}
+
 func (s *Session) Subscribe(fn func(backend.Event)) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

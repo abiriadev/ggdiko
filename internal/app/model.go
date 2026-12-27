@@ -715,3 +715,39 @@ func (m *Model) DeleteMessage(u ggui.UI, msg backend.Message) {
 		m.handle(u, backend.MessageDeleted{ChannelID: id, ID: msg.ID})
 	})
 }
+
+// ToggleReaction adds the account's reaction with an emoji to a message,
+// or takes it back if it is there.
+func (m *Model) ToggleReaction(u ggui.UI, msg backend.Message, emoji backend.Emoji) {
+	if m.session == nil {
+		return
+	}
+	s, id := m.session, msg.ChannelID
+	// The message as it is now, not as it was when its row was built.
+	mine := false
+	if log := m.logs[id]; log != nil {
+		for _, cur := range log.msgs {
+			if cur.ID != msg.ID {
+				continue
+			}
+			for _, r := range cur.Reactions {
+				if r.Emoji == emoji {
+					mine = r.Me
+				}
+			}
+		}
+	}
+	u.Set(m.SendErr, "")
+	u.Async(emoji, func(ctx context.Context, emoji backend.Emoji) (struct{}, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if mine {
+			return struct{}{}, s.Unreact(ctx, id, msg.ID, emoji)
+		}
+		return struct{}{}, s.React(ctx, id, msg.ID, emoji)
+	}, func(u ggui.UI, _ struct{}, err error) {
+		if err != nil && m.session == s && u.Peek(m.Channel) == id {
+			u.Set(m.SendErr, "Reaction not sent: "+err.Error())
+		}
+	})
+}

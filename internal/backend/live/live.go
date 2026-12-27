@@ -122,6 +122,14 @@ func (s *Session) handle(ev any) {
 		} else if ev.Author.ID.IsValid() {
 			s.emit(backend.MessageUpdated{Message: s.message(ev.Message)})
 		}
+	case *gateway.MessageReactionAddEvent:
+		s.reacted(ev.ChannelID, ev.MessageID)
+	case *gateway.MessageReactionRemoveEvent:
+		s.reacted(ev.ChannelID, ev.MessageID)
+	case *gateway.MessageReactionRemoveAllEvent:
+		s.reacted(ev.ChannelID, ev.MessageID)
+	case *gateway.MessageReactionRemoveEmojiEvent:
+		s.reacted(ev.ChannelID, ev.MessageID)
 	case *gateway.MessageDeleteEvent:
 		s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(ev.ID)})
 	case *gateway.MessageDeleteBulkEvent:
@@ -250,7 +258,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	out := make([]backend.Channel, len(chs))
 	for i, c := range chs {
 		out[i] = backend.Channel{
-			ID: backend.ID(c.ID), GuildID: backend.ID(c.GuildID), ParentID: backend.ID(c.ParentID),
+			ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
 		}
 		if out[i].Kind.Readable() {
@@ -424,6 +432,39 @@ func (s *Session) Edit(ctx context.Context, channel, message backend.ID, content
 	return s.message(*msg), nil
 }
 
+// reacted announces a message whose reactions changed. The state has
+// counted the change into the message it keeps; one it does not keep is
+// not shown either.
+func (s *Session) reacted(channel discord.ChannelID, id discord.MessageID) {
+	if full, err := s.state.Cabinet.Message(channel, id); err == nil {
+		s.emit(backend.MessageUpdated{Message: s.message(*full)})
+	}
+}
+
+// idOf converts one of Discord's IDs. A JSON null decodes to a sentinel
+// that is not zero; here it is the zero ID, as an absent one is.
+func idOf[T ~uint64](id T) backend.ID {
+	if discord.Snowflake(id) == discord.NullSnowflake {
+		return 0
+	}
+	return backend.ID(id)
+}
+
+func apiEmoji(e backend.Emoji) discord.APIEmoji {
+	if e.ID.Valid() {
+		return discord.NewAPIEmoji(discord.EmojiID(e.ID), e.Name)
+	}
+	return discord.APIEmoji(e.Name)
+}
+
+func (s *Session) React(ctx context.Context, channel, message backend.ID, emoji backend.Emoji) error {
+	return s.state.Client.WithContext(ctx).React(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji))
+}
+
+func (s *Session) Unreact(ctx context.Context, channel, message backend.ID, emoji backend.Emoji) error {
+	return s.state.Client.WithContext(ctx).Unreact(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji))
+}
+
 func (s *Session) Delete(ctx context.Context, channel, message backend.ID) error {
 	return s.state.Client.WithContext(ctx).DeleteMessage(discord.ChannelID(channel), discord.MessageID(message), "")
 }
@@ -471,6 +512,12 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	}
 	for _, e := range msg.Embeds {
 		out.Embeds = append(out.Embeds, embed(e))
+	}
+	for _, r := range msg.Reactions {
+		out.Reactions = append(out.Reactions, backend.Reaction{
+			Emoji: backend.Emoji{ID: idOf(r.Emoji.ID), Name: r.Emoji.Name, Animated: r.Emoji.Animated},
+			Count: r.Count, Me: r.Me,
+		})
 	}
 	switch ref := msg.ReferencedMessage; {
 	case ref != nil:
