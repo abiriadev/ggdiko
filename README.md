@@ -24,11 +24,15 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Formatting**: bold, italics, code blocks, spoilers, quotes, lists, headings, mentions, timestamps.
 - **Attachments and embeds**: inline pictures, file cards, link previews.
 - **Sending**: text, file uploads, pasted pictures, mention and emoji completion.
-- **Reactions** with an emoji picker, including the server's own emoji.
-- **Presence**: the member list, online status, typing indicators.
+- **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers.
+- **Threads and forums**: browse, open, start, join and leave.
+- **Search** with filters, and jumping to a message.
+- **People**: profiles, friends and requests, blocking, the member list, online status, typing indicators.
+- **Yours to arrange**: server folders, muting, status, light and dark themes, text size.
+- **Several accounts**, with a menu to switch between them.
 
-Not there yet: voice and video, threads and forums, search, notifications, settings, and signing in with
-email and password. The client is a prototype; expect rough edges.
+Not there yet: voice and video, notifications, moving pictures (GIFs and animated emoji are stills), and
+signing in with email and password. The client is a prototype; expect rough edges.
 
 ## Try it
 
@@ -51,7 +55,7 @@ ggui dev
 ### Signing in
 
 For now ggdiko signs in with a token: paste yours on the login screen and it is kept in the system
-keychain. Signing out forgets it.
+keychain. Signing out forgets it. Up to five accounts are kept to switch between.
 
 ## A word of caution
 
