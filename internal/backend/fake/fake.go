@@ -19,9 +19,10 @@ type Session struct {
 	mu       sync.Mutex
 	me       backend.User
 	guilds   []backend.Guild
-	channels map[backend.ID][]backend.Channel // by guild
-	messages map[backend.ID][]backend.Message // by channel, oldest first
-	read     map[backend.ID]backend.ID        // by channel: the last message read
+	channels map[backend.ID][]backend.Channel  // by guild
+	messages map[backend.ID][]backend.Message  // by channel, oldest first
+	read     map[backend.ID]backend.ID         // by channel: the last message read
+	members  map[backend.ID]backend.MemberList // by guild
 	subs     map[int]func(backend.Event)
 	nextSub  int
 	nextID   backend.ID
@@ -45,6 +46,7 @@ func New(me backend.User) *Session {
 		channels: map[backend.ID][]backend.Channel{},
 		messages: map[backend.ID][]backend.Message{},
 		read:     map[backend.ID]backend.ID{},
+		members:  map[backend.ID]backend.MemberList{},
 		subs:     map[int]func(backend.Event){},
 		nextID:   1 << 40,
 		now:      time.Now,
@@ -409,6 +411,29 @@ func (s *Session) react(ctx context.Context, channel, id backend.ID, emoji backe
 	}
 	s.emit(backend.MessageUpdated{Message: out})
 	return nil
+}
+
+// SetMembers replaces a guild's member list.
+func (s *Session) SetMembers(guild backend.ID, list backend.MemberList) {
+	s.mu.Lock()
+	s.members[guild] = list
+	s.mu.Unlock()
+	s.emit(backend.MembersChanged{GuildID: guild})
+}
+
+func (s *Session) Members(channel backend.ID) backend.MemberList {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for guild, chs := range s.channels {
+		for _, c := range chs {
+			if c.ID == channel {
+				list := s.members[guild]
+				list.Rows = slices.Clone(list.Rows)
+				return list
+			}
+		}
+	}
+	return backend.MemberList{}
 }
 
 // Typed announces that who began typing in a channel.

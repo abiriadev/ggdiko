@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"strconv"
 
 	"github.com/ironpark/ggui"
@@ -17,6 +18,7 @@ import (
 const (
 	railWidth     = 72
 	channelsWidth = 240
+	membersWidth  = 232
 	headerHeight  = 48
 	guildIconSize = 48
 	// composerMaxHeight is where the composer stops growing and scrolls.
@@ -210,7 +212,11 @@ func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
 		entry := ui.SidebarItem(c.ID.String(), c.Name)
 		if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
 			// A conversation is a taller row, with a face.
-			entry = entry.Size(ui.SidebarSizeLarge).Leading(picture(c.IconURL, c.Name, 32, 16))
+			face := picture(c.IconURL, c.Name, 32, 16)
+			if c.Kind == backend.KindDM {
+				face = withStatus(face, c.Status, theme.Card)
+			}
+			entry = entry.Size(ui.SidebarSizeLarge).Leading(face)
 		} else {
 			entry = entry.Leading(channelIcon(c.Kind).Size(16))
 		}
@@ -272,7 +278,12 @@ func chatPane(m *Model) ggui.Widget {
 		ui.HeadingOf(name).NoWrap(),
 		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
 		connBadge(m),
-	).Gap(8)).Height(headerHeight).Pad(0, 16)
+		ui.Tooltip(
+			ui.ButtonWith(lucide.Users.Icon().Size(18), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
+				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),
+			"Members",
+		),
+	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16)
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
 	body := ggui.If(hasChannel, func() ggui.Widget {
@@ -284,11 +295,73 @@ func chatPane(m *Model) ggui.Widget {
 		return ui.EmptyState("Nothing to show", "There is no conversation here you can read.")
 	})
 
+	showMembers := ggui.Combine(m.ShowMembers, hasChannel, func(show, has bool) bool { return show && has })
 	return widget.Column(
 		header,
 		ui.Divider(),
-		widget.Expanded(body),
+		widget.Expanded(widget.Row(
+			widget.Expanded(body),
+			ggui.If(showMembers, func() ggui.Widget { return membersPane(m) }),
+		).Stretch()),
 	).Stretch()
+}
+
+// membersPane lists who can see the shown channel, under the headings
+// Discord groups them by.
+func membersPane(m *Model) ggui.Widget {
+	list := ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
+		if len(l.Rows) == 0 {
+			return widget.Padding(ui.Caption("No members to show yet."), 16)
+		}
+		rows := make([]ggui.Widget, len(l.Rows))
+		for i, row := range l.Rows {
+			if row.Section != "" {
+				rows[i] = widget.Padding(
+					ui.Caption(row.Section+" - "+strconv.Itoa(row.Count)).NoWrap().Ellipsis(), 16, 8, 4, 8)
+				continue
+			}
+			rows[i] = memberRow(row.Member)
+		}
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 8, 12, 8))
+	})
+	return widget.Row(
+		ui.Divider().Vertical(),
+		widget.Box(list).Width(membersWidth).Fill(theme.Card),
+	).Stretch()
+}
+
+func memberRow(mem backend.Member) ggui.Widget {
+	name := widget.Text(mem.User.Name).NoWrap().Ellipsis()
+	switch {
+	case mem.Status == backend.StatusOffline:
+		name = name.Color(theme.MutedFg)
+	case mem.Color != 0:
+		name = name.Color(color.RGBA{uint8(mem.Color >> 16), uint8(mem.Color >> 8), uint8(mem.Color), 0xff})
+	}
+	text := []ggui.Widget{name}
+	if mem.Activity != "" {
+		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
+	}
+	return widget.Padding(widget.Row(
+		withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Card),
+		widget.Expanded(widget.Column(text...).Stretch()),
+	).Gap(10).Align(widget.AlignCenter), 4, 8)
+}
+
+// withStatus puts a status dot on the corner of an account's picture,
+// ringed in the color of what is behind it.
+func withStatus(pic ggui.Widget, s backend.Status, behind color.Color) ggui.Widget {
+	fill := statusOffline
+	switch s {
+	case backend.StatusOnline:
+		fill = statusOnline
+	case backend.StatusIdle:
+		fill = statusIdle
+	case backend.StatusDND:
+		fill = statusDND
+	}
+	dot := widget.Box(widget.EmptyBox().Size(8, 8).Radius(4).Fill(fill)).Pad(2).Radius(6).Fill(behind)
+	return widget.Stack(pic).Over(widget.Align(dot).Right().Bottom(), ggui.EdgeInsets{Right: -2, Bottom: -2})
 }
 
 // connBadge says so when the session is not connected.

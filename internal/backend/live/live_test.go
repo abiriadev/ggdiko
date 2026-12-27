@@ -44,6 +44,7 @@ const (
 	meID      = "100"
 	guildID   = "1000"
 	textID    = "1002"
+	roleID    = "7000"
 	voiceID   = "1004"
 	hiddenID  = "1005"
 )
@@ -282,7 +283,41 @@ func (m *mockDiscord) gateway(w http.ResponseWriter, r *http.Request) {
 			m.conn = conn
 			m.mu.Unlock()
 			m.dispatch("READY", m.ready())
+		case 14: // subscribe to a guild's member list
+			var sub struct {
+				Channels map[string][][2]int `json:"channels"`
+			}
+			json.Unmarshal(frame.D, &sub)
+			if _, ok := sub.Channels[textID]; ok {
+				m.dispatch("GUILD_MEMBER_LIST_UPDATE", m.memberList())
+			}
 		}
+	}
+}
+
+// memberList is the whole member list of the text channel, which no
+// overwrite narrows: a role with one member, one more online, one offline.
+func (m *mockDiscord) memberList() map[string]any {
+	member := func(id, name, nick, status string, roles []string, activities ...map[string]any) map[string]any {
+		return map[string]any{"member": map[string]any{
+			"user": map[string]any{"id": id, "username": name}, "nick": nick, "roles": roles,
+			"presence": map[string]any{"user": map[string]any{"id": id}, "status": status, "activities": activities},
+		}}
+	}
+	group := func(id string, count int) map[string]any {
+		return map[string]any{"group": map[string]any{"id": id, "count": count}}
+	}
+	return map[string]any{
+		"id": "everyone", "guild_id": guildID, "member_count": 3, "online_count": 2,
+		"groups": []any{group(roleID, 1)["group"], group("online", 1)["group"], group("offline", 1)["group"]},
+		"ops": []any{map[string]any{"op": "SYNC", "range": []int{0, 99}, "items": []any{
+			group(roleID, 1),
+			member("101", "marlow", "Mar", "idle", []string{roleID}, map[string]any{"name": "Go", "type": 0}),
+			group("online", 1),
+			member(meID, "juniper", "mik", "online", []string{}),
+			group("offline", 1),
+			member("102", "clyde", "", "offline", []string{}),
+		}}},
 	}
 }
 
@@ -316,7 +351,10 @@ func (m *mockDiscord) ready() map[string]any {
 		"user_settings": map[string]any{"guild_positions": []string{guildID}},
 		"guilds": []any{map[string]any{
 			"id": guildID, "name": "Maple Lodge", "owner_id": "999",
-			"roles":   []any{map[string]any{"id": guildID, "name": "@everyone", "permissions": strconv.Itoa(viewChannel | 1<<11 | 1<<16)}},
+			"roles": []any{
+				map[string]any{"id": guildID, "name": "@everyone", "permissions": strconv.Itoa(viewChannel | 1<<11 | 1<<16)},
+				map[string]any{"id": roleID, "name": "maintainers", "permissions": "0", "color": 0x3498db, "hoist": true, "position": 1},
+			},
 			"members": []any{map[string]any{"user": map[string]any{"id": meID, "username": "juniper"}, "roles": []string{}, "nick": "mik"}},
 			"channels": []any{
 				channel(voiceID, "General", 2, 0, "1003"),
@@ -785,5 +823,58 @@ func TestTyping(t *testing.T) {
 	}
 	if got := <-m.reactions; got != "typing "+textID {
 		t.Fatalf("request = %q", got)
+	}
+}
+
+func TestMemberList(t *testing.T) {
+	_, s := connectMock(t)
+	events := make(chan backend.Event, 16)
+	s.Subscribe(func(ev backend.Event) { events <- ev })
+
+	// The first call has nothing yet: it asks, and the list arrives.
+	if list := s.Members(1002); len(list.Rows) != 0 {
+		t.Fatalf("members before Discord sent any = %+v", list)
+	}
+	for {
+		select {
+		case ev := <-events:
+			if changed, ok := ev.(backend.MembersChanged); !ok || changed.GuildID != 1000 {
+				continue
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no member list")
+		}
+		break
+	}
+	list := s.Members(1002)
+	if list.Total != 3 || list.Online != 2 {
+		t.Fatalf("counts = %d of %d online, want 2 of 3", list.Online, list.Total)
+	}
+	type row struct {
+		section, name, activity string
+		count                   int
+		status                  backend.Status
+		colored                 bool
+	}
+	var got []row
+	for _, r := range list.Rows {
+		got = append(got, row{r.Section, r.Member.User.Name, r.Member.Activity, r.Count, r.Member.Status, r.Member.Color != 0})
+	}
+	want := []row{
+		{section: "maintainers", count: 1},
+		{name: "Mar", activity: "Playing Go", status: backend.StatusIdle, colored: true},
+		{section: "Online", count: 1},
+		{name: "mik", status: backend.StatusOnline},
+		{section: "Offline", count: 1},
+		{name: "clyde", status: backend.StatusOffline},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rows:\n got  %+v\n want %+v", got, want)
+	}
+
+	// A direct message lists the two accounts in it.
+	dm := s.Members(3001)
+	if dm.Total != 2 || len(dm.Rows) != 3 || dm.Rows[1].Member.User.Name != "June" || dm.Rows[2].Member.User.Name != "Marlow" {
+		t.Fatalf("members of a direct message = %+v", dm)
 	}
 }

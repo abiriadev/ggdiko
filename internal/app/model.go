@@ -86,6 +86,10 @@ type Model struct {
 	History    *ggui.StateValue[History]
 	Draft      *ggui.StateValue[string]
 	SendErr    *ggui.StateValue[string]
+	// Members is the shown channel's member list, and ShowMembers
+	// whether its pane is open.
+	Members     *ggui.StateValue[backend.MemberList]
+	ShowMembers *ggui.StateValue[bool]
 	// Typing names who is typing in the shown channel, the earliest
 	// first.
 	Typing *ggui.StateValue[[]string]
@@ -121,23 +125,25 @@ type Model struct {
 func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Model {
 	m := &Model{
 		connect: connect, tokens: tokens, port: port, Now: time.Now,
-		Phase:      ggui.State(PhaseStarting),
-		TokenDraft: ggui.State(""),
-		LoginErr:   ggui.State(""),
-		Me:         ggui.State(backend.User{}),
-		Conn:       ggui.State(backend.Connecting),
-		Guilds:     ggui.State([]backend.Guild(nil)).WithEqual(slices.Equal[[]backend.Guild]),
-		Guild:      ggui.State(backend.ID(0)),
-		HomeUnread: ggui.State(0),
-		Channels:   ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
-		Channel:    ggui.State(backend.ID(0)),
-		Messages:   ggui.State([]backend.Message(nil)).WithEqual(equalMessages),
-		History:    ggui.State(History{}),
-		Draft:      ggui.State(""),
-		SendErr:    ggui.State(""),
-		Typing:     ggui.State([]string(nil)).WithEqual(slices.Equal[[]string]),
-		Replying:   ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
-		Editing:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
+		Phase:       ggui.State(PhaseStarting),
+		TokenDraft:  ggui.State(""),
+		LoginErr:    ggui.State(""),
+		Me:          ggui.State(backend.User{}),
+		Conn:        ggui.State(backend.Connecting),
+		Guilds:      ggui.State([]backend.Guild(nil)).WithEqual(slices.Equal[[]backend.Guild]),
+		Guild:       ggui.State(backend.ID(0)),
+		HomeUnread:  ggui.State(0),
+		Channels:    ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
+		Channel:     ggui.State(backend.ID(0)),
+		Messages:    ggui.State([]backend.Message(nil)).WithEqual(equalMessages),
+		History:     ggui.State(History{}),
+		Draft:       ggui.State(""),
+		SendErr:     ggui.State(""),
+		Members:     ggui.State(backend.MemberList{}).WithEqual(backend.MemberList.Equal),
+		ShowMembers: ggui.State(true),
+		Typing:      ggui.State([]string(nil)).WithEqual(slices.Equal[[]string]),
+		Replying:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
+		Editing:     ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 	}
 	m.Current = ggui.Derived(func(r ggui.Read) backend.Channel {
 		id := r.Get(m.Channel)
@@ -295,6 +301,7 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Replying, backend.Message{})
 	u.Set(m.Editing, backend.Message{})
 	u.Set(m.Typing, nil)
+	u.Set(m.Members, backend.MemberList{})
 	m.stashed = ""
 }
 
@@ -340,6 +347,10 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		})
 	case backend.GuildsChanged:
 		m.refreshGuilds(u)
+	case backend.MembersChanged:
+		if ev.GuildID == u.Peek(m.Guild) {
+			m.refreshMembers(u)
+		}
 	case backend.TypingStarted:
 		m.startTyping(u, ev.ChannelID, ev.User)
 	case backend.ReadChanged:
@@ -488,8 +499,10 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	if !id.Valid() {
 		u.Set(m.Messages, nil)
 		u.Set(m.History, History{})
+		u.Set(m.Members, backend.MemberList{})
 		return
 	}
+	m.refreshMembers(u)
 	m.lastChannel[u.Peek(m.Guild)] = id
 	m.publishTyping(u)
 	log := m.log(id)
@@ -883,4 +896,14 @@ func typingLine(names []string) string {
 		return names[0] + ", " + names[1] + " and " + names[2] + " are typing..."
 	}
 	return "Several people are typing..."
+}
+
+// refreshMembers reads the shown channel's member list again. Reading it
+// also asks the session to keep it coming.
+func (m *Model) refreshMembers(u ggui.UI) {
+	id := u.Peek(m.Channel)
+	if m.session == nil || !id.Valid() {
+		return
+	}
+	u.Set(m.Members, m.session.Members(id))
 }

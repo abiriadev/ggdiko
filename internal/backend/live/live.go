@@ -122,6 +122,15 @@ func (s *Session) handle(ev any) {
 		} else if ev.Author.ID.IsValid() {
 			s.emit(backend.MessageUpdated{Message: s.message(ev.Message)})
 		}
+	case *gateway.GuildMemberListUpdateEvent:
+		s.emit(backend.MembersChanged{GuildID: backend.ID(ev.GuildID)})
+	case *gateway.PresenceUpdateEvent:
+		// A guild's presences reach its member list as list updates;
+		// only the direct messages' need saying here.
+		if !ev.GuildID.IsValid() {
+			s.emit(backend.MembersChanged{GuildID: backend.Home})
+			s.emit(backend.GuildsChanged{})
+		}
 	case *gateway.TypingStartEvent:
 		if who, ok := s.typist(ev); ok {
 			s.emit(backend.TypingStarted{ChannelID: backend.ID(ev.ChannelID), User: who})
@@ -295,6 +304,9 @@ func (s *Session) directMessages() []backend.Channel {
 			ID: backend.ID(c.ID), Kind: kind,
 			Name: dmName(c), IconURL: dmIcon(c),
 		}
+		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
+			ch.Status, _ = s.presence(c.DMRecipients[0].ID)
+		}
 		ch.Unread, ch.Mentions = s.unread(c)
 		out = append(out, ch)
 	}
@@ -467,6 +479,144 @@ func (s *Session) React(ctx context.Context, channel, message backend.ID, emoji 
 
 func (s *Session) Unreact(ctx context.Context, channel, message backend.ID, emoji backend.Emoji) error {
 	return s.state.Client.WithContext(ctx).Unreact(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji))
+}
+
+// presence is how an account the session hears of outside any guild, a
+// friend or the other end of a direct message, is doing.
+func (s *Session) presence(id discord.UserID) (backend.Status, string) {
+	p, err := s.state.PresenceStore.Presence(0, id)
+	if err != nil || p == nil {
+		return backend.StatusOffline, ""
+	}
+	return statusOf(p.Status), activityLine(p.Activities)
+}
+
+func statusOf(s discord.Status) backend.Status {
+	switch s {
+	case discord.OnlineStatus:
+		return backend.StatusOnline
+	case discord.IdleStatus:
+		return backend.StatusIdle
+	case discord.DoNotDisturbStatus:
+		return backend.StatusDND
+	}
+	return backend.StatusOffline
+}
+
+// activityLine says what an account is doing, from the first of its
+// activities that says something.
+func activityLine(activities []discord.Activity) string {
+	for _, a := range activities {
+		switch a.Type {
+		case discord.GameActivity:
+			return "Playing " + a.Name
+		case discord.StreamingActivity:
+			return "Streaming " + cmp.Or(a.Details, a.Name)
+		case discord.ListeningActivity:
+			return "Listening to " + a.Name
+		case discord.WatchingActivity:
+			return "Watching " + a.Name
+		case discord.CompetingActivity:
+			return "Competing in " + a.Name
+		case discord.CustomActivity:
+			if a.State != "" {
+				return a.State
+			}
+		}
+	}
+	return ""
+}
+
+func (s *Session) Members(channel backend.ID) backend.MemberList {
+	ch, err := s.state.Cabinet.Channel(discord.ChannelID(channel))
+	if err != nil {
+		return backend.MemberList{}
+	}
+	if !ch.GuildID.IsValid() {
+		return s.recipients(*ch)
+	}
+	// Ask for the first part of the list, and keep being told of it. The
+	// answer comes as an event; until then there may be nothing to show.
+	s.state.MemberState.RequestMemberList(ch.GuildID, ch.ID, 0)
+	list, err := s.state.MemberState.GetMemberList(ch.GuildID, ch.ID)
+	if err != nil {
+		return backend.MemberList{}
+	}
+	out := backend.MemberList{Online: list.OnlineCount(), Total: list.MemberCount()}
+	roles, _ := s.state.Cabinet.Roles(ch.GuildID)
+	list.ViewItems(func(items []gateway.GuildMemberListOpItem) {
+		for _, it := range items {
+			switch {
+			case it.Group != nil:
+				out.Rows = append(out.Rows, backend.MemberRow{Section: s.groupName(ch.GuildID, it.Group.ID), Count: int(it.Group.Count)})
+			case it.Member != nil:
+				who := s.user(it.Member.User, 0)
+				if it.Member.Nick != "" {
+					who.Name = it.Member.Nick
+				}
+				row := backend.MemberRow{Member: backend.Member{
+					User: who, Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
+				}}
+				row.Member.Color = nameColor(roles, it.Member.RoleIDs)
+				out.Rows = append(out.Rows, row)
+			}
+		}
+	})
+	return out
+}
+
+// nameColor is the color a member's name takes: that of the highest of
+// their roles that has one, as 0xRRGGBB, or 0.
+func nameColor(roles []discord.Role, held []discord.RoleID) uint32 {
+	var best *discord.Role
+	for i, r := range roles {
+		if r.Color == 0 || !slices.Contains(held, r.ID) {
+			continue
+		}
+		if best == nil || r.Position > best.Position {
+			best = &roles[i]
+		}
+	}
+	if best == nil {
+		return 0
+	}
+	return uint32(best.Color) & 0xffffff
+}
+
+// groupName names a member list's section: a role's name, or one of the
+// two Discord has for members with no role shown apart.
+func (s *Session) groupName(guild discord.GuildID, id string) string {
+	switch id {
+	case "online":
+		return "Online"
+	case "offline":
+		return "Offline"
+	}
+	if raw, err := discord.ParseSnowflake(id); err == nil {
+		if role, err := s.state.Cabinet.Role(guild, discord.RoleID(raw)); err == nil {
+			return role.Name
+		}
+	}
+	return "Members"
+}
+
+// recipients is the member list of a direct message: the accounts in it.
+func (s *Session) recipients(ch discord.Channel) backend.MemberList {
+	out := backend.MemberList{Total: len(ch.DMRecipients) + 1}
+	out.Rows = append(out.Rows, backend.MemberRow{Section: "Members", Count: out.Total})
+	me := backend.Member{User: s.me, Status: statusOf(s.state.Status())}
+	out.Rows = append(out.Rows, backend.MemberRow{Member: me})
+	for _, u := range ch.DMRecipients {
+		m := backend.Member{User: s.user(u, 0)}
+		m.Status, m.Activity = s.presence(u.ID)
+		out.Rows = append(out.Rows, backend.MemberRow{Member: m})
+	}
+	for _, row := range out.Rows {
+		if row.Section == "" && row.Member.Status != backend.StatusOffline {
+			out.Online++
+		}
+	}
+	return out
 }
 
 // typist is who a typing event is about, if it is someone else the

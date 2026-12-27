@@ -771,3 +771,34 @@ func TestTypingLine(t *testing.T) {
 		}
 	}
 }
+
+func TestMembersPane(t *testing.T) {
+	h := ready(t, desktop)
+	h.wait("the members", func() bool { return len(h.p.Read(h.m.Members).Rows) == 7 })
+	h.p.Frame()
+	if _, ok := h.p.FindText("maintainers - 1"); !ok {
+		t.Error("no heading for the role")
+	}
+	h.shot("members", desktop)
+
+	// The list follows the session.
+	h.s.SetMembers(fake.DemoGuild, backend.MemberList{Online: 1, Total: 1, Rows: []backend.MemberRow{
+		{Section: "Online", Count: 1},
+		{Member: backend.Member{User: fake.DemoMe, Status: backend.StatusOnline}},
+	}})
+	h.wait("the new list", func() bool { return len(h.p.Read(h.m.Members).Rows) == 2 })
+
+	// Another guild has its own, here none.
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, fake.DemoLongGuild) })
+	h.wait("the other guild", func() bool { return len(h.p.Read(h.m.Members).Rows) == 0 })
+
+	// The button closes the pane.
+	h.p.Tap("Members")
+	h.p.Frame()
+	if h.p.Read(h.m.ShowMembers) {
+		t.Fatal("the pane is still open")
+	}
+	if _, ok := h.p.FindText("No members to show yet."); ok {
+		t.Fatal("the closed pane is still drawn")
+	}
+}

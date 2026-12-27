@@ -48,7 +48,7 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: DemoLongLounge, Name: "라운지", Kind: backend.KindText},
 	)
 
-	s.AddDM(backend.Channel{ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM})
+	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM})
 	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM})
 
 	t := at.Add(-26 * time.Hour)
@@ -128,6 +128,19 @@ func Demo(at time.Time) *Session {
 		{Emoji: backend.Emoji{Name: "\U0001F44D"}, Count: 3, Me: true},
 		{Emoji: backend.Emoji{Name: "\U0001F389"}, Count: 1},
 		{Emoji: backend.Emoji{ID: 4001, Name: "ggui"}, Count: 12},
+	}})
+
+	member := func(u backend.User, status backend.Status, activity string, color uint32) backend.MemberRow {
+		return backend.MemberRow{Member: backend.Member{User: u, Status: status, Activity: activity, Color: color}}
+	}
+	s.SetMembers(DemoGuild, backend.MemberList{Online: 3, Total: 4, Rows: []backend.MemberRow{
+		{Section: "maintainers", Count: 1},
+		member(DemoMe, backend.StatusOnline, "", 0x3498db),
+		{Section: "Online", Count: 2},
+		member(DemoBot, backend.StatusDND, "Watching the server", 0),
+		member(DemoFriend, backend.StatusIdle, "Playing Go", 0),
+		{Section: "Offline", Count: 1},
+		member(backend.User{ID: 103, Name: "nobody", Username: "nobody"}, backend.StatusOffline, "", 0),
 	}})
 
 	// Something to read: two messages in a channel, one of them a

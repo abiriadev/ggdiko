@@ -39,6 +39,47 @@ type User struct {
 	Bot       bool
 }
 
+// Status is whether an account is around.
+type Status int
+
+const (
+	StatusOffline Status = iota
+	StatusOnline
+	StatusIdle
+	StatusDND
+)
+
+// Member is an account as a channel's member list shows it.
+type Member struct {
+	User   User
+	Status Status
+	// Activity is what the member is doing, as one line: "Playing Go".
+	Activity string
+	// Color is the color of the member's name as 0xRRGGBB, or 0 for none.
+	Color uint32
+}
+
+// MemberRow is one row of a member list: a heading when Section is not
+// empty, with Count members under it, and a member otherwise.
+type MemberRow struct {
+	Section string
+	Count   int
+	Member  Member
+}
+
+// MemberList is who can see a channel, as far as the session has been
+// told: Discord sends a large server's list a part at a time.
+type MemberList struct {
+	Rows []MemberRow
+	// Online and Total count the whole list, not only the rows held.
+	Online, Total int
+}
+
+// Equal reports whether two lists show the same.
+func (l MemberList) Equal(o MemberList) bool {
+	return l.Online == o.Online && l.Total == o.Total && slices.Equal(l.Rows, o.Rows)
+}
+
 // Guild is a server.
 type Guild struct {
 	ID      ID
@@ -93,6 +134,8 @@ type Channel struct {
 	// IconURL is the picture of a direct message: the other account's, or
 	// the group's.
 	IconURL string
+	// Status is how the other account of a direct message is doing.
+	Status Status
 	// Unread is true while the channel holds a message the account has
 	// not read. Mentions counts the unread ones that mention the account;
 	// in a direct message every one does.
@@ -297,6 +340,10 @@ type TypingStarted struct {
 	User      User
 }
 
+// MembersChanged says the member lists of a guild's channels, or with
+// Home those of the direct messages, differ from before.
+type MembersChanged struct{ GuildID ID }
+
 // GuildsChanged says Guilds or some guild's Channels differ from before.
 type GuildsChanged struct{}
 
@@ -324,6 +371,7 @@ func (MessageDeleted) event() {}
 func (GuildsChanged) event()  {}
 func (ReadChanged) event()    {}
 func (TypingStarted) event()  {}
+func (MembersChanged) event() {}
 func (ConnChanged) event()    {}
 
 // ErrBadToken is what a Connector returns when Discord refuses the token.
@@ -356,6 +404,10 @@ type Session interface {
 	// it back. The change also arrives as a MessageUpdated.
 	React(ctx context.Context, channel, message ID, emoji Emoji) error
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
+	// Members is a channel's member list as the session holds it now. It
+	// does not block: what Discord has yet to send arrives later, with a
+	// MembersChanged.
+	Members(channel ID) MemberList
 	// Typing tells a channel the account is typing in it, for about ten
 	// seconds.
 	Typing(ctx context.Context, channel ID) error
