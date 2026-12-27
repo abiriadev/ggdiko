@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,15 +29,15 @@ type mockDiscord struct {
 	t      *testing.T
 	server *httptest.Server
 
-	mu         sync.Mutex
-	identify   map[string]any
-	userAgents map[string]string // by path
-	acks       chan string       // channel/message of each ack
-	reactions  chan string       // method and emoji of each reaction request
-	messages   []map[string]any  // of the text channel, oldest first
-	nextID     int
-	conn       *websocket.Conn
-	seq        int
+	mu        sync.Mutex
+	identify  map[string]any
+	headers   map[string]http.Header // of the last request, by path
+	acks      chan string            // channel/message of each ack
+	reactions chan string            // method and emoji of each reaction request
+	messages  []map[string]any       // of the text channel, oldest first
+	nextID    int
+	conn      *websocket.Conn
+	seq       int
 }
 
 const (
@@ -50,7 +51,7 @@ const (
 )
 
 func newMockDiscord(t *testing.T) *mockDiscord {
-	m := &mockDiscord{t: t, userAgents: map[string]string{}, acks: make(chan string, 16), reactions: make(chan string, 16), nextID: 5000}
+	m := &mockDiscord{t: t, headers: map[string]http.Header{}, acks: make(chan string, 16), reactions: make(chan string, 16), nextID: 5000}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /gw", m.gateway)
 	mux.HandleFunc("GET /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
@@ -173,24 +174,10 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 
 	// arikawa's endpoints are fixed at discord.com: send them here.
 	target, _ := url.Parse(m.server.URL)
-	old := http.DefaultTransport
-	http.DefaultTransport = rewrite{to: target, next: old}
-	oldGateway := gatewayURL
-	gatewayURL = "ws://" + target.Host + "/gw"
-	t.Cleanup(func() { http.DefaultTransport, gatewayURL = old, oldGateway })
+	oldBase, oldGateway := apiBase, gatewayURL
+	apiBase, gatewayURL = target, "ws://"+target.Host+"/gw"
+	t.Cleanup(func() { apiBase, gatewayURL = oldBase, oldGateway })
 	return m
-}
-
-// rewrite sends every request to one host.
-type rewrite struct {
-	to   *url.URL
-	next http.RoundTripper
-}
-
-func (r rewrite) RoundTrip(req *http.Request) (*http.Response, error) {
-	req = req.Clone(req.Context())
-	req.URL.Scheme, req.URL.Host = r.to.Scheme, r.to.Host
-	return r.next.RoundTrip(req)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -201,7 +188,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 func (m *mockDiscord) note(r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.userAgents[r.URL.Path] = r.Header.Get("User-Agent")
+	m.headers[r.URL.Path] = r.Header.Clone()
 }
 
 // find is the stored message with an ID, or nil.
@@ -402,19 +389,54 @@ func TestConnectShowsGuildsAndChannels(t *testing.T) {
 }
 
 func TestIdentifiesAsTheWebClient(t *testing.T) {
-	m, _ := connectMock(t)
+	m, s := connectMock(t)
+	if _, err := s.Messages(context.Background(), backend.ID(1002), 0, 10); err != nil {
+		t.Fatal(err)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	props, _ := m.identify["properties"].(map[string]any)
-	if props["browser"] != browserName || props["browser_user_agent"] != browserUserAgent {
+	if props["browser"] != browserName() || props["browser_user_agent"] != browserUserAgent() {
+		t.Errorf("identify properties = %v", props)
+	}
+	if props["client_build_number"] != float64(clientBuildNumber) || props["client_launch_id"] == "" {
 		t.Errorf("identify properties = %v", props)
 	}
 	if _, bot := m.identify["intents"]; bot {
 		t.Error("identify carries intents, as a bot's does")
 	}
-	for path, agent := range m.userAgents {
-		if agent != browserUserAgent {
+	if len(m.headers) < 2 {
+		t.Fatalf("saw requests for %d paths, want the gateway and the API", len(m.headers))
+	}
+	for path, h := range m.headers {
+		if agent := h.Get("User-Agent"); agent != browserUserAgent() {
 			t.Errorf("%s was asked for as %q, want the browser's user agent", path, agent)
+		}
+		if origin := h.Get("Origin"); origin != "https://discord.com" {
+			t.Errorf("%s: Origin = %q", path, origin)
+		}
+		if path == "/gw" {
+			continue
+		}
+		// The API: what the browser adds, and what the web client adds.
+		for _, name := range []string{"Sec-Ch-Ua", "Sec-Fetch-Site", "Accept-Language", "X-Discord-Locale", "X-Super-Properties"} {
+			if h.Get(name) == "" {
+				t.Errorf("%s: no %s header", path, name)
+			}
+		}
+		raw, err := base64.StdEncoding.DecodeString(h.Get("X-Super-Properties"))
+		if err != nil {
+			t.Fatalf("%s: X-Super-Properties: %v", path, err)
+		}
+		var super map[string]any
+		if err := json.Unmarshal(raw, &super); err != nil {
+			t.Fatalf("%s: X-Super-Properties: %v", path, err)
+		}
+		// One launch: the API and the gateway have to agree.
+		for _, key := range []string{"browser", "browser_version", "browser_user_agent", "client_build_number", "client_launch_id", "os"} {
+			if super[key] != props[key] {
+				t.Errorf("%s: super property %s = %v, identified with %v", path, key, super[key], props[key])
+			}
 		}
 	}
 }
