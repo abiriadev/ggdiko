@@ -29,6 +29,7 @@ import (
 type mockDiscord struct {
 	t      *testing.T
 	server *httptest.Server
+	mux    *http.ServeMux
 
 	mu        sync.Mutex
 	identify  map[string]any
@@ -54,6 +55,7 @@ const (
 func newMockDiscord(t *testing.T) *mockDiscord {
 	m := &mockDiscord{t: t, headers: map[string]http.Header{}, acks: make(chan string, 16), reactions: make(chan string, 16), nextID: 5000}
 	mux := http.NewServeMux()
+	m.mux = mux
 	mux.HandleFunc("GET /gw", m.gateway)
 	mux.HandleFunc("GET /api/v9/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		m.note(r)
@@ -202,6 +204,14 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 	apiBase, gatewayURL = target, "ws://"+target.Host+"/gw"
 	t.Cleanup(func() { apiBase, gatewayURL = oldBase, oldGateway })
 	return m
+}
+
+// handle answers one more endpoint, for the test that needs it.
+func (m *mockDiscord) handle(pattern string, fn http.HandlerFunc) {
+	m.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		fn(w, r)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

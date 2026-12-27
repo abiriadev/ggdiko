@@ -122,6 +122,14 @@ type Model struct {
 	Jumped *ggui.StateValue[jump]
 	Marked *ggui.StateValue[backend.ID]
 
+	// ShowSearch is whether the search pane is open, SearchDraft what is
+	// typed in its field, and Search what it found.
+	ShowSearch  *ggui.StateValue[bool]
+	SearchDraft *ggui.StateValue[string]
+	Search      *ggui.StateValue[Search]
+	// searches numbers the searches, to tell the latest.
+	searches int
+
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
 
@@ -184,6 +192,9 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	})
 	m.Jumped = ggui.State(jump{})
 	m.Marked = ggui.State(backend.ID(0))
+	m.ShowSearch = ggui.State(false)
+	m.SearchDraft = ggui.State("")
+	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
 	m.SuggestAt = ggui.State(0)
 	m.suggestOff = ggui.State("\x00")
 	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
@@ -350,6 +361,8 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Editing, backend.Message{})
 	u.Set(m.Typing, nil)
 	u.Set(m.Members, backend.MemberList{})
+	u.Set(m.ShowSearch, false)
+	m.resetSearch(u)
 	m.stashed = ""
 }
 
@@ -514,6 +527,9 @@ func (m *Model) SelectGuild(u ggui.UI, id backend.ID) {
 }
 
 func (m *Model) showGuild(u ggui.UI, id backend.ID) {
+	if u.Peek(m.Guild) != id {
+		m.resetSearch(u)
+	}
 	u.Set(m.Guild, id)
 	channels := m.session.Channels(id)
 	u.Set(m.Channels, channels)

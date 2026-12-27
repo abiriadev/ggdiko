@@ -341,6 +341,31 @@ func (m Message) MentionName(kind MentionKind, id ID) (string, bool) {
 	return "", false
 }
 
+// SearchPageSize is how many messages one page of a search holds.
+const SearchPageSize = 25
+
+// SearchQuery is what to look for: in a guild, or with Guild Home in the
+// one direct message Channel. Every filter that is set must hold.
+type SearchQuery struct {
+	Guild ID
+	// Channel, when valid, keeps to one channel of the guild.
+	Channel  ID
+	Content  string
+	Author   ID
+	Mentions ID
+	// Has asks for messages with something: "image", "link", "file"...
+	Has string
+	// Offset is how many results to skip.
+	Offset int
+}
+
+// SearchPage is one page of what a search found, the latest first.
+type SearchPage struct {
+	Messages []Message
+	// Total is about how many messages match in all.
+	Total int
+}
+
 // Event is something the session heard. The concrete types are below.
 type Event interface{ event() }
 
@@ -430,6 +455,11 @@ type Session interface {
 	// Pin pins a message to its channel, or takes it down again. The
 	// change also arrives as a MessageUpdated.
 	Pin(ctx context.Context, channel, message ID, pinned bool) error
+	// Search looks for messages.
+	Search(ctx context.Context, q SearchQuery) (SearchPage, error)
+	// ChannelName is the name of a channel or thread, or "" if the
+	// session does not know it.
+	ChannelName(channel ID) string
 	// Emojis are the custom emoji of a guild, none for Home.
 	Emojis(guild ID) []Emoji
 	// Members is a channel's member list as the session holds it now. It

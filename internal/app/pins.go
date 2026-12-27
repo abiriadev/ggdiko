@@ -62,20 +62,21 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 			}
 			cards := make([]ggui.Widget, len(s.msgs))
 			for i, msg := range s.msgs {
-				cards[i] = pinCard(m, msg, show)
+				cards[i] = messageCard(m, msg, func(u ggui.UI) { show(u, msg.ID) })
 			}
 			return widget.Box(widget.Scroll(widget.Column(cards...).Gap(8).Stretch())).MaxHeight(pinsMaxHeight)
 		})
 	})
 }
 
-// pinCard is one pinned message: who wrote it, when, and what.
-func pinCard(m *Model, msg backend.Message, show func(ggui.UI, backend.ID)) ggui.Widget {
+// messageCard is a message shown away from its channel: who wrote it,
+// when, and what, with a button that goes to it.
+func messageCard(m *Model, msg backend.Message, show ggui.Action) ggui.Widget {
 	header := widget.Row(
 		picture(msg.Author.AvatarURL, msg.Author.Name, 20, 10),
 		widget.Text(msg.Author.Name).Weight(ggui.WeightSemibold).Size(14).NoWrap(),
 		widget.Expanded(ui.Caption(m.stamp(msg.Time)).NoWrap()),
-		ui.Button("Jump", func(u ggui.UI) { show(u, msg.ID) }).Outline().Size(ui.ButtonSmall).Name("Jump to message"),
+		ui.Button("Jump", show).Outline().Size(ui.ButtonSmall).Name("Jump to message"),
 	).Gap(8).Align(widget.AlignCenter)
 	parts := []ggui.Widget{header}
 	if msg.Content != "" {

@@ -279,6 +279,7 @@ func chatPane(m *Model) ggui.Widget {
 		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
 		connBadge(m),
 		pinsButton(m),
+		searchButton(m),
 		ui.Tooltip(
 			ui.ButtonWith(lucide.Users.Icon().Size(18), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
 				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),
@@ -296,12 +297,17 @@ func chatPane(m *Model) ggui.Widget {
 		return ui.EmptyState("Nothing to show", "There is no conversation here you can read.")
 	})
 
-	showMembers := ggui.Combine(m.ShowMembers, hasChannel, func(show, has bool) bool { return show && has })
+	// The search takes the member list's place while it is open.
+	searching := ggui.Combine(m.ShowSearch, hasChannel, func(show, has bool) bool { return show && has })
+	showMembers := ggui.Derived(func(r ggui.Read) bool {
+		return r.Get(m.ShowMembers) && r.Get(hasChannel) && !r.Get(searching)
+	})
 	return widget.Column(
 		header,
 		ui.Divider(),
 		widget.Expanded(widget.Row(
 			widget.Expanded(body),
+			ggui.If(searching, func() ggui.Widget { return searchPane(m) }),
 			ggui.If(showMembers, func() ggui.Widget { return membersPane(m) }),
 		).Stretch()),
 	).Stretch()
