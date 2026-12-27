@@ -1,6 +1,8 @@
 package app
 
 import (
+	"log/slog"
+
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/ui/theme"
 
@@ -8,16 +10,40 @@ import (
 )
 
 // Mount is the whole client as one widget: it makes the model, starts it
-// and shows Root under the client's theme. setup, if not nil, sees the
-// model before it starts.
-func Mount(connect backend.Connector, tokens TokenStore, setup func(*Model)) ggui.Widget {
+// and shows Root under the client's theme. The user's choices are kept in
+// the file prefs, or with "" only while the client runs. setup, if not
+// nil, sees the model before it starts.
+func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup func(*Model)) ggui.Widget {
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
 		m := NewModel(b.Port(), connect, tokens)
 		b.OnCleanup(m.Close)
+		saved := Prefs{}.fixed()
+		if prefs != "" {
+			var err error
+			if saved, err = LoadPrefs(prefs); err != nil {
+				slog.Warn("reading the settings", "err", err)
+			}
+		}
+		// Before the watch: it would keep the defaults over what was read.
+		ggui.RunAction(func(u ggui.UI) { m.UsePrefs(u, saved) })
+		if prefs != "" {
+			b.Watch(m.Prefs(), func(_ ggui.UI, now Prefs) ggui.Cleanup {
+				if !now.equal(saved) {
+					saved = now
+					if err := SavePrefs(prefs, now); err != nil {
+						slog.Warn("saving the settings", "err", err)
+					}
+				}
+				return nil
+			})
+		}
 		if setup != nil {
 			setup(m)
 		}
 		ggui.RunAction(m.Start)
-		return theme.ProvideStatic(Theme(), Root(m))
+		look := ggui.Combine3(m.ThemeMode, ggui.SystemDark(), m.TextScale, func(mode theme.Mode, system bool, scale float64) *theme.Theme {
+			return Theme(mode.Dark(system), scale)
+		})
+		return provideLook(look, Root(m))
 	})
 }

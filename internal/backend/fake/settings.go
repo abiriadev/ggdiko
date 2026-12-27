@@ -44,3 +44,33 @@ func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m bac
 	s.emit(backend.GuildsChanged{})
 	return nil
 }
+
+func (s *Session) Self() backend.Self {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.self
+}
+
+func (s *Session) SetStatus(ctx context.Context, status backend.Status) error {
+	return s.setSelf(ctx, func(self *backend.Self) { self.Status = status })
+}
+
+func (s *Session) SetCustomStatus(ctx context.Context, text string) error {
+	return s.setSelf(ctx, func(self *backend.Self) { self.Custom = text })
+}
+
+func (s *Session) setSelf(ctx context.Context, change func(*backend.Self)) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	err := s.SendErr
+	if err == nil {
+		change(&s.self)
+	}
+	s.mu.Unlock()
+	if err == nil {
+		s.emit(backend.SelfChanged{})
+	}
+	return err
+}

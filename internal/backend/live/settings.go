@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -45,4 +46,90 @@ func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m bac
 		where = guild.String()
 	}
 	return s.state.Client.WithContext(ctx).FastRequest("PATCH", api.EndpointMe+"/guilds/"+where+"/settings", httputil.WithJSONBody(setting))
+}
+
+func (s *Session) Self() backend.Self {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.self
+}
+
+// noteSelf takes up what an event says of the account's own status.
+func (s *Session) noteSelf(change func(*backend.Self)) {
+	s.mu.Lock()
+	old := s.self
+	change(&s.self)
+	changed := s.self != old
+	s.mu.Unlock()
+	if changed {
+		s.emit(backend.SelfChanged{})
+	}
+}
+
+// ownStatus reads a status of the account's own, which unlike another's
+// can be told to be invisible.
+func ownStatus(status discord.Status) backend.Status {
+	if status == discord.InvisibleStatus {
+		return backend.StatusInvisible
+	}
+	return statusOf(status)
+}
+
+// noteSettings takes the status out of settings, which in an update hold
+// only what changed.
+func (s *Session) noteSettings(settings gateway.UserSettings) {
+	s.noteSelf(func(self *backend.Self) {
+		if settings.Status != "" {
+			self.Status = ownStatus(settings.Status)
+		}
+		if settings.CustomStatus != nil {
+			self.Custom = settings.CustomStatus.Text
+		}
+	})
+}
+
+var statusNames = map[backend.Status]discord.Status{
+	backend.StatusOnline: discord.OnlineStatus, backend.StatusIdle: discord.IdleStatus,
+	backend.StatusDND: discord.DoNotDisturbStatus, backend.StatusInvisible: discord.InvisibleStatus,
+}
+
+func (s *Session) SetStatus(ctx context.Context, status backend.Status) error {
+	name, ok := statusNames[status]
+	if !ok {
+		return errors.New("not a status to choose")
+	}
+	if err := s.changeSettings(ctx, map[string]any{"status": name}); err != nil {
+		return err
+	}
+	s.noteSelf(func(self *backend.Self) { self.Status = status })
+	return s.tellPresence(ctx)
+}
+
+func (s *Session) SetCustomStatus(ctx context.Context, text string) error {
+	var custom any
+	if text != "" {
+		custom = map[string]any{"text": text}
+	}
+	if err := s.changeSettings(ctx, map[string]any{"custom_status": custom}); err != nil {
+		return err
+	}
+	s.noteSelf(func(self *backend.Self) { self.Custom = text })
+	return s.tellPresence(ctx)
+}
+
+// changeSettings keeps a change in the account's settings, for its other
+// clients and the sessions to come.
+func (s *Session) changeSettings(ctx context.Context, change map[string]any) error {
+	return s.state.Client.WithContext(ctx).FastRequest("PATCH", api.EndpointMe+"/settings", httputil.WithJSONBody(change))
+}
+
+// tellPresence says over the gateway how this session shows the account.
+// The settings alone change nothing about a session that is running.
+func (s *Session) tellPresence(ctx context.Context) error {
+	self := s.Self()
+	cmd := gateway.UpdatePresenceCommand{Status: statusNames[self.Status], Activities: []discord.Activity{}}
+	if self.Custom != "" {
+		cmd.Activities = append(cmd.Activities, discord.Activity{Name: "Custom Status", Type: discord.CustomActivity, State: self.Custom})
+	}
+	return s.state.SendGateway(ctx, &cmd)
 }

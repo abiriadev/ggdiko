@@ -251,26 +251,6 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 	return lucide.Hash.Icon()
 }
 
-// accountBar is the signed-in account at the foot of the channel pane.
-func accountBar(m *Model) ggui.Widget {
-	name := ggui.Map(m.Me, func(u backend.User) string { return u.Name })
-	username := ggui.Map(m.Me, func(u backend.User) string { return u.Username })
-	avatar := ggui.View(m.Me, func(u backend.User) ggui.Widget {
-		return picture(u.AvatarURL, u.Name, 32, 16)
-	})
-	return widget.Box(widget.Row(
-		avatar,
-		widget.Expanded(widget.Column(
-			widget.TextOf(name).NoWrap().Ellipsis(),
-			ui.CaptionOf(username).NoWrap().Ellipsis(),
-		)),
-		ui.Tooltip(
-			ui.ButtonWith(lucide.LogOut.Icon().Size(16), m.Logout).Ghost().Name("Sign out"),
-			"Sign out",
-		),
-	).Gap(8)).Pad(8, 8)
-}
-
 // chatPane is the shown channel: its header, its messages and the
 // composer.
 func chatPane(m *Model) ggui.Widget {
@@ -399,17 +379,20 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 // withStatus puts a status dot on the corner of an account's picture,
 // ringed in the color of what is behind it.
 func withStatus(pic ggui.Widget, s backend.Status, behind color.Color) ggui.Widget {
-	fill := statusOffline
+	dot := widget.Box(widget.EmptyBox().Size(8, 8).Radius(4).Fill(statusColor(s))).Pad(2).Radius(6).Fill(behind)
+	return widget.Stack(pic).Over(widget.Align(dot).Right().Bottom(), ggui.EdgeInsets{Right: -2, Bottom: -2})
+}
+
+func statusColor(s backend.Status) color.Color {
 	switch s {
 	case backend.StatusOnline:
-		fill = statusOnline
+		return statusOnline
 	case backend.StatusIdle:
-		fill = statusIdle
+		return statusIdle
 	case backend.StatusDND:
-		fill = statusDND
+		return statusDND
 	}
-	dot := widget.Box(widget.EmptyBox().Size(8, 8).Radius(4).Fill(fill)).Pad(2).Radius(6).Fill(behind)
-	return widget.Stack(pic).Over(widget.Align(dot).Right().Bottom(), ggui.EdgeInsets{Right: -2, Bottom: -2})
+	return statusOffline
 }
 
 // connBadge says so when the session is not connected.

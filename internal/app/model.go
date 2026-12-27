@@ -15,6 +15,7 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/platform"
+	"github.com/ironpark/ggui/ui/theme"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -82,7 +83,12 @@ type Model struct {
 	TokenDraft *ggui.StateValue[string]
 	LoginErr   *ggui.StateValue[string]
 
+	// The user's choices about the client itself.
+	ThemeMode *ggui.StateValue[theme.Mode]
+	TextScale *ggui.StateValue[float64]
+
 	Me     *ggui.StateValue[backend.User]
+	Self   *ggui.StateValue[backend.Self]
 	Conn   *ggui.StateValue[backend.ConnState]
 	Guilds *ggui.StateValue[[]backend.Guild]
 	Guild  *ggui.StateValue[backend.ID]
@@ -204,6 +210,9 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.ShowSearch = ggui.State(false)
 	m.SearchDraft = ggui.State("")
 	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
+	m.ThemeMode = ggui.State(theme.ModeDark)
+	m.TextScale = ggui.State(1.0)
+	m.Self = ggui.State(backend.Self{})
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
@@ -331,6 +340,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.TokenDraft, "")
 	m.self = s.Me().ID
 	u.Set(m.Me, s.Me())
+	u.Set(m.Self, s.Self())
 	u.Set(m.Conn, backend.Connected)
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)
@@ -435,6 +445,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			// A friend's status is among them.
 			m.refreshContacts(u)
 		}
+	case backend.SelfChanged:
+		u.Set(m.Self, m.session.Self())
 	case backend.RelationsChanged:
 		m.refreshContacts(u)
 	case backend.TypingStarted:

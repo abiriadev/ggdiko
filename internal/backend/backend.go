@@ -47,6 +47,8 @@ const (
 	StatusOnline
 	StatusIdle
 	StatusDND
+	// StatusInvisible is only the account's own: others see it offline.
+	StatusInvisible
 )
 
 // Member is an account as a channel's member list shows it.
@@ -458,6 +460,12 @@ var ErrBadToken = errors.New("discord refused the token")
 type Session interface {
 	// Me is the account signed in.
 	Me() User
+	// Self is how the account shows itself to others.
+	Self() Self
+	// SetStatus changes how the account shows, and SetCustomStatus the
+	// line it says about itself. Either arrives as a SelfChanged.
+	SetStatus(ctx context.Context, status Status) error
+	SetCustomStatus(ctx context.Context, text string) error
 	// Guilds lists the servers in the order the user keeps them.
 	Guilds() []Guild
 	// Channels lists the channels of a guild the account can see, sorted

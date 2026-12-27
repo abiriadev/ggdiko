@@ -17,6 +17,7 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/dev/uitest"
 	"github.com/ironpark/ggui/fonts/gofont"
+	"github.com/ironpark/ggui/ui/theme"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
@@ -68,6 +69,7 @@ type harness struct {
 	m      *Model
 	s      *fake.Session
 	tokens *memTokens
+	prefs  string
 }
 
 const goodToken = "good-token"
@@ -76,7 +78,13 @@ const goodToken = "good-token"
 // signs in by itself; without, it stops at the login screen.
 func start(t *testing.T, stored string, size ggui.Size) *harness {
 	t.Helper()
-	h := &harness{t: t, s: fake.Demo(demoNow), tokens: &memTokens{}}
+	return startWith(t, stored, "", size)
+}
+
+// startWith is start with the settings kept in a file.
+func startWith(t *testing.T, stored, prefs string, size ggui.Size) *harness {
+	t.Helper()
+	h := &harness{t: t, s: fake.Demo(demoNow), tokens: &memTokens{}, prefs: prefs}
 	h.s.SetClock(func() time.Time { return demoNow })
 	if stored != "" {
 		h.tokens.Set(context.Background(), tokenKey, stored)
@@ -86,7 +94,7 @@ func start(t *testing.T, stored string, size ggui.Size) *harness {
 	gofont.Enable()
 	gofont.EnableItalic()
 	h.p = ggui.ProbeBuilder(func() ggui.Widget {
-		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(fake.Connector(h.s, goodToken), h.tokens, func(m *Model) {
+		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(fake.Connector(h.s, goodToken), h.tokens, h.prefs, func(m *Model) {
 			h.m = m
 			m.Now = func() time.Time { return demoNow }
 		}))
@@ -134,7 +142,7 @@ func (h *harness) shot(name string, size ggui.Size) {
 	// probe has none.
 	img := ggfx.NewImage(int(size.W), int(size.H))
 	defer img.Deallocate()
-	img.Fill(Theme().Bg)
+	img.Fill(Theme(h.p.Read(h.m.ThemeMode) != theme.ModeLight, 1).Bg)
 	h.p.Resize(size)
 	h.p.Draw(img)
 	out := image.NewRGBA(img.Bounds())
@@ -320,7 +328,8 @@ func TestLoadOlder(t *testing.T) {
 
 func TestLogout(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("Sign out")
+	h.p.Tap("Account")
+	h.p.Tap("Sign Out")
 	h.waitPhase(func(p Phase) bool { return p == PhaseLogin })
 	h.wait("the token to go", func() bool {
 		_, err := h.tokens.Get(context.Background(), tokenKey)

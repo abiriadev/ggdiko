@@ -419,11 +419,6 @@ func roleChip(r backend.Role) ggui.Widget {
 	).Gap(6).Align(widget.AlignCenter)).Pad(2, 8).Radius(6).Fill(theme.Muted)
 }
 
-// rgb is the color 0xRRGGBB.
-func rgb(c uint32) color.RGBA {
-	return color.RGBA{uint8(c >> 16), uint8(c >> 8), uint8(c), 0xff}
-}
-
 // opensProfile makes a tap on w open an account's profile.
 func opensProfile(m *Model, who backend.User, w ggui.Widget) ggui.Widget {
 	return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.ShowProfile(u, who) })

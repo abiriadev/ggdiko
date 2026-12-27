@@ -63,3 +63,15 @@ type Profile struct {
 type RelationsChanged struct{}
 
 func (RelationsChanged) event() {}
+
+// Self is how the account shows itself to others.
+type Self struct {
+	Status Status
+	// Custom is the line it wrote about itself, if any.
+	Custom string
+}
+
+// SelfChanged says Self differs from before.
+type SelfChanged struct{}
+
+func (SelfChanged) event() {}

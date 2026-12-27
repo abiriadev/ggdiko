@@ -33,6 +33,7 @@ type Session struct {
 	me    backend.User
 
 	mu    sync.Mutex
+	self  backend.Self
 	order []discord.GuildID // the user's own order of servers, if known
 	// folders are the ones the user keeps servers in, if known.
 	folders []gateway.GuildFolder
@@ -101,8 +102,12 @@ func (s *Session) handle(ev any) {
 			s.order, s.folders = guildOrder(*ev.UserSettings), ev.UserSettings.GuildFolders
 		}
 		s.mu.Unlock()
+		if ev.UserSettings != nil {
+			s.noteSettings(*ev.UserSettings)
+		}
 		s.emit(backend.GuildsChanged{})
 	case *gateway.UserSettingsUpdateEvent:
+		s.noteSettings(ev.UserSettings)
 		// It carries only what changed.
 		if len(ev.GuildFolders) > 0 {
 			s.mu.Lock()

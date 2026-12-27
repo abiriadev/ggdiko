@@ -3,7 +3,9 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,5 +88,40 @@ func TestFolders(t *testing.T) {
 	})
 	if f := s.Guilds()[0].Folder; f != (backend.Folder{ID: 77, Name: "Work", Color: 0x112233}) {
 		t.Errorf("folder = %+v", f)
+	}
+}
+
+func TestOwnStatus(t *testing.T) {
+	m, s := connectTweaked(t, func(ready map[string]any) {
+		ready["user_settings"] = map[string]any{"status": "idle", "custom_status": map[string]any{"text": "tea"}}
+	})
+	if got := s.Self(); got != (backend.Self{Status: backend.StatusIdle, Custom: "tea"}) {
+		t.Errorf("starts as %+v", got)
+	}
+	var body string
+	m.handle("PATCH /api/v9/users/@me/settings", func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		body = strings.TrimSpace(string(data))
+		writeJSON(w, map[string]any{})
+	})
+	ctx := context.Background()
+	heard[backend.SelfChanged](t, s, func() {
+		if err := s.SetStatus(ctx, backend.StatusInvisible); err != nil {
+			t.Error(err)
+		}
+	})
+	if body != `{"status":"invisible"}` {
+		t.Errorf("asked for %s", body)
+	}
+	if err := s.SetCustomStatus(ctx, ""); err != nil || body != `{"custom_status":null}` {
+		t.Errorf("asked for %s, %v", body, err)
+	}
+	if got := s.Self(); got != (backend.Self{Status: backend.StatusInvisible}) {
+		t.Errorf("ends as %+v", got)
+	}
+	// Another client of the account's changes it.
+	heard[backend.SelfChanged](t, s, func() { m.dispatch("USER_SETTINGS_UPDATE", map[string]any{"status": "dnd"}) })
+	if got := s.Self().Status; got != backend.StatusDND {
+		t.Errorf("status = %v", got)
 	}
 }

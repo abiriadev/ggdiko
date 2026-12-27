@@ -223,7 +223,7 @@ func threadChip(m *Model, ref backend.ThreadRef) ggui.Widget {
 
 // newThreadDialog asks for the name of a thread started from a message.
 func (m *Model) newThreadDialog(u ggui.UI, msg backend.Message) {
-	name := ggui.State(cut(previewText(m, msg.Content), 60))
+	name := ggui.State(strings.TrimSpace(cutTo(previewText(m, msg.Content), 60)))
 	var dialog ggui.OverlayHandle
 	start := func(u ggui.UI) {
 		if isBlank(u.Peek(name)) {
@@ -283,12 +283,4 @@ func (m *Model) newPostDialog(u ggui.UI, forum backend.Channel) {
 				Name: strings.TrimSpace(u.Peek(title)), Content: strings.TrimSpace(u.Peek(text)), Tags: u.Peek(chosen),
 			})
 		}).Name("Send post").BindDisabled(blank)))
-}
-
-// cut shortens text to at most n characters.
-func cut(text string, n int) string {
-	if r := []rune(text); len(r) > n {
-		return strings.TrimSpace(string(r[:n]))
-	}
-	return text
 }

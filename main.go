@@ -43,7 +43,7 @@ func main() {
 		// F1 toggles the widget inspector in a ggui dev build.
 		Inspector: "f1",
 	}, func(ggui.Build) ggui.Widget {
-		return app.Mount(connect, ggui.CurrentAppKeychain(), nil)
+		return app.Mount(connect, ggui.CurrentAppKeychain(), app.PrefsPath(), nil)
 	})
 	if err := a.Run(); err != nil {
 		log.Fatal(err)

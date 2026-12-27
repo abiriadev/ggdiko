@@ -20,6 +20,7 @@ import (
 type Session struct {
 	mu       sync.Mutex
 	me       backend.User
+	self     backend.Self
 	guilds   []backend.Guild
 	channels map[backend.ID][]backend.Channel  // by guild
 	messages map[backend.ID][]backend.Message  // by channel, oldest first
@@ -51,6 +52,7 @@ var _ backend.Session = (*Session)(nil)
 func New(me backend.User) *Session {
 	return &Session{
 		me:       me,
+		self:     backend.Self{Status: backend.StatusOnline},
 		channels: map[backend.ID][]backend.Channel{},
 		messages: map[backend.ID][]backend.Message{},
 		read:     map[backend.ID]backend.ID{},
