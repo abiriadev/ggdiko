@@ -164,6 +164,8 @@ type Channel struct {
 	Status Status
 	// Muted is true while the account has muted the channel itself.
 	Muted bool
+	// CanInvite is whether the account may make invites to the channel.
+	CanInvite bool
 	// Joined is whether the account is in a thread.
 	Joined bool
 	// Unread is true while the channel holds a message the account has
@@ -522,6 +524,10 @@ type Session interface {
 	// SetMuted mutes a channel, or without one a whole guild, or ends
 	// that. The change arrives as a GuildsChanged.
 	SetMuted(ctx context.Context, guild, channel ID, m Mute) error
+	// CreateInvite makes an invite that leads to a channel of a guild and
+	// returns its link. One like it that is still good may be returned
+	// instead.
+	CreateInvite(ctx context.Context, channel ID, o InviteOptions) (string, error)
 	// ChannelName is the name of a channel or thread, or "" if the
 	// session does not know it.
 	ChannelName(channel ID) string

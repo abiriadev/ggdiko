@@ -143,8 +143,11 @@ func channelPane(m *Model) ggui.Widget {
 		return ""
 	})
 	header := widget.Box(
-		widget.Align(ui.HeadingOf(guildName).NoWrap().Ellipsis()).Left(),
-	).Height(headerHeight).Pad(0, 16)
+		widget.Row(
+			widget.Expanded(ui.HeadingOf(guildName).NoWrap().Ellipsis()),
+			inviteButton(m),
+		).Gap(8).Align(widget.AlignCenter),
+	).Height(headerHeight).Pad(0, 8, 0, 16)
 
 	selected := ggui.Bind(
 		func(r ggui.Read) string {

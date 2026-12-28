@@ -303,7 +303,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 		out[i] = backend.Channel{
 			ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
-			Muted: s.state.MutedState.Channel(c.ID),
+			Muted: s.state.MutedState.Channel(c.ID), CanInvite: s.canInvite(c),
 		}
 		if out[i].Kind.Readable() {
 			out[i].Unread, out[i].Mentions = s.unread(c)

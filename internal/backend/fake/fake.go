@@ -33,6 +33,7 @@ type Session struct {
 	threads  map[backend.ID]backend.Thread
 	tags     map[backend.ID][]backend.Tag // by forum
 	shown    map[backend.ID]bool          // threads opened without being in them
+	invites  []Invite
 	subs     map[int]func(backend.Event)
 	nextSub  int
 	nextID   backend.ID

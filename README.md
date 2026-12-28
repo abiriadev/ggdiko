@@ -27,6 +27,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers.
 - **Threads and forums**: browse, open, start, join and leave.
 - **Search** with filters, and jumping to a message.
+- **Invites**: make a link to a server, with the expiry and number of uses you choose.
 - **People**: profiles, friends and requests, blocking, the member list, online status, typing indicators.
 - **Yours to arrange**: server folders, muting, status, light and dark themes, text size.
 - **Notifications** on the desktop, by your settings on Discord; a click opens the channel.
