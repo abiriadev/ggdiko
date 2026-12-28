@@ -29,10 +29,10 @@ func (m *Model) guildNow(id backend.ID) backend.Guild {
 }
 
 // managed are the permissions that open the server's settings.
-const managed = backend.MayManageServer | backend.MayManageRoles | backend.MayBan
+const managed = backend.MayManageServer | backend.MayManageRoles | backend.MayBan | backend.MayManageEmoji | backend.MaySeeAuditLog
 
-// manageEntries are what a server's menu offers to run it with: nothing
-// for most members.
+// manageEntries are what a server's menu offers to run it with, and to
+// change how the account shows in it.
 func (m *Model) manageEntries(g backend.Guild) []ui.MenuEntry {
 	var out []ui.MenuEntry
 	add := func(label string, icon ggui.Widget, open func(ggui.UI)) {
@@ -42,9 +42,17 @@ func (m *Model) manageEntries(g backend.Guild) []ui.MenuEntry {
 	if g.May.Has(backend.MayManageChannels) {
 		add("Create Channel", lucide.CirclePlus.Icon().Size(16), func(u ggui.UI) { m.newChannelDialog(u, g.ID, 0) })
 		add("Create Category", lucide.FolderPlus.Icon().Size(16), func(u ggui.UI) { m.newCategoryDialog(u, g.ID) })
+		add("Reorder Channels", lucide.ArrowUpDown.Icon().Size(16), func(u ggui.UI) { m.reorderChannelsDialog(u, g.ID) })
 	}
 	if g.May&managed != 0 {
 		add("Server Settings", lucide.Settings.Icon().Size(16), func(u ggui.UI) { m.serverSettings(u, g.ID) })
+	}
+	if g.May.Has(backend.MayRenameSelf) {
+		add("Change Nickname", lucide.Pencil.Icon().Size(16), func(u ggui.UI) {
+			if m.session != nil {
+				m.nicknameDialog(u, g, u.Peek(m.Me), m.session.Nickname(g.ID), nil)
+			}
+		})
 	}
 	return out
 }
@@ -452,11 +460,17 @@ func (m *Model) serverSettings(u ggui.UI, guild backend.ID) {
 	if g.May.Has(backend.MayManageRoles) {
 		page("Roles", rolesPage(m, g))
 	}
+	if g.May.Has(backend.MayManageEmoji) {
+		page("Emoji", emojiPage(m, g.ID))
+	}
 	if g.May.Has(backend.MayManageServer) {
 		page("Invites", invitesPage(m, g.ID))
 	}
 	if g.May.Has(backend.MayBan) {
 		page("Bans", bansPage(m, g.ID))
+	}
+	if g.May.Has(backend.MaySeeAuditLog) {
+		page("Audit Log", auditPage(m, g.ID))
 	}
 	u.Present(ui.Dialog(g.Name, ui.Tabs(ggui.State(0), tabs...).Line()).Name("Server Settings").Width(640))
 }
@@ -477,6 +491,7 @@ func overviewPage(m *Model, g backend.Guild) ggui.Widget {
 		return len([]rune(name)) < 2 || name == saved
 	})
 	return widget.Column(
+		iconRow(m, g.ID),
 		ui.Field("Server name", ui.TextField(name).Name("Server name").Filter(func(s string) string { return cutTo(s, 100) })).
 			Help("2 to 100 characters."),
 		widget.Row(widget.Spacer(), ui.Button("Save", save).Name("Save server name").BindDisabled(held)),
@@ -507,8 +522,9 @@ func rolesPage(m *Model, g backend.Guild) ggui.Widget {
 	})
 	return widget.Column(
 		widget.Row(widget.Expanded(ui.Caption("The higher a role is, the more it outranks.")),
+			ui.Button("Reorder Roles", func(u ggui.UI) { m.reorderRolesDialog(u, g.ID) }).Outline().Size(ui.ButtonSmall),
 			ui.Button("Create Role", func(u ggui.UI) { m.roleDialog(u, g, backend.Role{}) }).Size(ui.ButtonSmall),
-		).Align(widget.AlignCenter),
+		).Gap(8).Align(widget.AlignCenter),
 		widget.Expanded(list),
 	).Gap(8).Stretch()
 }
@@ -731,6 +747,10 @@ func moderateButton(m *Model, g backend.Guild, p backend.Profile, reload func(),
 			Leading(lucide.Shield.Icon().Size(16)))
 	}
 	if p.Below {
+		if g.May.Has(backend.MayRenameOthers) {
+			entries = append(entries, ui.MenuItem("Change Nickname", post(func(u ggui.UI) { m.nicknameDialog(u, g, who, p.Nick, reload) })).
+				Leading(lucide.Pencil.Icon().Size(16)))
+		}
 		if g.May.Has(backend.MayTimeOut) && !who.Bot {
 			set := func(d time.Duration) ggui.Action {
 				return func(ggui.UI) {

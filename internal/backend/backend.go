@@ -23,10 +23,13 @@ func (id ID) Valid() bool { return id != 0 }
 
 // Time is when the snowflake was made, which for a message is when it was
 // sent.
-func (id ID) Time() time.Time {
-	const discordEpoch = 1420070400000
-	return time.UnixMilli(int64(id>>22) + discordEpoch)
-}
+func (id ID) Time() time.Time { return time.UnixMilli(int64(id>>22) + discordEpoch) }
+
+// IDAt is the first snowflake made at a time.
+func IDAt(t time.Time) ID { return ID(t.UnixMilli()-discordEpoch) << 22 }
+
+// discordEpoch is when snowflakes count from, in Unix milliseconds.
+const discordEpoch = 1420070400000
 
 // User is an account as shown beside a message.
 type User struct {

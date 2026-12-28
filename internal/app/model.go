@@ -405,6 +405,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 	case backend.GuildsChanged:
 		u.Set(m.Changes, u.Peek(m.Changes)+1)
 		m.refreshGuilds(u)
+	case backend.MembersNamed:
+		m.rename(u, ev)
 	case backend.MembersChanged:
 		if ev.GuildID == u.Peek(m.Guild) {
 			m.refreshMembers(u)
@@ -445,6 +447,29 @@ func (m *Model) edit(u ggui.UI, channel backend.ID, fn func([]backend.Message) [
 	log.msgs = fn(log.msgs)
 	if u.Peek(m.Channel) == channel {
 		u.Set(m.Messages, log.msgs)
+	}
+}
+
+// rename shows members as their guild knows them in what is loaded of it.
+func (m *Model) rename(u ggui.UI, ev backend.MembersNamed) {
+	users := make(map[backend.ID]backend.User, len(ev.Users))
+	for _, who := range ev.Users {
+		users[who.ID] = who
+	}
+	named := func(msgs []backend.Message) []backend.Message {
+		out := make([]backend.Message, len(msgs))
+		for i, msg := range msgs {
+			out[i] = msg.Named(users)
+		}
+		return out
+	}
+	for _, c := range m.session.Channels(ev.GuildID) {
+		m.edit(u, c.ID, named)
+	}
+	if u.Peek(m.Guild) == ev.GuildID {
+		found := u.Peek(m.Search)
+		found.Msgs = named(found.Msgs)
+		u.Set(m.Search, found)
 	}
 }
 
@@ -1063,6 +1088,19 @@ func (m *Model) Detach(u ggui.UI, i int) {
 	u.Set(m.Pending, slices.Delete(slices.Clone(pending), i, i+1))
 }
 
+// readUpload reads a file, if it is not larger than Discord takes.
+func readUpload(path string) (backend.Upload, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return backend.Upload{}, err
+	}
+	if info.Size() > backend.MaxUploadSize {
+		return backend.Upload{}, fmt.Errorf("%s is larger than %s", filepath.Base(path), byteSize(backend.MaxUploadSize))
+	}
+	data, err := os.ReadFile(path)
+	return backend.Upload{Name: filepath.Base(path), Data: data}, err
+}
+
 // ChooseFiles asks for files with the system's dialog and attaches them.
 func (m *Model) ChooseFiles(u ggui.UI) {
 	dialogs := ggui.CurrentHost().Dialogs()
@@ -1076,19 +1114,11 @@ func (m *Model) ChooseFiles(u ggui.UI) {
 		}
 		var out []backend.Upload
 		for _, p := range paths {
-			info, err := os.Stat(p)
+			file, err := readUpload(p)
 			if err != nil {
 				return nil, err
 			}
-			// Do not read what Attach would refuse.
-			if info.Size() > backend.MaxUploadSize {
-				return nil, fmt.Errorf("%s is larger than %s", filepath.Base(p), byteSize(backend.MaxUploadSize))
-			}
-			data, err := os.ReadFile(p)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, backend.Upload{Name: filepath.Base(p), Data: data})
+			out = append(out, file)
 		}
 		return out, nil
 	}, func(u ggui.UI, files []backend.Upload, err error) {

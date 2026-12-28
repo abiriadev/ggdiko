@@ -183,6 +183,16 @@ func Demo(at time.Time) *Session {
 		Mutual: []string{"Maple Lodge"}, MutualFriends: 1,
 	})
 
+	did := func(ago time.Duration, e backend.AuditEntry) backend.AuditEntry {
+		e.ID = backend.IDAt(at.Add(-ago))
+		return e
+	}
+	s.SetAuditLog(DemoGuild,
+		did(10*time.Minute, backend.AuditEntry{By: DemoMe, Text: "changed the channel #general", Changes: []string{"Topic: none -> Anything goes", "Slow mode: 30s -> off"}}),
+		did(2*time.Hour, backend.AuditEntry{By: DemoFriend, Text: "changed the roles of June", Changes: []string{"Given: tea club"}}),
+		did(26*time.Hour, backend.AuditEntry{By: DemoMe, Text: "banned Spam Bot", Reason: "Advertising"}),
+		did(27*time.Hour, backend.AuditEntry{By: DemoMe, Text: "created the role tea club", Changes: []string{"Mentionable: yes"}}),
+	)
 	s.SetInvites(DemoGuild,
 		backend.Invite{Code: "tea-for-two", Channel: "general", By: DemoMe, Uses: 3, MaxUses: 10, Expires: at.Add(20 * time.Hour)},
 		backend.Invite{Code: "open-door", Channel: "random", By: DemoFriend, Uses: 41})

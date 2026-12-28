@@ -52,8 +52,12 @@ type Session struct {
 	waiting   map[string]chan answer
 	forms     map[backend.ID]*gateway.InteractionModalCreateEvent
 	commands  map[backend.ID]placeCommands // by guild, or direct message
-	subs      map[int]func(backend.Event)
-	nextSub   int
+	// asked are the members asked for since the connection was made, and
+	// unsent those about to be.
+	asked   map[discord.GuildID]map[discord.UserID]bool
+	unsent  map[discord.GuildID][]discord.UserID
+	subs    map[int]func(backend.Event)
+	nextSub int
 }
 
 var _ backend.Session = (*Session)(nil)
@@ -111,7 +115,7 @@ func (s *Session) handle(ev any) {
 	switch ev := ev.(type) {
 	case *gateway.ReadyEvent:
 		s.mu.Lock()
-		s.order, s.sessionID = nil, ev.SessionID
+		s.order, s.sessionID, s.asked = nil, ev.SessionID, nil
 		if ev.UserSettings != nil {
 			s.order, s.folders = guildOrder(*ev.UserSettings), ev.UserSettings.GuildFolders
 		}
@@ -148,8 +152,8 @@ func (s *Session) handle(ev any) {
 			s.mu.Unlock()
 		}
 		msg := s.message(ev.Message)
-		if ev.Member != nil && ev.Member.Nick != "" {
-			msg.Author.Name = ev.Member.Nick
+		if ev.Member != nil {
+			msg.Author = asMember(msg.Author, ev.GuildID, ev.Member.Nick, ev.Member.Avatar)
 		}
 		s.emit(backend.MessageCreated{Message: msg, GuildID: idOf(ev.GuildID), Notify: s.notifies(&ev.Message)})
 	case *gateway.InteractionSuccessEvent, *gateway.InteractionFailureEvent, *gateway.InteractionModalCreateEvent, *completionsEvent:
@@ -166,6 +170,13 @@ func (s *Session) handle(ev any) {
 			s.emit(backend.MessageUpdated{Message: s.message(*full)})
 		} else if ev.Author.ID.IsValid() {
 			s.emit(backend.MessageUpdated{Message: s.message(ev.Message)})
+		}
+	case *gateway.GuildMembersChunkEvent:
+		s.named(ev.GuildID, ev.Members...)
+	case *gateway.GuildMemberUpdateEvent:
+		s.named(ev.GuildID, discord.Member{User: ev.User, Nick: ev.Nick, Avatar: ev.Avatar})
+		if backend.ID(ev.User.ID) == s.me.ID {
+			s.emit(backend.GuildsChanged{}) // its roles decide what it may do
 		}
 	case *gateway.GuildMemberListUpdateEvent:
 		s.emit(backend.MembersChanged{GuildID: backend.ID(ev.GuildID)})
@@ -200,6 +211,7 @@ func (s *Session) handle(ev any) {
 		*gateway.ThreadCreateEvent, *gateway.ThreadUpdateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent,
 		*gateway.ThreadMemberUpdateEvent, *gateway.ThreadMembersUpdateEvent,
 		*gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent,
+		*gateway.GuildEmojisUpdateEvent,
 		*gateway.GuildRoleCreateEvent, *gateway.GuildRoleUpdateEvent, *gateway.GuildRoleDeleteEvent:
 		s.emit(backend.GuildsChanged{})
 	}
@@ -306,13 +318,35 @@ var shownTypes = []discord.ChannelType{
 	discord.GuildAnnouncement, discord.GuildStageVoice, discord.GuildForum,
 }
 
+// visible are the channels of a guild the account can view, and the
+// categories they are in. ningen's list has no empty category, but one who
+// can fill it has a use for it.
+func (s *Session) visible(guild discord.GuildID) ([]discord.Channel, error) {
+	chs, err := s.state.Channels(guild, shownTypes)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.state.Cabinet.Channels(guild)
+	if err != nil {
+		return nil, err
+	}
+	used := map[discord.ChannelID]bool{}
+	for _, c := range chs {
+		used[c.ID] = true
+	}
+	for _, c := range all {
+		if c.Type == discord.GuildCategory && !used[c.ID] && s.state.HasPermissions(c.ID, discord.PermissionViewChannel|discord.PermissionManageChannels) {
+			chs = append(chs, c)
+		}
+	}
+	return chs, nil
+}
+
 func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	if guild == backend.Home {
 		return s.directMessages()
 	}
-	// ningen leaves out the channels the account cannot view and the
-	// categories that are then empty.
-	chs, err := s.state.Channels(discord.GuildID(guild), shownTypes)
+	chs, err := s.visible(discord.GuildID(guild))
 	if err != nil {
 		return nil
 	}
@@ -642,12 +676,8 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 			case it.Group != nil:
 				out.Rows = append(out.Rows, backend.MemberRow{Section: s.groupName(ch.GuildID, it.Group.ID), Count: max(counts[it.Group.ID], int(it.Group.Count))})
 			case it.Member != nil:
-				who := s.user(it.Member.User, 0)
-				if it.Member.Nick != "" {
-					who.Name = it.Member.Nick
-				}
 				row := backend.MemberRow{Member: backend.Member{
-					User: who, Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
+					User: s.member(it.Member.Member, ch.GuildID), Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
 				}}
 				row.Member.Color = nameColor(roles, it.Member.RoleIDs)
 				out.Rows = append(out.Rows, row)
@@ -739,11 +769,7 @@ func (s *Session) typist(ev *gateway.TypingStartEvent) (backend.User, bool) {
 		return backend.User{}, false
 	}
 	if ev.Member != nil && ev.Member.User.ID.IsValid() {
-		who := s.user(ev.Member.User, ev.GuildID)
-		if ev.Member.Nick != "" {
-			who.Name = ev.Member.Nick
-		}
-		return who, true
+		return s.member(*ev.Member, ev.GuildID), true
 	}
 	// A direct message names no member: the channel's recipients do.
 	if ch, err := s.state.Cabinet.Channel(ev.ChannelID); err == nil {
@@ -799,6 +825,7 @@ func (s *Session) Subscribe(fn func(backend.Event)) func() {
 
 func (s *Session) Close() error {
 	s.mu.Lock()
+	s.unsent = nil
 	s.subs = map[int]func(backend.Event){}
 	s.mu.Unlock()
 	return s.state.Close()
@@ -845,6 +872,8 @@ func systemText(author string, msg discord.Message, name func(discord.User) stri
 
 // message converts a Discord message.
 func (s *Session) message(msg discord.Message) backend.Message {
+	msg.GuildID = s.guildOfMessage(msg)
+	s.wantMembers(msg)
 	if first := msg.ReferencedMessage; msg.Type == discord.ThreadStarterMessage && first != nil {
 		// A thread's first message stands for the one it was started
 		// from. Show that, without the way to the thread it is in.
@@ -960,7 +989,7 @@ func (s *Session) mentions(msg discord.Message) []backend.Mention {
 	return out
 }
 
-// user converts a Discord user, named as the guild knows them when the
+// user converts a Discord user, shown as the guild knows them when the
 // state already holds their membership there. It never asks Discord.
 func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 	out := backend.User{
@@ -971,8 +1000,8 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 		Bot:       u.Bot,
 	}
 	if guild.IsValid() {
-		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil && m.Nick != "" {
-			out.Name = m.Nick
+		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {
+			out = asMember(out, guild, m.Nick, m.Avatar)
 		}
 	}
 	return out

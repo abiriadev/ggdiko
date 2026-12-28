@@ -122,6 +122,7 @@ type profileAnswer struct {
 	} `json:"user_profile"`
 	Member *struct {
 		Nick   string            `json:"nick"`
+		Avatar discord.Hash      `json:"avatar"`
 		Roles  []discord.RoleID  `json:"roles"`
 		Joined discord.Timestamp `json:"joined_at"`
 		// TimedOut is null, or past, for one who is not.
@@ -159,7 +160,7 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		MutualFriends: ans.MutualFriends,
 	}
 	if ans.Member != nil {
-		out.User.Name = cmp.Or(ans.Member.Nick, out.User.Name)
+		out.User, out.Nick = asMember(out.User, discord.GuildID(guild), ans.Member.Nick, ans.Member.Avatar), ans.Member.Nick
 		out.Joined = ans.Member.Joined.Time()
 		out.Roles = s.heldRoles(discord.GuildID(guild), ans.Member.Roles)
 		out.Below = s.aboveMember(discord.GuildID(guild), ans.User.ID, ans.Member.Roles)

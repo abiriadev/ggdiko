@@ -331,6 +331,8 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				}
 				return profileActions(m, p.User, relationIn(cs, p.User.ID), dismiss, moderate)
 			}))
+		} else if !p.Joined.IsZero() && g.May.Has(backend.MayRenameSelf) {
+			parts = append(parts, widget.Row(ui.Button("Change Nickname", func(u ggui.UI) { m.nicknameDialog(u, g, p.User, p.Nick, reload) }).Outline()))
 		}
 		switch {
 		case st.loading:

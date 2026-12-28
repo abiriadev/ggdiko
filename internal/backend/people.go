@@ -58,6 +58,8 @@ type Profile struct {
 	User     User
 	Bio      string
 	Pronouns string
+	// Nick is its nickname in the server it is seen from, if any.
+	Nick string
 	// Joined is when it joined the server it is seen from, or zero.
 	Joined time.Time
 	// Roles are its roles there, the highest first.
@@ -91,3 +93,36 @@ type Self struct {
 type SelfChanged struct{}
 
 func (SelfChanged) event() {}
+
+// MembersNamed says how a guild knows some of its members: by which name
+// and picture. Messages read before may show them otherwise.
+type MembersNamed struct {
+	GuildID ID
+	Users   []User
+}
+
+func (MembersNamed) event() {}
+
+// Named is the message with the accounts in it shown as in users, by ID.
+func (m Message) Named(users map[ID]User) Message {
+	show := func(who *User) {
+		if u, ok := users[who.ID]; ok {
+			who.Name, who.AvatarURL = u.Name, u.AvatarURL
+		}
+	}
+	show(&m.Author)
+	show(&m.Reply.Author)
+	show(&m.Used.User)
+	cloned := false
+	for i, mn := range m.Mentions {
+		u, ok := users[mn.ID]
+		if mn.Kind != MentionUser || !ok || u.Name == mn.Name {
+			continue
+		}
+		if !cloned {
+			m.Mentions, cloned = slices.Clone(m.Mentions), true
+		}
+		m.Mentions[i].Name = u.Name
+	}
+	return m
+}

@@ -16,6 +16,8 @@ type server struct {
 	overwrites map[backend.ID][]backend.Overwrite // by channel
 	invites    []backend.Invite
 	bans       []backend.Ban
+	audit      []backend.AuditEntry // the latest first
+	nick       string
 }
 
 // server is a guild's. The lock is held.
@@ -365,4 +367,162 @@ func (s *Session) Bans(ctx context.Context, guild backend.ID) ([]backend.Ban, er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.server(guild).bans), s.SendErr
+}
+
+func (s *Session) SetGuildIcon(ctx context.Context, guild backend.ID, picture []byte) error {
+	return s.manage(ctx, func() error {
+		for i := range s.guilds {
+			if s.guilds[i].ID == guild {
+				s.guilds[i].IconURL = ""
+				if len(picture) > 0 {
+					s.guilds[i].IconURL = "demo:sunset"
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Session) MoveChannels(ctx context.Context, guild backend.ID, order []backend.Place) error {
+	return s.manage(ctx, func() error {
+		all := s.channels[guild]
+		var out []backend.Channel
+		for _, p := range order {
+			for _, c := range all {
+				if c.ID == p.ID {
+					c.ParentID = p.Parent
+					out = append(out, c)
+				}
+			}
+		}
+		for _, c := range all { // threads
+			if !slices.ContainsFunc(order, func(p backend.Place) bool { return p.ID == c.ID }) {
+				out = append(out, c)
+			}
+		}
+		s.channels[guild] = out
+		s.place(guild)
+		return nil
+	})
+}
+
+func (s *Session) MoveRoles(ctx context.Context, guild backend.ID, order []backend.ID) error {
+	return s.manage(ctx, func() error {
+		var above, below []backend.Role
+		for _, r := range s.roles[guild] {
+			if !r.Below {
+				above = append(above, r)
+			}
+		}
+		for _, id := range order {
+			for _, r := range s.roles[guild] {
+				if r.ID == id && r.Below {
+					below = append(below, r)
+				}
+			}
+		}
+		s.roles[guild] = append(above, below...)
+		return nil
+	})
+}
+
+func (s *Session) Nickname(guild backend.ID) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.server(guild).nick
+}
+
+func (s *Session) SetNickname(ctx context.Context, guild, user backend.ID, nick string) error {
+	var who backend.User
+	err := s.manage(ctx, func() error {
+		var ok bool
+		if who, ok = s.known(func(u backend.User) bool { return u.ID == user }); !ok {
+			return errors.New("fake: unknown user")
+		}
+		if user == s.me.ID {
+			s.server(guild).nick = nick
+		}
+		who.Name = nick
+		if nick == "" {
+			who.Name = who.Username
+		}
+		if p, ok := s.profiles[user]; ok {
+			p.User.Name, p.Nick = who.Name, nick
+			s.profiles[user] = p
+		}
+		users := map[backend.ID]backend.User{user: who}
+		for _, c := range s.channels[guild] {
+			msgs := slices.Clone(s.messages[c.ID])
+			for i := range msgs {
+				msgs[i] = msgs[i].Named(users)
+			}
+			s.messages[c.ID] = msgs
+		}
+		list := s.members[guild]
+		list.Rows = slices.Clone(list.Rows)
+		for i, row := range list.Rows {
+			if row.Section == "" && row.Member.User.ID == user {
+				list.Rows[i].Member.User = who
+			}
+		}
+		s.members[guild] = list
+		return nil
+	})
+	if err == nil {
+		s.emit(backend.MembersNamed{GuildID: guild, Users: []backend.User{who}})
+		s.emit(backend.MembersChanged{GuildID: guild})
+	}
+	return err
+}
+
+// SetAuditLog replaces a guild's audit log, the latest entry first.
+func (s *Session) SetAuditLog(guild backend.ID, list ...backend.AuditEntry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.server(guild).audit = list
+}
+
+func (s *Session) AuditLog(ctx context.Context, guild, before backend.ID) ([]backend.AuditEntry, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []backend.AuditEntry
+	for _, e := range s.server(guild).audit {
+		if (!before.Valid() || e.ID < before) && len(out) < backend.AuditPageSize {
+			out = append(out, e)
+		}
+	}
+	return out, s.SendErr
+}
+
+func (s *Session) AddEmoji(ctx context.Context, guild backend.ID, name string, picture []byte) error {
+	return s.manage(ctx, func() error {
+		s.nextID++
+		if s.emojis == nil {
+			s.emojis = map[backend.ID][]backend.Emoji{}
+		}
+		s.emojis[guild] = append(slices.Clone(s.emojis[guild]), backend.Emoji{ID: s.nextID, Name: name})
+		return nil
+	})
+}
+
+func (s *Session) RenameEmoji(ctx context.Context, guild, emoji backend.ID, name string) error {
+	return s.manage(ctx, func() error {
+		s.emojis[guild] = slices.Clone(s.emojis[guild])
+		for i := range s.emojis[guild] {
+			if s.emojis[guild][i].ID == emoji {
+				s.emojis[guild][i].Name = name
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Session) DeleteEmoji(ctx context.Context, guild, emoji backend.ID) error {
+	return s.manage(ctx, func() error {
+		s.emojis[guild] = slices.DeleteFunc(slices.Clone(s.emojis[guild]), func(e backend.Emoji) bool { return e.ID == emoji })
+		return nil
+	})
 }

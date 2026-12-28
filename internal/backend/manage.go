@@ -17,9 +17,13 @@ const (
 	MayAdminister     Permissions = 1 << 3
 	MayManageChannels Permissions = 1 << 4
 	MayManageServer   Permissions = 1 << 5
+	MaySeeAuditLog    Permissions = 1 << 7
 	MayView           Permissions = 1 << 10
 	MayConnect        Permissions = 1 << 20
+	MayRenameSelf     Permissions = 1 << 26
+	MayRenameOthers   Permissions = 1 << 27
 	MayManageRoles    Permissions = 1 << 28
+	MayManageEmoji    Permissions = 1 << 30
 	MayTimeOut        Permissions = 1 << 40
 	// MayAll is what the owner and administrators may do.
 	MayAll Permissions = 1<<63 - 1
@@ -63,13 +67,13 @@ var AllPermissions = []Permission{
 	{MayManageChannels, "Manage Channels", "General", ReachChannels},
 	{MayManageRoles, "Manage Roles", "General", ReachChannels},
 	{MayManageServer, "Manage Server", "General", ReachServer},
-	{1 << 7, "View Audit Log", "General", ReachServer},
+	{MaySeeAuditLog, "View Audit Log", "General", ReachServer},
 	{1 << 29, "Manage Webhooks", "General", ReachChannels},
-	{1 << 30, "Manage Emoji and Stickers", "General", ReachServer},
+	{MayManageEmoji, "Manage Emoji and Stickers", "General", ReachServer},
 	{1 << 33, "Manage Events", "General", ReachServer},
 	{1 << 0, "Create Invites", "Members", ReachChannels},
-	{1 << 26, "Change Nickname", "Members", ReachServer},
-	{1 << 27, "Manage Nicknames", "Members", ReachServer},
+	{MayRenameSelf, "Change Nickname", "Members", ReachServer},
+	{MayRenameOthers, "Manage Nicknames", "Members", ReachServer},
 	{MayKick, "Kick Members", "Members", ReachServer},
 	{MayBan, "Ban Members", "Members", ReachServer},
 	{MayTimeOut, "Time Out Members", "Members", ReachServer},
@@ -175,17 +179,42 @@ type Ban struct {
 	Reason string
 }
 
+// Place is where a channel is to stand: after the one before it in a list
+// of them, in a category or, with no Parent, in none.
+type Place struct{ ID, Parent ID }
+
+// AuditEntry is something done to a server, as its audit log keeps it.
+type AuditEntry struct {
+	ID ID
+	// By is who did it, or the zero User if the log does not say.
+	By User
+	// Text says what, to go after the name: "created the channel #tea".
+	Text string
+	// Changes are the details, a line each.
+	Changes []string
+	Reason  string
+}
+
+// AuditPageSize is how many entries one page of an audit log holds.
+const AuditPageSize = 50
+
 // Manager is the part of a Session that runs a server. Discord refuses
 // what the account may not do; Guild.May and the like tell beforehand.
 // Changes arrive as a GuildsChanged unless said otherwise.
 type Manager interface {
 	RenameGuild(ctx context.Context, guild ID, name string) error
+	// SetGuildIcon replaces the picture of a guild, with nothing in it by
+	// none.
+	SetGuildIcon(ctx context.Context, guild ID, picture []byte) error
 
 	// ChannelSettings is how a channel is set up now.
 	ChannelSettings(channel ID) ChannelEdit
 	CreateChannel(ctx context.Context, guild ID, e ChannelEdit) (ID, error)
 	EditChannel(ctx context.Context, channel ID, e ChannelEdit) error
 	DeleteChannel(ctx context.Context, channel ID) error
+	// MoveChannels puts the channels of a guild the account sees, all of
+	// them and the categories, in an order.
+	MoveChannels(ctx context.Context, guild ID, order []Place) error
 	// Overwrites is what a channel says otherwise, everyone first.
 	Overwrites(channel ID) []Overwrite
 	// SetOverwrite replaces one, or with nothing in it takes it away.
@@ -196,11 +225,19 @@ type Manager interface {
 	CreateRole(ctx context.Context, guild ID, e RoleEdit) error
 	EditRole(ctx context.Context, guild, role ID, e RoleEdit) error
 	DeleteRole(ctx context.Context, guild, role ID) error
+	// MoveRoles puts the roles the account ranks above, all of them, in
+	// an order, the highest first.
+	MoveRoles(ctx context.Context, guild ID, order []ID) error
 
 	// Invites are the invites to a guild that are still good.
 	Invites(ctx context.Context, guild ID) ([]Invite, error)
 	RevokeInvite(ctx context.Context, code string) error
 
+	// Nickname is the account's own in a guild, or "".
+	Nickname(guild ID) string
+	// SetNickname gives a member one, or with "" takes it away. The
+	// change also arrives as a MembersNamed.
+	SetNickname(ctx context.Context, guild, user ID, nick string) error
 	// SetRoles replaces the roles of a member.
 	SetRoles(ctx context.Context, guild, user ID, roles []ID) error
 	// TimeOut keeps a member from writing and speaking for a while, or
@@ -212,4 +249,12 @@ type Manager interface {
 	Ban(ctx context.Context, guild, user ID, reason string, wrote time.Duration) error
 	Unban(ctx context.Context, guild, user ID) error
 	Bans(ctx context.Context, guild ID) ([]Ban, error)
+
+	// AuditLog is a page of what was done to a guild, the latest first:
+	// the first page, or with a valid before what came before that.
+	AuditLog(ctx context.Context, guild, before ID) ([]AuditEntry, error)
+
+	AddEmoji(ctx context.Context, guild ID, name string, picture []byte) error
+	RenameEmoji(ctx context.Context, guild, emoji ID, name string) error
+	DeleteEmoji(ctx context.Context, guild, emoji ID) error
 }

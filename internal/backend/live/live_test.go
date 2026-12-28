@@ -42,6 +42,8 @@ type mockDiscord struct {
 	reactions chan string            // method and emoji of each reaction request
 	messages  []map[string]any       // of the text channel, oldest first
 	nextID    int
+	members   map[string]any // told of when asked for, by ID
+	wanted    [][]string     // the members asked for, by request
 	conn      *websocket.Conn
 	seq       int
 }
@@ -328,6 +330,21 @@ func (m *mockDiscord) gateway(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			m.dispatch("READY", ready)
+		case 8: // ask for members
+			var ask struct {
+				Users []string `json:"user_ids"`
+			}
+			json.Unmarshal(frame.D, &ask)
+			found := []any{}
+			m.mu.Lock()
+			m.wanted = append(m.wanted, ask.Users)
+			for _, id := range ask.Users {
+				if member, ok := m.members[id]; ok {
+					found = append(found, member)
+				}
+			}
+			m.mu.Unlock()
+			m.dispatch("GUILD_MEMBERS_CHUNK", map[string]any{"guild_id": guildID, "members": found, "chunk_index": 0, "chunk_count": 1})
 		case 14: // subscribe to a guild's member list
 			var sub struct {
 				Channels map[string][][2]int `json:"channels"`
