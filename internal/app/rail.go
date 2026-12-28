@@ -157,7 +157,8 @@ func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 	return widget.Row(
 		pillFor(selected, g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
-			return append(m.inviteEntries(g.ID),
+			entries := append(m.inviteEntries(g.ID), m.manageEntries(g)...)
+			return append(entries,
 				muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
 		}),
 	).Gap(4)

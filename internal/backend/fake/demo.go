@@ -38,17 +38,17 @@ const (
 // with the day they are taken.
 func Demo(at time.Time) *Session {
 	s := New(DemoMe)
-	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge"},
-		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory},
-		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, Topic: "Anything goes"},
-		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true},
-		backend.Channel{ID: DemoBots, ParentID: 1001, Name: "tea-room", Kind: backend.KindText, CanInvite: true},
-		backend.Channel{ID: 1004, Name: "Development", Kind: backend.KindCategory},
-		backend.Channel{ID: DemoDev, ParentID: 1004, Name: "ggui", Kind: backend.KindText, CanInvite: true, Topic: "The toolkit under this client"},
-		backend.Channel{ID: 1006, ParentID: 1004, Name: "announcements", Kind: backend.KindAnnouncement, CanInvite: true},
-		backend.Channel{ID: DemoForum, ParentID: 1004, Name: "ideas", Kind: backend.KindForum, CanInvite: true, Topic: "One post for each idea"},
-		backend.Channel{ID: 1007, Name: "Voice Channels", Kind: backend.KindCategory},
-		backend.Channel{ID: 1008, ParentID: 1007, Name: "General", Kind: backend.KindVoice, CanInvite: true},
+	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", May: backend.MayAll},
+		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
+		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, Topic: "Anything goes"},
+		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true},
+		backend.Channel{ID: DemoBots, ParentID: 1001, Name: "tea-room", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true},
+		backend.Channel{ID: 1004, Name: "Development", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
+		backend.Channel{ID: DemoDev, ParentID: 1004, Name: "ggui", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, Topic: "The toolkit under this client"},
+		backend.Channel{ID: 1006, ParentID: 1004, Name: "announcements", Kind: backend.KindAnnouncement, CanInvite: true, CanManage: true, CanPermit: true},
+		backend.Channel{ID: DemoForum, ParentID: 1004, Name: "ideas", Kind: backend.KindForum, CanInvite: true, CanManage: true, CanPermit: true, Topic: "One post for each idea"},
+		backend.Channel{ID: 1007, Name: "Voice Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
+		backend.Channel{ID: 1008, ParentID: 1007, Name: "General", Kind: backend.KindVoice, CanInvite: true, CanManage: true, CanPermit: true},
 	)
 	s.AddGuild(backend.Guild{ID: DemoLongGuild, Name: "한글 서버"},
 		backend.Channel{ID: DemoLongLounge, Name: "라운지", Kind: backend.KindText},
@@ -179,9 +179,14 @@ func Demo(at time.Time) *Session {
 	)
 	s.SetProfile(backend.Profile{
 		User: DemoFriend, Bio: "Writes **toolkits** and drinks tea.\nhttps://example.com", Pronouns: "they/them",
-		Joined: at.Add(-90 * 24 * time.Hour), Roles: []backend.Role{{Name: "maintainers", Color: 0x3498db}, {Name: "tea club"}},
+		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
 		Mutual: []string{"Maple Lodge"}, MutualFriends: 1,
 	})
+
+	s.SetInvites(DemoGuild,
+		backend.Invite{Code: "tea-for-two", Channel: "general", By: DemoMe, Uses: 3, MaxUses: 10, Expires: at.Add(20 * time.Hour)},
+		backend.Invite{Code: "open-door", Channel: "random", By: DemoFriend, Uses: 41})
+	s.SetBans(DemoGuild, backend.Ban{User: backend.User{ID: 106, Name: "Spam Bot", Username: "spam"}, Reason: "Advertising"})
 
 	// Something to read: two messages in a channel, one of them a
 	// mention, and a direct message.

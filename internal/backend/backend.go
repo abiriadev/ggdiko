@@ -111,6 +111,8 @@ type Guild struct {
 	// adds up theirs. A muted one is unread only for its mentions.
 	Unread   bool
 	Mentions int
+	// May is what the account may do in the server as a whole.
+	May Permissions
 }
 
 // ChannelKind says what a channel is for.
@@ -166,6 +168,9 @@ type Channel struct {
 	Muted bool
 	// CanInvite is whether the account may make invites to the channel.
 	CanInvite bool
+	// CanManage is whether it may change the channel, and CanPermit
+	// whether it may change who can do what there.
+	CanManage, CanPermit bool
 	// Joined is whether the account is in a thread.
 	Joined bool
 	// Unread is true while the channel holds a message the account has
@@ -483,6 +488,7 @@ var ErrBadToken = errors.New("discord refused the token")
 // Session is one signed-in account. Its methods are safe to call from any
 // goroutine; the ones taking a context may block on the network.
 type Session interface {
+	Manager
 	// Me is the account signed in.
 	Me() User
 	// Self is how the account shows itself to others.

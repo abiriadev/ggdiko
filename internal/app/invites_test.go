@@ -57,12 +57,12 @@ func TestInvite(t *testing.T) {
 	h.p.Tap("Never")
 	h.p.Tap("Can be used")
 	h.p.Tap("5 uses")
-	if n := len(h.s.Invites()); n != 1 {
+	if n := len(h.s.InvitesMade()); n != 1 {
 		t.Fatalf("%d invites made before asking for another", n)
 	}
 	h.p.Tap("Make New Link")
 	h.see("This link expires after 5 uses.")
-	made := h.s.Invites()
+	made := h.s.InvitesMade()
 	if len(made) != 2 || made[0].Channel != fake.DemoRandom || made[0].Options != backend.DefaultInvite ||
 		made[1].Options != (backend.InviteOptions{MaxUses: 5}) {
 		t.Errorf("invites = %+v", made)

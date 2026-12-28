@@ -151,7 +151,10 @@ type Model struct {
 	// Page is what the wide pane shows.
 	Page *ggui.StateValue[Page]
 	// Contacts are the account's friends, requests and blocks.
-	Contacts    *ggui.StateValue[[]backend.Contact]
+	Contacts *ggui.StateValue[[]backend.Contact]
+	// Changes counts the changes of the servers, for what shows more of
+	// one than Guilds and Channels hold.
+	Changes     *ggui.StateValue[int]
 	FriendDraft *ggui.StateValue[string]
 	FriendsTab  *ggui.StateValue[int]
 
@@ -234,6 +237,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
+	m.Changes = ggui.State(0)
 	m.FriendDraft = ggui.State("")
 	m.FriendsTab = ggui.State(0)
 	m.SuggestAt = ggui.State(0)
@@ -399,6 +403,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			return slices.Delete(slices.Clone(msgs), i, i+1)
 		})
 	case backend.GuildsChanged:
+		u.Set(m.Changes, u.Peek(m.Changes)+1)
 		m.refreshGuilds(u)
 	case backend.MembersChanged:
 		if ev.GuildID == u.Peek(m.Guild) {

@@ -59,6 +59,10 @@ type sheet struct {
 	submit      func(context.Context, backend.Session, backend.Answers) error
 	// complete, if set, completes what is typed in a field.
 	complete func(context.Context, backend.Session, backend.Answers, string) ([]backend.Choice, error)
+	// after and extra are as a question's.
+	after  ggui.Action
+	extra  func(dismiss func()) []ggui.Widget
+	danger bool
 }
 
 // filling is a sheet being filled in.
@@ -88,8 +92,7 @@ func (f *filling) answers(get func(*ggui.StateValue[[]string]) []string) backend
 	return out
 }
 
-// present shows a sheet. It stays until it was taken, with what went wrong
-// if it was not.
+// present shows a sheet.
 func (m *Model) present(u ggui.UI, sh sheet) {
 	f := &filling{m: m, sheet: sh, values: map[string]*ggui.StateValue[[]string]{}, picked: map[string]map[string]string{}}
 	var parts []ggui.Widget
@@ -108,6 +111,43 @@ func (m *Model) present(u ggui.UI, sh sheet) {
 	for _, field := range sh.fields {
 		parts = append(parts, f.field(u, field))
 	}
+	m.ask(u, question{
+		title: sh.title, body: widget.Column(parts...).Gap(14).Stretch(), button: sh.button, after: sh.after, extra: sh.extra, danger: sh.danger,
+		held: func(r ggui.Read) bool {
+			answers := f.answers(func(s *ggui.StateValue[[]string]) []string { return r.Get(s) })
+			_, missing := backend.Missing(sh.fields, answers)
+			return missing || !enough(sh.fields, answers)
+		},
+		submit: func(u ggui.UI) func(context.Context, backend.Session) error {
+			answers := f.answers(func(s *ggui.StateValue[[]string]) []string { return u.Peek(s) })
+			return func(ctx context.Context, s backend.Session) error { return sh.submit(ctx, s, answers) }
+		},
+	})
+}
+
+// question is a dialog with something to fill in and a button that sends
+// it off.
+type question struct {
+	title string
+	// body scrolls when it is taller than there is room.
+	body   ggui.Widget
+	width  float64
+	button string
+	// held is whether there is nothing to send yet.
+	held func(ggui.Read) bool
+	// submit reads what was filled in and returns the work.
+	submit func(ggui.UI) func(context.Context, backend.Session) error
+	// after, if set, runs once it went well.
+	after ggui.Action
+	// extra, if set, are more buttons, given a way to close the dialog.
+	extra func(dismiss func()) []ggui.Widget
+	// danger colors the button as one to think twice about.
+	danger bool
+}
+
+// ask shows a question. It stays until it was taken, with what went wrong
+// if it was not.
+func (m *Model) ask(u ggui.UI, q question) {
 	busy, failed := ggui.State(false), ggui.State("")
 	problem := ggui.View(failed, func(text string) ggui.Widget {
 		if text == "" {
@@ -115,33 +155,43 @@ func (m *Model) present(u ggui.UI, sh sheet) {
 		}
 		return widget.Text(text).Size(13).Color(theme.Destructive)
 	})
-	// Padded, or the scroll would cut off the ring of a field in focus.
+	// Padded, or the scroll would cut off the ring of a field in focus. A
+	// wide one is long, and leaves room for the scroll bar.
+	right := 3.0
+	if q.width > 0 {
+		right = 14
+	}
 	body := widget.Column(
-		widget.Box(widget.Scroll(widget.Padding(widget.Column(parts...).Gap(14).Stretch(), 3))).MaxHeight(sheetHeight),
+		widget.Box(widget.Scroll(widget.Padding(q.body, 3, right, 3, 3))).MaxHeight(sheetHeight),
 		problem,
 	).Gap(8).Stretch()
-	held := ggui.Derived(func(r ggui.Read) bool {
-		answers := f.answers(func(s *ggui.StateValue[[]string]) []string { return r.Get(s) })
-		_, missing := backend.Missing(sh.fields, answers)
-		return missing || r.Get(busy) || !enough(sh.fields, answers)
-	})
+	held := ggui.Derived(func(r ggui.Read) bool { return r.Get(busy) || q.held(r) })
 	var dialog ggui.OverlayHandle
 	send := func(u ggui.UI) {
-		answers := f.answers(func(s *ggui.StateValue[[]string]) []string { return u.Peek(s) })
+		work := q.submit(u)
 		u.Set(busy, true)
 		u.Set(failed, "")
-		m.attempt(func(ctx context.Context, s backend.Session) error { return sh.submit(ctx, s, answers) },
-			func(u ggui.UI, err error) {
-				u.Set(busy, false)
-				if err != nil {
-					u.Set(failed, sentence(err))
-					return
-				}
-				dialog.Dismiss()
-			})
+		m.attempt(work, func(u ggui.UI, err error) {
+			u.Set(busy, false)
+			if err != nil {
+				u.Set(failed, sentence(err))
+				return
+			}
+			dialog.Dismiss()
+			if q.after != nil {
+				q.after(u)
+			}
+		})
 	}
-	dialog = u.Present(ui.Dialog(sh.title, body).Width(480).
-		Footer(ui.Button(sh.button, send).BindDisabled(held)))
+	var footer []ggui.Widget
+	if q.extra != nil {
+		footer = q.extra(func() { dialog.Dismiss() })
+	}
+	button := ui.Button(q.button, send).BindDisabled(held)
+	if q.danger {
+		button = button.Destructive()
+	}
+	dialog = u.Present(ui.Dialog(q.title, body).Width(max(q.width, 480)).Footer(append(footer, button)...))
 }
 
 // enough reports whether each field that was answered with several values

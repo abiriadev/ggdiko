@@ -146,7 +146,8 @@ func channelPane(m *Model) ggui.Widget {
 		widget.Row(
 			widget.Expanded(ui.HeadingOf(guildName).NoWrap().Ellipsis()),
 			inviteButton(m),
-		).Gap(8).Align(widget.AlignCenter),
+			serverButton(m),
+		).Gap(4).Align(widget.AlignCenter),
 	).Height(headerHeight).Pad(0, 8, 0, 16)
 
 	selected := ggui.Bind(
@@ -169,7 +170,7 @@ func channelPane(m *Model) ggui.Widget {
 	atHome := ggui.Map(m.Guild, func(id backend.ID) bool { return id == backend.Home })
 	list := ggui.View(atHome, func(home bool) ggui.Widget {
 		return ggui.View(m.Channels, func(channels []backend.Channel) ggui.Widget {
-			entries := channelEntries(channels)
+			entries := channelEntries(m, channels)
 			if home {
 				entries = append([]ui.SidebarEntry{friendsEntry(m)}, entries...)
 			}
@@ -202,11 +203,15 @@ func friendsEntry(m *Model) ui.SidebarEntry {
 // channelEntries turns a guild's channels, sorted as the backend sorts
 // them, into sidebar rows: a section for each category, a row for each
 // channel.
-func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
+func channelEntries(m *Model, channels []backend.Channel) []ui.SidebarEntry {
 	entries := make([]ui.SidebarEntry, 0, len(channels))
 	for _, c := range channels {
 		if c.Kind == backend.KindCategory {
-			entries = append(entries, ui.SidebarSection(c.Name))
+			section := ui.SidebarSection(c.Name)
+			if c.CanManage {
+				section = section.Action(categoryMenu(m, c))
+			}
+			entries = append(entries, section)
 			continue
 		}
 		entry := ui.SidebarItem(c.ID.String(), c.Name)
@@ -231,6 +236,9 @@ func channelEntries(channels []backend.Channel) []ui.SidebarEntry {
 			entry = entry.Action(unreadMark(c))
 		case c.Muted:
 			entry = entry.Action(lucide.BellOff.Icon().Size(14).Color(theme.MutedFg))
+		case c.CanManage:
+			entry = entry.Action(ui.ButtonWith(lucide.Settings2.Icon().Size(14), func(u ggui.UI) { m.editChannelDialog(u, c) }).
+				Ghost().Size(ui.ButtonIconExtraSmall).Name("Edit " + c.Name)).ActionOnHover()
 		}
 		entries = append(entries, entry)
 	}
@@ -292,6 +300,7 @@ func channelPage(m *Model) ggui.Widget {
 		connBadge(m),
 		threadsButton(m),
 		muteButton(m),
+		editChannelButton(m),
 		ggui.View(forum, func(f backend.Channel) ggui.Widget {
 			if f.ID.Valid() {
 				return ggui.Empty()

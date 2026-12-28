@@ -124,7 +124,7 @@ func TestProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.User.Name != "Mar" || p.Bio != "tea" || p.Pronouns != "they/them" || p.Joined.Year() != 2026 || p.MutualFriends != 2 || p.Note != "owes me a book" ||
-		!slices.Equal(p.Mutual, []string{"Maple Lodge"}) || !slices.Equal(p.Roles, []backend.Role{{ID: 7000, Name: "maintainers", Color: 0x3498db}}) {
+		!slices.Equal(p.Mutual, []string{"Maple Lodge"}) || !slices.Equal(p.Roles, []backend.Role{{ID: 7000, Name: "maintainers", Color: 0x3498db, Hoist: true}}) {
 		t.Errorf("profile = %+v", p)
 	}
 }

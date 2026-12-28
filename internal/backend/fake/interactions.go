@@ -31,8 +31,8 @@ func (s *Session) SetCommands(guild backend.ID, commands ...backend.Command) {
 	s.commands[guild] = commands
 }
 
-// SetRoles sets the roles of a guild, the highest first.
-func (s *Session) SetRoles(guild backend.ID, roles ...backend.Role) {
+// PutRoles sets the roles of a guild, the highest first.
+func (s *Session) PutRoles(guild backend.ID, roles ...backend.Role) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.roles[guild] = roles
@@ -139,7 +139,7 @@ func (s *Session) Complete(ctx context.Context, _ backend.ID, _ backend.Command,
 // seedBots gives the demo a bot to try: messages with buttons and menus,
 // commands and a form.
 func seedBots(s *Session, say func(backend.Message)) {
-	s.SetRoles(DemoGuild, backend.Role{ID: 7, Name: "maintainers", Color: 0x3498db}, backend.Role{ID: 8, Name: "tea club"})
+	s.PutRoles(DemoGuild, backend.Role{ID: 7, Name: "maintainers", Color: 0x3498db, Hoist: true, Below: true, Permissions: backend.MayManageChannels | backend.MayKick}, backend.Role{ID: 8, Name: "tea club", Mentionable: true, Below: true})
 	button := func(id, label string, style backend.ButtonStyle) backend.Component {
 		return backend.Component{Kind: backend.ComponentButton, CustomID: id, Label: label, Style: style}
 	}

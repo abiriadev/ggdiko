@@ -281,8 +281,14 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	note := ggui.State("")
 	var dialog ggui.OverlayHandle
 	dismiss := func() { dialog.Dismiss() }
-	dialog = u.Present(ui.Dialog("", profileView(m, state, note, dismiss)).Name("Profile of " + who.Name).Width(440))
 	s := m.session
+	load := func() { m.loadProfile(s, guild, who, state, note) }
+	dialog = u.Present(ui.Dialog("", profileView(m, m.guildNow(guild), state, note, load, dismiss)).Name("Profile of " + who.Name).Width(440))
+	load()
+}
+
+// loadProfile asks for a profile to show in state and note.
+func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.User, state *ggui.StateValue[profileState], note *ggui.StateValue[string]) {
 	m.port.Post(func(u ggui.UI) {
 		u.Async(who.ID, func(ctx context.Context, id backend.ID) (backend.Profile, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -299,7 +305,7 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	})
 }
 
-func profileView(m *Model, state ggui.Source[profileState], note *ggui.StateValue[string], dismiss func()) ggui.Widget {
+func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], note *ggui.StateValue[string], reload, dismiss func()) ggui.Widget {
 	return ggui.View(state, func(st profileState) ggui.Widget {
 		p := st.profile
 		names := []ggui.Widget{
@@ -319,7 +325,11 @@ func profileView(m *Model, state ggui.Source[profileState], note *ggui.StateValu
 		}
 		if p.User.ID != m.self {
 			parts = append(parts, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
-				return profileActions(m, p.User, relationIn(cs, p.User.ID), dismiss)
+				var moderate ggui.Widget
+				if !p.Joined.IsZero() { // a member still
+					moderate = moderateButton(m, g, p, reload, dismiss)
+				}
+				return profileActions(m, p.User, relationIn(cs, p.User.ID), dismiss, moderate)
 			}))
 		}
 		switch {
@@ -327,6 +337,9 @@ func profileView(m *Model, state ggui.Source[profileState], note *ggui.StateValu
 			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
 		case st.err != "":
 			parts = append(parts, widget.Text(st.err).Size(13).Color(theme.Destructive))
+		}
+		if !p.TimedOut.IsZero() {
+			parts = append(parts, widget.Text("Timed out until "+p.TimedOut.Local().Format("January 2, 15:04")+".").Size(13).Color(theme.Destructive))
 		}
 		if p.Bio != "" {
 			section("About", messageBody(m, backend.Message{Content: p.Bio}))
@@ -377,7 +390,7 @@ func profileView(m *Model, state ggui.Source[profileState], note *ggui.StateValu
 
 // profileActions are the buttons of a profile, by what the account is to
 // this one.
-func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func()) ggui.Widget {
+func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func(), moderate ggui.Widget) ggui.Widget {
 	set := func(label string, to backend.Relation) ggui.Widget {
 		return ui.Button(label, func(u ggui.UI) { m.SetRelation(u, who.ID, to) }).Outline()
 	}
@@ -405,16 +418,24 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 	} else {
 		buttons = append(buttons, ui.Button("Block", func(u ggui.UI) { m.confirmBlock(u, who) }).Outline())
 	}
+	if moderate != nil {
+		buttons = append(buttons, moderate)
+	}
 	return widget.Wrap(buttons...).Gap(8)
 }
 
-func roleChip(r backend.Role) ggui.Widget {
+// roleDot is a role's color, or gray for none.
+func roleDot(c uint32) ggui.Widget {
 	var dot color.Color = theme.MutedFg
-	if r.Color != 0 {
-		dot = rgb(r.Color)
+	if c != 0 {
+		dot = rgb(c)
 	}
+	return widget.EmptyBox().Size(10, 10).Radius(5).Fill(dot)
+}
+
+func roleChip(r backend.Role) ggui.Widget {
 	return widget.Box(widget.Row(
-		widget.EmptyBox().Size(10, 10).Radius(5).Fill(dot),
+		roleDot(r.Color),
 		widget.Text(r.Name).Size(13).NoWrap(),
 	).Gap(6).Align(widget.AlignCenter)).Pad(2, 8).Radius(6).Fill(theme.Muted)
 }

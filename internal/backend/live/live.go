@@ -260,7 +260,7 @@ func (s *Session) Guilds() []backend.Guild {
 	out := make([]backend.Guild, len(guilds))
 	for i, g := range guilds {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128)}
-		out[i].Folder, out[i].Muted = folderOf(folders, g.ID), s.guildMuted(g.ID)
+		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
 		// A guild is as unread as the channels the client lists.
 		chs, _ := s.state.Channels(g.ID, readTypes)
 		chs = append(chs, s.listedThreads(g.ID)...)
@@ -322,6 +322,8 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
 			Muted: s.state.MutedState.Channel(c.ID), CanInvite: s.canInvite(c),
+			CanManage: s.state.HasPermissions(c.ID, discord.PermissionManageChannels),
+			CanPermit: s.state.HasPermissions(c.ID, discord.PermissionManageRoles),
 		}
 		if out[i].Kind.Readable() {
 			out[i].Unread, out[i].Mentions = s.unread(c)

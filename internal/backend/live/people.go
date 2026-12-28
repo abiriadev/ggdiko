@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -123,6 +124,8 @@ type profileAnswer struct {
 		Nick   string            `json:"nick"`
 		Roles  []discord.RoleID  `json:"roles"`
 		Joined discord.Timestamp `json:"joined_at"`
+		// TimedOut is null, or past, for one who is not.
+		TimedOut *time.Time `json:"communication_disabled_until"`
 	} `json:"guild_member"`
 	MemberProfile struct {
 		Bio      string `json:"bio"`
@@ -159,6 +162,10 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		out.User.Name = cmp.Or(ans.Member.Nick, out.User.Name)
 		out.Joined = ans.Member.Joined.Time()
 		out.Roles = s.heldRoles(discord.GuildID(guild), ans.Member.Roles)
+		out.Below = s.aboveMember(discord.GuildID(guild), ans.User.ID, ans.Member.Roles)
+		if t := ans.Member.TimedOut; t != nil && t.After(time.Now()) {
+			out.TimedOut = *t
+		}
 	}
 	for _, g := range ans.MutualGuilds {
 		if known, err := s.state.Cabinet.Guild(g.ID); err == nil {
@@ -177,10 +184,11 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 func (s *Session) heldRoles(guild discord.GuildID, held []discord.RoleID) []backend.Role {
 	roles, _ := s.state.Cabinet.Roles(guild)
 	roles = slices.DeleteFunc(slices.Clone(roles), func(r discord.Role) bool { return !slices.Contains(held, r.ID) })
-	slices.SortFunc(roles, func(a, b discord.Role) int { return cmp.Compare(b.Position, a.Position) })
+	slices.SortFunc(roles, func(a, b discord.Role) int { return rank(b, a) })
+	st := s.standing(guild)
 	out := make([]backend.Role, len(roles))
 	for i, r := range roles {
-		out[i] = backend.Role{ID: backend.ID(r.ID), Name: r.Name, Color: uint32(max(r.Color, 0)) & 0xffffff}
+		out[i] = st.role(r)
 	}
 	return out
 }

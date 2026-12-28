@@ -41,6 +41,16 @@ type Role struct {
 	Name string
 	// Color is 0xRRGGBB, or 0 for none.
 	Color uint32
+	// Permissions are what it lets its members do.
+	Permissions Permissions
+	// Hoist lists its members apart, and Mentionable lets anyone mention
+	// it.
+	Hoist, Mentionable bool
+	// Managed is true for the role of a bot or the like, which cannot be
+	// given or deleted.
+	Managed bool
+	// Below is whether the account ranks above it, and so may change it.
+	Below bool
 }
 
 // Profile is what an account tells about itself, and what is known of it.
@@ -52,6 +62,11 @@ type Profile struct {
 	Joined time.Time
 	// Roles are its roles there, the highest first.
 	Roles []Role
+	// Below is whether this account ranks above it there, and so may
+	// moderate it.
+	Below bool
+	// TimedOut is until when it may not write there, or zero.
+	TimedOut time.Time
 	// Mutual names the servers both accounts are in, and MutualFriends
 	// counts the friends they share.
 	Mutual        []string

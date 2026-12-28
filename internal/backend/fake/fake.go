@@ -33,8 +33,9 @@ type Session struct {
 	threads      map[backend.ID]backend.Thread
 	tags         map[backend.ID][]backend.Tag // by forum
 	shown        map[backend.ID]bool          // threads opened without being in them
-	invites      []Invite
+	invites      []MadeInvite
 	roles        map[backend.ID][]backend.Role
+	servers      map[backend.ID]*server
 	commands     map[backend.ID][]backend.Command // by guild
 	forms        map[string]backend.Form          // by the button that opens them
 	interactions []Interaction
