@@ -23,6 +23,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/utils/ws"
 	"github.com/diamondburned/ningen/v3"
 	"github.com/diamondburned/ningen/v3/states/read"
+	"github.com/twmb/murmur3"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -620,7 +621,7 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 	// Ask for the first part of the list, and keep being told of it. The
 	// answer comes as an event; until then there may be nothing to show.
 	s.state.MemberState.RequestMemberList(ch.GuildID, ch.ID, 0)
-	list, err := s.state.MemberState.GetMemberList(ch.GuildID, ch.ID)
+	list, err := s.state.MemberState.GetMemberListDirect(ch.GuildID, listID(ch.Overwrites))
 	if err != nil {
 		return backend.MemberList{}
 	}
@@ -652,6 +653,27 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 		}
 	})
 	return out
+}
+
+// listID is the name Discord files a channel's member list under: channels
+// that the same members see share one. It is a hash of who may and may not
+// see the channel, in sorted order. ningen has the same but does not sort,
+// and so misses the list of a channel whose overwrites come in another.
+func listID(overwrites []discord.Overwrite) string {
+	var parts []string
+	for _, o := range overwrites {
+		switch {
+		case o.Allow.Has(discord.PermissionViewChannel):
+			parts = append(parts, "allow:"+o.ID.String())
+		case o.Deny.Has(discord.PermissionViewChannel):
+			parts = append(parts, "deny:"+o.ID.String())
+		}
+	}
+	if len(parts) == 0 {
+		return "everyone"
+	}
+	slices.Sort(parts)
+	return strconv.FormatUint(uint64(murmur3.StringSum32(strings.Join(parts, ","))), 10)
 }
 
 // nameColor is the color a member's name takes: that of the highest of

@@ -12,6 +12,7 @@ require (
 	github.com/ironpark/ggui v0.36.2
 	github.com/ironpark/ggui/icons/lucide v0.0.0-20261226155927-a5f410ef643f
 	github.com/ironpark/keychain v0.1.1
+	github.com/twmb/murmur3 v1.1.8
 	golang.org/x/image v0.49.0
 )
 
@@ -33,7 +34,6 @@ require (
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/tam7t/hpkp v0.0.0-20160821193359-2b70b4024ed5 // indirect
-	github.com/twmb/murmur3 v1.1.8 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
