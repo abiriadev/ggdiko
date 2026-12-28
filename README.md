@@ -24,7 +24,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Formatting**: bold, italics, code blocks, spoilers, quotes, lists, headings, mentions, timestamps.
 - **Attachments and embeds**: inline pictures, file cards, link previews.
 - **Sending**: text, file uploads, pasted pictures, mention and emoji completion.
-- **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers.
+- **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers. Lottie stickers move, drawn by [gglottie](https://github.com/ggstaxx/gglottie).
 - **Threads and forums**: browse, open, start, join and leave.
 - **Search** with filters, and jumping to a message.
 - **Invites**: make a link to a server, with the expiry and number of uses you choose.

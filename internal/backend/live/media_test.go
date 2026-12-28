@@ -23,7 +23,8 @@ func TestStickers(t *testing.T) {
 	if err != nil || len(got) != 3 {
 		t.Fatalf("stickers = %+v, %v", got, err)
 	}
-	if got[0].URL != "https://media.discordapp.net/stickers/71.png?size=320" || got[1].URL != "https://media.discordapp.net/stickers/72.gif" || got[2].URL != "" {
+	if got[0].URL != "https://media.discordapp.net/stickers/71.png?size=320" || got[1].URL != "https://media.discordapp.net/stickers/72.gif" ||
+		got[2].URL != "https://media.discordapp.net/stickers/73.json" || got[0].Lottie || got[1].Lottie || !got[2].Lottie {
 		t.Errorf("stickers = %+v", got)
 	}
 

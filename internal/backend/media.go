@@ -4,8 +4,11 @@ package backend
 type Sticker struct {
 	ID   ID
 	Name string
-	// URL is its picture, or "" for one in a format that is not drawn.
+	// URL is its picture, or "" for one in a format that is not known.
 	URL string
+	// Lottie says that URL is a Lottie file, an animation in vectors, and
+	// not a picture.
+	Lottie bool
 }
 
 // GIF is one of the moving pictures a search for them finds. It is sent as

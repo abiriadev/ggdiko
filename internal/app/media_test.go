@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -29,9 +32,42 @@ func TestStickers(t *testing.T) {
 		t.Errorf("the draft became %q", got)
 	}
 	h.p.Do(func(u ggui.UI) { h.m.SendSticker(u, backend.Sticker{ID: 704}) })
-	h.wait("the other sticker", func() bool { st := h.last().Stickers; return len(st) == 1 && st[0].URL == "" })
-	h.p.Settle(time.Second)
+	h.wait("the other sticker", func() bool { st := h.last().Stickers; return len(st) == 1 && st[0].Lottie })
+	h.p.Settle(time.Second) // scrolled into view
+	// It has its name once it is there to be drawn.
+	h.wait("the teapot", func() bool { _, ok := h.p.FindSemantics(ggui.RoleImage, "dancing teapot"); return ok })
+	h.shot("stickers", desktop) // which has its first frame drawn
+	time.Sleep(100 * time.Millisecond)
 	h.shot("stickers", desktop)
+}
+
+func TestStickerThatCannotBeDrawnIsNamed(t *testing.T) {
+	p := ggui.NewProbe(stickerView(backend.Sticker{Name: "torn page", URL: "demo:torn", Lottie: true}, stickerSize), desktop)
+	defer p.Close()
+	if !p.WaitFor(func() bool { _, ok := p.FindText("torn page"); return ok }, 5*time.Second) {
+		t.Error("nothing says which sticker it is")
+	}
+}
+
+func TestLottieFilesAreKept(t *testing.T) {
+	asked := map[string]int{}
+	files := fileCache{limit: 2, load: func(_ context.Context, url string) ([]byte, error) {
+		asked[url]++
+		if url == "bad" {
+			return nil, errors.New("not there")
+		}
+		return []byte(url), nil
+	}}
+	for _, url := range []string{"a", "b", "a", "c", "a", "b", "bad", "bad"} {
+		got, err := files.get(t.Context(), url)
+		if (err != nil) != (url == "bad") || err == nil && string(got) != url {
+			t.Errorf("%s: %q, %v", url, got, err)
+		}
+	}
+	// b was the one used longest ago when c came.
+	if want := map[string]int{"a": 1, "b": 2, "c": 1, "bad": 2}; !maps.Equal(asked, want) {
+		t.Errorf("asked for %v, want %v", asked, want)
+	}
 }
 
 func TestGIFs(t *testing.T) {

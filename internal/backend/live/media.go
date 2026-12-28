@@ -22,8 +22,10 @@ func sticker(id discord.StickerID, name string, format discord.StickerFormatType
 		out.URL = pictures + id.String() + ".png?size=320"
 	case stickerGIF:
 		out.URL = pictures + id.String() + ".gif"
+	case discord.StickerFormatLottie:
+		out.URL, out.Lottie = pictures+id.String()+".json", true
 	}
-	return out // Lottie is an animation in vectors, with no picture of it
+	return out
 }
 
 func (s *Session) Stickers(ctx context.Context, guild backend.ID) ([]backend.Sticker, error) {

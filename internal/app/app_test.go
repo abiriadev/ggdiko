@@ -1232,7 +1232,7 @@ func TestReplyPreviewJumps(t *testing.T) {
 	h.p.Set(h.m.Draft, "an answer")
 	h.p.Tap("Send")
 	h.wait("the answer", func() bool { return len(h.p.Read(h.m.Messages)) == pageSize+1 })
-	h.p.Frame()
+	h.p.Settle(time.Second)
 	h.shot("reply-preview", desktop)
 	// The preview is the first line of the last row, over its author and
 	// its text.

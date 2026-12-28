@@ -47,6 +47,9 @@ func stickerView(st backend.Sticker, size float64) ggui.Widget {
 	if st.URL == "" {
 		return named
 	}
+	if st.Lottie {
+		return lottieView(st, size, named)
+	}
 	return widget.AsyncImage(st.URL).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt(st.Name).
 		Placeholder(widget.EmptyBox().Size(size, size)).Fallback(named)
 }

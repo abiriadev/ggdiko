@@ -27,6 +27,19 @@ func loadImage(ctx context.Context, url string) (image.Image, error) {
 	if name, ok := strings.CutPrefix(url, "demo:"); ok {
 		return demoPicture(name), nil
 	}
+	body, err := fetch(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	// Decoded as it arrives: a GIF is read no further than its first
+	// picture.
+	img, _, err := image.Decode(io.LimitReader(body, maxImageBytes))
+	return img, err
+}
+
+// fetch opens the file at url, for the caller to close.
+func fetch(ctx context.Context, url string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -35,14 +48,11 @@ func loadImage(ctx context.Context, url string) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
 		return nil, fmt.Errorf("load image: %s", resp.Status)
 	}
-	// Decoded as it arrives: a GIF is read no further than its first
-	// picture.
-	img, _, err := image.Decode(io.LimitReader(resp.Body, maxImageBytes))
-	return img, err
+	return resp.Body, nil
 }
 
 // demoPicture draws the picture a demo: address names: a gradient in the

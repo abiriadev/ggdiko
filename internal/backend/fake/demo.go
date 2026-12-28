@@ -170,7 +170,7 @@ func Demo(at time.Time) *Session {
 
 	s.SetStickers(DemoGuild,
 		backend.Sticker{ID: 701, Name: "sunset", URL: "demo:sunset"}, backend.Sticker{ID: 702, Name: "forest", URL: "demo:forest"},
-		backend.Sticker{ID: 703, Name: "ocean", URL: "demo:ocean"}, backend.Sticker{ID: 704, Name: "dancing teapot"})
+		backend.Sticker{ID: 703, Name: "ocean", URL: "demo:ocean"}, backend.Sticker{ID: 704, Name: "dancing teapot", URL: "demo:teapot", Lottie: true})
 	s.SetContacts(
 		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go"},
 		backend.Contact{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan.w"}, Relation: backend.RelationFriend},
