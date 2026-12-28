@@ -219,6 +219,7 @@ func (m *Model) AcceptSuggestion(u ggui.UI, i int) bool {
 			return true
 		}
 		// Enter once more runs it.
+		m.command = *s.Command
 		u.Set(m.Draft, s.Text)
 		u.Set(m.suggestOff, s.Text)
 		return true

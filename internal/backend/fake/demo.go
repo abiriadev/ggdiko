@@ -121,7 +121,7 @@ func Demo(at time.Time) *Session {
 		Author: "ggui", Title: "v0.36.2", URL: "https://github.com/ironpark/ggui/releases",
 		Description: "**Fixed**\n- text fields keep their caret on resize\n- `MessageScroller` follows the last row",
 		Color:       0x5865f2, Footer: "Released today",
-		Fields:    []backend.EmbedField{{Name: "Downloads", Value: "[linux](https://example.com/l), [macOS](https://example.com/m)"}},
+		Fields:    []backend.EmbedField{{Name: "**Downloads**", Value: "[linux](https://example.com/l), [macOS](https://example.com/m)"}},
 		Thumbnail: backend.Picture{URL: "demo:ocean", Width: 256, Height: 256},
 	}}})
 	news(backend.Message{Author: DemoFriend, Content: "https://example.com/article", Embeds: []backend.Embed{{

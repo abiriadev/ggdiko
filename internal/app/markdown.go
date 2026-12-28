@@ -212,6 +212,8 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 			out = append(out, b.mention(n, backend.MentionRole, "@", "unknown-role", style, revealed))
 		case markup.ChannelMention:
 			out = append(out, b.mention(n, backend.MentionChannel, "#", "unknown", style, revealed))
+		case markup.CommandMention:
+			out = append(out, mentionChip(b.styled("/"+n.Text, style, revealed), style, revealed))
 		case markup.Everyone:
 			out = append(out, mentionChip(b.styled(n.Text, style, revealed), style, revealed))
 		case markup.Emoji:

@@ -174,7 +174,7 @@ func seedBots(s *Session, say func(backend.Message)) {
 				Side: []backend.Component{{Kind: backend.ComponentMedia, Files: []backend.Attachment{{
 					Name: "garden", URL: "https://example.com/garden.png", Picture: backend.Picture{URL: "demo:forest", Width: 256, Height: 256}}}}}},
 			{Kind: backend.ComponentSeparator, Line: true},
-			{Kind: backend.ComponentSection, Items: []backend.Component{text("Seen something else?")},
+			{Kind: backend.ComponentSection, Items: []backend.Component{text("Seen something else? Try </remind:9002>.")},
 				Side: []backend.Component{button("report", "Report", backend.ButtonSecondary)}},
 		},
 	}}, Mentions: []backend.Mention{{Kind: backend.MentionUser, ID: DemoFriend.ID, Name: DemoFriend.Name}}})

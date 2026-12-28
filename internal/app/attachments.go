@@ -14,6 +14,7 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
 const (
@@ -194,18 +195,14 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 		parts = append(parts, widget.Text(e.Author).Size(13).Weight(ggui.WeightSemibold))
 	}
 	if e.Title != "" {
-		title := widget.Span(e.Title).Weight(ggui.WeightSemibold)
-		if link != "" {
-			title = title.Color(linkColor).OnTap(func() { _ = platform.OpenURL(link) })
-		}
-		parts = append(parts, widget.RichText(title))
+		parts = append(parts, b.text(markup.ParseInline(e.Title), inlineStyle{bold: true, link: link}, false))
 	}
 	if e.Description != "" {
 		parts = append(parts, formatted(e.Description))
 	}
 	for _, f := range e.Fields {
 		parts = append(parts, widget.Column(
-			widget.Text(f.Name).Size(13).Weight(ggui.WeightSemibold),
+			b.text(markup.ParseInline(f.Name), inlineStyle{bold: true, size: 13}, false),
 			formatted(f.Value),
 		).Gap(2).Stretch())
 	}

@@ -148,3 +148,13 @@ func FuzzParse(f *testing.F) {
 		ParseInline(src)
 	})
 }
+
+func TestCommandMention(t *testing.T) {
+	got := ParseInline("try </tag add:123>, not </nothing> or </x:y>")
+	if len(got) < 2 || got[1].Kind != CommandMention || got[1].Text != "tag add" {
+		t.Errorf("parsed %+v", got)
+	}
+	if p := Plain(got, nil); p != "try /tag add, not </nothing> or </x:y>" {
+		t.Errorf("plain = %q", p)
+	}
+}

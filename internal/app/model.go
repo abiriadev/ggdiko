@@ -117,6 +117,9 @@ type Model struct {
 	SuggestAt   *ggui.StateValue[int]
 	// Commands are the slash commands of the shown channel.
 	Commands *ggui.StateValue[commandList]
+	// command is the one that was picked for the draft: several bots may
+	// have one of the same name.
+	command backend.Command
 	// suggestOff is the draft at which the suggestions were dismissed.
 	suggestOff *ggui.StateValue[string]
 	// Pending are the files the next message carries.
@@ -696,7 +699,7 @@ func (m *Model) Send(u ggui.UI) {
 			m.loadCommands(u)
 			return
 		}
-		if c, ok := commandIn(text, known.list); ok {
+		if c, ok := commandIn(text, known.list, m.command); ok {
 			m.StartCommand(u, c)
 			return
 		}

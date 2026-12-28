@@ -348,7 +348,8 @@ func (s *Session) commandData(channel backend.ID, c backend.Command, answers bac
 func optionValue(t discord.CommandOptionType, text string) (any, error) {
 	switch t {
 	case discord.IntegerOptionType:
-		n, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
+		// A bot's choice may be written 4.0.
+		n, err := strconv.ParseInt(strings.TrimSuffix(strings.TrimSpace(text), ".0"), 10, 64)
 		if err != nil {
 			return nil, errors.New("not a whole number")
 		}

@@ -40,14 +40,16 @@ func init() {
 
 // answer is what came of an interaction.
 type answer struct {
-	err     error
-	choices []rawChoice
+	err error
+	// completes is whether the answer carries completions.
+	completes bool
+	choices   []rawChoice
 }
 
 // interact sends an interaction and waits for what comes of it, which the
 // gateway tells by the interaction's nonce.
 func (s *Session) interact(ctx context.Context, kind discord.InteractionDataType, app, channel backend.ID, data any, more map[string]any) (answer, error) {
-	done := make(chan answer, 1)
+	done := make(chan answer, 4)
 	s.mu.Lock()
 	// A snowflake of now, as the web client makes one.
 	s.lastNonce = max(s.lastNonce+1, uint64(time.Now().UnixMilli()-1420070400000)<<22)
@@ -74,13 +76,19 @@ func (s *Session) interact(ctx context.Context, kind discord.InteractionDataType
 	}
 	timeout := time.NewTimer(answerWait)
 	defer timeout.Stop()
-	select {
-	case got := <-done:
-		return got, got.err
-	case <-timeout.C:
-		return answer{}, backend.ErrNoAnswer
-	case <-ctx.Done():
-		return answer{}, ctx.Err()
+	for {
+		select {
+		case got := <-done:
+			// Completions come after an event that only says they went well.
+			if got.err == nil && kind == discord.AutocompleteInteractionType && !got.completes {
+				continue
+			}
+			return got, got.err
+		case <-timeout.C:
+			return answer{}, backend.ErrNoAnswer
+		case <-ctx.Done():
+			return answer{}, ctx.Err()
+		}
 	}
 }
 
@@ -88,10 +96,10 @@ func (s *Session) interact(ctx context.Context, kind discord.InteractionDataType
 func (s *Session) answered(nonce string, a answer) {
 	s.mu.Lock()
 	done := s.waiting[nonce]
-	delete(s.waiting, nonce)
 	s.mu.Unlock()
-	if done != nil {
-		done <- a
+	select {
+	case done <- a:
+	default: // no one waits for it, or no longer
 	}
 }
 
@@ -118,7 +126,7 @@ func (s *Session) noteInteraction(ev any) {
 		}
 		s.answered(ev.Nonce, answer{err: err})
 	case *completionsEvent:
-		s.answered(ev.Nonce, answer{choices: ev.Choices})
+		s.answered(ev.Nonce, answer{completes: true, choices: ev.Choices})
 	case *gateway.InteractionModalCreateEvent:
 		s.answered(ev.Nonce, answer{})
 		s.mu.Lock()

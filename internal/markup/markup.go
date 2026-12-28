@@ -64,6 +64,8 @@ const (
 	UserMention
 	RoleMention
 	ChannelMention
+	// CommandMention is a slash command, its name in Text.
+	CommandMention
 	// Everyone is @everyone or @here, which is in Text.
 	Everyone
 	// Emoji is a custom emoji: its name in Text, its ID in ID.
@@ -444,6 +446,12 @@ func (p *inlineParser) angle(rest string) (int, bool) {
 			p.emit(Inline{Kind: ChannelMention, ID: id})
 			return n, true
 		}
+	case strings.HasPrefix(body, "/"):
+		name, id, _ := strings.Cut(body[1:], ":")
+		if _, ok := snowflake(id); ok && name != "" {
+			p.emit(Inline{Kind: CommandMention, Text: name})
+			return n, true
+		}
 	case strings.HasPrefix(body, ":"), strings.HasPrefix(body, "a:"):
 		animated := body[0] == 'a'
 		parts := strings.Split(strings.TrimPrefix(body, "a"), ":")
@@ -552,6 +560,8 @@ func Plain(nodes []Inline, name func(Inline) string) string {
 			switch n.Kind {
 			case Text, CodeSpan, Everyone:
 				b.WriteString(n.Text)
+			case CommandMention:
+				b.WriteString("/" + n.Text)
 			case UserMention, RoleMention, ChannelMention, Timestamp:
 				if name != nil {
 					b.WriteString(name(n))

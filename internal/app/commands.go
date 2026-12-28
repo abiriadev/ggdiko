@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/ironpark/ggui"
@@ -64,9 +65,13 @@ func suggestCommands(draft string, commands []backend.Command) []Suggestion {
 	return out[:min(len(out), maxSuggestions)]
 }
 
-// commandIn is the command a draft names, the longest one that fits.
-func commandIn(draft string, commands []backend.Command) (backend.Command, bool) {
+// commandIn is the command a draft names, the longest one that fits: of
+// those with the same name the one that was picked.
+func commandIn(draft string, commands []backend.Command, picked backend.Command) (backend.Command, bool) {
 	draft = strings.TrimSpace(draft)
+	if draft == "/"+picked.Name && slices.ContainsFunc(commands, func(c backend.Command) bool { return c.ID == picked.ID && c.Name == picked.Name }) {
+		return picked, true
+	}
 	var best backend.Command
 	for _, c := range commands {
 		name := "/" + c.Name

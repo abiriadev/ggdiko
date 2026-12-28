@@ -190,8 +190,16 @@ func TestCommandIn(t *testing.T) {
 	field := []backend.Field{{ID: "x"}}
 	list := []backend.Command{{ID: 1, Name: "tag"}, {ID: 2, Name: "tag add", Fields: field}, {ID: 3, Name: "ask", Fields: field}}
 	for draft, want := range map[string]backend.ID{"/tag": 1, "/tag add": 2, "/tag add x": 2, "/tag me": 0, "/ask what": 3, "/asking": 0, "/": 0} {
-		if got, _ := commandIn(draft, list); got.ID != want {
+		if got, _ := commandIn(draft, list, backend.Command{}); got.ID != want {
 			t.Errorf("%q = %v, want %v", draft, got.ID, want)
 		}
+	}
+	// Two bots with a command of the same name: the one picked is meant.
+	list = []backend.Command{{ID: 1, Name: "ping"}, {ID: 2, Name: "ping"}}
+	if got, _ := commandIn("/ping", list, list[1]); got.ID != 2 {
+		t.Errorf("picked the second /ping, got %v", got.ID)
+	}
+	if got, ok := commandIn("/ping", list[:1], list[1]); !ok || got.ID != 1 {
+		t.Errorf("a command that is gone was run: %v", got.ID)
 	}
 }

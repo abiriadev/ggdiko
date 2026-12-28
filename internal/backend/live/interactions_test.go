@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/diamondburned/arikawa/v3/discord"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
@@ -82,6 +84,10 @@ func interactions(m *mockDiscord, event string, extra map[string]any) func() map
 			ev := map[string]any{"id": "77", "nonce": body["nonce"]}
 			for k, v := range extra {
 				ev[k] = v
+			}
+			if body["type"] == 4.0 {
+				// As Discord does, before the completions.
+				m.dispatch("INTERACTION_SUCCESS", map[string]any{"id": "77", "nonce": body["nonce"]})
 			}
 			m.dispatch(event, ev)
 		}
@@ -255,5 +261,17 @@ func TestComplete(t *testing.T) {
 	options, _ := json.Marshal(body["data"].(map[string]any)["options"])
 	if body["type"] != 4.0 || !strings.Contains(string(options), `{"focused":true,"name":"kind","type":3,"value":"g"}`) {
 		t.Errorf("sent %v, options %s", body["type"], options)
+	}
+}
+
+func TestListID(t *testing.T) {
+	see := discord.PermissionViewChannel
+	list := []discord.Overwrite{{ID: 30, Deny: see}, {ID: 20, Allow: see}, {ID: 40}, {ID: 10, Allow: see}}
+	sorted := []discord.Overwrite{list[3], list[1], list[0]}
+	if a, b := listID(list), listID(sorted); a != b || a == "everyone" {
+		t.Errorf("list IDs %s and %s, want the same", a, b)
+	}
+	if got := listID(list[2:3]); got != "everyone" {
+		t.Errorf("a channel all may see is %q", got)
 	}
 }
