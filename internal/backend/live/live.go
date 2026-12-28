@@ -42,9 +42,17 @@ type Session struct {
 	latest map[discord.ChannelID]discord.MessageID
 	// opened are the threads opened in this session, which are listed
 	// whether or not the account is in them.
-	opened  map[discord.ChannelID]bool
-	subs    map[int]func(backend.Event)
-	nextSub int
+	opened map[discord.ChannelID]bool
+	// sessionID is the gateway's name for the session, which an
+	// interaction is sent with. waiting are the interactions with no
+	// answer yet, by nonce, and forms the ones a bot asked to fill in.
+	sessionID string
+	lastNonce uint64
+	waiting   map[string]chan answer
+	forms     map[backend.ID]*gateway.InteractionModalCreateEvent
+	commands  map[backend.ID]placeCommands // by guild, or direct message
+	subs      map[int]func(backend.Event)
+	nextSub   int
 }
 
 var _ backend.Session = (*Session)(nil)
@@ -57,6 +65,10 @@ func Connect(ctx context.Context, token string) (backend.Session, error) {
 		subs:   map[int]func(backend.Event){},
 		latest: map[discord.ChannelID]discord.MessageID{},
 		opened: map[discord.ChannelID]bool{},
+
+		waiting:  map[string]chan answer{},
+		forms:    map[backend.ID]*gateway.InteractionModalCreateEvent{},
+		commands: map[backend.ID]placeCommands{},
 	}
 	s.keepOverrides()
 	// The handler is synchronous so that events reach subscribers in the
@@ -98,7 +110,7 @@ func (s *Session) handle(ev any) {
 	switch ev := ev.(type) {
 	case *gateway.ReadyEvent:
 		s.mu.Lock()
-		s.order = nil
+		s.order, s.sessionID = nil, ev.SessionID
 		if ev.UserSettings != nil {
 			s.order, s.folders = guildOrder(*ev.UserSettings), ev.UserSettings.GuildFolders
 		}
@@ -139,12 +151,17 @@ func (s *Session) handle(ev any) {
 			msg.Author.Name = ev.Member.Nick
 		}
 		s.emit(backend.MessageCreated{Message: msg, GuildID: idOf(ev.GuildID), Notify: s.notifies(&ev.Message)})
+	case *gateway.InteractionSuccessEvent, *gateway.InteractionFailureEvent, *gateway.InteractionModalCreateEvent, *completionsEvent:
+		s.noteInteraction(ev)
 	case *read.UpdateEvent:
 		s.emit(backend.ReadChanged{ChannelID: backend.ID(ev.ChannelID)})
 	case *gateway.MessageUpdateEvent:
 		// An update carries only what changed. The state has merged it
 		// into the message it keeps, if it keeps it.
 		if full, err := s.state.Cabinet.Message(ev.ChannelID, ev.ID); err == nil {
+			if ev.Author.ID.IsValid() {
+				full.Flags = ev.Flags // which the state does not merge
+			}
 			s.emit(backend.MessageUpdated{Message: s.message(*full)})
 		} else if ev.Author.ID.IsValid() {
 			s.emit(backend.MessageUpdated{Message: s.message(ev.Message)})
@@ -832,7 +849,19 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	if out.Time.IsZero() {
 		out.Time = out.ID.Time()
 	}
-	out.Mentions = s.mentions(msg)
+	out.Components = componentsOf(msg.Components)
+	out.App, out.Flags = idOf(msg.ApplicationID), uint64(msg.Flags)
+	if !out.App.Valid() && msg.Author.Bot {
+		out.App = out.Author.ID // the same for all but the oldest bots
+	}
+	out.Private = msg.Flags&discord.EphemeralMessage != 0
+	out.Waiting = msg.Flags&discord.MessageLoading != 0 && msg.Content == "" && len(msg.Embeds)+len(msg.Attachments)+len(msg.Components) == 0
+	if by := msg.Interaction; by != nil && by.Type == discord.CommandInteractionType {
+		out.Used = backend.CommandUse{User: s.user(by.User, msg.GuildID), Command: by.Name}
+	}
+	named := msg
+	named.Content = out.Text()
+	out.Mentions = s.mentions(named)
 	out.MentionsMe = s.mentionsMe(&msg)
 	out.System = systemText(out.Author.Name, msg, func(u discord.User) string { return s.user(u, msg.GuildID).Name })
 	for _, a := range msg.Attachments {
@@ -851,7 +880,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	switch ref := msg.ReferencedMessage; {
 	case ref != nil:
 		guild := msg.GuildID
-		out.Reply = backend.Reply{ID: backend.ID(ref.ID), Author: s.user(ref.Author, guild), Content: ref.Content}
+		out.Reply = backend.Reply{ID: backend.ID(ref.ID), Author: s.user(ref.Author, guild), Content: cmp.Or(ref.Content, backend.TextOf(componentsOf(ref.Components)))}
 	case msg.Type == discord.InlinedReplyMessage && msg.Reference != nil:
 		// A reply whose original Discord did not send: it is deleted, or
 		// could not be loaded.

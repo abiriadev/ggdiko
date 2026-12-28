@@ -72,7 +72,7 @@ func noteBody(m *Model, msg backend.Message) string {
 		return msg.System
 	}
 	var lines []string
-	for line := range strings.Lines(msg.Content) {
+	for line := range strings.Lines(msg.Text()) {
 		if line = strings.TrimSpace(plainLine(m, line, msg.MentionName)); line != "" {
 			lines = append(lines, line)
 		}

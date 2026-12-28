@@ -4,6 +4,7 @@ import (
 	"image/color"
 
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
 )
 
@@ -74,3 +75,8 @@ var (
 func rgb(c uint32) color.RGBA {
 	return color.RGBA{uint8(c >> 16), uint8(c >> 8), uint8(c), 0xff}
 }
+
+// successButton is a bot's button for going ahead.
+var successButton = ui.NewVariant("success", func(*theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: rgb(0x248046), Hover: rgb(0x1a6334), Label: badgeText, HoverLabel: badgeText}
+})

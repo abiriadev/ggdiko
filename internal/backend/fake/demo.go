@@ -24,6 +24,7 @@ const (
 	DemoForum      backend.ID = 1009
 	DemoThread     backend.ID = 1010
 	DemoPost       backend.ID = 1011
+	DemoBots       backend.ID = 1014
 	DemoLongGuild  backend.ID = 2000
 	DemoLongLounge backend.ID = 2001
 	DemoDMFriend   backend.ID = 3001
@@ -41,6 +42,7 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true},
+		backend.Channel{ID: DemoBots, ParentID: 1001, Name: "tea-room", Kind: backend.KindText, CanInvite: true},
 		backend.Channel{ID: 1004, Name: "Development", Kind: backend.KindCategory},
 		backend.Channel{ID: DemoDev, ParentID: 1004, Name: "ggui", Kind: backend.KindText, CanInvite: true, Topic: "The toolkit under this client"},
 		backend.Channel{ID: 1006, ParentID: 1004, Name: "announcements", Kind: backend.KindAnnouncement, CanInvite: true},
@@ -133,6 +135,11 @@ func Demo(at time.Time) *Session {
 		{Emoji: backend.Emoji{Name: "\U0001F389"}, Count: 1},
 		{Emoji: backend.Emoji{ID: 4001, Name: "ggui"}, Count: 12},
 	}})
+
+	seedBots(s, func(msg backend.Message) {
+		msg.Time = at.Add(-time.Hour)
+		s.Seed(DemoBots, msg)
+	})
 
 	member := func(u backend.User, status backend.Status, activity string, color uint32) backend.MemberRow {
 		return backend.MemberRow{Member: backend.Member{User: u, Status: status, Activity: activity, Color: color}}

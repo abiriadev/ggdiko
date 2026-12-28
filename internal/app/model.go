@@ -115,6 +115,8 @@ type Model struct {
 	// is the one chosen among them.
 	Suggestions *ggui.DerivedValue[[]Suggestion]
 	SuggestAt   *ggui.StateValue[int]
+	// Commands are the slash commands of the shown channel.
+	Commands *ggui.StateValue[commandList]
 	// suggestOff is the draft at which the suggestions were dismissed.
 	suggestOff *ggui.StateValue[string]
 	// Pending are the files the next message carries.
@@ -232,9 +234,18 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.FriendDraft = ggui.State("")
 	m.FriendsTab = ggui.State(0)
 	m.SuggestAt = ggui.State(0)
+	m.Commands = ggui.State(commandList{}).WithEqual(func(a, b commandList) bool { return false })
 	m.suggestOff = ggui.State("\x00")
 	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
 		draft := r.Get(m.Draft)
+		if known := r.Get(m.Commands); isCommand(draft) && known.channel == r.Get(m.Channel) && len(known.list) > 0 {
+			if draft == r.Get(m.suggestOff) || r.Get(m.Editing).ID.Valid() {
+				return nil
+			}
+			if list := suggestCommands(draft, known.list); len(list) > 0 {
+				return list
+			}
+		}
 		if word, _ := lastWord(draft); !completes(word) || draft == r.Get(m.suggestOff) {
 			return nil
 		}
@@ -294,6 +305,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 		})
 	})
 	u.Set(m.TokenDraft, "")
+	u.Set(m.Commands, commandList{})
 	m.self = s.Me().ID
 	u.Set(m.Me, s.Me())
 	u.Set(m.Self, s.Self())
@@ -393,6 +405,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			// A friend's status is among them.
 			m.refreshContacts(u)
 		}
+	case backend.FormOpened:
+		m.openForm(u, ev.Form)
 	case backend.SelfChanged:
 		u.Set(m.Self, m.session.Self())
 	case backend.RelationsChanged:
@@ -674,6 +688,19 @@ func (m *Model) Send(u ggui.UI) {
 		}
 		return
 	}
+	if isCommand(text) {
+		known := u.Peek(m.Commands)
+		if known.channel != id || known.loading {
+			// Sent now it would be a message for all to read.
+			u.Set(m.SendErr, "The commands of this channel are still loading. Try again in a moment.")
+			m.loadCommands(u)
+			return
+		}
+		if c, ok := commandIn(text, known.list); ok {
+			m.StartCommand(u, c)
+			return
+		}
+	}
 	files := u.Peek(m.Pending)
 	if content == "" && len(files) == 0 {
 		return
@@ -954,6 +981,11 @@ func (m *Model) publishTyping(u ggui.UI) {
 func (m *Model) NoteTyping(u ggui.UI) {
 	id := u.Peek(m.Channel)
 	if m.session == nil || !id.Valid() || isBlank(u.Peek(m.Draft)) || u.Peek(m.Editing).ID.Valid() {
+		return
+	}
+	if isCommand(u.Peek(m.Draft)) {
+		// A command is no message: no one is told of it.
+		m.loadCommands(u)
 		return
 	}
 	now := m.Now()

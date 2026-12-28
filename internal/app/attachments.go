@@ -39,6 +39,15 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	for _, e := range msg.Embeds {
 		out = append(out, embedView(m, msg, e))
 	}
+	if len(msg.Components) > 0 {
+		out = append(out, componentsView(m, msg))
+	}
+	if msg.Waiting {
+		out = append(out, ui.Caption(msg.Author.Name+" is thinking..."))
+	}
+	if msg.Private {
+		out = append(out, privateLine(m, msg))
+	}
 	if len(msg.Reactions) > 0 {
 		out = append(out, reactionsView(m, msg))
 	}

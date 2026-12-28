@@ -18,27 +18,31 @@ import (
 // Session is an in-memory backend.Session. The zero value is not usable:
 // make one with New or Demo.
 type Session struct {
-	mu       sync.Mutex
-	me       backend.User
-	self     backend.Self
-	guilds   []backend.Guild
-	channels map[backend.ID][]backend.Channel  // by guild
-	messages map[backend.ID][]backend.Message  // by channel, oldest first
-	read     map[backend.ID]backend.ID         // by channel: the last message read
-	members  map[backend.ID]backend.MemberList // by guild
-	emojis   map[backend.ID][]backend.Emoji    // by guild
-	stickers map[backend.ID][]backend.Sticker  // by guild
-	contacts []backend.Contact
-	profiles map[backend.ID]backend.Profile
-	threads  map[backend.ID]backend.Thread
-	tags     map[backend.ID][]backend.Tag // by forum
-	shown    map[backend.ID]bool          // threads opened without being in them
-	invites  []Invite
-	subs     map[int]func(backend.Event)
-	nextSub  int
-	nextID   backend.ID
-	now      func() time.Time
-	closed   bool
+	mu           sync.Mutex
+	me           backend.User
+	self         backend.Self
+	guilds       []backend.Guild
+	channels     map[backend.ID][]backend.Channel  // by guild
+	messages     map[backend.ID][]backend.Message  // by channel, oldest first
+	read         map[backend.ID]backend.ID         // by channel: the last message read
+	members      map[backend.ID]backend.MemberList // by guild
+	emojis       map[backend.ID][]backend.Emoji    // by guild
+	stickers     map[backend.ID][]backend.Sticker  // by guild
+	contacts     []backend.Contact
+	profiles     map[backend.ID]backend.Profile
+	threads      map[backend.ID]backend.Thread
+	tags         map[backend.ID][]backend.Tag // by forum
+	shown        map[backend.ID]bool          // threads opened without being in them
+	invites      []Invite
+	roles        map[backend.ID][]backend.Role
+	commands     map[backend.ID][]backend.Command // by guild
+	forms        map[string]backend.Form          // by the button that opens them
+	interactions []Interaction
+	subs         map[int]func(backend.Event)
+	nextSub      int
+	nextID       backend.ID
+	now          func() time.Time
+	closed       bool
 
 	// TypingCalls counts the calls of Typing.
 	TypingCalls int
@@ -60,6 +64,9 @@ func New(me backend.User) *Session {
 		read:     map[backend.ID]backend.ID{},
 		members:  map[backend.ID]backend.MemberList{},
 		subs:     map[int]func(backend.Event){},
+		roles:    map[backend.ID][]backend.Role{},
+		commands: map[backend.ID][]backend.Command{},
+		forms:    map[string]backend.Form{},
 		nextID:   1 << 40,
 		now:      time.Now,
 	}

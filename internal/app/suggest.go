@@ -32,6 +32,8 @@ type Suggestion struct {
 	Channel bool
 	// Emoji is the emoji the suggestion is, if it is one.
 	Emoji backend.Emoji
+	// Command is the command the suggestion is, if it is one.
+	Command *backend.Command
 }
 
 // minEmojiQuery is how much of an emoji's name is typed before the
@@ -210,6 +212,17 @@ func (m *Model) AcceptSuggestion(u ggui.UI, i int) bool {
 		return false
 	}
 	s := list[i]
+	if s.Command != nil {
+		u.Set(m.SuggestAt, 0)
+		if len(s.Command.Fields) > 0 {
+			m.StartCommand(u, *s.Command)
+			return true
+		}
+		// Enter once more runs it.
+		u.Set(m.Draft, s.Text)
+		u.Set(m.suggestOff, s.Text)
+		return true
+	}
 	draft := u.Peek(m.Draft)
 	_, at := lastWord(draft)
 	if s.Token != s.Text {
@@ -274,6 +287,8 @@ func suggestionsView(m *Model) ggui.Widget {
 			var icon ggui.Widget = picture(s.IconURL, strings.TrimPrefix(s.Text, "@"), 20, 10)
 			label := s.Text[1:]
 			switch {
+			case s.Command != nil:
+				icon, label = picture(s.IconURL, cmp(s.Command.App, s.Text[1:]), 20, 6), s.Text
 			case s.Channel:
 				icon = lucide.Hash.Icon().Size(16).Color(theme.MutedFg)
 			case s.Emoji.Name != "":

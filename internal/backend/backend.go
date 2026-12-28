@@ -356,6 +356,18 @@ type Message struct {
 	Reactions   []Reaction
 	// Thread is the thread that was started from this message, if any.
 	Thread ThreadRef
+	// Components are the buttons and menus of a bot's message, or its
+	// whole layout.
+	Components []Component
+	// App is the bot's application, for telling it what was pressed, and
+	// Flags what Discord marks the message with.
+	App   ID
+	Flags uint64
+	// Used is the command that asked for the message, if one did.
+	Used CommandUse
+	// Private is true for a message only this account sees, and Waiting
+	// while the bot has yet to write it.
+	Private, Waiting bool
 }
 
 // Equal reports whether two messages show the same.
@@ -364,7 +376,8 @@ func (m Message) Equal(o Message) bool {
 		m.Content == o.Content && m.System == o.System && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
-		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.Equal(m.Reactions, o.Reactions)
+		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&
+		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && slices.Equal(m.Reactions, o.Reactions)
 }
 
 // MentionName is the name of the mention of kind and id in the message,
@@ -524,6 +537,20 @@ type Session interface {
 	// SetMuted mutes a channel, or without one a whole guild, or ends
 	// that. The change arrives as a GuildsChanged.
 	SetMuted(ctx context.Context, guild, channel ID, m Mute) error
+	// Interact tells a bot that a button of its message was pressed, or
+	// what was chosen in a menu, and waits for it to answer. What it does
+	// arrives as events: a message, a change of one, or a FormOpened.
+	Interact(ctx context.Context, msg Message, c Component, values []string) error
+	// SubmitForm answers a form.
+	SubmitForm(ctx context.Context, form Form, answers Answers) error
+	// Commands are the commands the account may use in a channel.
+	Commands(ctx context.Context, channel ID) ([]Command, error)
+	// RunCommand uses one, and waits for the bot as Interact does.
+	RunCommand(ctx context.Context, channel ID, c Command, answers Answers) error
+	// Complete asks the bot to complete what is typed in a field.
+	Complete(ctx context.Context, channel ID, c Command, answers Answers, field string) ([]Choice, error)
+	// Roles are the roles of a guild, the highest first.
+	Roles(guild ID) []Role
 	// CreateInvite makes an invite that leads to a channel of a guild and
 	// returns its link. One like it that is still good may be returned
 	// instead.

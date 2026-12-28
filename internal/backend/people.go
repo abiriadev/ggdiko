@@ -37,6 +37,7 @@ func SortContacts(cs []Contact) {
 
 // Role is a role of a server's.
 type Role struct {
+	ID   ID
 	Name string
 	// Color is 0xRRGGBB, or 0 for none.
 	Color uint32

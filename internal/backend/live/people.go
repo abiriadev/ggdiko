@@ -180,7 +180,7 @@ func (s *Session) heldRoles(guild discord.GuildID, held []discord.RoleID) []back
 	slices.SortFunc(roles, func(a, b discord.Role) int { return cmp.Compare(b.Position, a.Position) })
 	out := make([]backend.Role, len(roles))
 	for i, r := range roles {
-		out[i] = backend.Role{Name: r.Name, Color: uint32(max(r.Color, 0)) & 0xffffff}
+		out[i] = backend.Role{ID: backend.ID(r.ID), Name: r.Name, Color: uint32(max(r.Color, 0)) & 0xffffff}
 	}
 	return out
 }

@@ -45,7 +45,7 @@ func shapeOf(prev *backend.Message, msg backend.Message) rowShape {
 	}
 	day := !sameDay(prev.Time, msg.Time)
 	// An answer shows what it answers, and so begins a run of its own.
-	head := day || prev.System != "" || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid()
+	head := day || prev.System != "" || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid() || msg.Used.Command != ""
 	return rowShape{head: head, day: day}
 }
 
@@ -214,7 +214,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
 		top := 14.0
-		if msg.Reply.ID.Valid() {
+		if msg.Reply.ID.Valid() || msg.Used.Command != "" {
 			top = 4
 		}
 		row = widget.Padding(widget.Row(
@@ -223,12 +223,17 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		).Gap(messageInset-avatarSize).Align(widget.AlignStart), top, 16, 2, 16)
 		if msg.Reply.ID.Valid() {
 			row = widget.Column(replyPreview(m, msg.Reply), row).Stretch()
+		} else if msg.Used.Command != "" {
+			row = widget.Column(usedLine(msg.Used), row).Stretch()
 		}
 	} else {
 		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 16, 2, 16+messageInset)))
 	}
 	row = widget.Box(row).BindFill(rowFill(m, msg))
-	row = withActions(m, msg, row)
+	if !msg.Private {
+		// Discord knows nothing of a private message to act on.
+		row = withActions(m, msg, row)
+	}
 	return withDay(msg, shape, row)
 }
 
