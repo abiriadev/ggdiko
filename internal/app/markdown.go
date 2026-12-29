@@ -297,10 +297,13 @@ func (b *bodyBuilder) emoji(n markup.Inline, style inlineStyle) widget.TextSpan 
 	return widget.WidgetSpan(img).Alt(name)
 }
 
-// emojiURL is where Discord's CDN serves a custom emoji. An animated one
-// is asked for as a still picture: the client does not animate yet.
-func emojiURL(id backend.ID, _ bool) string {
-	return "https://cdn.discordapp.com/emojis/" + id.String() + ".png?size=96"
+// emojiURL is where Discord's CDN serves a custom emoji.
+func emojiURL(id backend.ID, animated bool) string {
+	format := ".png"
+	if animated {
+		format = ".gif"
+	}
+	return "https://cdn.discordapp.com/emojis/" + id.String() + format + "?size=96"
 }
 
 // codeBlock draws a fenced block: its code in the monospaced font on a

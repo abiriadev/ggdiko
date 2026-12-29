@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"image"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/ironpark/ggfx"
 	"github.com/ironpark/ggui"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -94,4 +97,50 @@ func TestGIFs(t *testing.T) {
 	h.p.Tap("Search GIFs")
 	h.p.TypeText(ggui.Mods{}, 0, "nothing like it")
 	h.see("No GIFs found.")
+}
+
+func TestGIFPlays(t *testing.T) {
+	size := ggui.Sz(320, 240)
+	draw := func(p *ggui.Probe) []byte {
+		img := ggfx.NewImage(int(size.W), int(size.H))
+		defer img.Deallocate()
+		p.Draw(img)
+		out := image.NewRGBA(img.Bounds())
+		img.ReadPixels(out.Pix)
+		return out.Pix
+	}
+	view := func(moving string) *ggui.Probe {
+		p := ggui.NewProbe(pictureView(backend.Picture{URL: "demo:ocean", Moving: moving, Width: 320, Height: 240}, "waves", "", size.W, size.H, true), size)
+		t.Cleanup(p.Close)
+		return p
+	}
+	p := view("demo:moving-ocean")
+	var seen [][]byte
+	if !p.WaitFor(func() bool {
+		p.Advance(80 * time.Millisecond)
+		if now := draw(p); !slices.ContainsFunc(seen, func(b []byte) bool { return slices.Equal(b, now) }) {
+			seen = append(seen, now)
+		}
+		return len(seen) >= 8 // no more than three are of its loading
+	}, 10*time.Second) {
+		t.Errorf("the GIF showed %d pictures", len(seen))
+	}
+
+	p = view("")
+	if !p.WaitFor(func() bool { _, ok := p.FindSemantics(ggui.RoleImage, "waves"); return ok }, 5*time.Second) {
+		t.Fatal("the still picture does not come")
+	}
+	still := draw(p)
+	p = view("https://127.0.0.1:1/lost.gif")
+	if !p.WaitFor(func() bool { return slices.Equal(draw(p), still) }, 5*time.Second) {
+		t.Error("the still picture is not there in place of a GIF that is not")
+	}
+}
+
+func TestEmojiURL(t *testing.T) {
+	for animated, want := range map[bool]string{false: ".png", true: ".gif"} {
+		if got := emojiURL(77, animated); got != "https://cdn.discordapp.com/emojis/77"+want+"?size=96" {
+			t.Errorf("animated %t is at %q", animated, got)
+		}
+	}
 }

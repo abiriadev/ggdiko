@@ -317,7 +317,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		}
 		names = append(names, ui.Caption(handle))
 		parts := []ggui.Widget{widget.Row(
-			picture(p.User.AvatarURL, p.User.Name, 72, 36),
+			picture(backend.MovingFace(p.User.AvatarURL), p.User.Name, 72, 36),
 			widget.Expanded(widget.Column(names...).Gap(2).Stretch()),
 		).Gap(16).Align(widget.AlignCenter)}
 		section := func(title string, body ggui.Widget) {

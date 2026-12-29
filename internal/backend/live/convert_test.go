@@ -70,6 +70,63 @@ func TestEmbedConversion(t *testing.T) {
 	}
 }
 
+func TestMovingPictures(t *testing.T) {
+	const ext = "https://images-ext-1.discordapp.net/external/sig/https/"
+	gifv := func(proxy, url string) backend.Picture {
+		return embed(discord.Embed{Type: discord.GIFVEmbed, Thumbnail: &discord.EmbedThumbnail{Proxy: proxy, URL: url, Width: 20, Height: 10}}).Image
+	}
+	for name, c := range map[string]struct {
+		got         backend.Picture
+		url, moving string
+	}{
+		"a GIF sent as a file": {
+			attachment(discord.Attachment{Filename: "a.gif", ContentType: "image/gif", Proxy: "https://media.discordapp.net/attachments/1/2/a.gif?ex=1", Width: 20, Height: 10}).Picture,
+			"https://media.discordapp.net/attachments/1/2/a.gif?ex=1&format=webp", "https://media.discordapp.net/attachments/1/2/a.gif?ex=1",
+		},
+		"another picture": {
+			attachment(discord.Attachment{Filename: "a.webp", ContentType: "image/webp", Proxy: "https://media.discordapp.net/attachments/1/2/a.webp", Width: 20, Height: 10}).Picture,
+			"https://media.discordapp.net/attachments/1/2/a.webp", "",
+		},
+		"a video": {
+			attachment(discord.Attachment{Filename: "a.mp4", ContentType: "video/mp4", Proxy: "https://media.discordapp.net/attachments/1/2/a.mp4", Width: 20, Height: 10}).Picture,
+			"https://media.discordapp.net/attachments/1/2/a.mp4?format=webp", "",
+		},
+		"the picker's GIF": {
+			gifv(ext+"static.klipy.com/ii/a/b.webp", "https://static.klipy.com/ii/a/b.webp"),
+			ext + "static.klipy.com/ii/a/b.webp", ext + "static.klipy.com/ii/a/b.webp?format=gif",
+		},
+		"Tenor's still": {
+			gifv(ext+"media.tenor.com/xyzAAAAe/tea-time.png", "https://media.tenor.com/xyzAAAAe/tea-time.png"),
+			ext + "media.tenor.com/xyzAAAAe/tea-time.png", "https://media.tenor.com/xyzAAAAd/tea-time.gif",
+		},
+		"Tenor's GIF": {
+			gifv(ext+"media1.tenor.com/m/xyzAAAAC/tea-time.gif", "https://media1.tenor.com/m/xyzAAAAC/tea-time.gif"),
+			ext + "media1.tenor.com/m/xyzAAAAC/tea-time.gif?format=webp", ext + "media1.tenor.com/m/xyzAAAAC/tea-time.gif",
+		},
+		"one that is not known": {
+			gifv(ext+"example.com/a.png", "https://example.com/a.png"), ext + "example.com/a.png", "",
+		},
+	} {
+		if want := (backend.Picture{URL: c.url, Moving: c.moving, Width: 20, Height: 10}); c.got != want {
+			t.Errorf("%s is %+v, want %+v", name, c.got, want)
+		}
+	}
+}
+
+func TestMovingFace(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://cdn.discordapp.com/avatars/1/a_ff.png?size=128":                "https://cdn.discordapp.com/avatars/1/a_ff.gif?size=128",
+		"https://cdn.discordapp.com/guilds/1/users/2/avatars/a_ff.png?size=128": "https://cdn.discordapp.com/guilds/1/users/2/avatars/a_ff.gif?size=128",
+		"https://cdn.discordapp.com/avatars/1/ff.png?size=128":                  "https://cdn.discordapp.com/avatars/1/ff.png?size=128",
+		"demo:sunset": "demo:sunset",
+		"":            "",
+	} {
+		if got := backend.MovingFace(url); got != want {
+			t.Errorf("%q moves at %q, want %q", url, got, want)
+		}
+	}
+}
+
 func TestSystemText(t *testing.T) {
 	ann := discord.User{ID: 1, Username: "ann"}
 	bob := discord.GuildUser{User: discord.User{ID: 2, Username: "bob"}}

@@ -215,7 +215,10 @@ type Mention struct {
 // Picture is a remote image and the size Discord says it has; either
 // side is zero when it did not say.
 type Picture struct {
-	URL           string
+	URL string
+	// Moving is the same picture as an animated GIF, or "" when it is not
+	// known to move. It may turn out not to be there: URL is.
+	Moving        string
 	Width, Height int
 }
 
@@ -226,8 +229,8 @@ type Attachment struct {
 	URL         string
 	ContentType string
 	Size        int64
-	// Picture is set for an image or a video: a still copy on Discord's
-	// media proxy, which resizes it on request (see Resized).
+	// Picture is set for an image or a video: a copy on Discord's media
+	// proxy, which resizes it on request (see Resized).
 	Picture Picture
 	Video   bool
 	// Spoiler hides the file until the reader asks for it.
@@ -264,6 +267,23 @@ func (e Embed) Equal(o Embed) bool {
 	return e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
 		e.Description == o.Description && e.Footer == o.Footer && e.Color == o.Color &&
 		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video && slices.Equal(e.Fields, o.Fields)
+}
+
+// MovingFace is the address of an account's or a server's picture that
+// moves, for one that has such: Discord's CDN serves it as a GIF beside the
+// still one. Other addresses are returned as they are.
+func MovingFace(url string) string {
+	file, query, _ := strings.Cut(url, "?")
+	at := strings.LastIndexByte(file, '/') + 1
+	name, still := strings.CutSuffix(file[at:], ".png")
+	if !still || !strings.HasPrefix(name, "a_") || !strings.HasPrefix(file, "https://cdn.discordapp.com/") {
+		return url
+	}
+	url = file[:at] + name + ".gif"
+	if query != "" {
+		url += "?" + query
+	}
+	return url
 }
 
 // Resized is the address of a picture on Discord's media proxy scaled to

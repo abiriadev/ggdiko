@@ -24,7 +24,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Formatting**: bold, italics, code blocks, spoilers, quotes, lists, headings, mentions, timestamps.
 - **Attachments and embeds**: inline pictures, file cards, link previews.
 - **Sending**: text, file uploads, pasted pictures, mention and emoji completion.
-- **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers. Lottie stickers move, drawn by [gglottie](https://github.com/ggstaxx/gglottie).
+- **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers. GIFs and animated emoji play, and so do Lottie stickers, drawn by [gglottie](https://github.com/ggstaxx/gglottie).
 - **Threads and forums**: browse, open, start, join and leave.
 - **Search** with filters, and jumping to a message.
 - **Invites**: make a link to a server, with the expiry and number of uses you choose.
@@ -36,7 +36,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Notifications** on the desktop, by your settings on Discord; a click opens the channel.
 - **Several accounts**, with a menu to switch between them.
 
-Not there yet: voice and video, moving pictures (GIFs and animated emoji are stills), and
+Not there yet: voice and video, moving APNG stickers (they are stills), and
 signing in with email and password. The client is a prototype; expect rough edges.
 
 ## Try it

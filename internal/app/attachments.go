@@ -72,23 +72,30 @@ func fitWithin(w, h int, maxW, maxH float64) (float64, float64) {
 // link in the browser on a tap.
 func pictureView(p backend.Picture, name, link string, maxW, maxH float64, video bool) ggui.Widget {
 	w, h := fitWithin(p.Width, p.Height, maxW, maxH)
-	// Ask for twice the points, for a dense screen, but not for more than
-	// the picture has.
-	url := backend.Resized(p.URL, min(int(w*2), max(p.Width, 1)), min(int(h*2), max(p.Height, 1)))
-	if p.Width <= 0 || p.Height <= 0 {
-		url = p.URL
+	load := func(url string) *widget.AsyncImageWidget {
+		if p.Width > 0 && p.Height > 0 {
+			// Ask for twice the points, for a dense screen, but not for more
+			// than the picture has.
+			url = backend.Resized(url, min(int(w*2), p.Width), min(int(h*2), p.Height))
+		}
+		return widget.AsyncImage(url).Loader(loadImage).Size(w, h).Fit(ggui.FitCover).Alt(name)
 	}
 	placeholder := widget.EmptyBox().Size(w, h).Fill(theme.Muted)
 	failed := widget.Box(widget.Center(widget.Column(
 		lucide.ImageOff.Icon().Size(20).Color(theme.MutedFg),
 		ui.Caption(name),
 	).Gap(4).Align(widget.AlignCenter))).Size(w, h).Fill(theme.Muted)
-	var view ggui.Widget = widget.AsyncImage(url).Loader(loadImage).Size(w, h).Fit(ggui.FitCover).
-		Placeholder(placeholder).Fallback(failed).Alt(name)
+	var view ggui.Widget = load(p.URL).Placeholder(placeholder).Fallback(failed)
 	if video {
 		play := widget.Box(widget.Center(lucide.Play.Icon().Size(24).Color(color.White))).
 			Size(48, 48).Radius(24).Fill(color.RGBA{0, 0, 0, 0xa0})
 		view = widget.Stack(view).Over(widget.Center(play))
+	}
+	if p.Moving != "" {
+		// The still one is there long before, and is all there is when the
+		// other cannot be had.
+		waiting := load(p.URL).Placeholder(widget.EmptyBox().Size(w, h).Fill(theme.Muted))
+		view = load(p.Moving).Placeholder(waiting).Fallback(view)
 	}
 	clipped := widget.Box(view).Size(w, h).Radius(8).Clip()
 	return widget.Pointer(clipped).Cursor(ggui.CursorShapePointer).OnTap(func(ggui.UI) { _ = platform.OpenURL(link) })

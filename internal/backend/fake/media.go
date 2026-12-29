@@ -29,9 +29,9 @@ func (s *Session) Stickers(ctx context.Context, guild backend.ID) ([]backend.Sti
 
 // gifs are what every search for a GIF looks through.
 var gifs = []backend.GIF{
-	{Title: "Tea time", URL: "https://example.com/tea", Preview: backend.Picture{URL: "demo:sunset", Width: 320, Height: 240}},
-	{Title: "Waves", URL: "https://example.com/waves", Preview: backend.Picture{URL: "demo:ocean", Width: 320, Height: 240}},
-	{Title: "Falling leaves", URL: "https://example.com/leaves", Preview: backend.Picture{URL: "demo:forest", Width: 320, Height: 240}},
+	{Title: "Tea time", URL: "https://example.com/tea", Preview: backend.Picture{URL: "demo:moving-sunset", Width: 320, Height: 240}},
+	{Title: "Waves", URL: "https://example.com/waves", Preview: backend.Picture{URL: "demo:moving-ocean", Width: 320, Height: 240}},
+	{Title: "Falling leaves", URL: "https://example.com/leaves", Preview: backend.Picture{URL: "demo:moving-forest", Width: 320, Height: 240}},
 }
 
 func (s *Session) GIFs(ctx context.Context, query string) ([]backend.GIF, error) {
@@ -60,7 +60,10 @@ func (s *Session) attach(m *backend.Message, sticker backend.ID) {
 	}
 	for _, g := range gifs {
 		if g.URL == m.Content {
-			m.Embeds = []backend.Embed{{URL: g.URL, Image: g.Preview, Video: true}}
+			picture := g.Preview
+			picture.Moving = picture.URL
+			picture.URL = strings.Replace(picture.URL, "moving-", "", 1)
+			m.Embeds = []backend.Embed{{URL: g.URL, Image: picture, Video: true}}
 		}
 	}
 }

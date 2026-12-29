@@ -1,18 +1,22 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/gif" // the formats Discord's CDN serves on request
-	_ "image/jpeg"
+	"image/color/palette"
+	"image/draw"
+	"image/gif"
+	_ "image/jpeg" // the formats Discord's CDN serves on request
 	_ "image/png"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/ironpark/ggui/widget"
 	_ "golang.org/x/image/webp"
 )
 
@@ -22,9 +26,12 @@ const maxImageBytes = 8 << 20
 var imageClient = &http.Client{Timeout: 30 * time.Second}
 
 // loadImage fetches and decodes the picture at url. It is the loader of
-// every remote image the client shows.
+// every remote image the client shows, and has an animated GIF played.
 func loadImage(ctx context.Context, url string) (image.Image, error) {
 	if name, ok := strings.CutPrefix(url, "demo:"); ok {
+		if name, ok := strings.CutPrefix(name, "moving-"); ok {
+			return demoMoving(name)
+		}
 		return demoPicture(name), nil
 	}
 	body, err := fetch(ctx, url)
@@ -32,10 +39,12 @@ func loadImage(ctx context.Context, url string) (image.Image, error) {
 		return nil, err
 	}
 	defer body.Close()
-	// Decoded as it arrives: a GIF is read no further than its first
-	// picture.
-	img, _, err := image.Decode(io.LimitReader(body, maxImageBytes))
-	return img, err
+	// A GIF that is cut short plays as far as it goes.
+	data, err := io.ReadAll(io.LimitReader(body, maxImageBytes))
+	if err != nil {
+		return nil, err
+	}
+	return widget.DecodeFrames(data)
 }
 
 // fetch opens the file at url, for the caller to close.
@@ -77,4 +86,34 @@ func demoPicture(name string) image.Image {
 		}
 	}
 	return img
+}
+
+// demoMoving is the picture name with a light passing over it, as an
+// animated GIF.
+func demoMoving(name string) (image.Image, error) {
+	const frames = 12
+	still := demoPicture(name)
+	size := image.Rect(0, 0, still.Bounds().Dx()/2, still.Bounds().Dy()/2)
+	var out gif.GIF
+	for i := range frames {
+		img := image.NewRGBA(size)
+		for y := range size.Max.Y {
+			for x := range size.Max.X {
+				r, g, b, _ := still.At(x*2, y*2).RGBA()
+				// How far the light is, around the edge.
+				d := (x + y/2 - i*size.Max.X/frames + 2*size.Max.X) % size.Max.X
+				light := uint32(max(0, 24-min(d, size.Max.X-d))) * 5
+				up := func(v uint32) uint8 { return uint8(min(v>>8+light, 0xff)) }
+				img.SetRGBA(x, y, color.RGBA{up(r), up(g), up(b), 0xff})
+			}
+		}
+		frame := image.NewPaletted(size, palette.Plan9)
+		draw.FloydSteinberg.Draw(frame, size, img, image.Point{})
+		out.Image, out.Delay = append(out.Image, frame), append(out.Delay, 8)
+	}
+	var file bytes.Buffer
+	if err := gif.EncodeAll(&file, &out); err != nil {
+		return nil, err
+	}
+	return widget.DecodeFrames(file.Bytes())
 }

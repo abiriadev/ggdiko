@@ -39,7 +39,7 @@ func iconRow(m *Model, guild backend.ID) ggui.Widget {
 			}).Ghost())
 		}
 		return widget.Row(
-			picture(g.IconURL, g.Name, 72, 16),
+			picture(backend.MovingFace(g.IconURL), g.Name, 72, 16),
 			widget.Column(widget.Row(buttons...).Gap(8), ui.Caption("Of a picture that is not square, the middle is used.")).Gap(6),
 		).Gap(16).Align(widget.AlignCenter)
 	})
