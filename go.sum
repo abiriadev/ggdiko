@@ -1,3 +1,5 @@
+github.com/abiriadev/ggui v0.17.2-0.20261229174010-ec298a38227d h1:5rVJafbcj/K53fLnt5fyEdFBWwRbyiz0CkvFRd4Nc2A=
+github.com/abiriadev/ggui v0.17.2-0.20261229174010-ec298a38227d/go.mod h1:xufxm0f6+rIKvdJQOXXHkqfBBqhgwSznl2KYP6hNX9k=
 github.com/andybalholm/brotli v1.2.7 h1:UgafRPGMam5ySHfRkhthMqOFA6IFoeF3D7mWIDLjG5A=
 github.com/andybalholm/brotli v1.2.7/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
 github.com/bdandy/go-errors v1.2.2 h1:WdFv/oukjTJCLa79UfkGmwX7ZxONAihKu4V0mLIs11Q=
@@ -34,8 +36,6 @@ github.com/gorilla/websocket v1.5.3 h1:saDtZ6Pbx/0u+bgYQ3q96pZgCzfhKXGPqt7kZ72aN
 github.com/gorilla/websocket v1.5.3/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
 github.com/ironpark/ggfx v0.20.0 h1:+I3FmxhwWkGzmP1y5UTggJEk+rwFLC3aQ6yqjkfitn0=
 github.com/ironpark/ggfx v0.20.0/go.mod h1:7rURxGodRopsBOdvGq+Ku6hMXxr8ZwnVnS3ePRnbOm8=
-github.com/ironpark/ggui v0.41.1-0.20261229145711-9bc690a680ed h1:ljHKx9R1oqxh/9BwOdO+j7spYxAs5Frb6gPRdxCJlvs=
-github.com/ironpark/ggui v0.41.1-0.20261229145711-9bc690a680ed/go.mod h1:xufxm0f6+rIKvdJQOXXHkqfBBqhgwSznl2KYP6hNX9k=
 github.com/ironpark/ggui/icons/lucide v0.0.0-20261226155927-a5f410ef643f h1:W7Qs/dpPsBLuuE0ZySjxsjFMigLrCGLMPdzI+B+erAg=
 github.com/ironpark/ggui/icons/lucide v0.0.0-20261226155927-a5f410ef643f/go.mod h1:T9JkK9JBaPn6ggouy2fu/98vDookcK31zbaOcGiza5Q=
 github.com/ironpark/ggwd v0.11.1 h1:8qO5g0+WEZdD+vQWGNdCpHACpArOoNUNs8P372LCCTg=

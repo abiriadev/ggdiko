@@ -1,8 +1,15 @@
 package app
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"hash/crc32"
+	"image"
 	"image/color"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -434,7 +441,9 @@ func composerView(m *Model) ggui.Widget {
 	// is one line that grows with what is typed.
 	title := ggui.Map(m.Current, backend.Channel.Title)
 	field := ggui.View(title, func(title string) ggui.Widget {
-		return widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
+		// It has the keys as soon as its channel opens, to write or paste
+		// into.
+		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Placeholder("Message " + title).
 			OnPasteImage(func(png []byte) bool {
 				ggui.RunAction(func(u ggui.UI) { m.PasteImage(u, png) })
@@ -445,6 +454,15 @@ func composerView(m *Model) ggui.Widget {
 				// editor does on its own.
 				if ev.Kind != ggui.KeyPress {
 					return false
+				}
+				// Copied files are attached, where the editor would paste
+				// their names or nothing.
+				if ev.Key == ggui.KeyV && ev.Mods.Cmd() {
+					taken := false
+					ggui.RunAction(func(u ggui.UI) { taken = m.PasteFiles(u) })
+					if taken {
+						return true
+					}
 				}
 				// While completions are offered the keys choose among
 				// them.
@@ -494,7 +512,7 @@ func composerView(m *Model) ggui.Widget {
 					return true
 				}
 				return false
-			})
+			}))
 	})
 	empty := ggui.Derived(func(r ggui.Read) bool { return isBlank(r.Get(m.Draft)) && len(r.Get(m.Pending)) == 0 })
 	// An edit changes the text alone.
@@ -568,7 +586,7 @@ func pendingView(m *Model) ggui.Widget {
 		chips := make([]ggui.Widget, len(files))
 		for i, f := range files {
 			chips[i] = widget.Box(widget.Row(
-				fileIcon(backend.Attachment{Name: f.Name}).Size(16).Color(theme.MutedFg),
+				pendingIcon(f),
 				widget.Box(widget.Text(f.Name).Size(13).NoWrap().Ellipsis()).MaxWidth(200),
 				ui.Caption(byteSize(int64(len(f.Data)))).NoWrap(),
 				ui.ButtonWith(lucide.X.Icon().Size(14), func(u ggui.UI) { m.Detach(u, i) }).
@@ -577,6 +595,25 @@ func pendingView(m *Model) ggui.Widget {
 		}
 		return widget.Padding(widget.Wrap(chips...).Gap(6), 2, 0, 6, 0)
 	})
+}
+
+// pendingIcon is a small copy of a picture to be sent, or the sign of a
+// file.
+func pendingIcon(f backend.Upload) ggui.Widget {
+	icon := fileIcon(backend.Attachment{Name: f.Name}).Size(16).Color(theme.MutedFg)
+	switch strings.ToLower(filepath.Ext(f.Name)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+	default:
+		return icon
+	}
+	// The cache knows a picture by its address: these have none but what
+	// they are.
+	src := fmt.Sprintf("pending:%s:%d:%08x", f.Name, len(f.Data), crc32.ChecksumIEEE(f.Data))
+	return widget.Box(widget.AsyncImage(src).Loader(func(context.Context, string) (image.Image, error) {
+		img, _, err := image.Decode(bytes.NewReader(f.Data))
+		return img, err
+	}).MaxSize(96).Size(28, 28).Fit(ggui.FitCover).Alt(f.Name).Placeholder(widget.Center(icon)).Fallback(widget.Center(icon))).
+		Size(28, 28).Radius(4).Clip()
 }
 
 func isBlank(s string) bool {

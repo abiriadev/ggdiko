@@ -1,16 +1,22 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
+	"image/png"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ironpark/ggfx"
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/platform"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -142,5 +148,83 @@ func TestEmojiURL(t *testing.T) {
 		if got := emojiURL(77, animated); got != "https://cdn.discordapp.com/emojis/77"+want+"?size=96" {
 			t.Errorf("animated %t is at %q", animated, got)
 		}
+	}
+}
+
+func TestPaste(t *testing.T) {
+	h := ready(t, desktop)
+	var copied []string
+	held := clipboardFiles
+	clipboardFiles = func() []string { return copied }
+	t.Cleanup(func() { clipboardFiles = held })
+	clip := &platform.MemoryClipboard{}
+	h.p.SetClipboard(clip)
+	names := func() (out []string) {
+		for _, f := range h.p.Read(h.m.Pending) {
+			out = append(out, f.Name)
+		}
+		return out
+	}
+	paste := func(want ...string) {
+		t.Helper()
+		h.p.Key("Ctrl+V")
+		if !h.p.WaitFor(func() bool { return slices.Equal(names(), want) }, 5*time.Second) {
+			t.Fatalf("the message carries %v, want %v", names(), want)
+		}
+	}
+
+	// The composer has the keys of a channel just opened: nothing is
+	// tapped here. Text goes into the draft.
+	clip.Write("some words")
+	paste()
+	if got := h.p.Read(h.m.Draft); got != "some words" {
+		t.Fatalf("the draft is %q", got)
+	}
+	// A picture, as a screenshot leaves it, is attached, and shown small.
+	var shot bytes.Buffer
+	if err := png.Encode(&shot, demoPicture("sunset")); err != nil {
+		t.Fatal(err)
+	}
+	clip.WriteImage(shot.Bytes())
+	paste("image.png")
+	// So are the files a file manager copied, whose names the clipboard
+	// may hold as text too.
+	dir := t.TempDir()
+	for name, data := range map[string]string{"notes.txt": "hello", "more notes.txt": "again"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := "file://" + dir + "/notes.txt\r\nfile://" + dir + "/more%20notes.txt\r\n"
+	clip.Write(list)
+	copied = filePaths(list)
+	paste("image.png", "notes.txt", "more notes.txt")
+	if got := h.p.Read(h.m.Draft); got != "some words" {
+		t.Errorf("the draft became %q", got)
+	}
+	h.wait("its small picture", func() bool { _, ok := h.p.FindSemantics(ggui.RoleImage, "image.png"); return ok })
+	h.p.Settle(time.Second)
+	h.shot("pasted", desktop)
+
+	// One that cannot be read says so.
+	copied = []string{filepath.Join(dir, "gone.txt")}
+	h.p.Key("Ctrl+V")
+	h.wait("the note", func() bool { return strings.Contains(h.p.Read(h.m.SendErr), "gone.txt") })
+
+	// An edit takes no files, and no picture.
+	copied = filePaths(list)
+	h.p.Do(func(u ggui.UI) { h.m.EditLast(u) })
+	clip.WriteImage(shot.Bytes())
+	h.p.Key("Ctrl+V")
+	h.p.Frame()
+	if got := names(); len(got) != 3 {
+		t.Errorf("an edit carries %v", got)
+	}
+}
+
+func TestFilePaths(t *testing.T) {
+	got := filePaths("# a comment\r\nfile:///home/june/a%20b.png\r\nhttps://example.com/c.png\r\nfile://localhost/tmp/d.txt\ncopy\nfile://elsewhere/e.txt\n\n")
+	if want := []string{"/home/june/a b.png", "/tmp/d.txt"}; !slices.Equal(got, want) {
+		t.Errorf("files are %q, want %q", got, want)
 	}
 }

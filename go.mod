@@ -12,6 +12,7 @@ require (
 	github.com/ironpark/ggfx v0.20.0
 	github.com/ironpark/ggui v0.41.1-0.20261229145711-9bc690a680ed
 	github.com/ironpark/ggui/icons/lucide v0.0.0-20261226155927-a5f410ef643f
+	github.com/ironpark/ggwd v0.11.1
 	github.com/ironpark/keychain v0.1.1
 	github.com/twmb/murmur3 v1.1.8
 	golang.org/x/image v0.49.0
@@ -28,7 +29,6 @@ require (
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/gogpu/naga v0.22.12 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
-	github.com/ironpark/ggwd v0.11.1 // indirect
 	github.com/ironpark/svgx v0.5.2 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/molecule-man/go-brrr v1.2.0 // indirect
@@ -43,3 +43,5 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
+
+replace github.com/ironpark/ggui => github.com/abiriadev/ggui v0.17.2-0.20261229174010-ec298a38227d

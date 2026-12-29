@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggwd"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -1104,12 +1106,21 @@ func readUpload(path string) (backend.Upload, error) {
 // ChooseFiles asks for files with the system's dialog and attaches them.
 func (m *Model) ChooseFiles(u ggui.UI) {
 	dialogs := ggui.CurrentHost().Dialogs()
-	u.Async(struct{}{}, func(context.Context, struct{}) ([]backend.Upload, error) {
+	m.attachFiles(u, func() ([]string, error) {
 		paths, err := dialogs.OpenFiles(platform.FileDialog{Title: "Attach files"})
+		if errors.Is(err, platform.ErrCanceled) {
+			return nil, nil
+		}
+		return paths, err
+	})
+}
+
+// attachFiles attaches the files at the paths found, which it reads off
+// the UI thread.
+func (m *Model) attachFiles(u ggui.UI, find func() ([]string, error)) {
+	u.Async(struct{}{}, func(context.Context, struct{}) ([]backend.Upload, error) {
+		paths, err := find()
 		if err != nil {
-			if errors.Is(err, platform.ErrCanceled) {
-				return nil, nil
-			}
 			return nil, err
 		}
 		var out []backend.Upload
@@ -1130,9 +1141,49 @@ func (m *Model) ChooseFiles(u ggui.UI) {
 	})
 }
 
-// PasteImage attaches a picture pasted into the composer.
+// PasteImage attaches a picture pasted into the composer. An edit takes
+// no files.
 func (m *Model) PasteImage(u ggui.UI, png []byte) {
+	if u.Peek(m.Editing).ID.Valid() {
+		return
+	}
 	m.Attach(u, backend.Upload{Name: "image.png", Data: png})
+}
+
+// PasteFiles attaches the files on the clipboard, as a file manager
+// copies them, and reports whether there were any: a paste of them is not
+// one of their names.
+func (m *Model) PasteFiles(u ggui.UI) bool {
+	paths := clipboardFiles()
+	if len(paths) == 0 || u.Peek(m.Editing).ID.Valid() {
+		return false
+	}
+	m.attachFiles(u, func() ([]string, error) { return paths, nil })
+	return true
+}
+
+// clipboardFiles are the paths of the files the clipboard holds. Tests
+// replace it.
+var clipboardFiles = func() []string {
+	// GNOME's file managers name them in a type of their own as well.
+	data, _, err := ggwd.ClipboardData("text/uri-list", "x-special/gnome-copied-files")
+	if err != nil {
+		return nil
+	}
+	return filePaths(string(data))
+}
+
+// filePaths are the local files among the addresses in list, one to a
+// line.
+func filePaths(list string) []string {
+	var out []string
+	for line := range strings.Lines(list) {
+		at, err := url.Parse(strings.TrimSpace(line))
+		if err == nil && at.Scheme == "file" && (at.Host == "" || at.Host == "localhost") && at.Path != "" {
+			out = append(out, at.Path)
+		}
+	}
+	return out
 }
 
 // PinMessage pins a message to its channel, or takes it down again.
