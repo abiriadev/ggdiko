@@ -487,38 +487,6 @@ func (m *Model) permissionsDialog(u ggui.UI, channel backend.ID, now backend.Cha
 	})
 }
 
-// serverSettings is the dialog a server is run from, with the pages the
-// account has a use for.
-func (m *Model) serverSettings(u ggui.UI, guild backend.ID) {
-	g := m.guildNow(guild)
-	if !g.ID.Valid() {
-		return
-	}
-	var tabs []ui.TabEntry
-	page := func(label string, body ggui.Widget) {
-		tabs = append(tabs, ui.Tab(label, widget.Box(body).Height(440).Pad(12, 0, 0, 0)))
-	}
-	if g.May.Has(backend.MayManageServer) {
-		page("Overview", overviewPage(m, g))
-	}
-	if g.May.Has(backend.MayManageRoles) {
-		page("Roles", rolesPage(m, g))
-	}
-	if g.May.Has(backend.MayManageEmoji) {
-		page("Emoji", emojiPage(m, g.ID))
-	}
-	if g.May.Has(backend.MayManageServer) {
-		page("Invites", invitesPage(m, g.ID))
-	}
-	if g.May.Has(backend.MayBan) {
-		page("Bans", bansPage(m, g.ID))
-	}
-	if g.May.Has(backend.MaySeeAuditLog) {
-		page("Audit Log", auditPage(m, g.ID))
-	}
-	u.Present(ui.Dialog(g.Name, ui.Tabs(ggui.State(0), tabs...).Line()).Name("Server Settings").Width(640))
-}
-
 func overviewPage(m *Model, g backend.Guild) ggui.Widget {
 	name, saved := ggui.State(g.Name), ggui.State(g.Name)
 	save := func(u ggui.UI) {

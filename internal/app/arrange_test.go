@@ -187,8 +187,7 @@ func TestEmojiPage(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	openSettingsOf(h)
-	tab, _ := h.p.FindRole(ggui.RoleTab, "Emoji") // the composer has a button of that name
-	h.p.Click(ggui.Pt(tab.Rect.Origin.X+tab.Rect.Size.W/2, tab.Rect.Origin.Y+tab.Rect.Size.H/2))
+	h.page("Emoji") // the composer has a button of that name
 	h.see("There are no emoji.")
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{pictureFile(t, "tea cup!.png", 300, 200)}})
 	h.p.Tap("Upload Emoji")
@@ -214,7 +213,7 @@ func TestEmojiPage(t *testing.T) {
 func TestAuditPage(t *testing.T) {
 	h := ready(t, desktop)
 	openSettingsOf(h)
-	h.p.Tap("Audit Log")
+	h.page("Audit Log")
 	h.see("June changed the channel #general")
 	h.see("Topic: none -> Anything goes")
 	h.see("Reason: Advertising")
@@ -230,7 +229,7 @@ func TestAuditPage(t *testing.T) {
 	h.s.SetAuditLog(fake.DemoGuild, many...)
 	h.s.SendErr = errors.New("not now")
 	openSettingsOf(h)
-	h.p.Tap("Audit Log")
+	h.page("Audit Log")
 	h.see("Not now.")
 	h.s.SendErr = nil
 	h.p.Tap("Retry")

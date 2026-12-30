@@ -155,6 +155,13 @@ func openSettingsOf(h *harness) {
 	h.named("Server name")
 }
 
+// page shows a page of the open window of settings: those far down its
+// list are out of sight.
+func (h *harness) page(name string) {
+	h.t.Helper()
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.settingsAt, name) })
+}
+
 func TestRenameServer(t *testing.T) {
 	h := ready(t, desktop)
 	openSettingsOf(h)
@@ -218,7 +225,7 @@ func TestInvitesAndBans(t *testing.T) {
 	h.p.Tap("Revoke")
 	h.gone("Revoke tea-for-two")
 	h.named("Revoke open-door")
-	h.p.Tap("Bans")
+	h.page("Bans")
 	h.see("Advertising")
 	h.shot("manage-bans", desktop)
 	h.p.Tap("Unban Spam Bot")
