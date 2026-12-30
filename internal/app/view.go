@@ -311,11 +311,13 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 	if mem.Activity != "" {
 		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
 	}
-	return ui.ButtonWith(widget.Row(
-		withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Bg),
-		widget.Expanded(widget.Column(text...).Stretch()),
-	).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, mem.User) }).
-		Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of " + mem.User.Name)
+	return profilePopup(m, mem.User, widget.PopupLeft, func(open ggui.Action) ggui.Widget {
+		return ui.ButtonWith(widget.Row(
+			withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Bg),
+			widget.Expanded(widget.Column(text...).Stretch()),
+		).Gap(12).Align(widget.AlignCenter), open).
+			Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of " + mem.User.Name)
+	})
 }
 
 // withStatus puts a status dot on the corner of an account's picture,

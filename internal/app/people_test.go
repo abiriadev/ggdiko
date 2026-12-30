@@ -99,3 +99,30 @@ func TestBlockedMessagesAreHidden(t *testing.T) {
 	h.p.Tap("Show blocked message")
 	h.see("hello from marlow_k (Maple Lodge)")
 }
+
+// A member's row opens the small card beside it; its name there opens the
+// whole profile, and its field writes to the account.
+func TestProfilePopout(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoDev)
+	h.p.Tap("Profile of Marlow")
+	h.named("Message @Marlow")
+	h.see("tea club")
+	h.shot("profile-popout", desktop)
+	h.p.Tap("Message @Marlow")
+	h.p.Text("hello there")
+	h.p.Key("enter")
+	h.wait("the conversation", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDMFriend })
+	h.see("hello there")
+}
+
+func TestProfileTabs(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.named("1 Mutual Friend")
+	h.p.Tap("1 Mutual Friend")
+	h.named("Mutual friend Rowan")
+	h.shot("profile-friends", desktop)
+	h.p.Tap("More about Marlow")
+	h.see("Block")
+}

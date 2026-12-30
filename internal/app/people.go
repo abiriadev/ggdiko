@@ -10,6 +10,7 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -271,11 +272,11 @@ type profileState struct {
 
 // The sizes of a profile, as Discord's own window of one is measured.
 const (
-	profileWidth  = 962
-	profileCard   = 400
-	profileBanner = 140
-	profileFace   = 120
-	profileRing   = 9
+	profileWidth        = 962
+	profileCard         = 400
+	profileBannerHeight = 140
+	profileFace120      = 120
+	profileRing         = 9
 )
 
 // ShowProfile opens the profile of an account, as the shown server knows
@@ -356,20 +357,10 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		self := p.User.ID == m.self
 		loaded := !st.loading && st.err == ""
 
-		// The picture stands half over the banner, ringed in the card's
-		// ground, with whether the account is around at its foot.
-		face := ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-			pic := widget.Box(picture(backend.MovingFace(p.User.AvatarURL), p.User.Name, profileFace, profileFace/2)).
-				Pad(profileRing).Radius(profileFace/2 + profileRing).Fill(theme.Card)
-			mem, ok := memberNow(l, p.User.ID)
-			if !ok {
-				return pic
-			}
-			dot := widget.Box(widget.EmptyBox().Size(20, 20).Radius(10).Fill(statusColor(mem.Status))).Pad(6).Radius(16).Fill(theme.Card)
-			return widget.Stack(pic).Over(widget.Align(widget.Padding(dot, 0, 6, 6, 0)).Right().Bottom())
-		})
+		// The picture stands half over the banner.
+		face := profileFace(m, st, profileFace120, profileRing, 20)
 		head := widget.Stack(widget.Column(
-			widget.EmptyBox().Height(profileBanner).Fill(bannerColor(p.User.ID)),
+			profileBanner(p, profileBannerHeight),
 			widget.EmptyBox().Height(76),
 		).Stretch()).Over(widget.Align(widget.Padding(face, 80-profileRing, 0, 0, 32-profileRing)).Left().Top())
 
@@ -383,12 +374,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				authorTag(p.User),
 			).Gap(8).Align(widget.AlignCenter),
 			widget.Text(handle).Size(14).NoWrap().Ellipsis(),
-			ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-				if mem, ok := memberNow(l, p.User.ID); ok && mem.Activity != "" {
-					return widget.Padding(widget.Text(mem.Activity).Size(14).Color(theme.MutedFg), 6, 0, 0, 0)
-				}
-				return ggui.Empty()
-			}),
+			profileDoing(m, st),
 		).Stretch()}
 		switch {
 		case st.loading:
@@ -478,17 +464,41 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 						widget.Expanded(widget.Text(name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
 					).Gap(12).Align(widget.AlignCenter))
 				}
-				switch p.MutualFriends {
-				case 0:
-				case 1:
-					rows = append(rows, widget.Text("1 friend in common").Size(14).Color(theme.MutedFg))
-				default:
-					rows = append(rows, widget.Text(strconv.Itoa(p.MutualFriends)+" friends in common").Size(14).Color(theme.MutedFg))
-				}
 				if len(rows) == 0 {
 					return widget.Text("No servers in common").Size(14).Color(theme.MutedFg)
 				}
 				return widget.Column(rows...).Gap(12).Stretch()
+			})
+			friends := "No Mutual Friends"
+			switch n := p.MutualFriends; n {
+			case 0:
+			case 1:
+				friends = "1 Mutual Friend"
+			default:
+				friends = strconv.Itoa(n) + " Mutual Friends"
+			}
+			tabs = append(tabs, friends)
+			panes = append(panes, func() ggui.Widget {
+				if len(p.Friends) == 0 {
+					if p.MutualFriends > 0 {
+						return widget.Text("Discord did not name them.").Size(14).Color(theme.MutedFg)
+					}
+					return widget.Text("No friends in common").Size(14).Color(theme.MutedFg)
+				}
+				rows := make([]ggui.Widget, len(p.Friends))
+				for i, f := range p.Friends {
+					rows[i] = ui.ButtonWith(widget.Row(
+						picture(f.AvatarURL, f.Name, 40, 20),
+						widget.Expanded(widget.Column(
+							widget.Text(f.Name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+							widget.Text(f.Username).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis(),
+						).Stretch()),
+					).Gap(12).Align(widget.AlignCenter), func(ggui.UI) {
+						dismiss()
+						m.port.Post(func(u ggui.UI) { m.ShowProfile(u, f) })
+					}).Variant(rowQuiet).Start().Pad(6, 8).Radius(8).Name("Mutual friend " + f.Name)
+				}
+				return widget.Column(rows...).Gap(2).Stretch()
 			})
 		}
 		heads := make([]ggui.Widget, len(tabs))
@@ -538,10 +548,14 @@ var (
 )
 
 // profileActions are the buttons of a profile, by what the account is to
-// this one.
+// this one: to write to it, what there is to do about being friends, and
+// the rest under a menu, as Discord has them.
 func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func(), moderate ggui.Widget) ggui.Widget {
-	set := func(label string, to backend.Relation) ggui.Widget {
-		return ui.Button(label, func(u ggui.UI) { m.SetRelation(u, who.ID, to) }).Secondary()
+	set := func(to backend.Relation) ggui.Action {
+		return func(u ggui.UI) { m.SetRelation(u, who.ID, to) }
+	}
+	icon := func(name string, glyph *icons.Widget, act ggui.Action) ggui.Widget {
+		return ui.Tooltip(ui.ButtonWith(glyph.Size(16), act).Secondary().Size(ui.ButtonIcon).Name(name), name)
 	}
 	var buttons []ggui.Widget
 	if r != backend.RelationBlocked {
@@ -552,27 +566,183 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 			m.MessageUser(u, who.ID)
 		}).Name("Message "+who.Name))
 	}
+	var more []ui.MenuEntry
 	switch r {
 	case backend.RelationNone:
 		if !who.Bot {
-			buttons = append(buttons, set("Add Friend", backend.RelationFriend))
+			buttons = append(buttons, icon("Add Friend", lucide.UserPlus.Icon(), set(backend.RelationFriend)))
 		}
 	case backend.RelationFriend:
-		buttons = append(buttons, ui.Button("Remove Friend", func(u ggui.UI) { m.confirmUnfriend(u, who) }).Secondary())
+		more = append(more, ui.MenuItem("Remove Friend", func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.confirmUnfriend(u, who) })
+		}).Leading(lucide.UserMinus.Icon().Size(16)))
 	case backend.RelationIncoming:
-		buttons = append(buttons, set("Accept Request", backend.RelationFriend))
+		buttons = append(buttons, icon("Accept Friend Request", lucide.UserCheck.Icon(), set(backend.RelationFriend)))
 	case backend.RelationOutgoing:
-		buttons = append(buttons, set("Cancel Request", backend.RelationNone))
+		buttons = append(buttons, icon("Cancel Friend Request", lucide.UserX.Icon(), set(backend.RelationNone)))
 	}
 	if r == backend.RelationBlocked {
-		buttons = append(buttons, set("Unblock", backend.RelationNone))
+		more = append(more, ui.MenuItem("Unblock", set(backend.RelationNone)).Leading(lucide.Ban.Icon().Size(16)))
 	} else {
-		buttons = append(buttons, ui.Button("Block", func(u ggui.UI) { m.confirmBlock(u, who) }).Secondary())
+		more = append(more, ui.MenuItem("Block", func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.confirmBlock(u, who) })
+		}).Destructive().Leading(lucide.Ban.Icon().Size(16)))
 	}
+	buttons = append(buttons, ui.Tooltip(ui.MenuWith(lucide.Ellipsis.Icon().Size(16), more...).Name("More about "+who.Name), "More"))
 	if moderate != nil {
 		buttons = append(buttons, moderate)
 	}
 	return widget.Wrap(buttons...).Gap(8)
+}
+
+// profileBanner is what is across the top of a profile: its banner, else
+// its color, else the color of the stock avatar Discord gives it.
+func profileBanner(p backend.Profile, height float64) ggui.Widget {
+	fill := bannerColor(p.User.ID)
+	if p.Accent != 0 {
+		fill = rgb(p.Accent & 0xffffff)
+	}
+	ground := widget.EmptyBox().Height(height).Fill(fill)
+	if p.Banner == "" {
+		return ground
+	}
+	return widget.Stack(ground).Over(widget.AsyncImage(p.Banner).Loader(loadImage).Fit(ggui.FitCover).Alt("Banner of " + p.User.Name))
+}
+
+// profileFace is a profile's picture, ringed in the card's ground, with
+// whether the account is around at its foot: as the profile says once it
+// is here, and as the shown channel's members have it until then.
+func profileFace(m *Model, st profileState, size, ring, dot float64) ggui.Widget {
+	p := st.profile
+	return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
+		pic := widget.Box(picture(backend.MovingFace(p.User.AvatarURL), p.User.Name, size, size/2)).
+			Pad(ring).Radius(size/2 + ring).Fill(theme.Card)
+		status, known := p.Status, !st.loading && st.err == ""
+		if mem, ok := memberNow(l, p.User.ID); ok && !known {
+			status, known = mem.Status, true
+		}
+		if !known {
+			return pic
+		}
+		mark := widget.Box(widget.EmptyBox().Size(dot, dot).Radius(dot / 2).Fill(statusColor(status))).
+			Pad(ring * 2 / 3).Radius(dot).Fill(theme.Card)
+		return widget.Stack(pic).Over(widget.Align(widget.Padding(mark, 0, ring*2/3, ring*2/3, 0)).Right().Bottom())
+	})
+}
+
+// profileDoing is what a profile's account is doing, as one line.
+func profileDoing(m *Model, st profileState) ggui.Widget {
+	return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
+		doing := st.profile.Activity
+		if mem, ok := memberNow(l, st.profile.User.ID); ok && doing == "" {
+			doing = mem.Activity
+		}
+		if doing == "" {
+			return ggui.Empty()
+		}
+		return widget.Padding(widget.Text(doing).Size(14).Color(theme.MutedFg), 6, 0, 0, 0)
+	})
+}
+
+// The sizes of the small card of an account that opens beside its name,
+// as Discord's is measured.
+const (
+	popoutWidth  = 300
+	popoutBanner = 105
+	popoutFace   = 80
+	popoutRing   = 6
+)
+
+// profilePopup makes anchor open the small card of an account beside it.
+// anchor is given what opens the card.
+func profilePopup(m *Model, who backend.User, side widget.PopupSide, anchor func(open ggui.Action) ggui.Widget) ggui.Widget {
+	open := ggui.State(false)
+	card := ggui.If(open, func() ggui.Widget { return profilePopout(m, who, ggui.SetTo(open, false)) })
+	return widget.Popup(anchor(ggui.SetTo(open, true)), card).BindOpen(open).Side(side).Gap(8)
+}
+
+// profilePopout is the small card of an account: who it is, its roles,
+// and a field to write to it. Its picture and its name open the whole
+// profile.
+func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
+	state := ggui.State(profileState{loading: true, profile: backend.Profile{User: who}}).
+		WithEqual(func(a, b profileState) bool { return false })
+	note, draft := ggui.State(""), ggui.State("")
+	if s := m.session; s != nil {
+		m.port.Post(func(u ggui.UI) { m.loadProfile(s, u.Peek(m.Guild), who, state, note) })
+	}
+	whole := func(u ggui.UI) {
+		shut(u)
+		m.port.Post(func(u ggui.UI) { m.ShowProfile(u, who) })
+	}
+	opens := func(w ggui.Widget) ggui.Widget {
+		return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(whole)
+	}
+	return ggui.View(state, func(st profileState) ggui.Widget {
+		p := st.profile
+		head := widget.Stack(widget.Column(
+			profileBanner(p, popoutBanner),
+			widget.EmptyBox().Height(36),
+		).Stretch()).Over(widget.Align(widget.Padding(
+			opens(profileFace(m, st, popoutFace, popoutRing, 14)), 61-popoutRing, 0, 0, 16-popoutRing,
+		)).Left().Top())
+		handle := p.User.Username
+		if p.Pronouns != "" {
+			handle += "  \u2022  " + p.Pronouns
+		}
+		parts := []ggui.Widget{widget.Column(
+			widget.Row(
+				widget.Flexible(opens(widget.Text(p.User.Name).Size(20).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())),
+				authorTag(p.User),
+			).Gap(8).Align(widget.AlignCenter),
+			widget.Text(handle).Size(14).NoWrap().Ellipsis(),
+			profileDoing(m, st),
+		).Stretch()}
+		if st.loading {
+			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
+		}
+		if len(p.Roles) > 0 {
+			chips := make([]ggui.Widget, len(p.Roles))
+			for i, r := range p.Roles {
+				chips[i] = roleChip(r)
+			}
+			parts = append(parts, widget.Wrap(chips...).Gap(4))
+		}
+		if p.User.ID != m.self && !p.User.Bot {
+			parts = append(parts, ui.TextField(draft).Name("Message @"+p.User.Name).Placeholder("Message @"+p.User.Name).
+				OnSubmit(func(text string) {
+					if text = strings.TrimSpace(text); text == "" {
+						return
+					}
+					m.port.Post(func(u ggui.UI) {
+						shut(u)
+						m.sendTo(p.User.ID, text)
+					})
+				}))
+		}
+		return widget.Box(widget.Column(
+			head,
+			widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 4, 16, 12, 16),
+		).Stretch()).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border)
+	})
+}
+
+// sendTo writes to an account in its direct messages, and shows them.
+func (m *Model) sendTo(who backend.ID, text string) {
+	var channel backend.ID
+	m.do("The message was not sent", func(ctx context.Context, s backend.Session) error {
+		c, err := s.OpenDM(ctx, who)
+		if err != nil {
+			return err
+		}
+		channel = c
+		_, err = s.Send(ctx, c, backend.Outgoing{Content: text})
+		return err
+	}, func(u ggui.UI) {
+		m.lastChannel[backend.Home] = channel
+		u.Set(m.Page, PageChat)
+		m.showGuild(u, backend.Home)
+	})
 }
 
 // roleDot is a role's color, or gray for none.
@@ -593,7 +763,9 @@ func roleChip(r backend.Role) ggui.Widget {
 
 // opensProfile makes a tap on w open an account's profile.
 func opensProfile(m *Model, who backend.User, w ggui.Widget) ggui.Widget {
-	return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.ShowProfile(u, who) })
+	return profilePopup(m, who, widget.PopupRight, func(open ggui.Action) ggui.Widget {
+		return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(open)
+	})
 }
 
 // hiddenRow stands for a message of a blocked account until the reader
