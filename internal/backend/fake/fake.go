@@ -32,6 +32,8 @@ type Session struct {
 	contacts     []backend.Contact
 	saved        []backend.Saved
 	scheduled    []backend.Scheduled
+	onboarding   map[backend.ID]backend.Onboarding // by guild
+	guides       map[backend.ID]backend.Guide      // by guild
 	profiles     map[backend.ID]backend.Profile
 	threads      map[backend.ID]backend.Thread
 	tags         map[backend.ID][]backend.Tag // by forum
@@ -865,4 +867,64 @@ func (s *Session) Unschedule(ctx context.Context, id backend.ID) error {
 	}
 	s.scheduled = slices.DeleteFunc(s.scheduled, func(o backend.Scheduled) bool { return o.ID == id })
 	return nil
+}
+
+// SetOnboardingOf gives a guild its questions, and SetGuide its guide.
+func (s *Session) SetOnboardingOf(guild backend.ID, o backend.Onboarding) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.onboarding == nil {
+		s.onboarding = map[backend.ID]backend.Onboarding{}
+	}
+	s.onboarding[guild] = o
+}
+
+func (s *Session) SetGuide(guild backend.ID, g backend.Guide) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.guides == nil {
+		s.guides = map[backend.ID]backend.Guide{}
+	}
+	s.guides[guild] = g
+}
+
+func (s *Session) Onboarding(ctx context.Context, guild backend.ID) (backend.Onboarding, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Onboarding{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return backend.Onboarding{}, s.SendErr
+	}
+	o := s.onboarding[guild]
+	o.Chosen = slices.Clone(o.Chosen)
+	return o, nil
+}
+
+func (s *Session) SetOnboarding(ctx context.Context, guild backend.ID, _ backend.Onboarding, chosen []backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return s.SendErr
+	}
+	o := s.onboarding[guild]
+	o.Chosen = slices.Clone(chosen)
+	s.onboarding[guild] = o
+	return nil
+}
+
+func (s *Session) Guide(ctx context.Context, guild backend.ID) (backend.Guide, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Guide{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return backend.Guide{}, s.SendErr
+	}
+	return s.guides[guild], nil
 }

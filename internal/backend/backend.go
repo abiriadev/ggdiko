@@ -140,6 +140,9 @@ type Guild struct {
 	IconURL string
 	// BannerURL is the picture over the server's channels, if it has one.
 	BannerURL string
+	// Community is true for a server with Discord's "Channels & Roles",
+	// and Guided for one with a guide for those new to it.
+	Community, Guided bool
 	// Folder is the one it is kept in. The servers of a folder follow one
 	// another.
 	Folder Folder
@@ -739,6 +742,12 @@ type Session interface {
 	Saved(ctx context.Context) ([]Saved, error)
 	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
 	Unsave(ctx context.Context, channel, message ID) error
+	// Onboarding is what a server asks to give out channels and roles,
+	// with what the account chose; SetOnboarding chooses again. Guide is
+	// its guide for those new to it.
+	Onboarding(ctx context.Context, guild ID) (Onboarding, error)
+	SetOnboarding(ctx context.Context, guild ID, o Onboarding, chosen []ID) error
+	Guide(ctx context.Context, guild ID) (Guide, error)
 	// Schedule has Discord send a message to a channel later, Scheduled
 	// are the ones waiting to be sent, and Unschedule gives one up.
 	Schedule(ctx context.Context, channel ID, content string, at time.Time) (Scheduled, error)

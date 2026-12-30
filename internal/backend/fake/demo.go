@@ -40,7 +40,30 @@ const (
 // with the day they are taken.
 func Demo(at time.Time) *Session {
 	s := New(DemoMe)
-	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", BannerURL: "demo:forest", May: backend.MayAll},
+	s.SetOnboardingOf(DemoGuild, backend.Onboarding{
+		Prompts: []backend.Prompt{
+			{ID: 7001, Title: "What do you drink?", Options: []backend.PromptOption{
+				{ID: 7101, Title: "Green tea", Description: "Opens the tea room", Emoji: backend.Emoji{Name: "\U0001F375"}},
+				{ID: 7102, Title: "Coffee", Description: "We will not judge", Emoji: backend.Emoji{Name: "\u2615"}},
+				{ID: 7103, Title: "Water", Description: "Sensible"},
+			}},
+			{ID: 7002, Title: "Where do you write Go?", Single: true, Options: []backend.PromptOption{
+				{ID: 7201, Title: "Linux"}, {ID: 7202, Title: "macOS"}, {ID: 7203, Title: "Windows"},
+			}},
+		},
+		Chosen: []backend.ID{7101},
+	})
+	s.SetGuide(DemoGuild, backend.Guide{
+		Welcome: "Welcome to the lodge. Put the kettle on and say hello.", WelcomeBy: DemoFriend,
+		Actions: []backend.GuideAction{
+			{ChannelID: DemoGeneral, Title: "Say hello", Emoji: backend.Emoji{Name: "\U0001F44B"}, Done: true},
+			{ChannelID: DemoRandom, Title: "Share something odd", Emoji: backend.Emoji{Name: "\U0001F4AC"}},
+		},
+		Resources: []backend.GuideResource{
+			{ChannelID: DemoNews, Title: "Read the announcements", Description: "What changed, and when"},
+		},
+	})
+	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", BannerURL: "demo:forest", Community: true, Guided: true, May: backend.MayAll},
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true},
