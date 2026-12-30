@@ -166,6 +166,9 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 	open := func(u ggui.UI) { m.openChannel(u, c) }
 	name := widget.Expanded(widget.Text(c.Name).Size(textSize).NoWrap().Ellipsis())
 
+	menu := func(row ggui.Widget) ggui.Widget {
+		return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.channelEntries(c) })
+	}
 	if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
 		// A conversation is a taller row, with a face.
 		face := picture(c.IconURL, c.Name, 32, 16)
@@ -176,7 +179,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 		if c.Unread {
 			parts = append(parts, unreadMark(c))
 		}
-		return listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(12).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8)
+		return menu(listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(12).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8))
 	}
 
 	var icon ggui.Widget = channelIcon(c.Kind).Size(20)
@@ -196,7 +199,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}
-	var out ggui.Widget = row
+	out := menu(row)
 	if c.CanManage && c.Mentions == 0 && !c.Muted {
 		// The way to its settings shows while the pointer is over the row.
 		hover := ggui.State(false)
@@ -205,7 +208,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 				Ghost().Size(ui.ButtonIconExtraSmall).Name("Edit " + c.Name)
 		})
 		out = widget.Within(
-			widget.Stack(row).Over(widget.Align(gear).Right(), ggui.EdgeInsets{Right: 6}),
+			widget.Stack(out).Over(widget.Align(gear).Right(), ggui.EdgeInsets{Right: 6}),
 		).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	}
 	if c.Unread && c.Mentions == 0 {
@@ -214,4 +217,60 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 		out = widget.Stack(out).Over(widget.Align(mark).Left(), ggui.EdgeInsets{Left: -8})
 	}
 	return out
+}
+
+// MarkAllRead marks channels read up to their latest messages.
+func (m *Model) MarkAllRead(u ggui.UI, channels ...backend.ID) {
+	if m.session == nil {
+		return
+	}
+	if slices.Contains(channels, m.heldUnread) {
+		m.heldUnread = 0
+	}
+	m.session.MarkAllRead(channels)
+	if slices.Contains(channels, u.Peek(m.Channel)) {
+		u.Set(m.Fresh, 0)
+	}
+}
+
+// channelEntries are what the menu of a channel in the list offers, in
+// the order of Discord's.
+func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
+	direct := c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM
+	guild := c.GuildID
+	if direct {
+		guild = backend.Home
+	}
+	copies := func(text string) ggui.Action { return func(ggui.UI) { ggui.CurrentClipboard().Write(text) } }
+	entries := []ui.MenuEntry{
+		ui.MenuItem("Mark As Read", func(u ggui.UI) { m.MarkAllRead(u, c.ID) }).Disabled(!c.Unread).Leading(lucide.CheckCheck.Icon().Size(16)),
+		ui.MenuSeparator(),
+	}
+	if c.CanInvite {
+		entries = append(entries, ui.MenuItem("Invite to Channel", func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.inviteDialog(u, c) })
+		}).Leading(lucide.UserPlus.Icon().Size(16)))
+	}
+	if !direct {
+		where := "https://discord.com/channels/" + guild.String() + "/" + c.ID.String()
+		entries = append(entries, ui.MenuItem("Copy Link", copies(where)).Leading(lucide.Link.Icon().Size(16)), ui.MenuSeparator())
+	}
+	if c.Kind != backend.KindThread {
+		what := "Channel"
+		if direct {
+			what = "Conversation"
+		}
+		entries = append(entries, muteEntries(what, c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })...)
+		if !direct {
+			entries = append(entries, ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...).
+				Leading(lucide.BellRing.Icon().Size(16)))
+		}
+	}
+	if c.CanManage && !direct {
+		entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Edit Channel", func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) })
+		}).Leading(lucide.Settings.Icon().Size(16)))
+	}
+	return append(entries, ui.MenuSeparator(),
+		ui.MenuItem("Copy Channel ID", copies(c.ID.String())).Leading(lucide.IdCard.Icon().Size(16)))
 }

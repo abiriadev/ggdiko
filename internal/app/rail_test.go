@@ -59,3 +59,33 @@ func TestMuting(t *testing.T) {
 	h.s.Receive(fake.DemoLongLounge, backend.Message{Author: fake.DemoFriend, Content: "x", MentionsMe: true})
 	h.wait("the mark for a mention", unread)
 }
+
+func TestChannelMenu(t *testing.T) {
+	h := ready(t, desktop)
+	unread := func(id backend.ID) bool {
+		for _, c := range h.p.Read(h.m.Channels) {
+			if c.ID == id {
+				return c.Unread
+			}
+		}
+		return false
+	}
+	h.wait("the unread channel", func() bool { return unread(fake.DemoRandom) })
+	row, _ := h.p.Find("random")
+	h.p.ClickButton(row.Center(), ggui.MouseButtonRight)
+	h.see("Copy Channel ID")
+	h.see("Notification Settings")
+	h.shot("channel-menu", desktop)
+	h.p.Tap("Mark As Read")
+	h.wait("the channel to be read", func() bool { return !unread(fake.DemoRandom) })
+	h.p.ClickButton(row.Center(), ggui.MouseButtonRight)
+	h.p.Tap("Copy Link")
+	h.wait("the link", func() bool {
+		return ggui.CurrentClipboard().Read() == "https://discord.com/channels/"+fake.DemoGuild.String()+"/"+fake.DemoRandom.String()
+	})
+	// A server's menu.
+	server, _ := h.p.Find("한글 서버")
+	h.p.ClickButton(server.Center(), ggui.MouseButtonRight)
+	h.see("Copy Server ID")
+	h.shot("server-menu", desktop)
+}

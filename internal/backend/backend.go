@@ -700,6 +700,8 @@ type Session interface {
 	// MarkRead records that the account has read a channel up to a
 	// message. It does not block: Discord is told in the background.
 	MarkRead(channel, message ID)
+	// MarkAllRead marks channels read up to their latest messages.
+	MarkAllRead(channels []ID)
 	// MarkUnread makes a message, and those after it, unread again.
 	MarkUnread(ctx context.Context, channel, message ID) error
 	// SetNotify sets which messages the account is told of: those of a

@@ -323,6 +323,16 @@ func (s *Session) MarkRead(channel, message backend.ID) {
 	s.state.ReadState.MarkRead(discord.ChannelID(channel), discord.MessageID(message))
 }
 
+func (s *Session) MarkAllRead(channels []backend.ID) {
+	for _, id := range channels {
+		c, err := s.state.Cabinet.Channel(discord.ChannelID(id))
+		if err != nil || !c.LastMessageID.IsValid() {
+			continue
+		}
+		s.state.ReadState.MarkRead(c.ID, c.LastMessageID)
+	}
+}
+
 // shownTypes are the channel types the client lists.
 var shownTypes = []discord.ChannelType{
 	discord.GuildText, discord.GuildCategory, discord.GuildVoice,

@@ -93,6 +93,9 @@ func (m *Model) SetNotify(_ ggui.UI, guild, channel backend.ID, n backend.Notify
 // notifyEntries are the choices of what to be told of, for a channel
 // when it is given and else for the server.
 func notifyEntries(m *Model, guild, channel backend.ID, now backend.Notify) []ui.MenuEntry {
+	if !channel.Valid() && now == backend.NotifyDefault {
+		now = backend.NotifyAll
+	}
 	at := ggui.Bind(func(ggui.Read) backend.Notify { return now }, func(u ggui.UI, n backend.Notify) { m.SetNotify(u, guild, channel, n) })
 	levels := []backend.Notify{backend.NotifyAll, backend.NotifyMentions, backend.NotifyNothing}
 	if channel.Valid() && guild != backend.Home {
@@ -206,9 +209,31 @@ func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 	return widget.Row(
 		pillFor(m, selected, g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
-			entries := append(m.inviteEntries(g.ID), m.manageEntries(g)...)
-			return append(entries,
+			// In the order of Discord's menu.
+			entries := []ui.MenuEntry{
+				ui.MenuItem("Mark As Read", func(u ggui.UI) {
+					if m.session == nil {
+						return
+					}
+					var ids []backend.ID
+					for _, c := range m.session.Channels(g.ID) {
+						ids = append(ids, c.ID)
+					}
+					m.MarkAllRead(u, ids...)
+				}).Disabled(!g.Unread).Leading(lucide.CheckCheck.Icon().Size(16)),
+				ui.MenuSeparator(),
+			}
+			entries = append(entries, m.inviteEntries(g.ID)...)
+			entries = append(entries,
 				muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
+			entries = append(entries, ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...).
+				Leading(lucide.BellRing.Icon().Size(16)))
+			if more := m.manageEntries(g); len(more) > 0 {
+				entries = append(append(entries, ui.MenuSeparator()), more...)
+			}
+			return append(entries, ui.MenuSeparator(), ui.MenuItem("Copy Server ID", func(ggui.UI) {
+				ggui.CurrentClipboard().Write(g.ID.String())
+			}).Leading(lucide.IdCard.Icon().Size(16)))
 		}),
 	)
 }

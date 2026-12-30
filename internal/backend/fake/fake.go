@@ -160,6 +160,18 @@ func (s *Session) MarkRead(channel, message backend.ID) {
 	}
 }
 
+func (s *Session) MarkAllRead(channels []backend.ID) {
+	for _, id := range channels {
+		s.mu.Lock()
+		var last backend.ID
+		if msgs := s.messages[id]; len(msgs) > 0 {
+			last = msgs[len(msgs)-1].ID
+		}
+		s.mu.Unlock()
+		s.MarkRead(id, last)
+	}
+}
+
 // Receive adds a message to a channel as one arriving from someone else
 // and returns it as stored.
 func (s *Session) Receive(channel backend.ID, m backend.Message) backend.Message {
