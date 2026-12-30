@@ -53,7 +53,7 @@ func (s *Session) SetBans(guild backend.ID, list ...backend.Ban) {
 
 // manage does work under the lock, unless SendErr is set, and then tells
 // that the guilds changed.
-func (s *Session) manage(ctx context.Context, work func() error) error {
+func (s *Session) manage(ctx context.Context, work func() error, also ...backend.Event) error {
 	if err := s.wait(ctx); err != nil {
 		return err
 	}
@@ -65,6 +65,9 @@ func (s *Session) manage(ctx context.Context, work func() error) error {
 	s.mu.Unlock()
 	if err == nil {
 		s.emit(backend.GuildsChanged{})
+		for _, ev := range also {
+			s.emit(ev)
+		}
 	}
 	return err
 }

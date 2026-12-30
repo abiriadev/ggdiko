@@ -732,6 +732,7 @@ var ErrBadToken = errors.New("discord refused the token")
 type Session interface {
 	Manager
 	Admin
+	Dresser
 	Caller
 	// Me is the account signed in.
 	Me() User

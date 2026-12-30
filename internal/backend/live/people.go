@@ -155,8 +155,10 @@ type profileAnswer struct {
 		TimedOut *time.Time `json:"communication_disabled_until"`
 	} `json:"guild_member"`
 	MemberProfile struct {
-		Bio      string `json:"bio"`
-		Pronouns string `json:"pronouns"`
+		Bio      string       `json:"bio"`
+		Pronouns string       `json:"pronouns"`
+		Banner   discord.Hash `json:"banner"`
+		Theme    []uint32     `json:"theme_colors"`
 	} `json:"guild_member_profile"`
 	MutualGuilds []struct {
 		ID discord.GuildID `json:"id"`
@@ -195,8 +197,14 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	case ans.UserProfile.Accent != nil:
 		out.Accent = *ans.UserProfile.Accent&0xffffff | 1<<24
 	}
-	if t := ans.UserProfile.Theme; len(t) >= 2 {
-		out.Theme = [2]uint32{t[0]&0xffffff | 1<<24, t[1]&0xffffff | 1<<24}
+	out.Theme = themeOf(ans.UserProfile.Theme)
+	// What a server has of its own goes before what the account has
+	// everywhere.
+	if hash := ans.MemberProfile.Banner; hash != "" && guild.Valid() {
+		out.Banner = cdn + "guilds/" + guild.String() + "/users/" + ans.User.ID.String() + "/banners/" + string(hash) + ".png?size=480"
+	}
+	if t := themeOf(ans.MemberProfile.Theme); t != [2]uint32{} {
+		out.Theme, out.Accent = t, t[0]
 	}
 	for _, b := range ans.Badges {
 		out.Badges = append(out.Badges, backend.Badge{Name: b.Description, IconURL: cdn + "badge-icons/" + b.Icon + ".png"})

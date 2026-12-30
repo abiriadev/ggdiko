@@ -1,0 +1,114 @@
+package fake
+
+import (
+	"context"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// dress is how the account looks: everywhere under Home, and in servers.
+type dress struct {
+	profiles map[backend.ID]backend.OwnProfile
+	bought   []backend.Collectible
+}
+
+// SetCollectibles gives the account things to wear.
+func (s *Session) SetCollectibles(list ...backend.Collectible) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dress.bought = list
+}
+
+// ownProfile is the account's profile somewhere. The lock is held.
+func (s *Session) ownProfile(guild backend.ID) backend.OwnProfile {
+	if p, ok := s.dress.profiles[guild]; ok {
+		return p
+	}
+	if guild.Valid() {
+		return backend.OwnProfile{}
+	}
+	return backend.OwnProfile{Name: s.me.Name, AvatarURL: s.me.AvatarURL, Pronouns: "she/her", Bio: "Keeps the lodge."}
+}
+
+func (s *Session) OwnProfile(ctx context.Context, guild backend.ID) (backend.OwnProfile, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.OwnProfile{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ownProfile(guild), s.SendErr
+}
+
+func (s *Session) EditProfile(ctx context.Context, guild backend.ID, e backend.ProfileEdit) error {
+	return s.manage(ctx, func() error {
+		p := s.ownProfile(guild)
+		text := func(to *string, from *string) {
+			if from != nil {
+				*to = *from
+			}
+		}
+		text(&p.Name, e.Name)
+		text(&p.Pronouns, e.Pronouns)
+		text(&p.Bio, e.Bio)
+		picture := func(to *string, from *[]byte, demo string) {
+			if from == nil {
+				return
+			}
+			*to = ""
+			if len(*from) > 0 {
+				*to = demo
+			}
+		}
+		picture(&p.AvatarURL, e.Avatar, "demo:ocean")
+		picture(&p.BannerURL, e.Banner, "demo:forest")
+		if e.Accent != nil {
+			p.Accent = *e.Accent
+		}
+		if e.Theme != nil {
+			p.Theme = *e.Theme
+		}
+		if s.dress.profiles == nil {
+			s.dress.profiles = map[backend.ID]backend.OwnProfile{}
+		}
+		s.dress.profiles[guild] = p
+		if !guild.Valid() {
+			if p.Name != "" {
+				s.me.Name = p.Name
+			}
+			s.me.AvatarURL = p.AvatarURL
+		}
+		return nil
+	}, backend.SelfChanged{})
+}
+
+func (s *Session) Collectibles(ctx context.Context) ([]backend.Collectible, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]backend.Collectible(nil), s.dress.bought...), s.SendErr
+}
+
+func (s *Session) Wear(ctx context.Context, kind backend.CollectibleKind, id backend.ID) error {
+	return s.manage(ctx, func() error {
+		p := s.ownProfile(backend.Home)
+		picture := ""
+		for _, c := range s.dress.bought {
+			if c.ID == id && c.Kind == kind {
+				picture = c.Picture
+			}
+		}
+		switch kind {
+		case backend.CollectibleDecoration:
+			p.Decoration, s.me.Decoration = id, picture
+		case backend.CollectibleNameplate:
+			p.Nameplate, s.me.Nameplate = id, picture
+		}
+		if s.dress.profiles == nil {
+			s.dress.profiles = map[backend.ID]backend.OwnProfile{}
+		}
+		s.dress.profiles[backend.Home] = p
+		return nil
+	}, backend.SelfChanged{})
+}

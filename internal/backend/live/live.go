@@ -258,7 +258,11 @@ func (s *Session) emit(ev backend.Event) {
 	}
 }
 
-func (s *Session) Me() backend.User { return s.me }
+func (s *Session) Me() backend.User {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.me
+}
 
 func (s *Session) Guilds() []backend.Guild {
 	guilds, err := s.state.Cabinet.Guilds()

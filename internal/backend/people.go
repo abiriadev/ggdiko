@@ -2,6 +2,7 @@ package backend
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"strings"
 	"time"
@@ -150,4 +151,61 @@ func (m Message) Named(users map[ID]User) Message {
 		m.Mentions[i].Name = u.Name
 	}
 	return m
+}
+
+// OwnProfile is the account's own profile as it can be changed: the one
+// it has everywhere, or what a server has in place of parts of that.
+type OwnProfile struct {
+	// Name is the display name, or in a server the nickname.
+	Name          string
+	Pronouns, Bio string
+	// AvatarURL and BannerURL are "" for none: in a server, for none of
+	// the server's own.
+	AvatarURL, BannerURL string
+	// Accent is the color in place of a banner, and Theme the two colors
+	// of the profile, each as 0xRRGGBB plus 1<<24, or 0 for none.
+	Accent uint32
+	Theme  [2]uint32
+	// Decoration and Nameplate are what the account wears, by the ID of
+	// what was bought, or zero.
+	Decoration, Nameplate ID
+}
+
+// ProfileEdit changes an OwnProfile: what is nil stays as it is. A
+// picture of no bytes takes the picture away, and a color of 0 the color.
+type ProfileEdit struct {
+	Name, Pronouns, Bio *string
+	Avatar, Banner      *[]byte
+	Accent              *uint32
+	Theme               *[2]uint32
+}
+
+// CollectibleKind is what something bought in Discord's shop is.
+type CollectibleKind int
+
+const (
+	CollectibleDecoration CollectibleKind = iota
+	CollectibleEffect
+	CollectibleNameplate
+)
+
+// Collectible is something the account bought to wear.
+type Collectible struct {
+	ID      ID // of what was bought
+	Kind    CollectibleKind
+	Name    string
+	Picture string
+}
+
+// Dresser is how an account changes how it looks to others.
+type Dresser interface {
+	// OwnProfile reads the account's profile: everywhere for Home, else in
+	// a server.
+	OwnProfile(ctx context.Context, guild ID) (OwnProfile, error)
+	EditProfile(ctx context.Context, guild ID, e ProfileEdit) error
+	// Collectibles are what the account bought to wear.
+	Collectibles(ctx context.Context) ([]Collectible, error)
+	// Wear puts a decoration or a nameplate on, and with a zero ID takes
+	// what is worn of the kind off.
+	Wear(ctx context.Context, kind CollectibleKind, id ID) error
 }

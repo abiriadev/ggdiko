@@ -50,6 +50,7 @@ type Session struct {
 	nextSub      int
 	nextID       backend.ID
 	premium      bool
+	dress        dress
 	now          func() time.Time
 	closed       bool
 	voices       voices
