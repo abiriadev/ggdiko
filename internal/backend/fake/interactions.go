@@ -139,7 +139,7 @@ func (s *Session) Complete(ctx context.Context, _ backend.ID, _ backend.Command,
 // seedBots gives the demo a bot to try: messages with buttons and menus,
 // commands and a form.
 func seedBots(s *Session, say func(backend.Message)) {
-	s.PutRoles(DemoGuild, backend.Role{ID: 7, Name: "maintainers", Color: 0x3498db, Hoist: true, Below: true, Permissions: backend.MayManageChannels | backend.MayKick}, backend.Role{ID: 8, Name: "tea club", Mentionable: true, Below: true})
+	s.PutRoles(DemoGuild, backend.Role{ID: 7, Name: "maintainers", Color: 0x3498db, Hoist: true, Below: true, Permissions: backend.MayManageChannels | backend.MayKick}, backend.Role{ID: 8, Name: "tea club", Color: 0x3ba5d9, Color2: 0xf47fff | 1<<24, Icon: "\U0001F375", Mentionable: true, Below: true})
 	button := func(id, label string, style backend.ButtonStyle) backend.Component {
 		return backend.Component{Kind: backend.ComponentButton, CustomID: id, Label: label, Style: style}
 	}

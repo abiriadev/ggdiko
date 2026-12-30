@@ -526,7 +526,8 @@ func rolesPage(m *Model, g backend.Guild) ggui.Widget {
 				note = "Belongs to an app"
 			}
 			rows = append(rows, ui.ButtonWith(widget.Row(
-				roleDot(r.Color), widget.Expanded(widget.Text(r.Name).NoWrap().Ellipsis()), ui.Caption(note).NoWrap(),
+				roleMark(r), widget.Expanded(widget.Row(widget.Flexible(roleName(r)), roleIcon(backend.User{RoleIcon: r.Icon})).Gap(6).Align(widget.AlignCenter)),
+				ui.Caption(note).NoWrap(),
 			).Gap(10).Align(widget.AlignCenter), func(u ggui.UI) { m.roleDialog(u, g, r) }).
 				Ghost().Start().Pad(8).Name("Edit role "+r.Name).Disabled(!r.Below))
 		}

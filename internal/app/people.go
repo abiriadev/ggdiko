@@ -892,10 +892,26 @@ func roleDot(c uint32) ggui.Widget {
 }
 
 func roleChip(r backend.Role) ggui.Widget {
-	return widget.Box(widget.Row(
-		roleDot(r.Color),
-		widget.Text(r.Name).Size(12).Weight(ggui.WeightMedium).NoWrap(),
-	).Gap(6).Align(widget.AlignCenter)).Pad(4, 8).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
+	parts := []ggui.Widget{roleMark(r)}
+	if r.Icon != "" {
+		parts = append(parts, roleIcon(backend.User{RoleIcon: r.Icon}))
+	}
+	parts = append(parts, widget.Text(r.Name).Size(12).Weight(ggui.WeightMedium).NoWrap())
+	return widget.Box(widget.Row(parts...).Gap(6).Align(widget.AlignCenter)).Pad(4, 8).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
+}
+
+// roleMark is a role's dot: of its color, or for a gradient role of its
+// colors from one side to the other.
+func roleMark(r backend.Role) ggui.Widget {
+	if r.Color2 == 0 {
+		return roleDot(r.Color)
+	}
+	stops := gradientStops(r.Color, r.Color2, r.Color3)
+	colors := make([]color.Color, len(stops))
+	for i, c := range stops {
+		colors[i] = c
+	}
+	return widget.EmptyBox().Size(10, 10).Radius(5).Gradient(ggui.LinearGradient(0, ggui.Stops(colors...)...))
 }
 
 // opensProfile makes a tap on w open an account's profile.

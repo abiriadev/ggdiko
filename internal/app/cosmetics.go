@@ -109,3 +109,12 @@ func nameplated(row ggui.Widget, u backend.User, radius float64) ggui.Widget {
 	)).Stretch()).Radius(radius).Clip()
 	return widget.Stack(row).Under(widget.Opacity(plate, 0.85))
 }
+
+// roleName is a role's name as its members' names are written: in its
+// colors, if it is a gradient role.
+func roleName(r backend.Role) ggui.Widget {
+	if r.Color2 == 0 {
+		return widget.Text(r.Name).NoWrap().Ellipsis()
+	}
+	return gradientName(r.Name, r.Color, r.Color2, r.Color3).NoWrap().Ellipsis()
+}
