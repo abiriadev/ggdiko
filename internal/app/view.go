@@ -188,9 +188,18 @@ func chatPane(m *Model) ggui.Widget {
 
 func channelPage(m *Model) ggui.Widget {
 	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
+	// A thread is named after the channel it is in.
+	parent := ggui.Map(m.Current, func(c backend.Channel) string {
+		if c.Kind != backend.KindThread {
+			return ""
+		}
+		return m.channelName(c.ParentID)
+	})
 	topic := ggui.Map(m.Current, func(c backend.Channel) string {
-		if c.Kind == backend.KindThread {
-			return "Thread in #" + m.channelName(c.ParentID)
+		// A thread has no topic, and a forum's is its guidelines, which
+		// are not for one line.
+		if c.Kind == backend.KindThread || c.Kind == backend.KindForum {
+			return ""
 		}
 		// The header has room for a line: the topic's first, without its
 		// markup.
@@ -204,7 +213,21 @@ func channelPage(m *Model) ggui.Widget {
 	})
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
 	header := widget.Box(widget.Row(
-		ggui.View(kind, func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(20).Color(subtleColor) }),
+		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind {
+			if c.Post {
+				return backend.KindForum
+			}
+			return c.Kind
+		}), func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(20).Color(subtleColor) }),
+		ggui.View(parent, func(p string) ggui.Widget {
+			if p == "" {
+				return ggui.Empty()
+			}
+			return widget.Row(
+				widget.Box(widget.Text(p).Size(16).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()).MaxWidth(200),
+				lucide.ChevronRight.Icon().Size(16).Color(theme.MutedFg),
+			).Gap(8).Align(widget.AlignCenter)
+		}),
 		widget.Box(headerTitle(name)).MaxWidth(360),
 		// A dot sets the topic off from the name.
 		ggui.If(ggui.Map(topic, func(s string) bool { return s != "" }), func() ggui.Widget {
@@ -370,13 +393,18 @@ func composerView(m *Model) ggui.Widget {
 	// It is a bare editor in a box of our own, not a ui.TextField, which
 	// as a multiline field is never less than four lines tall: a composer
 	// is one line that grows with what is typed.
-	title := ggui.Map(m.Current, backend.Channel.Title)
+	title := ggui.Map(m.Current, func(c backend.Channel) string {
+		if c.Post {
+			return "Send a message in \"" + c.Name + "\""
+		}
+		return "Message " + c.Title()
+	})
 	field := ggui.View(title, func(title string) ggui.Widget {
 		// It has the keys as soon as its channel opens, to write or paste
 		// into.
 		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Style(ggui.TextStyle{Size: m.shape.FontSize}).
-			Placeholder("Message " + title).
+			Placeholder(title).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
 				// editor does on its own.

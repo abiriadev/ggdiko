@@ -164,7 +164,8 @@ func Demo(at time.Time) *Session {
 	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: DemoThread, Name: "Release checklist", Joined: true}})
 	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: 1012, Name: "Old plans"}, Archived: true})
 	s.SetTags(DemoForum, backend.Tag{ID: 1, Name: "feature"}, backend.Tag{ID: 2, Name: "question"})
-	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: DemoPost, Name: "Themes for the client"}, Tags: []string{"feature"}})
+	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: DemoPost, Name: "Themes for the client", OwnerID: DemoFriend.ID}, Tags: []string{"feature"}})
+	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: 1019, Name: "Read this before you post"}, Pinned: true, Archived: true})
 	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: 1013, Name: "Does it run on a phone?"}, Tags: []string{"question"}})
 	t = at.Add(-3 * time.Hour)
 	say(DemoThread, DemoFriend, 0, "Things to do before the release")
@@ -173,6 +174,12 @@ func Demo(at time.Time) *Session {
 	say(1013, DemoBot, time.Minute, "Asking for a friend.")
 	say(DemoPost, DemoFriend, time.Minute, "A light theme, and one with more contrast.")
 	say(DemoPost, DemoMe, time.Minute, "Yes please")
+	say(1019, DemoMe, 0, "# The rules\nSay what you tried.")
+	// A message passed on from another channel.
+	s.Seed(1013, backend.Message{
+		Author: DemoFriend, Time: at.Add(-2 * time.Hour), Content: "this client is written in Go on ggui", Forwarded: true,
+		Origin: backend.Origin{GuildID: DemoGuild, ChannelID: DemoGeneral, Time: at.Add(-30 * time.Hour)},
+	})
 
 	s.SetStickers(DemoGuild,
 		backend.Sticker{ID: 701, Name: "sunset", URL: "demo:sunset"}, backend.Sticker{ID: 702, Name: "forest", URL: "demo:forest"},

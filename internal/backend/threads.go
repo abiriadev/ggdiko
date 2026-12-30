@@ -8,6 +8,8 @@ type Thread struct {
 	// Messages counts its messages, roughly.
 	Messages int
 	Archived bool
+	// Pinned is true for the post a forum keeps on top.
+	Pinned bool
 	// Last is when something was last said in it.
 	Last time.Time
 	// First is the message it begins with, or with a zero ID unknown.

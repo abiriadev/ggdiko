@@ -41,6 +41,10 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 	out := backend.Channel{
 		ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 		Name: c.Name, Kind: backend.KindThread, Joined: s.state.ThreadState.ThreadIsJoined(c.ID),
+		OwnerID: backend.ID(c.OwnerID),
+	}
+	if parent, err := s.state.Cabinet.Channel(c.ParentID); err == nil {
+		out.Post = parent.Type == discord.GuildForum
 	}
 	out.Unread, out.Mentions = s.unread(c)
 	return out
@@ -80,6 +84,7 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 			t.Last = c.LastMessageID.Time()
 		}
 		t.Archived = c.ThreadMetadata != nil && c.ThreadMetadata.Archived
+		t.Pinned = c.Flags&discord.PinnedThread != 0
 		for _, tag := range parent.AvailableTags {
 			if slices.Contains(c.AppliedTags, tag.ID) {
 				t.Tags = append(t.Tags, tag.Name)

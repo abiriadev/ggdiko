@@ -66,7 +66,26 @@ func TestForum(t *testing.T) {
 	h := ready(t, desktop)
 	h.open(fake.DemoForum)
 	h.named("Open Themes for the client")
+	// What the forum pins is first, though it is an old one.
+	h.wait("the pinned post", func() bool {
+		pinned, ok := h.p.Find("Open Read this before you post")
+		other, _ := h.p.Find("Open Themes for the client")
+		return ok && pinned.Rect.Origin.Y < other.Rect.Origin.Y
+	})
 	h.shot("forum", desktop)
+	// A post names its forum, begins with its title, and marks who wrote
+	// it. It is opened by its card, which is gone as soon as it is.
+	h.p.Tap("Open Themes for the client")
+	h.see("Yes please")
+	h.see("OP")
+	h.shot("post", desktop)
+	h.p.Do(func(u ggui.UI) { h.m.OpenThread(u, 1013) })
+	h.named("Go to the forwarded message")
+	h.shot("forwarded", desktop)
+	h.p.Tap("Go to the forwarded message")
+	h.wait("the forward's channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoGeneral })
+	h.open(fake.DemoForum)
+	h.named("Open Themes for the client")
 	if _, ok := h.p.Find("Message"); ok {
 		t.Error("a forum has a composer")
 	}

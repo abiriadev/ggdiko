@@ -878,6 +878,7 @@ func systemText(author string, msg discord.Message, name func(discord.User) stri
 func (s *Session) message(msg discord.Message) backend.Message {
 	msg.GuildID = s.guildOfMessage(msg)
 	forwarded := false
+	var origin backend.Origin
 	if len(msg.MessageSnapshots) > 0 {
 		// A forward says nothing itself: it carries what it passes on.
 		was := msg.MessageSnapshots[0].Message
@@ -886,6 +887,10 @@ func (s *Session) message(msg discord.Message) backend.Message {
 			msg.Stickers = was.Stickers
 		}
 		forwarded = true
+		origin.Time = was.Timestamp.Time()
+		if ref := msg.Reference; ref != nil {
+			origin.GuildID, origin.ChannelID, origin.MessageID = backend.ID(ref.GuildID), backend.ID(ref.ChannelID), backend.ID(ref.MessageID)
+		}
 	}
 	s.wantMembers(msg)
 	if first := msg.ReferencedMessage; msg.Type == discord.ThreadStarterMessage && first != nil {
@@ -904,6 +909,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		Nonce:     msg.Nonce,
 		Pinned:    msg.Pinned,
 		Forwarded: forwarded,
+		Origin:    origin,
 	}
 	switch th := msg.Thread; {
 	case th != nil:

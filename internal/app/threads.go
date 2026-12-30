@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -140,7 +141,12 @@ func forumPage(m *Model, forum backend.Channel) ggui.Widget {
 			widget.Spacer(),
 			ui.Button("New Post", func(u ggui.UI) { m.newPostDialog(u, forum) }).Leading(lucide.Plus.Icon().Size(16)),
 		).Gap(12).Align(widget.AlignCenter), 12, 16),
-		widget.Expanded(widget.Padding(threadList(m, forum.ID, "This forum has no posts yet.", m.OpenThread), 0, 16)),
+		// The post is opened from the window, not from its card: what the
+		// card starts ends with the forum's page, and the post would wait
+		// for its messages for good.
+		widget.Expanded(widget.Padding(threadList(m, forum.ID, "This forum has no posts yet.", func(_ ggui.UI, id backend.ID) {
+			m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
+		}), 0, 16)),
 	).Stretch()
 }
 
@@ -153,7 +159,27 @@ func threadList(m *Model, channel backend.ID, empty string, show func(ggui.UI, b
 		return ggui.View(list, func(l ThreadList) ggui.Widget {
 			rows := make([]ggui.Widget, 0, len(l.Threads)+2)
 			archived := false
-			for _, t := range l.Threads {
+			// What a forum pins is first, whenever it was last answered,
+			// and the rest as they were last answered.
+			threads := slices.Clone(l.Threads)
+			slices.SortStableFunc(threads, func(a, b backend.Thread) int {
+				switch {
+				case a.Pinned != b.Pinned && a.Pinned:
+					return -1
+				case a.Pinned != b.Pinned:
+					return 1
+				case a.Archived != b.Archived && b.Archived:
+					return -1
+				case a.Archived != b.Archived:
+					return 1
+				}
+				return b.Last.Compare(a.Last)
+			})
+			for _, t := range threads {
+				if t.Pinned {
+					rows = append(rows, threadCard(m, t, func(u ggui.UI) { show(u, t.Channel.ID) }))
+					continue
+				}
 				if t.Archived && !archived {
 					archived = true
 					rows = append(rows, widget.Padding(ui.Caption("Older"), 8, 0, 0, 0))
@@ -175,29 +201,103 @@ func threadList(m *Model, channel backend.ID, empty string, show func(ggui.UI, b
 	})
 }
 
+// threadCard is one thread of a list. A forum's post is laid out as
+// Discord's: its tags, its title, how it begins, then how it was answered.
 func threadCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
-	title := []ggui.Widget{widget.Expanded(widget.Text(t.Channel.Name).Weight(ggui.WeightSemibold).NoWrap().Ellipsis())}
+	var parts []ggui.Widget
+	if len(t.Tags) > 0 || t.Pinned {
+		var tags []ggui.Widget
+		if t.Pinned {
+			tags = append(tags, widget.Box(widget.Center(lucide.Pin.Icon().Size(12).Color(badgeText))).Size(22, 22).Radius(11).Fill(blurple))
+		}
+		for _, tag := range t.Tags {
+			tags = append(tags, widget.Box(widget.Text(tag).Size(12).Weight(ggui.WeightMedium).NoWrap()).Pad(2, 8).Radius(11).Fill(theme.Card).Border(1, theme.Border))
+		}
+		parts = append(parts, widget.Wrap(tags...).Gap(6).RunGap(4))
+	}
+	title := []ggui.Widget{widget.Expanded(widget.Text(t.Channel.Name).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
 	if t.Channel.Unread {
 		title = append(title, unreadMark(t.Channel))
 	}
-	parts := []ggui.Widget{widget.Row(title...).Gap(8).Align(widget.AlignCenter)}
+	parts = append(parts, widget.Row(title...).Gap(8).Align(widget.AlignCenter))
+	var thumb backend.Picture
 	if t.First.ID.Valid() {
 		text := previewText(m, t.First.Content)
 		if text == "" && len(t.First.Attachments) > 0 {
 			text = "(a file)"
 		}
-		parts = append(parts, widget.Text(t.First.Author.Name+": "+text).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis())
+		parts = append(parts, widget.RichText(
+			widget.Span(t.First.Author.Name+": ").Weight(ggui.WeightMedium).Color(strongColor),
+			widget.Span(text),
+		).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis())
+		thumb = postPicture(t.First)
 	}
-	foot := []string{countOf(t.Messages, "message")}
+	var foot []ggui.Widget
+	if len(t.First.Reactions) > 0 {
+		// The most given answer stands for them all.
+		top := slices.MaxFunc(t.First.Reactions, func(a, b backend.Reaction) int { return a.Count - b.Count })
+		foot = append(foot, widget.Box(widget.Row(
+			emojiGlyph(top.Emoji, 14),
+			widget.Text(strconv.Itoa(top.Count)).Size(12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap(),
+		).Gap(6).Align(widget.AlignCenter)).Pad(2, 8).Radius(8).Fill(theme.Card))
+	}
+	foot = append(foot, widget.Row(
+		lucide.MessageCircle.Icon().Size(13).Color(theme.MutedFg),
+		ui.Caption(countOf(t.Messages, "message")).NoWrap(),
+	).Gap(4).Align(widget.AlignCenter))
 	if !t.Last.IsZero() {
-		foot = append(foot, m.stamp(t.Last))
+		foot = append(foot, widget.EmptyBox().Size(3, 3).Radius(2).Fill(theme.Border), ui.Caption(shortAgo(t.Last, m.Now())).NoWrap())
 	}
-	bottom := []ggui.Widget{ui.Caption(strings.Join(foot, ", ")).NoWrap()}
-	for _, tag := range t.Tags {
-		bottom = append(bottom, widget.Box(widget.Text(tag).Size(11).NoWrap()).Pad(1, 6).Radius(6).Fill(theme.Card))
+	parts = append(parts, widget.Row(foot...).Gap(8).Align(widget.AlignCenter))
+	var card ggui.Widget = widget.Column(parts...).Gap(6).Stretch()
+	if thumb.URL != "" {
+		card = widget.Row(
+			widget.Expanded(card),
+			widget.Box(widget.AsyncImage(backend.Resized(thumb.URL, 2*postThumb, 2*postThumb)).Loader(loadImage).
+				Size(postThumb, postThumb).Fit(ggui.FitCover).Placeholder(widget.EmptyBox().Size(postThumb, postThumb).Fill(theme.Muted))).
+				Size(postThumb, postThumb).Radius(8).Clip(),
+		).Gap(12).Align(widget.AlignCenter)
 	}
-	parts = append(parts, widget.Wrap(bottom...).Gap(6))
-	return ui.ButtonWith(widget.Column(parts...).Gap(4).Stretch(), open).Secondary().Start().Pad(10, 12).Name("Open " + t.Channel.Name)
+	return ui.ButtonWith(card, open).Secondary().Start().Pad(12, 12).Name("Open " + t.Channel.Name)
+}
+
+// postThumb is the side of the picture at the corner of a post's card.
+const postThumb = 72
+
+// postPicture is the picture that stands for a post: the first its first
+// message shows.
+func postPicture(msg backend.Message) backend.Picture {
+	for _, a := range msg.Attachments {
+		if a.Picture.URL != "" && !a.Spoiler {
+			return a.Picture
+		}
+	}
+	for _, e := range msg.Embeds {
+		if e.Image.URL != "" {
+			return e.Image
+		}
+		if e.Thumbnail.URL != "" {
+			return e.Thumbnail
+		}
+	}
+	return backend.Picture{}
+}
+
+// shortAgo says how long ago t was, as a forum's list does: "2h ago",
+// "6d ago", and a date for what is older than a month.
+func shortAgo(t, now time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d/time.Hour))
+	case d < 30*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
+	}
+	return t.Local().Format("January 2, 2006")
 }
 
 // countOf counts things: "1 message", "2 messages".

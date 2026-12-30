@@ -47,6 +47,8 @@ type rowShape struct {
 	day bool
 	// hidden is true for a message of a blocked account.
 	hidden bool
+	// op is true for a message of the one who wrote the shown post.
+	op bool
 }
 
 // shapeOf says how msg is drawn after prev, the message before it, if any.
@@ -86,6 +88,7 @@ func messageList(m *Model) ggui.Widget {
 			msgs := r.Get(m.Messages)
 			atStart := r.Get(m.History).AtStart
 			contacts := r.Get(m.Contacts)
+			shown := r.Get(m.Current)
 			out := make([]chat.MessageEntry, 0, len(msgs)+1)
 			if atStart {
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: beginning})
@@ -98,6 +101,7 @@ func messageList(m *Model) ggui.Widget {
 				}
 				shape := shapeOf(prev, msg)
 				shape.hidden = relationIn(contacts, msg.Author.ID) == backend.RelationBlocked
+				shape.op = shown.Post && shown.OwnerID.Valid() && msg.Author.ID == shown.OwnerID
 				row, ok := rows[msg.ID]
 				if !ok || !row.msg.Equal(msg) || row.shape != shape {
 					row = built{msg, shape, messageRow(m, msg, shape)}
@@ -150,8 +154,46 @@ func messageList(m *Model) ggui.Widget {
 	})
 }
 
+// forwardOrigin names where a forwarded message is from, when it is a
+// channel the account knows, and goes there.
+func forwardOrigin(m *Model, from backend.Origin) ggui.Widget {
+	if m.session == nil || !from.ChannelID.Valid() {
+		return ggui.Empty()
+	}
+	name := m.session.ChannelName(from.ChannelID)
+	if name == "" {
+		return ggui.Empty()
+	}
+	text := "#" + name
+	if !from.Time.IsZero() {
+		text += " \u2022 " + m.stamp(from.Time)
+	}
+	return widget.Row(ui.ButtonWith(widget.Row(
+		widget.Box(widget.Text(text).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()).MaxWidth(360),
+		lucide.ChevronRight.Icon().Size(12).Color(theme.MutedFg),
+	).Gap(2).Align(widget.AlignCenter), func(u ggui.UI) {
+		if from.GuildID.Valid() && u.Peek(m.Guild) != from.GuildID {
+			m.SelectGuild(u, from.GuildID)
+			m.port.Post(func(u ggui.UI) { m.OpenMessage(u, backend.Message{ID: from.MessageID, ChannelID: from.ChannelID}) })
+			return
+		}
+		m.OpenMessage(u, backend.Message{ID: from.MessageID, ChannelID: from.ChannelID})
+	}).Ghost().Pad(0).Name("Go to the forwarded message"))
+}
+
 // beginningRow is what stands above a channel's first message.
 func beginningRow(m *Model) ggui.Widget {
+	post := ggui.Map(m.Current, func(c backend.Channel) bool { return c.Post })
+	return ggui.If(post, func() ggui.Widget {
+		// A post begins with its title, large, as Discord's does.
+		return widget.Padding(widget.Column(
+			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(28).Color(strongColor))).Size(52, 52).Radius(26).Fill(theme.Secondary),
+			widget.TextOf(ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })).Size(28).Weight(ggui.WeightBold).Color(strongColor),
+		).Gap(12), 24, 16, 12, 16)
+	}).Else(func() ggui.Widget { return channelBeginning(m) })
+}
+
+func channelBeginning(m *Model) ggui.Widget {
 	title := ggui.Map(m.Current, func(c backend.Channel) string {
 		switch c.Kind {
 		case backend.KindDM, backend.KindGroupDM, backend.KindThread:
@@ -227,6 +269,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 					widget.Text("Forwarded").Size(13).Italic().Color(theme.MutedFg).NoWrap(),
 				).Gap(4).Align(widget.AlignCenter),
 				body,
+				forwardOrigin(m, msg.Origin),
 			).Gap(4).Stretch()),
 		).Gap(12).Stretch()
 	}
@@ -251,6 +294,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		parts = append(parts,
 			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
 			authorTag(msg.Author),
+			opTag(shape),
 			widget.Expanded(body),
 		)
 		row = widget.Padding(messageText(m, widget.Row(parts...).Gap(8).Align(widget.AlignStart)), 1, 24, 1, left-8)
@@ -264,6 +308,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			// A long name gives way to the time after it.
 			widget.Flexible(opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(m.shape.FontSize).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis())),
 			authorTag(msg.Author),
+			opTag(shape),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
 		row = widget.Padding(widget.Row(
@@ -330,6 +375,16 @@ func authorTag(u backend.User) ggui.Widget {
 	return widget.Box(
 		widget.Text("APP").Size(11).Weight(ggui.WeightSemibold).Color(badgeText).NoWrap(),
 	).Pad(1, 5).Radius(4).Fill(blurple)
+}
+
+// opTag marks the one who wrote the post, as Discord does.
+func opTag(shape rowShape) ggui.Widget {
+	if !shape.op {
+		return ggui.Empty()
+	}
+	return widget.Box(
+		widget.Text("OP").Size(11).Weight(ggui.WeightSemibold).Color(reactedColor).NoWrap(),
+	).Pad(1, 5).Radius(4).Fill(mentionFill)
 }
 
 // stamp is how a message's time reads beside its author.

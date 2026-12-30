@@ -19,7 +19,8 @@ func (s *Session) AddThread(parent backend.ID, t backend.Thread) backend.ID {
 		t.Channel.ID = s.nextID
 	}
 	for guild, chs := range s.channels {
-		if slices.ContainsFunc(chs, func(c backend.Channel) bool { return c.ID == parent }) {
+		if i := slices.IndexFunc(chs, func(c backend.Channel) bool { return c.ID == parent }); i >= 0 {
+			t.Channel.Post = chs[i].Kind == backend.KindForum
 			t.Channel.GuildID = guild
 			s.channels[guild] = append(chs, t.Channel)
 		}
