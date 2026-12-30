@@ -41,6 +41,9 @@ func listRow(name string, shown ggui.Source[bool], unread bool, content ggui.Wid
 	return ui.ButtonWith(content, act).BindVariant(variant).Start().Radius(8).Name(name).BindSelected(shown)
 }
 
+// bannerHeight is how tall a server's banner is over its channels.
+const bannerHeight = 120
+
 // channelPane is the shown server's name and its channels.
 func channelPane(m *Model) ggui.Widget {
 	guildName := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
@@ -108,7 +111,26 @@ func channelPane(m *Model) ggui.Widget {
 				).Align(widget.AlignCenter), 8, 4, 0, 8)
 				rows = append([]ggui.Widget{friendsRow(m, shownKey), widget.Padding(ui.Divider(), 8, 0, 0, 0), heading}, rows...)
 			}
-			return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 8, 8, 16, 8))
+			body := widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 8, 8, 16, 8)
+			if home {
+				return widget.Scroll(body)
+			}
+			// A server's banner is over its channels, as in Discord.
+			banner := ggui.View(ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
+				for _, g := range gs {
+					if g.ID == id {
+						return g.BannerURL
+					}
+				}
+				return ""
+			}), func(url string) ggui.Widget {
+				if url == "" {
+					return ggui.Empty()
+				}
+				return widget.AsyncImage(url).Loader(loadImage).Height(bannerHeight).Fit(ggui.FitCover).
+					Placeholder(widget.Box(widget.EmptyBox()).Height(bannerHeight).Fill(theme.Muted)).Alt("Server banner")
+			})
+			return widget.Scroll(widget.Column(banner, body).Stretch())
 		})
 	})
 

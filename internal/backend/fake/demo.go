@@ -40,7 +40,7 @@ const (
 // with the day they are taken.
 func Demo(at time.Time) *Session {
 	s := New(DemoMe)
-	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", May: backend.MayAll},
+	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", BannerURL: "demo:forest", May: backend.MayAll},
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true},

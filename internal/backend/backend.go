@@ -135,6 +135,8 @@ type Guild struct {
 	ID      ID
 	Name    string
 	IconURL string
+	// BannerURL is the picture over the server's channels, if it has one.
+	BannerURL string
 	// Folder is the one it is kept in. The servers of a folder follow one
 	// another.
 	Folder Folder

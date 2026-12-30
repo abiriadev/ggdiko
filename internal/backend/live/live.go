@@ -274,7 +274,8 @@ func (s *Session) Guilds() []backend.Guild {
 	})
 	out := make([]backend.Guild, len(guilds))
 	for i, g := range guilds {
-		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128)}
+		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128),
+			BannerURL: sized(g.BannerURLWithType(discord.PNGImage), 512)}
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
 		out[i].Notify, out[i].Owned = s.guildNotify(g), g.OwnerID == s.state.Ready().User.ID
 		// A guild is as unread as the channels the client lists.
