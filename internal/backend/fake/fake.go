@@ -239,6 +239,30 @@ func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Messa
 	return out, nil
 }
 
+func (s *Session) Mentions(ctx context.Context) ([]backend.Message, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return nil, s.SendErr
+	}
+	var out []backend.Message
+	for _, g := range s.guilds {
+		for _, c := range s.channels[g.ID] {
+			for _, m := range s.messages[c.ID] {
+				if m.MentionsMe && m.Author.ID != s.me.ID {
+					m.GuildID = g.ID
+					out = append(out, m)
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b backend.Message) int { return cmp.Compare(b.ID, a.ID) })
+	return out[:min(len(out), 25)], nil
+}
+
 func (s *Session) Pin(ctx context.Context, channel, id backend.ID, pinned bool) error {
 	if err := s.wait(ctx); err != nil {
 		return err

@@ -848,6 +848,19 @@ func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Messa
 	return out, nil
 }
 
+func (s *Session) Mentions(ctx context.Context) ([]backend.Message, error) {
+	var msgs []discord.Message
+	err := s.state.Client.WithContext(ctx).RequestJSON(&msgs, "GET", api.EndpointMe+"/mentions?limit=25&roles=true&everyone=true")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]backend.Message, len(msgs))
+	for i, msg := range msgs {
+		out[i] = s.message(msg)
+	}
+	return out, nil
+}
+
 func (s *Session) Pin(ctx context.Context, channel, message backend.ID, pinned bool) error {
 	client := s.state.Client.WithContext(ctx)
 	if pinned {
@@ -946,6 +959,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	out := backend.Message{
 		ID:        backend.ID(msg.ID),
 		ChannelID: backend.ID(msg.ChannelID),
+		GuildID:   backend.ID(msg.GuildID),
 		Author:    s.user(msg.Author, msg.GuildID),
 		Content:   msg.Content,
 		Time:      msg.Timestamp.Time(),

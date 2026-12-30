@@ -404,8 +404,11 @@ const (
 type Message struct {
 	ID        ID
 	ChannelID ID
-	Author    User
-	Content   string
+	// GuildID is the server the message is in, where it is known: 0 for
+	// one of a direct message.
+	GuildID ID
+	Author  User
+	Content string
 	// System, when not empty, makes the message a notice about the
 	// channel in place of something its author wrote ("Ann pinned a
 	// message."): the whole sentence, the author's name included.
@@ -616,6 +619,9 @@ type Session interface {
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
 	// Pins are the pinned messages of a channel, the latest pinned first.
 	Pins(ctx context.Context, channel ID) ([]Message, error)
+	// Mentions are the latest messages that mention the account, the
+	// latest first, wherever they are.
+	Mentions(ctx context.Context) ([]Message, error)
 	// Pin pins a message to its channel, or takes it down again. The
 	// change also arrives as a MessageUpdated.
 	Pin(ctx context.Context, channel, message ID, pinned bool) error
