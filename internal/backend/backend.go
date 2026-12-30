@@ -578,6 +578,13 @@ type SearchQuery struct {
 	More SearchMore
 }
 
+// Scheduled is a message Discord is to send later.
+type Scheduled struct {
+	ID, ChannelID ID
+	Content       string
+	At            time.Time
+}
+
 // Saved is a message the account kept for later: a bookmark, or with Due
 // a reminder to come back to it then.
 type Saved struct {
@@ -732,6 +739,12 @@ type Session interface {
 	Saved(ctx context.Context) ([]Saved, error)
 	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
 	Unsave(ctx context.Context, channel, message ID) error
+	// Schedule has Discord send a message to a channel later, Scheduled
+	// are the ones waiting to be sent, and Unschedule gives one up.
+	// Discord keeps this to those who pay for it, and refuses the rest.
+	Schedule(ctx context.Context, channel ID, content string, at time.Time) (Scheduled, error)
+	Scheduled(ctx context.Context) ([]Scheduled, error)
+	Unschedule(ctx context.Context, id ID) error
 	// Vote votes for answers of a message's poll, by their IDs, in place
 	// of what the account voted before: none takes its vote back.
 	Vote(ctx context.Context, channel, message ID, answers []int) error

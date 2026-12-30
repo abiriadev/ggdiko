@@ -31,6 +31,7 @@ type Session struct {
 	stickers     map[backend.ID][]backend.Sticker  // by guild
 	contacts     []backend.Contact
 	saved        []backend.Saved
+	scheduled    []backend.Scheduled
 	profiles     map[backend.ID]backend.Profile
 	threads      map[backend.ID]backend.Thread
 	tags         map[backend.ID][]backend.Tag // by forum
@@ -823,5 +824,45 @@ func (s *Session) Vote(ctx context.Context, channel, id backend.ID, answers []in
 		return errors.New("fake: unknown message")
 	}
 	s.emit(backend.MessageUpdated{Message: out})
+	return nil
+}
+
+func (s *Session) Schedule(ctx context.Context, channel backend.ID, content string, at time.Time) (backend.Scheduled, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Scheduled{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return backend.Scheduled{}, s.SendErr
+	}
+	s.nextID++
+	it := backend.Scheduled{ID: s.nextID, ChannelID: channel, Content: content, At: at}
+	s.scheduled = append(s.scheduled, it)
+	return it, nil
+}
+
+func (s *Session) Scheduled(ctx context.Context) ([]backend.Scheduled, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return nil, s.SendErr
+	}
+	return slices.Clone(s.scheduled), nil
+}
+
+func (s *Session) Unschedule(ctx context.Context, id backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return s.SendErr
+	}
+	s.scheduled = slices.DeleteFunc(s.scheduled, func(o backend.Scheduled) bool { return o.ID == id })
 	return nil
 }
