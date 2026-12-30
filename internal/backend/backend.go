@@ -741,7 +741,6 @@ type Session interface {
 	Unsave(ctx context.Context, channel, message ID) error
 	// Schedule has Discord send a message to a channel later, Scheduled
 	// are the ones waiting to be sent, and Unschedule gives one up.
-	// Discord keeps this to those who pay for it, and refuses the rest.
 	Schedule(ctx context.Context, channel ID, content string, at time.Time) (Scheduled, error)
 	Scheduled(ctx context.Context) ([]Scheduled, error)
 	Unschedule(ctx context.Context, id ID) error
