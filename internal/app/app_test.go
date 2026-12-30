@@ -1511,3 +1511,31 @@ func TestChannelsAndRoles(t *testing.T) {
 	h.p.Tap("Browse random")
 	h.wait("the channel to open", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
 }
+
+func TestCreateServer(t *testing.T) {
+	h := ready(t, desktop)
+	before := len(h.p.Read(h.m.Guilds))
+	h.p.Tap("Add a Server")
+	h.see("Start from a template")
+	h.shot("server-new", desktop)
+	h.p.Tap("Study Group")
+	h.named("Server Name")
+	h.shot("server-name", desktop)
+	// Back asks again what to start from.
+	h.p.Tap("Back")
+	h.p.Tap("Create My Own")
+	h.p.Tap("Server Name")
+	h.p.Key("ctrl+a")
+	h.p.Text("Kettle Club")
+	h.p.Tap("Create server")
+	// The new server is shown, on its first channel.
+	h.wait("the new server to be shown", func() bool {
+		guilds := h.p.Read(h.m.Guilds)
+		if len(guilds) != before+1 {
+			return false
+		}
+		made := guilds[len(guilds)-1]
+		return made.Name == "Kettle Club" && h.p.Read(h.m.Guild) == made.ID && h.p.Read(h.m.Current).Name == "general"
+	})
+	h.wait("the dialog to close", func() bool { return !h.has("Create server") })
+}

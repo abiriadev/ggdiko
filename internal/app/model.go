@@ -196,6 +196,8 @@ type Model struct {
 	lastChannel map[backend.ID]backend.ID // by guild
 	// placed is true once the session has been given its first screen.
 	placed bool
+	// wantGuild is a server to show as soon as it is among the servers.
+	wantGuild backend.ID
 	// typers are who is typing, by channel and account.
 	typers map[backend.ID]map[backend.ID]typer
 	// typed is when the session was last told the account is typing, by
@@ -595,6 +597,9 @@ func (m *Model) refreshGuilds(u ggui.UI) {
 	case !m.placed && len(guilds) > 0:
 		// A session opens on its first server.
 		cur = guilds[0].ID
+	case m.wantGuild.Valid() && has(m.wantGuild):
+		// The server just made is here.
+		cur, m.wantGuild = m.wantGuild, 0
 	case cur != backend.Home && !has(cur):
 		// The shown server is gone.
 		cur = backend.Home

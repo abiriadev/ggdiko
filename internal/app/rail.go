@@ -11,6 +11,7 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -171,8 +172,18 @@ func guildRail(m *Model) ggui.Widget {
 		ggui.View(m.HomeUnread, func(n int) ggui.Widget { return railBadge(homeButton, n) }),
 	)
 	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, m.shape.pad()+4)
+	// Under the servers, as in Discord: what makes one.
+	action := func(name string, icon *icons.Glyph, act ggui.Action) ggui.Widget {
+		return widget.Row(
+			widget.EmptyBox().Width(m.shape.pad()),
+			ui.Tooltip(ui.ButtonWith(
+				widget.Box(widget.Center(icon.Icon().Size(20))).Size(guildIconSize, guildIconSize), act,
+			).Secondary().Pad(0).Radius(guildIconRadius).Name(name), name).Side(widget.PopupRight),
+		)
+	}
+	add := action("Add a Server", lucide.Plus, func(ggui.UI) { m.port.Post(m.newServerDialog) })
 	return widget.Box(
-		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds).Gap(8), 8, 0)),
+		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds, add).Gap(8), 8, 0)),
 	).Width(m.shape.railWidth())
 }
 
