@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image/color"
 	"log/slog"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -352,15 +354,21 @@ func voiceStage(m *Model) ggui.Widget {
 				tiles = append(tiles, screenTile(m, t.User, width, height))
 			}
 		}
-		var middle ggui.Widget = widget.Wrap(tiles...).Gap(12).RunGap(12)
-		if len(talkers) == 0 {
-			middle = ui.EmptyState("Nobody is here", "Join to start talking.")
-		}
-		var foot ggui.Widget
+		var middle ggui.Widget = widget.Wrap(tiles...).Gap(8).RunGap(8).Align(widget.AlignCenter)
+		var foot ggui.Widget = widget.EmptyBox()
 		switch {
 		case !in:
-			foot = ui.ButtonWith(widget.Row(lucide.Phone.Icon().Size(16), widget.Text("Join Voice")).Gap(8).Align(widget.AlignCenter),
-				func(u ggui.UI) { m.JoinCall(u, s.channel) }).Name("Join Voice")
+			// From outside, the page says what the channel is and who is in
+			// it, over the way in, as Discord's does.
+			middle = widget.Column(
+				middle,
+				widget.EmptyBox().Height(12),
+				widget.Text(m.channelName(s.channel)).Size(24).Weight(ggui.WeightBold).Color(color.White),
+				widget.Text(whoTalks(talkers)).Size(14).Color(stageInk),
+				widget.EmptyBox().Height(4),
+				ui.ButtonWith(widget.Text("Join Voice").Weight(ggui.WeightMedium).Color(color.Black),
+					func(u ggui.UI) { m.JoinCall(u, s.channel) }).Variant(stageButton).Name("Join Voice"),
+			).Gap(8).Align(widget.AlignCenter)
 		case s.call.State == backend.CallJoining:
 			foot = ui.Caption("Connecting...")
 		default:
@@ -381,8 +389,41 @@ func voiceStage(m *Model) ggui.Widget {
 			}
 		}
 		rows = append(rows, widget.Padding(widget.Center(foot), 12))
-		return widget.Box(widget.Column(rows...).Stretch()).Fill(theme.Muted)
+		return widget.Box(widget.Column(rows...).Stretch()).Gradient(stageGradient)
 	})
+}
+
+// The page of a voice channel is dark at its top and violet at its foot,
+// whatever the theme, as Discord's is.
+var (
+	stageGradient = ggui.LinearGradient(math.Pi/2, ggui.Stops(
+		color.RGBA{0x07, 0x07, 0x1a, 0xff}, color.RGBA{0x1b, 0x18, 0x57, 0xff}, color.RGBA{0x5a, 0x3a, 0xa8, 0xff})...)
+	stageInk    = color.RGBA{0xe3, 0xe3, 0xf0, 0xff}
+	stageButton = ui.NewVariant("stage", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: color.White, Hover: color.RGBA{0xe6, 0xe6, 0xea, 0xff}, Label: color.Black}
+	})
+	// tileColors are what a tile is filled with behind its face: one for
+	// each account, always the same.
+	tileColors = []color.RGBA{
+		{0x3b, 0x5f, 0xa8, 0xff}, {0x8a, 0x5a, 0x44, 0xff}, {0x4a, 0x7a, 0x5c, 0xff}, {0x7a, 0x4a, 0x8c, 0xff},
+		{0x9a, 0x6a, 0x2c, 0xff}, {0x3c, 0x7c, 0x8c, 0xff}, {0x94, 0x4a, 0x5c, 0xff}, {0x5c, 0x5c, 0x7c, 0xff},
+	}
+)
+
+// whoTalks says who is in a voice channel, in a line.
+func whoTalks(talkers []backend.Talker) string {
+	switch n := len(talkers); n {
+	case 0:
+		return "No one is currently in voice"
+	case 1:
+		return talkers[0].User.Name + " is currently in voice"
+	case 2:
+		return talkers[0].User.Name + " and " + talkers[1].User.Name + " are currently in voice"
+	case 3:
+		return talkers[0].User.Name + ", " + talkers[1].User.Name + ", and 1 other are currently in voice"
+	default:
+		return fmt.Sprintf("%s, %s, and %d others are currently in voice", talkers[0].User.Name, talkers[1].User.Name, n-2)
+	}
 }
 
 // callScreens is the talk of the shown channel when the account is in its
@@ -452,7 +493,8 @@ func callToggle(name string, on bool, yes, no ggui.Widget, do func(ggui.UI)) *ui
 
 // talkerTile is one account on the page of a voice channel.
 func talkerTile(m *Model, t backend.Talker, width, height float64) ggui.Widget {
-	var ring color.Color = theme.Card
+	fill := tileColors[uint64(t.User.ID)%uint64(len(tileColors))]
+	var ring color.Color = fill
 	if t.Speaking {
 		ring = statusOnline
 	}
@@ -460,17 +502,17 @@ func talkerTile(m *Model, t backend.Talker, width, height float64) ggui.Widget {
 	if width < tileWidth {
 		face = 32
 	}
-	name := []ggui.Widget{widget.Text(t.User.Name).Size(13).NoWrap().Ellipsis()}
+	name := []ggui.Widget{widget.Text(t.User.Name).Size(13).Color(color.White).NoWrap().Ellipsis()}
 	switch {
 	case t.Deafened:
-		name = append(name, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
+		name = append(name, lucide.HeadphoneOff.Icon().Size(14).Color(stageInk))
 	case t.Muted:
-		name = append(name, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
+		name = append(name, lucide.MicOff.Icon().Size(14).Color(stageInk))
 	}
 	return widget.Box(widget.Box(widget.Column(
 		widget.Expanded(widget.Center(picture(t.User.AvatarURL, t.User.Name, face, face/2))),
 		widget.Row(name...).Gap(6).Align(widget.AlignCenter),
-	).Gap(6).Align(widget.AlignCenter)).Pad(8).Radius(10).Fill(theme.Card).Size(width-4, height-4)).
+	).Gap(6).Align(widget.AlignCenter)).Pad(8).Radius(10).Fill(fill).Size(width-4, height-4)).
 		Pad(2).Radius(12).Fill(ring)
 }
 

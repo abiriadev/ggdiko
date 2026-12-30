@@ -95,6 +95,7 @@ func TestVoiceChannel(t *testing.T) {
 	h.wait("the call", func() bool { return h.s.Call().State == backend.CallOn && !h.has("Join Voice") })
 	h.p.Tap("Leave the voice channel")
 	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone && h.has("Join Voice") })
+	h.shot("voice-out", desktop)
 
 	// One that cannot be joined says why, and one that ends by itself too.
 	h.s.SetJoinErr(errors.New("the channel is full"))
