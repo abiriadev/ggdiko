@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"math"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -59,9 +60,9 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 			})
 		})
 		head := widget.Box(widget.Row(
-			lucide.Pin.Icon().Size(22).Color(theme.MutedFg),
-			widget.Text("Pinned Messages").Size(20).Weight(ggui.WeightSemibold).NoWrap(),
-		).Gap(10).Align(widget.AlignCenter)).Height(56).Pad(0, 16)
+			lucide.Pin.Icon().Size(24).Color(subtleColor),
+			widget.Text("Pinned Messages").Size(20).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap(),
+		).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 16)
 		body := ggui.View(state, func(s pinsState) ggui.Widget {
 			switch {
 			case s.loading:
@@ -70,16 +71,22 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 				return widget.Padding(widget.Text(s.err).Size(13).Color(theme.Destructive), 16)
 			case len(s.msgs) == 0:
 				// As Discord's: that there are none, and how one is made.
+				// Discord's picture of it: a glum face with a pin in it.
+				face := widget.Stack(
+					widget.Align(widget.EmptyBox().Size(90, 90).Radius(45).Fill(theme.MutedFg.Alpha(.3))).Left().Bottom(),
+				).Over(widget.Align(lucide.FaceSlightlyFrowning.Icon().Size(108).Color(theme.Card)).Left().Bottom(), ggui.EdgeInsets{Left: -9, Bottom: -9}).
+					Over(widget.Align(widget.Transform(lucide.Pin.Icon().Size(48).Color(theme.MutedFg)).Rotate(math.Pi/4)).Right().Top(),
+						ggui.EdgeInsets{Right: 22, Top: 4})
 				return widget.Column(
 					widget.Padding(widget.Column(
-						lucide.PinOff.Icon().Size(72).Color(theme.MutedFg),
+						widget.Center(widget.Box(face).Size(120, 120)),
 						widget.Text("This channel doesn't have any\npinned messages... yet.").Size(16).Weight(ggui.WeightMedium).Align(0.5),
-					).Gap(20).Align(widget.AlignCenter), 32, 16),
+					).Gap(20).Stretch(), 16, 16, 32, 16),
 					widget.Box(widget.Column(
-						widget.Text("Protip:").Size(13).Weight(ggui.WeightSemibold).Color(protipColor),
+						widget.Text("Protip:").Size(14).Weight(ggui.WeightSemibold).Color(protipColor).Align(0.5),
 						widget.Text("Users with the 'Pin Messages' permission can pin a message from its context menu.").
-							Size(13).Color(theme.MutedFg).Align(0.5),
-					).Gap(2).Align(widget.AlignCenter)).Pad(16).Fill(theme.Bg),
+							Size(14).Color(theme.MutedFg).Align(0.5),
+					).Stretch()).Pad(26, 16).Fill(color.NRGBA{151, 151, 159, 31}),
 				).Stretch()
 			}
 			cards := make([]ggui.Widget, len(s.msgs))
@@ -88,6 +95,6 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 			}
 			return widget.Box(widget.Scroll(widget.Padding(widget.Column(cards...).Gap(8).Stretch(), 16))).MaxHeight(pinsMaxHeight)
 		})
-		return widget.Column(head, ui.Divider(), body).Stretch()
+		return widget.Box(widget.Column(head, ui.Divider(), body).Stretch()).Radius(8).Clip().Fill(theme.Card)
 	})
 }
