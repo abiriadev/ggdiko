@@ -5,21 +5,45 @@ import (
 	"strings"
 
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
+	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/emoji"
 )
 
+// The sizes of the panel emoji, stickers and GIFs are chosen from, as
+// Discord's is measured.
 const (
-	pickerColumns = 8
-	pickerCell    = 36.0
-	pickerWidth   = pickerColumns*pickerCell + 24
-	pickerHeight  = 300.0
+	pickerWidth   = 498.0
+	pickerHeight  = 486.0
+	pickerColumns = 9
+	pickerCell    = 48.0
+	pickerGlyph   = 32.0
+	pickerRail    = 48.0
 	// pickerResults is how many emoji a search of the picker shows.
-	pickerResults = 64
+	pickerResults = 72
 )
+
+// pickerTab is one of the panel's kinds of thing to choose.
+type pickerTab int
+
+const (
+	tabGIFs pickerTab = iota
+	tabStickers
+	tabEmoji
+)
+
+// picks are what is done with a thing chosen in the panel. A kind with
+// nothing to do with it has no tab.
+type picks struct {
+	gif     func(ggui.UI, backend.GIF)
+	sticker func(ggui.UI, backend.Sticker)
+	emoji   func(ggui.UI, backend.Emoji)
+}
 
 // pickerEmoji is an emoji in the picker and what it is called there.
 type pickerEmoji struct {
@@ -80,8 +104,64 @@ func pickerRows(query string, custom []backend.Emoji) []pickerRow {
 	return rows
 }
 
-// emojiPicker is the panel emoji are chosen from: a search field over
-// every emoji by group. pick is told the one chosen.
+// pickerSearch is the field over a tab of the panel.
+func pickerSearch(query *ggui.StateValue[string], name, placeholder string) ggui.Widget {
+	return widget.Padding(widget.Box(widget.Row(
+		lucide.Search.Icon().Size(16).Color(subtleColor),
+		// Typing searches at once, as in Discord.
+		widget.Expanded(widget.AutoFocus(widget.TextInput(query).Lines(1).Name(name).Placeholder(placeholder).Style(ggui.TextStyle{Size: 16}))),
+	).Gap(10).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border), 0, 16, 12, 16)
+}
+
+// pickerHeading is the name over a part of a tab's list.
+func pickerHeading(icon *icons.Widget, name string) ggui.Widget {
+	return widget.Row(
+		icon.Size(16).Color(theme.MutedFg),
+		widget.Text(name).Size(14).Weight(ggui.WeightSemibold).NoWrap(),
+	).Gap(6).Align(widget.AlignCenter)
+}
+
+// pickerInspector is the foot of a tab: what the pointer is over, larger,
+// with its name and where it is from.
+func pickerInspector(face ggui.Widget, name, from string) ggui.Widget {
+	lines := []ggui.Widget{widget.Text(name).Size(16).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()}
+	if from != "" {
+		lines = append(lines, widget.Text("from "+from).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
+	}
+	return widget.Box(widget.Row(
+		widget.Box(widget.Center(face)).Size(32, 32),
+		widget.Expanded(widget.Column(lines...).Stretch()),
+	).Gap(8).Align(widget.AlignCenter)).Height(48).Pad(0, 16).Fill(theme.Bg)
+}
+
+// groupIcon is the mark of a group of emoji on the rail beside them.
+func groupIcon(name string) *icons.Widget {
+	switch {
+	case strings.Contains(name, "People"):
+		return lucide.UserRound.Icon()
+	case strings.Contains(name, "Animals"):
+		return lucide.Leaf.Icon()
+	case strings.Contains(name, "Food"):
+		return lucide.Utensils.Icon()
+	case strings.Contains(name, "Travel"):
+		return lucide.Plane.Icon()
+	case strings.Contains(name, "Activities"):
+		return lucide.Gamepad2.Icon()
+	case strings.Contains(name, "Objects"):
+		return lucide.Lightbulb.Icon()
+	case strings.Contains(name, "Symbols"):
+		return lucide.Heart.Icon()
+	case strings.Contains(name, "Flags"):
+		return lucide.Flag.Icon()
+	case name == "This Server":
+		return lucide.Star.Icon()
+	}
+	return lucide.FaceSlightlySmiling.Icon()
+}
+
+// emojiPicker is the tab emoji are chosen from: a search field over every
+// emoji by group, the groups down a rail beside them, and at the foot the
+// one the pointer is over. pick is told the one chosen.
 func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		query := ggui.State("")
@@ -89,51 +169,147 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 			return pickerRows(r.Get(query), m.CustomEmojis(r.Get(m.Guild)))
 		})
 		none := ggui.Map(rows, func(rows []pickerRow) bool { return len(rows) == 0 })
+		over := ggui.State(pickerEmoji{})
+		scroll := &widget.ScrollController{}
 
 		list := widget.VirtualList(rows, func(r pickerRow) string { return r.Key },
 			func(_ ggui.Build, _ string, row ggui.Source[pickerRow]) ggui.Widget {
 				return ggui.View(row, func(row pickerRow) ggui.Widget {
 					if row.Heading != "" {
-						return widget.Box(widget.Align(ui.Caption(row.Heading)).Left().Bottom()).Height(pickerCell).Pad(0, 4, 4, 4)
+						return widget.Box(widget.Align(pickerHeading(groupIcon(row.Heading), row.Heading)).Left().Bottom()).
+							Height(pickerCell).Pad(0, 4, 8, 8)
 					}
 					cells := make([]ggui.Widget, len(row.Emojis))
 					for i, e := range row.Emojis {
-						cells[i] = ui.Tooltip(
-							ui.ButtonWith(emojiGlyph(e.Emoji, 20), func(u ggui.UI) { pick(u, e.Emoji) }).
-								Ghost().Size(ui.ButtonIcon).Name(e.Label),
-							e.Label,
-						)
+						cells[i] = widget.Within(
+							ui.ButtonWith(widget.Center(emojiGlyph(e.Emoji, pickerGlyph)), func(u ggui.UI) { pick(u, e.Emoji) }).
+								Ghost().Pad(0).Radius(4).Name(e.Label),
+						).OnHover(func(on bool) {
+							if on {
+								ggui.RunAction(ggui.SetTo(over, e))
+							}
+						})
+						cells[i] = widget.Box(cells[i]).Size(pickerCell, pickerCell)
 					}
 					return widget.Row(cells...)
 				})
 			}).ItemExtent(pickerCell)
 
-		return widget.Box(widget.Column(
-			ui.TextField(query).Placeholder("Search emoji").Name("Search emoji"),
-			widget.Box(widget.Stack(widget.Scroll(list)).Over(
-				ggui.If(none, func() ggui.Widget {
-					return widget.Center(ui.Caption("No emoji found."))
-				}), ggui.EdgeInsets{},
-			)).Height(pickerHeight),
-		).Gap(8).Stretch()).Width(pickerWidth)
+		// The rail goes to a group: its rows are all of one height.
+		rail := ggui.View(rows, func(rows []pickerRow) ggui.Widget {
+			var marks []ggui.Widget
+			for i, row := range rows {
+				if row.Heading == "" {
+					continue
+				}
+				marks = append(marks, ui.Tooltip(
+					ui.ButtonWith(groupIcon(row.Heading).Size(20).Color(subtleColor), func(ggui.UI) {
+						scroll.JumpTo(float64(i) * pickerCell)
+					}).Ghost().Size(ui.ButtonIcon).Name("Go to "+row.Heading),
+					row.Heading,
+				))
+			}
+			return widget.Box(widget.Scroll(widget.Column(marks...).Gap(4).Align(widget.AlignCenter))).Width(pickerRail).Pad(4, 0)
+		})
+		foot := ggui.View(over, func(e pickerEmoji) ggui.Widget {
+			if e.Label == "" {
+				return pickerInspector(lucide.FaceSlightlySmiling.Icon().Size(24).Color(theme.MutedFg), "Pick an emoji", "")
+			}
+			from := ""
+			if e.Emoji.ID.Valid() {
+				from = "this server"
+			}
+			name := e.Label
+			if !strings.HasPrefix(name, ":") {
+				name = ":" + strings.ReplaceAll(name, " ", "_") + ":"
+			}
+			return pickerInspector(emojiGlyph(e.Emoji, 24), name, from)
+		})
+
+		return widget.Column(
+			pickerSearch(query, "Search emoji", "Find the perfect emoji"),
+			widget.Expanded(widget.Row(
+				rail,
+				widget.Expanded(widget.Stack(widget.Scroll(list).Controller(scroll)).Over(
+					ggui.If(none, func() ggui.Widget {
+						return widget.Center(ui.Caption("No emoji found."))
+					}), ggui.EdgeInsets{},
+				)),
+			).Stretch()),
+			ui.Divider(),
+			foot,
+		).Stretch()
 	})
 }
 
-// pickerButton is a button that opens a picker beside it. open, if not
-// nil, follows whether it is open.
-func pickerButton[T any](m *Model, face ggui.Widget, name string, open *ggui.StateValue[bool],
-	picker func(*Model, func(ggui.UI, T)) ggui.Widget, pick func(ggui.UI, T)) *ui.PopoverWidget {
+// expressionPicker is the panel GIFs, stickers and emoji are chosen from,
+// each under its tab as in Discord. It opens at first.
+func expressionPicker(m *Model, first pickerTab, p picks) ggui.Widget {
+	tab := ggui.State(first)
+	var heads []ggui.Widget
+	head := func(t pickerTab, name string) {
+		on := ggui.Map(tab, func(now pickerTab) bool { return now == t })
+		heads = append(heads, ui.ButtonWith(widget.Text(name).Size(14).Weight(ggui.WeightSemibold).NoWrap(), ggui.SetTo(tab, t)).
+			BindVariant(ggui.Map(on, func(on bool) *ui.ButtonVariant {
+				if on {
+					return rowShown
+				}
+				return rowQuiet
+			})).Pad(6, 12).Radius(8).Name(name+" tab").BindSelected(on))
+	}
+	if p.gif != nil {
+		head(tabGIFs, "GIFs")
+	}
+	if p.sticker != nil {
+		head(tabStickers, "Stickers")
+	}
+	if p.emoji != nil {
+		head(tabEmoji, "Emoji")
+	}
+	body := ggui.View(tab, func(t pickerTab) ggui.Widget {
+		switch {
+		case t == tabGIFs && p.gif != nil:
+			return gifPicker(m, p.gif)
+		case t == tabStickers && p.sticker != nil:
+			return stickerPicker(m, p.sticker)
+		}
+		return emojiPicker(m, p.emoji)
+	})
+	parts := []ggui.Widget{widget.Expanded(body)}
+	if len(heads) > 1 {
+		parts = append([]ggui.Widget{widget.Padding(widget.Row(heads...).Gap(8), 0, 16)}, parts...)
+	}
+	return widget.Box(widget.Column(parts...).Gap(12).Stretch()).Size(pickerWidth, pickerHeight).Pad(16, 0, 0, 0)
+}
+
+// pickerButton is a button that opens the panel beside it, at a tab.
+// open, if not nil, follows whether it is open.
+func pickerButton(m *Model, face ggui.Widget, name string, open *ggui.StateValue[bool], first pickerTab, p picks) *ui.PopoverWidget {
 	if open == nil {
 		open = ggui.State(false)
 	}
-	popover := ui.PopoverWith(face, ggui.If(open, func() ggui.Widget {
-		return picker(m, func(u ggui.UI, e T) {
+	// On the client's own port: work begun from the panel's would be
+	// given up as the panel closes.
+	if pick := p.gif; pick != nil {
+		p.gif = func(u ggui.UI, g backend.GIF) {
 			u.Set(open, false)
-			// On the client's own port: work begun from the picker's
-			// would be given up as the picker closes.
+			m.port.Post(func(u ggui.UI) { pick(u, g) })
+		}
+	}
+	if pick := p.sticker; pick != nil {
+		p.sticker = func(u ggui.UI, s backend.Sticker) {
+			u.Set(open, false)
+			m.port.Post(func(u ggui.UI) { pick(u, s) })
+		}
+	}
+	if pick := p.emoji; pick != nil {
+		p.emoji = func(u ggui.UI, e backend.Emoji) {
+			u.Set(open, false)
 			m.port.Post(func(u ggui.UI) { pick(u, e) })
-		})
-	})).BindOpen(open).Name(name).Side(widget.PopupTop).Align(widget.PopupEnd).Width(pickerWidth + 24)
+		}
+	}
+	popover := ui.PopoverWith(face, ggui.If(open, func() ggui.Widget { return expressionPicker(m, first, p) })).
+		BindOpen(open).Name(name).Side(widget.PopupTop).Align(widget.PopupEnd).Width(pickerWidth).Pad(0)
 	popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
 	return popover
 }

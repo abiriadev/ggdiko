@@ -19,9 +19,10 @@ const (
 	// stickerSize is a sticker in a message, and stickerCell one in the
 	// picker.
 	stickerSize    = 160.0
-	stickerCell    = 100.0
-	stickerColumns = 3
+	stickerCell    = 98.0
+	stickerColumns = 4
 	gifColumns     = 2
+	gifWidth       = 230.0
 	gifHeight      = 110.0
 	// searchDelay is how long typing must rest before a search is sent.
 	searchDelay = 350 * time.Millisecond
@@ -80,8 +81,8 @@ func foundOf[T any](list []T, err error, none string) found[T] {
 }
 
 // pictureGrid lays out what was found in rows of cells, or says the note.
-func pictureGrid[T any](src ggui.Source[found[T]], columns int, height float64, cell func(T) ggui.Widget) ggui.Widget {
-	return widget.Box(ggui.View(src, func(f found[T]) ggui.Widget {
+func pictureGrid[T any](src ggui.Source[found[T]], columns int, height, gap float64, cell func(T) ggui.Widget) ggui.Widget {
+	return ggui.View(src, func(f found[T]) ggui.Widget {
 		if f.note != "" {
 			return widget.Center(ui.Caption(f.note))
 		}
@@ -104,37 +105,75 @@ func pictureGrid[T any](src ggui.Source[found[T]], columns int, height float64, 
 							cells[c] = widget.Expanded(cell(rows[i][c]))
 						}
 					}
-					return widget.Padding(widget.Row(cells...).Gap(8), 0, 0, 8, 0)
+					return widget.Padding(widget.Row(cells...).Gap(gap), 0, 0, gap, 0)
 				})
-			}).ItemExtent(height + 8))
-	})).Height(pickerHeight)
+			}).ItemExtent(height + gap))
+	})
 }
 
-// stickerPicker shows the stickers of the open server. Those of others
-// are for accounts that pay.
+// stickerPicker is the tab stickers are chosen from: those of the open
+// server, to search by name, with the one the pointer is over at the foot.
+// Those of other servers are for accounts that pay.
 func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
-		list := ggui.State(found[backend.Sticker]{note: "Loading..."}).WithEqual(never[found[backend.Sticker]])
+		query := ggui.State("")
+		all := ggui.State(found[backend.Sticker]{note: "Loading..."}).WithEqual(never[found[backend.Sticker]])
+		over := ggui.State(backend.Sticker{})
 		b.Watch(m.Guild, func(u ggui.UI, guild backend.ID) ggui.Cleanup {
 			s := m.session
 			if s == nil {
 				return nil
 			}
 			return u.Async(guild, s.Stickers, func(u ggui.UI, got []backend.Sticker, err error) {
-				u.Set(list, foundOf(got, err, "This place has no stickers."))
+				u.Set(all, foundOf(got, err, "This place has no stickers."))
 			})
 		})
-		return widget.Box(widget.Column(
-			ui.Caption("Stickers of This Server"),
-			pictureGrid(list, stickerColumns, stickerCell, func(st backend.Sticker) ggui.Widget {
-				return ui.ButtonWith(widget.Center(stickerView(st, stickerCell-12)), func(u ggui.UI) { pick(u, st) }).
-					Ghost().Pad(6).Name("Sticker " + st.Name)
-			}),
-		).Gap(8).Stretch()).Width(pickerWidth)
+		list := ggui.Derived(func(r ggui.Read) found[backend.Sticker] {
+			f, q := r.Get(all), strings.ToLower(strings.TrimSpace(r.Get(query)))
+			if q == "" || f.note != "" {
+				return f
+			}
+			var hits []backend.Sticker
+			for _, st := range f.list {
+				if strings.Contains(strings.ToLower(st.Name), q) {
+					hits = append(hits, st)
+				}
+			}
+			return foundOf(hits, nil, "No stickers found.")
+		}).WithEqual(never[found[backend.Sticker]])
+		place := ggui.Map(m.Guild, func(id backend.ID) string { return m.guildNow(id).Name })
+		foot := ggui.View(over, func(st backend.Sticker) ggui.Widget {
+			if st.Name == "" {
+				return pickerInspector(lucide.Sticker.Icon().Size(24).Color(theme.MutedFg), "Pick a sticker", "")
+			}
+			return ggui.View(place, func(name string) ggui.Widget { return pickerInspector(stickerView(st, 28), st.Name, name) })
+		})
+		return widget.Column(
+			pickerSearch(query, "Search stickers", "Find the perfect sticker"),
+			widget.Padding(ggui.View(place, func(name string) ggui.Widget {
+				if name == "" {
+					name = "This Server"
+				}
+				return pickerHeading(lucide.Sticker.Icon(), name)
+			}), 0, 16, 8, 16),
+			widget.Expanded(widget.Padding(pictureGrid(list, stickerColumns, stickerCell, 12, func(st backend.Sticker) ggui.Widget {
+				return widget.Within(
+					ui.ButtonWith(widget.Center(stickerView(st, stickerCell-8)), func(u ggui.UI) { pick(u, st) }).
+						Ghost().Pad(4).Radius(4).Name("Sticker " + st.Name),
+				).OnHover(func(on bool) {
+					if on {
+						ggui.RunAction(ggui.SetTo(over, st))
+					}
+				})
+			}), 0, 8, 0, 16)),
+			ui.Divider(),
+			foot,
+		).Stretch()
 	})
 }
 
-// gifPicker searches for GIFs, showing the popular ones at first.
+// gifPicker is the tab GIFs are searched in, showing the popular ones at
+// first.
 func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
 		query := ggui.State("")
@@ -157,16 +196,16 @@ func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 				u.Set(list, foundOf(got, err, "No GIFs found."))
 			})
 		})
-		return widget.Box(widget.Column(
-			ui.TextField(query).Placeholder("Search GIFs").Name("Search GIFs"),
-			pictureGrid(list, gifColumns, gifHeight, func(g backend.GIF) ggui.Widget {
-				picture := widget.AsyncImage(g.Preview.URL).Loader(loadImage).Height(gifHeight).Fit(ggui.FitCover).Alt(g.Title).
-					Placeholder(widget.EmptyBox().Height(gifHeight).Fill(theme.Muted)).
-					Fallback(widget.Box(widget.Center(ui.Caption(g.Title))).Height(gifHeight).Fill(theme.Muted))
-				return ui.ButtonWith(widget.Box(picture).Height(gifHeight).Radius(8).Clip(), func(u ggui.UI) { pick(u, g) }).
-					Ghost().Pad(0).Radius(8).Name("GIF " + g.Title)
-			}),
-		).Gap(8).Stretch()).Width(pickerWidth)
+		return widget.Column(
+			pickerSearch(query, "Search GIFs", "Search GIFs"),
+			widget.Expanded(widget.Box(widget.Padding(pictureGrid(list, gifColumns, gifHeight, 12, func(g backend.GIF) ggui.Widget {
+				picture := widget.AsyncImage(g.Preview.URL).Loader(loadImage).Size(gifWidth, gifHeight).Fit(ggui.FitCover).Alt(g.Title).
+					Placeholder(widget.EmptyBox().Size(gifWidth, gifHeight).Fill(theme.Muted)).
+					Fallback(widget.Box(widget.Center(ui.Caption(g.Title))).Size(gifWidth, gifHeight).Fill(theme.Muted))
+				return ui.ButtonWith(widget.Box(picture).Size(gifWidth, gifHeight).Radius(5).Clip(), func(u ggui.UI) { pick(u, g) }).
+					Ghost().Pad(0).Radius(5).Name("GIF " + g.Title)
+			}), 12, 4, 0, 12)).Fill(theme.Bg)),
+		).Stretch()
 	})
 }
 

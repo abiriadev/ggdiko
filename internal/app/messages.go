@@ -434,9 +434,9 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 			))
 		}
 		buttons = append(buttons,
-			ui.Tooltip(pickerButton(m, lucide.FaceSlightlySmilingPlus.Icon().Size(16), "Add Reaction", picking, emojiPicker, func(u ggui.UI, e backend.Emoji) {
+			ui.Tooltip(pickerButton(m, lucide.FaceSlightlySmilingPlus.Icon().Size(16), "Add Reaction", picking, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
 				m.ToggleReaction(u, msg, e)
-			}).Side(widget.PopupBottom), "Add Reaction"),
+			}}).Side(widget.PopupBottom), "Add Reaction"),
 			button("Reply", lucide.Reply.Icon(), reply),
 		)
 		if msg.Author.ID == m.self {

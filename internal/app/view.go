@@ -444,13 +444,15 @@ func composerView(m *Model) ggui.Widget {
 	// An edit changes the text alone.
 	editing := ggui.Map(m.Editing, func(msg backend.Message) bool { return msg.ID.Valid() })
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
+	// The three buttons open the one panel, each at its own tab.
+	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
 	box := widget.Box(widget.Column(pendingView(m), widget.Row(
 		ui.Tooltip(ui.ButtonWith(lucide.Plus.Icon().Size(20).Color(subtleColor), m.ChooseFiles).Ghost().Size(ui.ButtonIcon).
 			Name("Attach files").BindDisabled(editing), "Attach files"),
 		widget.Expanded(widget.Box(field).Pad(10, 4).MaxHeight(composerMaxHeight)),
-		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
-		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
-		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", nil, emojiPicker, m.InsertEmoji),
+		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, tabGIFs, chosen).BindDisabled(editing),
+		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, tabStickers, chosen).BindDisabled(editing),
+		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", nil, tabEmoji, chosen),
 		sendButton(m, empty),
 	).Gap(8).Align(widget.AlignEnd)).Stretch()).Pad(7, 12).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 	return widget.Padding(widget.Column(

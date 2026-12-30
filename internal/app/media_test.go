@@ -242,3 +242,20 @@ func TestFilePaths(t *testing.T) {
 		t.Errorf("files are %q, want %q", got, want)
 	}
 }
+
+// The three buttons of the composer open one panel, and its tabs go from
+// one kind to another.
+func TestPickerTabs(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("GIFs")
+	h.named("GIF Waves")
+	h.shot("gif-picker", desktop)
+	h.p.Tap("Stickers tab")
+	h.named("Sticker sunset")
+	h.p.Tap("Search stickers")
+	h.p.Text("no such sticker")
+	h.see("No stickers found.")
+	h.p.Tap("Emoji tab")
+	h.named("Search emoji")
+	h.named("Go to Flags")
+}
