@@ -599,13 +599,28 @@ func grouped(n int) string {
 
 // searchCard is a message shown away from its channel, as a search or the
 // pins do: as the channel shows it, in a frame. A tap on it does show.
-func searchCard(m *Model, msg backend.Message, show ggui.Action) ggui.Widget {
-	return briefMessage(m, msg, show, true)
+func searchCard(m *Model, msg backend.Message, show ggui.Action, marks ...string) ggui.Widget {
+	return briefMessage(m, msg, show, true, marks...)
+}
+
+// markFill is behind a word a search looked for, in what it found.
+var markFill = color.NRGBA{0x58, 0x65, 0xf2, 0x66}
+
+// markWords are the words a search looked for, in lower case, to pick
+// out in what it found.
+func markWords(content string) []string {
+	var out []string
+	for _, w := range strings.Fields(strings.ToLower(content)) {
+		if w = strings.Trim(w, "\"'"); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // briefMessage is a message as a list of them away from their channel
 // shows it. framed, it has a frame of its own.
-func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool) ggui.Widget {
+func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, marks ...string) ggui.Widget {
 	head := widget.Row(
 		widget.Expanded(widget.Row(
 			widget.Flexible(widget.Text(msg.Author.Name).Size(16).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis()),
@@ -615,7 +630,7 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool) 
 	).Gap(8).Align(widget.AlignCenter)
 	parts := []ggui.Widget{head}
 	if msg.Content != "" && !justItsPicture(msg) {
-		parts = append(parts, messageBody(m, msg))
+		parts = append(parts, messageBody(m, msg, marks...))
 	}
 	parts = append(parts, messageExtras(m, msg)...)
 	row := widget.Row(
@@ -697,7 +712,7 @@ func searchPane(m *Model) ggui.Widget {
 					widget.Expanded(widget.Text(m.channelName(in)).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
 				).Gap(6).Align(widget.AlignCenter), top, 0, 0, 0))
 			}
-			rows = append(rows, searchCard(m, msg, func(u ggui.UI) { m.OpenMessage(u, msg) }))
+			rows = append(rows, searchCard(m, msg, func(u ggui.UI) { m.OpenMessage(u, msg) }, markWords(s.Query.Content)...))
 		}
 		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 16))
 	})

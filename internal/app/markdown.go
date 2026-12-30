@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -42,12 +43,44 @@ type bodyBuilder struct {
 	// revealed is whether the message's spoilers are shown; it is made
 	// for the first paragraph that holds one.
 	revealed *ggui.StateValue[bool]
+	// marks are words to pick out in the text, in lower case: those a
+	// search looked for.
+	marks []string
+}
+
+// marked cuts text where the builder's marks are in it; every other
+// piece, from the second on, is one of them.
+func (b *bodyBuilder) marked(text string) []string {
+	out := []string{""}
+	low := strings.ToLower(text)
+	// The lower case of a letter may be longer than the letter: then the
+	// places do not line up, and nothing is picked out.
+	if len(b.marks) == 0 || len(low) != len(text) {
+		return []string{text}
+	}
+	for at := 0; at < len(text); {
+		hit := ""
+		for _, w := range b.marks {
+			if strings.HasPrefix(low[at:], w) && len(w) > len(hit) {
+				hit = w
+			}
+		}
+		if hit == "" {
+			_, size := utf8.DecodeRuneInString(text[at:])
+			out[len(out)-1] += text[at : at+size]
+			at += size
+			continue
+		}
+		out = append(out, text[at:at+len(hit)], "")
+		at += len(hit)
+	}
+	return out
 }
 
 // messageBody is a message's content, formatted, with a note once it was
 // edited.
-func messageBody(m *Model, msg backend.Message) ggui.Widget {
-	b := &bodyBuilder{m: m, msg: msg}
+func messageBody(m *Model, msg backend.Message, marks ...string) ggui.Widget {
+	b := &bodyBuilder{m: m, msg: msg, marks: marks}
 	blocks := markup.Parse(msg.Content)
 	edited := !msg.Edited.IsZero()
 
@@ -184,7 +217,15 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 	for _, n := range nodes {
 		switch n.Kind {
 		case markup.Text:
-			out = append(out, b.styled(n.Text, style, revealed))
+			for i, piece := range b.marked(n.Text) {
+				switch {
+				case piece == "":
+				case i%2 == 1 && (!style.spoiler || revealed):
+					out = append(out, b.styled(piece, style, revealed).Background(markFill).Radius(3))
+				default:
+					out = append(out, b.styled(piece, style, revealed))
+				}
+			}
 		case markup.Bold, markup.Italic, markup.Underline, markup.Strike, markup.Spoiler, markup.Link:
 			if n.Kind == markup.Link {
 				// The address of a message or a channel of Discord's is a way
