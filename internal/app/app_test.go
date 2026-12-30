@@ -1431,3 +1431,34 @@ func TestPolls(t *testing.T) {
 		return p.Question == "Scones?" && len(p.Answers) == 2 && p.Answers[1].Text == "With jam"
 	})
 }
+
+func TestScheduleMessage(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Attach files")
+	h.p.Tap("Schedule Message")
+	h.named("Date")
+	h.shot("schedule", desktop)
+	h.p.Tap("Set Schedule")
+	h.named("Change schedule")
+	at := h.p.Read(h.m.SendAt)
+	if !at.After(h.m.Now()) || at.Minute()%30 != 0 {
+		t.Fatalf("set for %v", at)
+	}
+	before := len(h.p.Read(h.m.Messages))
+	h.p.Do(func(u ggui.UI) {
+		u.Set(h.m.Draft, "see you later")
+		h.m.Send(u)
+	})
+	h.wait("the message to be scheduled", func() bool {
+		got, _ := h.s.Scheduled(context.Background())
+		return len(got) == 1 && got[0].Content == "see you later" && got[0].At.Equal(at)
+	})
+	if now := len(h.p.Read(h.m.Messages)); now != before || !h.p.Read(h.m.SendAt).IsZero() {
+		t.Errorf("%d messages, was %d; still set: %v", now, before, h.p.Read(h.m.SendAt))
+	}
+	h.shot("schedule-set", desktop)
+	h.p.Tap("Inbox")
+	h.p.Tap("Scheduled")
+	h.see("see you later")
+	h.shot("inbox-scheduled", desktop)
+}

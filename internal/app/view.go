@@ -585,7 +585,7 @@ func composerView(m *Model) ggui.Widget {
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
 	// The three buttons open the one panel, each at its own tab.
 	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
-	box := widget.Box(widget.Column(pendingView(m), widget.Row(
+	box := widget.Box(widget.Column(scheduleBar(m), pendingView(m), widget.Row(
 		attachMenu(m, editing),
 		widget.Expanded(widget.Box(field).Pad(10, 4).MaxHeight(composerMaxHeight)),
 		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, tabGIFs, chosen).BindDisabled(editing),
@@ -731,6 +731,7 @@ func attachMenu(m *Model, off ggui.Readable[bool]) ggui.Widget {
 		}).Leading(lucide.MessagesSquare.Icon().Size(16)),
 		ui.MenuItem("Create Poll", func(ggui.UI) { m.port.Post(m.pollDialog) }).Leading(lucide.ChartBarBig.Icon().Size(16)),
 		ui.MenuItem("Use Apps", func(u ggui.UI) { u.Set(m.Draft, "/") }).Leading(lucide.LayoutGrid.Icon().Size(16)),
+		ui.MenuItem("Schedule Message", func(ggui.UI) { m.port.Post(m.scheduleDialog) }).Leading(lucide.CalendarClock.Icon().Size(16)),
 	).Name("Attach files").BindDisabled(off)
 	menu.Trigger().Ghost().Size(ui.ButtonIcon)
 	menu.Popup().Side(widget.PopupTop)

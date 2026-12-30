@@ -172,6 +172,8 @@ func inboxPanel(m *Model, show func(u ggui.UI, guild, channel, message backend.I
 				empty("Collect your favorite memories", "Right-click any message and pick Bookmark Message. Find it here, for your eyes only."), list)),
 			ui.Tab("Reminders", savedList(m, true, show,
 				empty("Stay organized, never forget a follow-up", "Right-click any message and pick Create Reminder. It shows here with when it is due."), list)),
+			ui.Tab("Scheduled", scheduledList(m,
+				empty("Nothing waits to be sent", "Pick Schedule Message from the plus beside the composer to send one later."), list)),
 		).Line(),
 	).Stretch()
 }

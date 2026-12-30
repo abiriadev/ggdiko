@@ -136,6 +136,9 @@ type Model struct {
 	suggestOff *ggui.StateValue[string]
 	// Pending are the files the next message carries.
 	Pending *ggui.StateValue[[]backend.Upload]
+	// SendAt, when not zero, is when the next message is to be sent: it
+	// is scheduled then, not sent now.
+	SendAt *ggui.StateValue[time.Time]
 	// accepted maps the completions put into drafts to Discord's tokens.
 	accepted map[string]string
 	// Typing names who is typing in the shown channel, the earliest
@@ -247,6 +250,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		}
 		return backend.Channel{}
 	})
+	m.SendAt = ggui.State(time.Time{})
 	m.Pending = ggui.State([]backend.Upload(nil)).WithEqual(func(a, b []backend.Upload) bool {
 		return slices.EqualFunc(a, b, func(x, y backend.Upload) bool {
 			return x.Name == y.Name && len(x.Data) == len(y.Data) && (len(x.Data) == 0 || &x.Data[0] == &y.Data[0])
@@ -794,6 +798,10 @@ func (m *Model) Send(u ggui.UI) {
 	}
 	files := u.Peek(m.Pending)
 	if content == "" && len(files) == 0 {
+		return
+	}
+	if at := u.Peek(m.SendAt); !at.IsZero() {
+		m.schedule(u, id, content, text, at)
 		return
 	}
 	u.Set(m.Pending, nil)
