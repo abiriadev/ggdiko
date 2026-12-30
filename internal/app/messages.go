@@ -416,7 +416,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		parts = append(parts,
 			opensProfile(m, msg.Author, nameLabel(msg.Author, m.shape.FontSize, ggui.WeightMedium, false, false)),
 			roleIcon(msg.Author),
-			authorTag(msg.Author),
+			authorTag(m, msg.Author),
 			opTag(shape),
 			widget.Expanded(body),
 		)
@@ -431,10 +431,11 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			// A long name gives way to the time after it.
 			widget.Flexible(opensProfile(m, msg.Author, nameLabel(msg.Author, m.shape.FontSize, ggui.WeightMedium, true, false))),
 			roleIcon(msg.Author),
-			authorTag(msg.Author),
+			authorTag(m, msg.Author),
 			opTag(shape),
-			ui.Caption(m.stamp(msg.Time)).NoWrap(),
-		).Gap(8).Align(widget.AlignBaseline)
+			// The time is smaller than the name: it is let down to its line.
+			widget.Padding(ui.Caption(m.stamp(msg.Time)).NoWrap(), 2, 0, 0, 0),
+		).Gap(8).Align(widget.AlignCenter)
 		row = widget.Padding(widget.Row(
 			widget.Padding(opensProfile(m, msg.Author, face(msg.Author, avatarSize)), 2, 0, 0, 0),
 			widget.Expanded(widget.Column(header, body).Stretch()),
@@ -507,24 +508,38 @@ func systemRow(m *Model, msg backend.Message) ggui.Widget {
 
 // serverTag is the tag of a server an account wears beside its name, as
 // Discord draws it: its little picture and its letters in a chip.
-func serverTag(u backend.User) ggui.Widget {
+func serverTag(m *Model, u backend.User) ggui.Widget {
 	if u.Tag == "" {
 		return ggui.Empty()
 	}
+	return tagChip(m, u.Tag, u.TagBadge, u.TagGuild)
+}
+
+// tagChip is a server's tag in its chip. With a model and the server
+// known, a tap on it opens what Discord tells of the server.
+func tagChip(m *Model, tag, badge string, guild backend.ID) ggui.Widget {
+	u := struct{ Tag, TagBadge string }{tag, badge}
 	parts := []ggui.Widget{}
 	if u.TagBadge != "" {
 		parts = append(parts, widget.AsyncImage(u.TagBadge).Loader(loadImage).Size(12, 12).Fit(ggui.FitContain).
 			Placeholder(widget.EmptyBox().Size(12, 12)).Alt("tag badge"))
 	}
 	parts = append(parts, widget.Text(u.Tag).Size(11).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap())
-	return widget.Box(widget.Row(parts...).Gap(3).Align(widget.AlignCenter)).Pad(1, 4).Radius(4).Fill(theme.Secondary).Border(1, theme.Border)
+	chip := widget.Box(widget.Row(parts...).Gap(3).Align(widget.AlignCenter)).Pad(1, 4).Radius(4).Fill(theme.Secondary).Border(1, theme.Border)
+	if m == nil || !guild.Valid() {
+		return chip
+	}
+	open := ggui.State(false)
+	card := ggui.If(open, func() ggui.Widget { return tagCard(m, guild, tag, badge, ggui.SetTo(open, false)) })
+	return widget.Popup(ui.ButtonWith(chip, ggui.SetTo(open, true)).Ghost().Pad(0).Radius(4).Name("Server tag "+tag), card).
+		BindOpen(open).Side(widget.PopupRight).Gap(8)
 }
 
 // authorTag marks a bot's messages, and shows the server tag of anyone
 // else who wears one.
-func authorTag(u backend.User) ggui.Widget {
+func authorTag(m *Model, u backend.User) ggui.Widget {
 	if !u.Bot {
-		return serverTag(u)
+		return serverTag(m, u)
 	}
 	// Discord calls a bot an app.
 	return widget.Box(

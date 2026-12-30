@@ -91,6 +91,12 @@ func (m *Model) openSettings(u ggui.UI) {
 	})
 }
 
+// openProfiles opens the settings at the page the profile is changed on.
+func (m *Model) openProfiles(u ggui.UI) {
+	m.openSettings(u)
+	u.Set(m.settingsAt, pageProfiles)
+}
+
 // settingsWindow shows pages of settings in a window like Discord's: the
 // pages down the side under head with a field to find one by, the shown
 // page beside them under its name. last, if any, makes the row under the

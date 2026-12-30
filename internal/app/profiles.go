@@ -250,11 +250,12 @@ func profileFields(m *Model, guild backend.ID, d dressed, choose ggui.Widget, sc
 		if p.Bio != "" {
 			lines = append(lines, widget.Text(p.Bio).Size(14).MaxLines(6))
 		}
-		return widget.Box(widget.Column(
+		look := m.profileLook(p)
+		return look.over(widget.Box(widget.Column(
 			widget.Stack(widget.Column(profileBanner(p, 105), widget.EmptyBox().Height(44)).Stretch()).
 				Over(widget.Align(widget.Box(face(p.User, 80)).Pad(6).Radius(46).Fill(theme.Card)).Left().Bottom(), ggui.EdgeInsets{Left: 10}),
 			widget.Padding(widget.Column(lines...).Gap(4).Stretch(), 4, 16, 16, 16),
-		).Stretch()).Width(300).Radius(8).Clip().Fill(theme.Card).Gradient(profileTheme(p)).Border(1, theme.Border)
+		).Stretch()).Width(300).Radius(8).Clip().Fill(theme.Card).Gradient(look.down(look.card)).Border(1, theme.Border))
 	})
 
 	bar := ggui.If(dirty, func() ggui.Widget {

@@ -99,7 +99,9 @@ func TestTextScaleReachesTheText(t *testing.T) {
 func TestOwnStatus(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("Account")
+	h.named("Edit Profile")
 	h.shot("account-menu", desktop)
+	h.p.Tap("Status")
 	h.p.Tap("Do Not Disturb")
 	h.wait("the status", func() bool { return h.p.Read(h.m.Self).Status == backend.StatusDND })
 	h.p.Do(func(u ggui.UI) { h.m.SetCustomStatus(u, "Making tea") })

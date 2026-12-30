@@ -277,24 +277,6 @@ func (m *Model) ForgetAccount(u ggui.UI, id backend.ID) {
 	})
 }
 
-// accountEntry is the submenu that changes the account.
-func accountEntry(m *Model, accounts []Account, me backend.ID) ui.MenuEntry {
-	var entries []ui.MenuEntry
-	for _, a := range accounts {
-		if a.ID != me {
-			entries = append(entries, ui.MenuItem(a.Name+" ("+a.Username+")", func(ggui.UI) {
-				m.port.Post(func(u ggui.UI) { m.SwitchAccount(u, a.ID) })
-			}).Leading(picture(a.AvatarURL, a.Name, 20, 10)))
-		}
-	}
-	if len(entries) > 0 {
-		entries = append(entries, ui.MenuSeparator())
-	}
-	entries = append(entries, ui.MenuItem("Add Account", func(ggui.UI) { m.port.Post(m.AddAccount) }).
-		Leading(lucide.UserPlus.Icon().Size(16)))
-	return ui.Submenu("Switch Account", entries...).Leading(lucide.Users.Icon().Size(16))
-}
-
 // keptAccounts lists on the login screen the accounts to go on with.
 func keptAccounts(m *Model, busy ggui.Readable[bool]) ggui.Widget {
 	return ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {

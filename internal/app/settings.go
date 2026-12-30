@@ -126,38 +126,16 @@ func accountBar(m *Model) ggui.Widget {
 			})
 		})
 	}
-	status := func(label string, s backend.Status) ui.MenuEntry {
-		return ui.MenuItem(label, func(u ggui.UI) { m.SetStatus(u, s) }).
-			Leading(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(s))))
-	}
-	face := func() ggui.Widget {
-		return widget.Row(
-			avatar(),
-			widget.Expanded(widget.Column(
-				widget.TextOf(name).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-				ui.CaptionOf(line).NoWrap().Ellipsis(),
-			).Stretch()),
-		).Gap(8).Align(widget.AlignCenter)
-	}
-	menu := ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {
-		menu := ui.MenuWith(
-			face(),
-			status("Online", backend.StatusOnline),
-			status("Idle", backend.StatusIdle),
-			status("Do Not Disturb", backend.StatusDND),
-			status("Invisible", backend.StatusInvisible),
-			ui.MenuSeparator(),
-			ui.MenuItem("Set Custom Status", func(ggui.UI) { m.port.Post(m.customStatusDialog) }).Leading(lucide.Pencil.Icon().Size(16)),
-			ui.MenuItem("View Profile", func(ggui.UI) {
-				m.port.Post(func(u ggui.UI) { m.ShowProfile(u, u.Peek(m.Me)) })
-			}).Leading(lucide.CircleUser.Icon().Size(16)),
-			ui.MenuSeparator(),
-			accountEntry(m, accounts, m.self),
-			ui.MenuItem("Sign Out", m.Logout).Leading(lucide.LogOut.Icon().Size(16)),
-		).Name("Account").Width(220)
-		menu.Trigger().Ghost().Start().Pad(4, 6)
-		return menu
-	})
+	open := ggui.State(false)
+	card := ggui.If(open, func() ggui.Widget { return accountCard(m, ggui.SetTo(open, false)) })
+	menu := widget.Popup(ui.ButtonWith(widget.Row(
+		avatar(),
+		widget.Expanded(widget.Column(
+			widget.TextOf(name).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+			ui.CaptionOf(line).NoWrap().Ellipsis(),
+		).Stretch()),
+	).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).Ghost().Start().Pad(4, 6).Name("Account"), card).
+		BindOpen(open).Side(widget.PopupTop).Gap(12)
 	return widget.Box(widget.Row(
 		widget.Expanded(menu),
 		soundToggles(m),
@@ -166,4 +144,112 @@ func accountBar(m *Model) ggui.Widget {
 			"Settings",
 		),
 	).Gap(2).Align(widget.AlignCenter)).Pad(8)
+}
+
+// accountCard opens over the account's bar, as Discord's does: the
+// account's own small profile, the way to change it, how it shows to
+// others, and the other accounts kept here.
+func accountCard(m *Model, shut ggui.Action) ggui.Widget {
+	state := ggui.State(profileState{loading: true}).WithEqual(func(a, b profileState) bool { return false })
+	note := ggui.State("")
+	if s := m.session; s != nil {
+		m.port.Post(func(u ggui.UI) {
+			u.Set(state, profileState{loading: true, profile: backend.Profile{User: u.Peek(m.Me)}})
+			m.loadProfile(s, backend.Home, u.Peek(m.Me), state, note)
+		})
+	}
+	then := func(do ggui.Action) ggui.Action {
+		return func(u ggui.UI) {
+			shut(u)
+			m.port.Post(do)
+		}
+	}
+	// line is a row of the card's box: an icon, what it does, and a mark
+	// that more opens from it.
+	line := func(icon ggui.Widget, label ggui.Widget, more bool) ggui.Widget {
+		parts := []ggui.Widget{widget.Box(widget.Center(icon)).Size(20, 20), widget.Expanded(label)}
+		if more {
+			parts = append(parts, lucide.ChevronRight.Icon().Size(16).Color(theme.MutedFg))
+		}
+		return widget.Row(parts...).Gap(10).Align(widget.AlignCenter)
+	}
+	text := func(s string) ggui.Widget { return widget.Text(s).Size(14).NoWrap() }
+	status := func(label string, s backend.Status) ui.MenuEntry {
+		return ui.MenuItem(label, func(u ggui.UI) { m.SetStatus(u, s) }).
+			Leading(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(s))))
+	}
+	return ggui.View(state, func(st profileState) ggui.Widget {
+		p := st.profile
+		look := m.profileLook(p)
+		whole := then(func(u ggui.UI) { m.ShowProfile(u, u.Peek(m.Me)) })
+		head := widget.Stack(widget.Column(
+			profileBanner(p, popoutBanner),
+			widget.EmptyBox().Height(36),
+		).Stretch()).Over(widget.Align(widget.Padding(
+			widget.Pointer(ggui.View(m.Self, func(self backend.Self) ggui.Widget {
+				mine := st
+				mine.profile.Status, mine.loading, mine.err = self.Status, false, ""
+				return profileFace(m, mine, popoutFace, popoutRing, 14)
+			})).Cursor(ggui.CursorShapePointer).OnTap(whole), 61-popoutRing, 0, 0, 16-popoutRing,
+		)).Left().Top())
+		names := widget.Column(
+			widget.Row(
+				widget.Flexible(widget.Text(p.User.Name).Size(20).Weight(ggui.WeightBold).Color(strongColor).NoWrap().Ellipsis()),
+				profileBadges(p, 18),
+			).Gap(8).Align(widget.AlignCenter),
+			widget.Text(p.User.Username).Size(14).NoWrap().Ellipsis(),
+			ggui.View(m.Self, func(self backend.Self) ggui.Widget {
+				if self.Custom == "" {
+					return ggui.Empty()
+				}
+				return widget.Padding(widget.Text(self.Custom).Size(14).Color(theme.MutedFg).MaxLines(2), 4, 0, 0, 0)
+			}),
+		).Stretch()
+		edit := ui.ButtonWith(widget.Row(
+			lucide.Pencil.Icon().Size(16), widget.Text("Edit Profile").NoWrap(),
+		).Gap(6).Align(widget.AlignCenter), then(m.openProfiles)).Name("Edit Profile")
+
+		how := ggui.View(m.Self, func(self backend.Self) ggui.Widget {
+			menu := ui.MenuWith(line(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(self.Status)), text(statusName(self.Status)), true),
+				status("Online", backend.StatusOnline),
+				status("Idle", backend.StatusIdle),
+				status("Do Not Disturb", backend.StatusDND),
+				status("Invisible", backend.StatusInvisible),
+				ui.MenuSeparator(),
+				ui.MenuItem("Set Custom Status", then(m.customStatusDialog)).Leading(lucide.Pencil.Icon().Size(16)),
+			).Name("Status").Width(220)
+			menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
+			return menu
+		})
+		accounts := ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {
+			var entries []ui.MenuEntry
+			for _, a := range accounts {
+				if a.ID != m.self {
+					entries = append(entries, ui.MenuItem(a.Name+" ("+a.Username+")", then(func(u ggui.UI) { m.SwitchAccount(u, a.ID) })).
+						Leading(picture(a.AvatarURL, a.Name, 20, 10)))
+				}
+			}
+			if len(entries) > 0 {
+				entries = append(entries, ui.MenuSeparator())
+			}
+			entries = append(entries,
+				ui.MenuItem("Add Account", then(m.AddAccount)).Leading(lucide.UserPlus.Icon().Size(16)),
+				ui.MenuItem("Sign Out", then(m.Logout)).Leading(lucide.LogOut.Icon().Size(16)),
+			)
+			menu := ui.MenuWith(line(lucide.CircleUser.Icon().Size(18).Color(theme.MutedFg), text("Switch Accounts"), true), entries...).
+				Name("Switch Account").Width(240)
+			menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
+			return menu
+		})
+		copyID := ui.ButtonWith(line(lucide.IdCard.Icon().Size(18).Color(theme.MutedFg), text("Copy User ID"), false), func(u ggui.UI) {
+			ggui.CurrentClipboard().Write(p.User.ID.String())
+			shut(u)
+		}).Variant(rowQuiet).Start().Pad(8, 8).Radius(6).Name("Copy User ID")
+		box := widget.Box(widget.Column(how, ui.Divider(), accounts, ui.Divider(), copyID).Gap(2).Stretch()).
+			Pad(4).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
+		return look.over(widget.Box(widget.Column(
+			head,
+			widget.Padding(widget.Column(names, edit, box).Gap(12).Stretch(), 4, 16, 16, 16),
+		).Stretch()).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Gradient(look.down(look.card)).Border(1, theme.Border))
+	})
 }

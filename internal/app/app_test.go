@@ -351,6 +351,8 @@ func TestLoadOlder(t *testing.T) {
 func TestLogout(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("Account")
+	h.named("Switch Account")
+	h.p.Tap("Switch Account")
 	h.p.Tap("Sign Out")
 	h.waitPhase(func(p Phase) bool { return p == PhaseLogin })
 	h.wait("the token to go", func() bool {

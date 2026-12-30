@@ -258,7 +258,7 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 			}
 			out = append(out, sp)
 		case markup.UserMention:
-			out = append(out, b.mention(n, backend.MentionUser, "@", "unknown-user", style, revealed))
+			out = append(out, b.person(n, style, revealed))
 		case markup.RoleMention:
 			out = append(out, b.mention(n, backend.MentionRole, "@", "unknown-role", style, revealed))
 		case markup.ChannelMention:
@@ -328,6 +328,25 @@ func (b *bodyBuilder) mention(n markup.Inline, kind backend.MentionKind, sigil, 
 		name = unknown
 	}
 	return mentionChip(b.styled(sigil+name, style, revealed), style, revealed)
+}
+
+// person is the mention of an account: its chip, which opens the small
+// card of the account as its name over a message does.
+func (b *bodyBuilder) person(n markup.Inline, style inlineStyle, revealed bool) widget.TextSpan {
+	name, ok := b.msg.MentionName(backend.MentionUser, backend.ID(n.ID))
+	if !ok || (style.spoiler && !revealed) || b.m == nil {
+		return b.mention(n, backend.MentionUser, "@", "unknown-user", style, revealed)
+	}
+	size := b.m.shape.FontSize
+	if style.size > 0 {
+		size = style.size
+	}
+	chip := widget.Box(widget.Text("@"+name).Size(size).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap()).
+		Pad(0, 2).Radius(4).Fill(mentionFill)
+	who := backend.User{ID: backend.ID(n.ID), Name: name}
+	return widget.WidgetSpan(profilePopup(b.m, who, widget.PopupRight, func(open ggui.Action) ggui.Widget {
+		return widget.Pointer(chip).Cursor(ggui.CursorShapePointer).OnTap(open)
+	})).Alt("@" + name)
 }
 
 var discordLinkPattern = regexp.MustCompile(`^https://(?:ptb\.|canary\.)?discord(?:app)?\.com/channels/(\d{1,20})/(\d{1,20})(?:/(\d{1,20}))?/?$`)

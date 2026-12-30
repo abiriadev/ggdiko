@@ -42,6 +42,7 @@ func TestAccounts(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { h.m.SwitchAccount(u, mine) })
 	h.wait("the first account", func() bool { return h.p.Read(h.m.Phase) == PhaseReady && h.p.Read(h.m.Me).ID == mine })
 	h.p.Tap("Account")
+	h.named("Switch Account")
 	h.p.Tap("Switch Account")
 	h.named("Juniper Two (june_two)")
 	h.shot("switch-account", desktop)
