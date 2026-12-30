@@ -220,7 +220,8 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 		parts = append(parts, categoryMenu(m, c))
 	}
 	gap := m.shape.categoryGap()
-	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(24+gap).Pad(gap, 0, 0, 8)
+	// A channel dropped on the heading goes into the category.
+	return channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(24+gap).Pad(gap, 0, 0, 8))
 }
 
 // channelRow is one channel, or one conversation of the direct messages.
@@ -263,7 +264,8 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}
-	out := menu(row)
+	// One who may change the channel drags it to another place.
+	out := menu(channelZone(m, c, row))
 	if c.CanManage && c.Mentions == 0 && !c.Muted {
 		// The way to its settings shows while the pointer is over the row.
 		hover := ggui.State(false)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -135,4 +136,97 @@ func TestRailDrag(t *testing.T) {
 	drag(center("Maple Lodge"), out)
 	h.wait("the server out of the folder", func() bool { return rail() == fmt.Sprintf("%d [%d]", lodge, long) })
 	h.shot("rail-dragged", desktop)
+}
+
+func TestChannelTarget(t *testing.T) {
+	channels := []backend.Channel{
+		{ID: 10, Kind: backend.KindCategory},
+		{ID: 1, ParentID: 10, Kind: backend.KindText},
+		{ID: 9, ParentID: 1, Kind: backend.KindThread},
+		{ID: 2, ParentID: 10, Kind: backend.KindText},
+		{ID: 20, Kind: backend.KindCategory},
+		{ID: 3, ParentID: 20, Kind: backend.KindText},
+	}
+	for _, c := range []struct {
+		name          string
+		moved, onto   backend.ID
+		before        bool
+		parent, after backend.ID
+		ok            bool
+	}{
+		{"after a channel", 3, 1, false, 10, 1, true},
+		{"before the first of a category", 3, 1, true, 10, 0, true},
+		{"before a later one: after the one before it", 3, 2, true, 10, 1, true},
+		{"before the one after itself: where it is", 1, 2, true, 10, 0, true},
+		{"onto a category", 1, 20, false, 20, 0, true},
+		{"onto itself", 1, 1, false, 0, 0, false},
+		{"onto a thread", 3, 9, false, 0, 0, false},
+	} {
+		parent, after, ok := channelTarget(channels, c.moved, c.onto, c.before)
+		if parent != c.parent || after != c.after || ok != c.ok {
+			t.Errorf("%s: into %d after %d (%v), want into %d after %d (%v)", c.name, parent, after, ok, c.parent, c.after, c.ok)
+		}
+	}
+}
+
+func TestChannelDrag(t *testing.T) {
+	h := ready(t, desktop)
+	spot := func(name string, dy float64) ggui.Point {
+		t.Helper()
+		h.p.Frame()
+		n, ok := h.p.Find(name)
+		if !ok {
+			t.Fatalf("no %s in the list", name)
+		}
+		at := n.Rect.Center()
+		at.Y += dy
+		return at
+	}
+	drag := func(from, to ggui.Point) {
+		h.p.Press(from)
+		for i := 1; i <= 6; i++ {
+			f := float64(i) / 6
+			h.p.Move(ggui.Pt(from.X+(to.X-from.X)*f, from.Y+(to.Y-from.Y)*f))
+		}
+		h.p.Frame()
+		h.p.Release(to)
+	}
+	// order is where the channels are in the list, and under what.
+	place := func(id backend.ID) (int, backend.ID) {
+		chs := h.p.Read(h.m.Channels)
+		i := slices.IndexFunc(chs, func(c backend.Channel) bool { return c.ID == id })
+		return i, chs[i].ParentID
+	}
+	random, _ := place(fake.DemoRandom)
+	bots, _ := place(fake.DemoBots)
+	if bots != random+1 {
+		t.Fatalf("random at %d, tea-room at %d", random, bots)
+	}
+	// Onto the lower half of the one after it: they change places.
+	drag(spot("random", 0), spot("tea-room", 8))
+	h.wait("random under tea-room", func() bool {
+		r, _ := place(fake.DemoRandom)
+		b, _ := place(fake.DemoBots)
+		return r == b+1
+	})
+	// Onto the upper half of the first one: to the top of its category.
+	drag(spot("random", 0), spot("general", -8))
+	h.wait("random over general", func() bool {
+		r, _ := place(fake.DemoRandom)
+		g, _ := place(fake.DemoGeneral)
+		return r == g-1
+	})
+	// Onto another category's first channel: into that category.
+	_, text := place(fake.DemoGeneral)
+	_, dev := place(fake.DemoDev)
+	drag(spot("random", 0), spot("ggui", 8))
+	h.wait("random in the other category", func() bool {
+		r, parent := place(fake.DemoRandom)
+		d, _ := place(fake.DemoDev)
+		// Under ggui, and over the next channel there; ggui's thread may
+		// stand between.
+		next, _ := place(1006)
+		return parent == dev && parent != text && r > d && r < next
+	})
+	h.shot("channel-dragged", desktop)
 }

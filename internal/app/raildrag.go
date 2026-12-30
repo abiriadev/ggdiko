@@ -196,16 +196,10 @@ func railZone(m *Model, over *ggui.StateValue[railHover], spot railSpot, drag ra
 		return int(h.where)
 	})
 	mark := ggui.View(at, func(w int) ggui.Widget {
-		line := widget.EmptyBox().Height(3).Radius(2).Fill(blurple)
-		switch {
-		case w == int(dropBefore):
-			return widget.Column(line, widget.Spacer()).Stretch()
-		case w == int(dropAfter):
-			return widget.Column(widget.Spacer(), line).Stretch()
-		case w == int(dropInto):
-			return widget.EmptyBox().Radius(guildIconRadius).Border(2, blurple)
+		if w < 0 {
+			return ggui.Empty()
 		}
-		return ggui.Empty()
+		return dropMark(railDrop(w), guildIconRadius)
 	})
 	return widget.Stack(zone).Over(mark, ggui.EdgeInsets{})
 }
