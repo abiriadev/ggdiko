@@ -592,7 +592,7 @@ func (m *Model) showGuild(u ggui.UI, id backend.ID) {
 	want := m.lastChannel[id]
 	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Opens() }) {
 		want = 0
-		if i := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.Kind.Readable() }); i >= 0 {
+		if i := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.Kind.Readable() && !c.Kind.Speaks() }); i >= 0 {
 			want = channels[i].ID
 		}
 	}

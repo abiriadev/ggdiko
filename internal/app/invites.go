@@ -68,7 +68,7 @@ func inviteTarget(channels []backend.Channel, shown backend.ID) backend.Channel 
 		case !c.CanInvite:
 		case c.ID == shown:
 			return c
-		case !first.ID.Valid(), !first.Kind.Opens() && c.Kind.Opens():
+		case !first.ID.Valid(), first.Kind.Speaks() && !c.Kind.Speaks():
 			first = c
 		}
 	}

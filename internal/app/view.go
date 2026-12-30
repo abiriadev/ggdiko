@@ -178,12 +178,11 @@ func channelPane(m *Model) ggui.Widget {
 			if err != nil {
 				return
 			}
-			// A voice channel is joined, not shown.
-			if slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == backend.ID(id) && speaks(c.Kind) }) {
+			// A voice channel is joined as it is shown.
+			if slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == backend.ID(id) && c.Kind.Speaks() }) {
 				if call := u.Peek(m.Call); call.Channel != backend.ID(id) || call.State == backend.CallNone {
 					m.JoinCall(u, backend.ID(id))
 				}
-				return
 			}
 			m.SelectChannel(u, backend.ID(id))
 		},
@@ -215,6 +214,10 @@ func channelPane(m *Model) ggui.Widget {
 		accountBar(m),
 	).Stretch()).Width(channelsWidth).Fill(theme.Card)
 }
+
+// voiceChatWidth is how wide the messages of a voice channel are, beside
+// those in it.
+const voiceChatWidth = 380
 
 // friendsKey is the friends page among the channels of the direct messages.
 const friendsKey = "friends"
@@ -257,7 +260,7 @@ func channelEntries(m *Model, channels []backend.Channel) []ui.SidebarEntry {
 		} else {
 			entry = entry.Leading(channelIcon(c.Kind).Size(16))
 		}
-		if !c.Kind.Opens() && !speaks(c.Kind) {
+		if !c.Kind.Opens() {
 			entry = entry.Disabled(true)
 		}
 		switch {
@@ -270,7 +273,7 @@ func channelEntries(m *Model, channels []backend.Channel) []ui.SidebarEntry {
 				Ghost().Size(ui.ButtonIconExtraSmall).Name("Edit " + c.Name)).ActionOnHover()
 		}
 		entries = append(entries, entry)
-		if speaks(c.Kind) {
+		if c.Kind.Speaks() {
 			entries = append(entries, talkerEntries(m, c)...)
 		}
 	}
@@ -354,10 +357,21 @@ func channelPage(m *Model) ggui.Widget {
 			if f.ID.Valid() {
 				return forumPage(m, f)
 			}
-			return widget.Column(
+			chat := widget.Column(
 				widget.Expanded(messageList(m)),
 				composer(m),
 			).Stretch()
+			// A voice channel has its talk in the middle, and what is
+			// written beside it.
+			return ggui.View(kind, func(k backend.ChannelKind) ggui.Widget {
+				if !k.Speaks() {
+					return chat
+				}
+				return widget.Row(
+					widget.Expanded(voiceStage(m)),
+					widget.Box(chat).Width(voiceChatWidth),
+				).Stretch()
+			})
 		})
 	}).Else(func() ggui.Widget {
 		return ui.EmptyState("Nothing to show", "There is no conversation here you can read.")
@@ -365,8 +379,9 @@ func channelPage(m *Model) ggui.Widget {
 
 	// The search takes the member list's place while it is open.
 	searching := ggui.Combine(m.ShowSearch, hasChannel, func(show, has bool) bool { return show && has })
+	// A voice channel shows those in it, not all who could come.
 	showMembers := ggui.Derived(func(r ggui.Read) bool {
-		return r.Get(m.ShowMembers) && r.Get(hasChannel) && !r.Get(searching)
+		return r.Get(m.ShowMembers) && r.Get(hasChannel) && !r.Get(searching) && !r.Get(kind).Speaks()
 	})
 	return widget.Column(
 		header,

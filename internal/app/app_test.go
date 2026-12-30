@@ -238,11 +238,11 @@ func TestSelectChannelAndGuild(t *testing.T) {
 	h.p.Tap("Maple Lodge")
 	h.wait("the first guild again", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
 
-	// A voice channel is listed but not opened.
-	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, 1008) })
+	// A category is listed but not opened.
+	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, 1007) })
 	h.p.Frame()
 	if got := h.p.Read(h.m.Channel); got != fake.DemoRandom {
-		t.Fatalf("channel after tapping a voice channel = %v", got)
+		t.Fatalf("channel after choosing a category = %v", got)
 	}
 }
 

@@ -17,9 +17,6 @@ import (
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
-// speaks reports whether a channel of the kind is one to talk in.
-func speaks(k backend.ChannelKind) bool { return k == backend.KindVoice || k == backend.KindStage }
-
 func equalRings(a, b []backend.Ring) bool {
 	return slices.EqualFunc(a, b, func(x, y backend.Ring) bool { return x.Channel == y.Channel && slices.Equal(x.From, y.From) })
 }
@@ -169,11 +166,12 @@ func callBar(m *Model) ggui.Widget {
 			lines = append(lines, widget.Text(c.Problem).Size(12).Color(theme.Destructive))
 		}
 		toggle := func(name string, on bool, yes, no ggui.Widget, do func(ggui.UI)) ggui.Widget {
-			icon, label := no, name
+			b := callToggle(name, on, yes, no, do).Ghost().Size(ui.ButtonIconSmall)
+			label := name
 			if on {
-				icon, label = yes, "Un"+strings.ToLower(name)
+				label = "Un" + strings.ToLower(name)
 			}
-			return ui.Tooltip(ui.ButtonWith(icon, do).Ghost().Size(ui.ButtonIconSmall).Name(label).Selected(on), label)
+			return ui.Tooltip(b, label)
 		}
 		return widget.Column(
 			widget.Box(widget.Column(
@@ -262,3 +260,82 @@ func callButton(m *Model) ggui.Widget {
 			Ghost().Size(ui.ButtonIconSmall).Name("Call"), "Call")
 	})
 }
+
+// voiceStage is the page of a voice channel beside its messages: who is
+// in it, each on a tile, and the way in or out.
+func voiceStage(m *Model) ggui.Widget {
+	type shown struct {
+		channel backend.ID
+		voices  int
+		call    backend.Call
+	}
+	src := ggui.Derived(func(r ggui.Read) shown { return shown{r.Get(m.Channel), r.Get(m.Voices), r.Get(m.Call)} })
+	return ggui.View(src, func(s shown) ggui.Widget {
+		if m.session == nil {
+			return ggui.Empty()
+		}
+		talkers := m.session.Talkers(s.channel)
+		in := s.call.State != backend.CallNone && s.call.Channel == s.channel
+		tiles := make([]ggui.Widget, len(talkers))
+		for i, t := range talkers {
+			tiles[i] = talkerTile(m, t)
+		}
+		var middle ggui.Widget = widget.Wrap(tiles...).Gap(12).RunGap(12)
+		if len(talkers) == 0 {
+			middle = ui.EmptyState("Nobody is here", "Join to start talking.")
+		}
+		var foot ggui.Widget
+		switch {
+		case !in:
+			foot = ui.ButtonWith(widget.Row(lucide.Phone.Icon().Size(16), widget.Text("Join Voice")).Gap(8).Align(widget.AlignCenter),
+				func(u ggui.UI) { m.JoinCall(u, s.channel) }).Name("Join Voice")
+		case s.call.State == backend.CallJoining:
+			foot = ui.Caption("Connecting...")
+		default:
+			foot = widget.Row(
+				callToggle("Mute", s.call.Muted, lucide.MicOff.Icon().Size(18), lucide.Mic.Icon().Size(18), m.ToggleMute).Outline().Size(ui.ButtonIcon),
+				callToggle("Deafen", s.call.Deafened, lucide.HeadphoneOff.Icon().Size(18), lucide.Headphones.Icon().Size(18), m.ToggleDeafen).Outline().Size(ui.ButtonIcon),
+				ui.ButtonWith(lucide.PhoneOff.Icon().Size(18), m.LeaveCall).Variant(ui.ButtonDestructive).Size(ui.ButtonIcon).Name("Leave the voice channel"),
+			).Gap(8)
+		}
+		return widget.Box(widget.Column(
+			widget.Expanded(widget.Scroll(widget.Padding(widget.Center(middle), 16))),
+			widget.Padding(widget.Center(foot), 12),
+		).Stretch()).Fill(theme.Muted)
+	})
+}
+
+// callToggle is a button that turns something of the call on and off.
+func callToggle(name string, on bool, yes, no ggui.Widget, do func(ggui.UI)) *ui.ButtonWidget {
+	icon, label := no, name
+	if on {
+		icon, label = yes, "Un"+strings.ToLower(name)
+	}
+	return ui.ButtonWith(icon, do).Name(label).Selected(on)
+}
+
+// talkerTile is one account on the page of a voice channel.
+func talkerTile(m *Model, t backend.Talker) ggui.Widget {
+	var ring color.Color = theme.Card
+	if t.Speaking {
+		ring = statusOnline
+	}
+	name := []ggui.Widget{widget.Text(t.User.Name).Size(13).NoWrap().Ellipsis()}
+	switch {
+	case t.Deafened:
+		name = append(name, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
+	case t.Muted:
+		name = append(name, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
+	}
+	return widget.Box(widget.Box(widget.Column(
+		widget.Expanded(widget.Center(picture(t.User.AvatarURL, t.User.Name, 72, 36))),
+		widget.Row(name...).Gap(6).Align(widget.AlignCenter),
+	).Gap(8).Align(widget.AlignCenter)).Pad(12).Radius(10).Fill(theme.Card).Size(tileWidth-4, tileHeight-4)).
+		Pad(2).Radius(12).Fill(ring)
+}
+
+// The size of a tile on the page of a voice channel: 16 to 9.
+const (
+	tileWidth  = 240
+	tileHeight = 135
+)

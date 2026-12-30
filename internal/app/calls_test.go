@@ -26,19 +26,24 @@ func (h *harness) has(what string) bool {
 
 func TestVoiceChannel(t *testing.T) {
 	h := ready(t, desktop)
-	shown := h.p.Read(h.m.Channel)
 	// Who is in the voice channel is listed under it.
 	h.wait("those in the voice channel", func() bool { return h.has("Marlow") && h.has("Rowan") })
 	if h.has("Leave call") {
 		t.Fatal("a call is shown before any was joined")
 	}
 
-	// A voice channel is joined, not shown: the conversation stays.
+	// A voice channel is joined as it is shown: those in it on tiles, and
+	// beside them what is written there.
 	h.p.Tap("General")
 	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
-	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != shown {
+	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != fake.DemoVoice {
 		t.Fatalf("in the call of %v, showing %v", got.Channel, h.p.Read(h.m.Channel))
 	}
+	h.wait("the page", func() bool { return h.has("Leave the voice channel") && h.has("Welcome to #General") })
+	h.shot("voice-page", desktop)
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, "can you hear me?") })
+	h.p.Do(h.m.Send)
+	h.wait("the message", func() bool { return h.has("can you hear me?") })
 	h.wait("the call bar", func() bool { return h.has("Voice connected") && h.has("General / Maple Lodge") && h.has("June") })
 	h.shot("voice", desktop)
 
@@ -56,13 +61,18 @@ func TestVoiceChannel(t *testing.T) {
 
 	h.p.Tap("Leave call")
 	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone && !h.has("Voice connected") })
+	// The page stays, with the way back in.
+	h.p.Tap("Join Voice")
+	h.wait("the call", func() bool { return h.s.Call().State == backend.CallOn && !h.has("Join Voice") })
+	h.p.Tap("Leave the voice channel")
+	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone && h.has("Join Voice") })
 
 	// One that cannot be joined says why, and one that ends by itself too.
 	h.s.SetJoinErr(errors.New("the channel is full"))
-	h.p.Tap("General")
+	h.p.Tap("Join Voice")
 	h.wait("why not", func() bool { return h.has("The call could not be joined") })
 	h.s.SetJoinErr(nil)
-	h.p.Tap("General")
+	h.p.Tap("Join Voice")
 	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
 	h.s.EndCall(errors.New("connection lost"))
 	h.wait("the end", func() bool { return h.has("The call ended") && !h.has("Voice connected") })

@@ -138,11 +138,15 @@ const (
 // client can show.
 func (k ChannelKind) Readable() bool {
 	switch k {
-	case KindText, KindAnnouncement, KindThread, KindDM, KindGroupDM:
+	case KindText, KindAnnouncement, KindThread, KindDM, KindGroupDM, KindVoice, KindStage:
 		return true
 	}
 	return false
 }
+
+// Speaks reports whether a channel of this kind is one to talk in. It
+// has messages too: what is written beside the talk.
+func (k ChannelKind) Speaks() bool { return k == KindVoice || k == KindStage }
 
 // Opens reports whether a channel of this kind has a page to show: its
 // messages, or a forum's posts.
