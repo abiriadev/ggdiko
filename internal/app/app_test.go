@@ -1300,3 +1300,28 @@ func TestMessageMenu(t *testing.T) {
 	h.wait("the unread mark", func() bool { return h.p.Read(h.m.Current).Unread && h.p.Read(h.m.Fresh).Valid() })
 	h.shot("marked-unread", desktop)
 }
+
+func TestInbox(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Receive(fake.DemoRandom, backend.Message{Author: fake.DemoFriend, Content: "have you seen this"})
+	h.wait("the unread mark", func() bool {
+		for _, c := range h.p.Read(h.m.Channels) {
+			if c.ID == fake.DemoRandom {
+				return c.Unread
+			}
+		}
+		return false
+	})
+	// What is unread, wherever it is.
+	h.p.Tap("Inbox")
+	h.see("have you seen this")
+	h.shot("inbox", desktop)
+	h.p.Tap("Mark #random as read")
+	h.wait("the channel to leave the list", func() bool { _, ok := h.p.FindText("have you seen this"); return !ok })
+	// And where the account was mentioned.
+	h.p.Tap("Mentions")
+	h.named("Jump to message")
+	h.shot("inbox-mentions", desktop)
+	h.p.Tap("Jump to message")
+	h.wait("the jump", func() bool { return h.p.Read(h.m.Jumped).ID.Valid() })
+}

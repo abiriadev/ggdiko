@@ -262,6 +262,7 @@ func channelPage(m *Model) ggui.Widget {
 			"Members",
 		),
 		searchField(m),
+		inboxButton(m),
 	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 12, 0, 16)
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)

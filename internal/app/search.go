@@ -596,6 +596,12 @@ func grouped(n int) string {
 // searchCard is a message shown away from its channel, as a search or the
 // pins do: as the channel shows it, in a frame. A tap on it does show.
 func searchCard(m *Model, msg backend.Message, show ggui.Action) ggui.Widget {
+	return briefMessage(m, msg, show, true)
+}
+
+// briefMessage is a message as a list of them away from their channel
+// shows it. framed, it has a frame of its own.
+func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool) ggui.Widget {
 	head := widget.Row(
 		widget.Expanded(widget.Row(
 			widget.Flexible(widget.Text(msg.Author.Name).Size(16).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis()),
@@ -612,8 +618,11 @@ func searchCard(m *Model, msg backend.Message, show ggui.Action) ggui.Widget {
 		picture(msg.Author.AvatarURL, msg.Author.Name, 40, 20),
 		widget.Expanded(widget.Column(parts...).Gap(4).Stretch()),
 	).Gap(16).Align(widget.AlignStart)
-	return widget.Pointer(widget.Box(row).Pad(12, 16).Radius(8).Fill(theme.Bg).Border(1, theme.Border)).
-		Cursor(ggui.CursorShapePointer).OnTap(show)
+	box := widget.Box(row).Pad(8, 16)
+	if framed {
+		box = widget.Box(row).Pad(12, 16).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+	}
+	return widget.Pointer(box).Cursor(ggui.CursorShapePointer).OnTap(show)
 }
 
 // searchPane is what a search found: how much, the ways to narrow and
