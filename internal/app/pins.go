@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image/color"
+
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
@@ -10,9 +12,11 @@ import (
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
+// The sizes of the lists that open from the header, as Discord's are.
 const (
-	pinsWidth     = 400.0
-	pinsMaxHeight = 420.0
+	pinsWidth     = 420.0
+	threadsWidth  = 480.0
+	pinsMaxHeight = 480.0
 )
 
 // pinsState is what the pins panel has to show.
@@ -33,7 +37,7 @@ func pinsButton(m *Model) ggui.Widget {
 			// would be given up as the panel closes.
 			m.port.Post(func(u ggui.UI) { m.JumpTo(u, id) })
 		})
-	})).BindOpen(open).Name("Pinned Messages").Title("Pinned Messages").Align(widget.PopupEnd).Width(pinsWidth)
+	})).BindOpen(open).Name("Pinned Messages").Align(widget.PopupEnd).Width(pinsWidth).Pad(0)
 	popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
 	return ui.Tooltip(popover, "Pinned Messages")
 }
@@ -51,37 +55,36 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 				u.Set(state, next)
 			})
 		})
-		return ggui.View(state, func(s pinsState) ggui.Widget {
+		head := widget.Box(widget.Row(
+			lucide.Pin.Icon().Size(22).Color(theme.MutedFg),
+			widget.Text("Pinned Messages").Size(20).Weight(ggui.WeightSemibold).NoWrap(),
+		).Gap(10).Align(widget.AlignCenter)).Height(56).Pad(0, 16)
+		body := ggui.View(state, func(s pinsState) ggui.Widget {
 			switch {
 			case s.loading:
-				return widget.Padding(widget.Row(ui.Spinner().Size(14).Name("Loading pins"), ui.Caption("Loading...")).Gap(8), 12, 0)
+				return widget.Padding(widget.Row(ui.Spinner().Size(14).Name("Loading pins"), ui.Caption("Loading...")).Gap(8), 16)
 			case s.err != "":
-				return widget.Padding(widget.Text(s.err).Size(13).Color(theme.Destructive), 12, 0)
+				return widget.Padding(widget.Text(s.err).Size(13).Color(theme.Destructive), 16)
 			case len(s.msgs) == 0:
-				return widget.Padding(ui.Caption("This channel has no pinned messages."), 12, 0)
+				// As Discord's: that there are none, and how one is made.
+				return widget.Column(
+					widget.Padding(widget.Column(
+						lucide.PinOff.Icon().Size(72).Color(theme.MutedFg),
+						widget.Text("This channel doesn't have any\npinned messages... yet.").Size(16).Weight(ggui.WeightMedium).Align(0.5),
+					).Gap(20).Align(widget.AlignCenter), 32, 16),
+					widget.Box(widget.Column(
+						widget.Text("Protip:").Size(13).Weight(ggui.WeightSemibold).Color(color.RGBA{0x45, 0xa3, 0x66, 0xff}),
+						widget.Text("Users with the 'Pin Messages' permission can pin a message from its context menu.").
+							Size(13).Color(theme.MutedFg).Align(0.5),
+					).Gap(2).Align(widget.AlignCenter)).Pad(16).Fill(theme.Bg),
+				).Stretch()
 			}
 			cards := make([]ggui.Widget, len(s.msgs))
 			for i, msg := range s.msgs {
-				cards[i] = messageCard(m, msg, func(u ggui.UI) { show(u, msg.ID) })
+				cards[i] = searchCard(m, msg, func(u ggui.UI) { show(u, msg.ID) })
 			}
-			return widget.Box(widget.Scroll(widget.Column(cards...).Gap(8).Stretch())).MaxHeight(pinsMaxHeight)
+			return widget.Box(widget.Scroll(widget.Padding(widget.Column(cards...).Gap(8).Stretch(), 16))).MaxHeight(pinsMaxHeight)
 		})
+		return widget.Column(head, ui.Divider(), body).Stretch()
 	})
-}
-
-// messageCard is a message shown away from its channel: who wrote it,
-// when, and what, with a button that goes to it.
-func messageCard(m *Model, msg backend.Message, show ggui.Action) ggui.Widget {
-	header := widget.Row(
-		picture(msg.Author.AvatarURL, msg.Author.Name, 20, 10),
-		widget.Text(msg.Author.Name).Weight(ggui.WeightSemibold).Size(14).NoWrap(),
-		widget.Expanded(ui.Caption(m.stamp(msg.Time)).NoWrap()),
-		ui.Button("Jump", show).Outline().Size(ui.ButtonSmall).Name("Jump to message"),
-	).Gap(8).Align(widget.AlignCenter)
-	parts := []ggui.Widget{header}
-	if msg.Content != "" && !justItsPicture(msg) {
-		parts = append(parts, messageBody(m, msg))
-	}
-	parts = append(parts, messageExtras(m, msg)...)
-	return widget.Box(widget.Column(parts...).Gap(6).Stretch()).Pad(10).Radius(8).Fill(theme.Muted)
 }

@@ -48,6 +48,23 @@ func TestThreads(t *testing.T) {
 	h.wait("the old thread", func() bool { return h.p.Read(h.m.Current).Name == "Old plans" })
 	h.p.Tap("Join Thread")
 	h.wait("joining", func() bool { return h.p.Read(h.m.Current).Joined })
+	// One is found by its name, and one made that begins with a message
+	// of its own.
+	h.open(fake.DemoDev)
+	h.p.Tap("Threads")
+	h.p.Tap("Search threads")
+	h.p.Text("old")
+	h.wait("the others to go", func() bool { _, ok := h.p.Find("Open Release checklist"); return !ok })
+	h.named("Open Old plans")
+	h.p.Tap("Create Thread")
+	h.p.Tap("Thread name")
+	h.p.Text("Side notes")
+	h.p.Tap("Starter message")
+	h.p.Text("to begin with")
+	h.shot("thread-new", desktop)
+	h.p.Tap("Start Thread")
+	h.wait("the new thread", func() bool { return h.p.Read(h.m.Current).Name == "Side notes" })
+	h.see("to begin with")
 }
 
 func TestStartThread(t *testing.T) {

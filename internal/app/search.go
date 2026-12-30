@@ -593,10 +593,9 @@ func grouped(n int) string {
 	return s
 }
 
-// searchCard is one message a search found, as the channel shows it, in
-// a frame. A tap on it goes to the message.
-func searchCard(m *Model, msg backend.Message) ggui.Widget {
-	show := func(u ggui.UI) { m.OpenMessage(u, msg) }
+// searchCard is a message shown away from its channel, as a search or the
+// pins do: as the channel shows it, in a frame. A tap on it does show.
+func searchCard(m *Model, msg backend.Message, show ggui.Action) ggui.Widget {
 	head := widget.Row(
 		widget.Expanded(widget.Row(
 			widget.Flexible(widget.Text(msg.Author.Name).Size(16).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis()),
@@ -685,7 +684,7 @@ func searchPane(m *Model) ggui.Widget {
 					widget.Expanded(widget.Text(m.channelName(in)).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
 				).Gap(6).Align(widget.AlignCenter), top, 0, 0, 0))
 			}
-			rows = append(rows, searchCard(m, msg))
+			rows = append(rows, searchCard(m, msg, func(u ggui.UI) { m.OpenMessage(u, msg) }))
 		}
 		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 16))
 	})

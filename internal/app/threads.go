@@ -124,11 +124,33 @@ func threadsButton(m *Model) ggui.Widget {
 		}
 		open := ggui.State(false)
 		popover := ui.PopoverWith(lucide.MessagesSquare.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
-			return widget.Box(threadList(m, s.id, "This channel has no threads.", ggui.State(postFilter{}), func(u ggui.UI, id backend.ID) {
-				u.Set(open, false)
-				m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
-			})).MaxHeight(pinsMaxHeight)
-		})).BindOpen(open).Name("Threads").Title("Threads").Align(widget.PopupEnd).Width(pinsWidth)
+			// As Discord's: its name, a field to find a thread by its
+			// name, and what starts one.
+			query, filter := ggui.State(""), ggui.State(postFilter{})
+			find := widget.Box(widget.Row(
+				lucide.Search.Icon().Size(16).Color(theme.MutedFg),
+				widget.Expanded(widget.TextInput(query).Lines(1).Name("Search threads").Placeholder("Search for Thread Name").
+					Style(ggui.TextStyle{Size: 14}).OnChange(func(q string) { ggui.RunAction(ggui.SetTo(filter, postFilter{query: q})) })),
+			).Gap(8).Align(widget.AlignCenter)).Height(32).Pad(0, 8).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+			head := widget.Box(widget.Row(
+				lucide.MessagesSquare.Icon().Size(20).Color(theme.MutedFg),
+				widget.Text("Threads").Size(16).Weight(ggui.WeightSemibold).NoWrap(),
+				widget.EmptyBox().Size(1, 24).Fill(theme.Border),
+				widget.Expanded(find),
+				ui.Button("Create", func(u ggui.UI) {
+					u.Set(open, false)
+					m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, backend.Message{ChannelID: s.id}) })
+				}).Size(ui.ButtonSmall).Name("Create Thread"),
+			).Gap(12).Align(widget.AlignCenter)).Height(48).Pad(0, 16)
+			return widget.Column(
+				head,
+				ui.Divider(),
+				widget.Box(widget.Padding(threadList(m, s.id, "This channel has no threads.", filter, func(u ggui.UI, id backend.ID) {
+					u.Set(open, false)
+					m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
+				}), 8, 16, 16, 16)).MaxHeight(pinsMaxHeight),
+			).Stretch()
+		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).Width(threadsWidth).Pad(0)
 		popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
 		return ui.Tooltip(popover, "Threads")
 	})
@@ -421,18 +443,33 @@ func threadChip(m *Model, ref backend.ThreadRef) ggui.Widget {
 
 // newThreadDialog asks for the name of a thread started from a message.
 func (m *Model) newThreadDialog(u ggui.UI, msg backend.Message) {
-	name := ggui.State(strings.TrimSpace(cutTo(previewText(m, msg.Content), 60)))
+	name, text := ggui.State(strings.TrimSpace(cutTo(previewText(m, msg.Content), 60))), ggui.State("")
+	// One that is not started from a message begins with one of its own.
+	alone := !msg.ID.Valid()
 	var dialog ggui.OverlayHandle
 	start := func(u ggui.UI) {
-		if isBlank(u.Peek(name)) {
+		if isBlank(u.Peek(name)) || alone && isBlank(u.Peek(text)) {
 			return
 		}
 		dialog.Dismiss()
-		m.StartThread(u, msg.ChannelID, backend.NewThread{Name: strings.TrimSpace(u.Peek(name)), From: msg.ID})
+		m.StartThread(u, msg.ChannelID, backend.NewThread{
+			Name: strings.TrimSpace(u.Peek(name)), From: msg.ID, Content: strings.TrimSpace(u.Peek(text)),
+		})
 	}
-	dialog = u.Present(ui.Dialog("New Thread", ui.TextField(name).Name("Thread name").Placeholder("Name").
-		OnSubmit(func(string) { ggui.RunAction(start) })).
-		Footer(ui.Button("Start Thread", start).BindDisabled(ggui.Map(name, isBlank))))
+	off := ggui.Map(name, isBlank)
+	body := []ggui.Widget{
+		ui.Caption("Thread Name"),
+		ui.TextField(name).Name("Thread name").Placeholder("New Thread").OnSubmit(func(string) { ggui.RunAction(start) }),
+	}
+	if alone {
+		off = ggui.Derived(func(r ggui.Read) bool { return isBlank(r.Get(name)) || isBlank(r.Get(text)) })
+		body = append(body,
+			ui.Caption("Starter Message"),
+			ui.TextField(text).Name("Starter message").Placeholder("Enter a message to start the conversation!").Lines(3),
+		)
+	}
+	dialog = u.Present(ui.Dialog("New Thread", widget.Column(body...).Gap(8).Stretch()).Name("New Thread").
+		Footer(ui.Button("Create Thread", start).BindDisabled(off).Name("Start Thread")))
 }
 
 // newPostDialog writes a new post of a forum.

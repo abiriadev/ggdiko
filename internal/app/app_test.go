@@ -1135,7 +1135,8 @@ func TestFailedSendKeepsFiles(t *testing.T) {
 func TestPinnedMessages(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("Pinned Messages")
-	h.wait("the empty panel", func() bool { _, ok := h.p.FindText("This channel has no pinned messages."); return ok })
+	h.see("Protip:")
+	h.shot("pins-empty", desktop)
 	h.p.Tap("Pinned Messages") // closes it
 
 	channel := h.p.Read(h.m.Channel)

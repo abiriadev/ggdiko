@@ -129,9 +129,20 @@ func (s *Session) StartThread(ctx context.Context, channel backend.ID, n backend
 	}
 	client := s.state.Client.WithContext(ctx)
 	var made *discord.Channel
-	if n.From.Valid() {
+	switch {
+	case n.From.Valid():
 		made, err = client.StartThreadWithMessage(parent.ID, discord.MessageID(n.From), api.StartThreadData{Name: n.Name, AutoArchiveDuration: archive})
-	} else {
+	case parent.Type != discord.GuildForum && len(n.Tags) == 0:
+		// A thread of its own in a channel, which begins with a message
+		// sent into it.
+		made = &discord.Channel{}
+		err = client.RequestJSON(made, "POST", api.EndpointChannels+channel.String()+"/threads", httputil.WithJSONBody(map[string]any{
+			"name": n.Name, "auto_archive_duration": archive, "type": discord.GuildPublicThread,
+		}))
+		if err == nil && n.Content != "" {
+			_, err = s.Send(ctx, backend.ID(made.ID), backend.Outgoing{Content: n.Content})
+		}
+	default:
 		tags := make([]string, len(n.Tags))
 		for i, id := range n.Tags {
 			tags[i] = id.String()
