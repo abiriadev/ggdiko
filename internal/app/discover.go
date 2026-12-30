@@ -28,7 +28,7 @@ var discoverTabs = []struct {
 
 // discoverCard is how wide and how tall the picture of a server's card is.
 const (
-	discoverCardWidth  = 296
+	discoverCardWidth  = 288
 	discoverCardBanner = 140
 )
 
