@@ -73,7 +73,7 @@ func serverButton(m *Model) ggui.Widget {
 		if len(entries) == 0 {
 			return ggui.Empty()
 		}
-		menu := ui.MenuWith(lucide.ChevronDown.Icon().Size(20).Color(theme.MutedFg), entries...).Name("Server Menu")
+		menu := ui.MenuWith(lucide.ChevronDown.Icon().Size(20).Color(subtleColor), entries...).Name("Server Menu")
 		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
 		return ui.Tooltip(menu, "Server Menu")
 	})
@@ -105,7 +105,7 @@ func editChannelButton(m *Model) ggui.Widget {
 		if !c.ID.Valid() {
 			return ggui.Empty()
 		}
-		return ui.Tooltip(ui.ButtonWith(lucide.Settings2.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { m.editChannelDialog(u, c) }).
+		return ui.Tooltip(ui.ButtonWith(lucide.Settings2.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { m.editChannelDialog(u, c) }).
 			Ghost().Size(ui.ButtonIconSmall).Name("Edit Channel"), "Edit Channel")
 	})
 }

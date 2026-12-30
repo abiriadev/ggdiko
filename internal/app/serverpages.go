@@ -90,7 +90,7 @@ func emojiPage(m *Model, guild backend.ID) ggui.Widget {
 			name := ":" + e.Name + ":"
 			rows[i] = widget.Padding(widget.Row(
 				widget.AsyncImage(emojiURL(e.ID, e.Animated)).Loader(loadImage).Size(32, 32).Fit(ggui.FitContain).Alt(name).
-					Placeholder(widget.EmptyBox().Size(32, 32)).Fallback(lucide.ImageOff.Icon().Size(20).Color(theme.MutedFg)),
+					Placeholder(widget.EmptyBox().Size(32, 32)).Fallback(lucide.ImageOff.Icon().Size(20).Color(subtleColor)),
 				widget.Expanded(widget.Text(name).NoWrap().Ellipsis()),
 				ui.Button("Rename", func(u ggui.UI) {
 					m.emojiNameDialog(u, "Rename "+name, "Save", e.Name, func(ctx context.Context, s backend.Session, next string) error {

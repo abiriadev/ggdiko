@@ -16,7 +16,7 @@ import (
 // read in it, and on a ground of its own while it is the one shown.
 var (
 	rowQuiet = ui.NewVariant("row", func(t *theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: t.Accent, Label: t.MutedFg, HoverLabel: t.Fg}
+		return ui.ButtonStyle{Hover: t.Accent, Label: channelColor, HoverLabel: t.Fg}
 	})
 	rowUnread = ui.NewVariant("row-unread", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: t.Accent, Label: strongColor, HoverLabel: strongColor}
@@ -145,8 +145,8 @@ func channelRows(m *Model, channels []backend.Channel, shownKey ggui.Source[stri
 // categoryRow is the heading over the channels of a category.
 func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 	parts := []ggui.Widget{
-		widget.Text(c.Name).Size(13).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis(),
-		lucide.ChevronDown.Icon().Size(12).Color(theme.MutedFg),
+		widget.Text(c.Name).Size(14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap().Ellipsis(),
+		lucide.ChevronDown.Icon().Size(12).Color(channelColor),
 		widget.Spacer(),
 	}
 	if c.CanManage {

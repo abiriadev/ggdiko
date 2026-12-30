@@ -82,7 +82,7 @@ func pictureView(p backend.Picture, name, link string, maxW, maxH float64, video
 	}
 	placeholder := widget.EmptyBox().Size(w, h).Fill(theme.Muted)
 	failed := widget.Box(widget.Center(widget.Column(
-		lucide.ImageOff.Icon().Size(20).Color(theme.MutedFg),
+		lucide.ImageOff.Icon().Size(20).Color(subtleColor),
 		ui.Caption(name),
 	).Gap(4).Align(widget.AlignCenter))).Size(w, h).Fill(theme.Muted)
 	var view ggui.Widget = load(p.URL).Placeholder(placeholder).Fallback(failed)
@@ -278,9 +278,9 @@ func reactionsView(m *Model, msg backend.Message) ggui.Widget {
 	chips := make([]ggui.Widget, len(msg.Reactions))
 	for i, r := range msg.Reactions {
 		emoji := r.Emoji
-		fill, border, ink := color.Color(theme.Muted), color.Color(theme.Muted), color.Color(theme.MutedFg)
+		fill, border, ink := color.Color(theme.Secondary), color.Color(theme.Secondary), color.Color(subtleColor)
 		if r.Me {
-			fill, border, ink = mentionFill, mentionColor, mentionColor
+			fill, border, ink = mentionFill, blurple, reactedColor
 		}
 		chip := widget.Box(widget.Row(
 			emojiGlyph(emoji, 14),

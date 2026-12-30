@@ -203,7 +203,7 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.CodeSpan:
 			sp := b.styled(n.Text, style, revealed).Font(ggui.DefaultMonoFont()).Pad(4, 0).Radius(4)
 			if !style.spoiler || revealed {
-				sp = sp.Background(theme.Muted)
+				sp = sp.Background(codeFill)
 			}
 			out = append(out, sp)
 		case markup.UserMention:
@@ -221,7 +221,7 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.Timestamp:
 			sp := b.styled(formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, b.m.Now()), style, revealed)
 			if !style.spoiler || revealed {
-				sp = sp.Background(theme.Muted)
+				sp = sp.Background(theme.Secondary)
 			}
 			out = append(out, sp.Radius(4))
 		}
@@ -261,7 +261,7 @@ func (b *bodyBuilder) styled(text string, style inlineStyle, revealed bool) widg
 		sp = sp.Color(spoilerColor).Background(spoilerColor).Radius(4).Name("Spoiler").
 			OnTap(func() { ggui.RunAction(ggui.SetTo(reveal, true)) })
 	} else if style.spoiler {
-		sp = sp.Background(theme.Muted).Radius(4)
+		sp = sp.Background(theme.Secondary).Radius(4)
 	}
 	return sp
 }
@@ -314,7 +314,7 @@ func codeBlock(block markup.Block) ggui.Widget {
 	text := strings.ReplaceAll(block.Text, "\t", "    ")
 	code := widget.Text(text).Font(ggui.DefaultMonoFont()).Size(13).NoWrap().Selectable()
 	return widget.Box(widget.Scroll(code).Horizontal()).Pad(8, 12).Radius(6).
-		Fill(theme.Muted).Border(1, theme.Border)
+		Fill(codeFill).Border(1, theme.Border)
 }
 
 // formatTimestamp writes a <t:...> token's moment in the style its letter

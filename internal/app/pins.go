@@ -26,7 +26,7 @@ type pinsState struct {
 // the shown channel. They are asked for each time it opens.
 func pinsButton(m *Model) ggui.Widget {
 	open := ggui.State(false)
-	popover := ui.PopoverWith(lucide.Pin.Icon().Size(20).Color(theme.MutedFg), ggui.If(open, func() ggui.Widget {
+	popover := ui.PopoverWith(lucide.Pin.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
 		return pinsPanel(m, func(u ggui.UI, id backend.ID) {
 			u.Set(open, false)
 			// On the client's own port: work begun from the panel's

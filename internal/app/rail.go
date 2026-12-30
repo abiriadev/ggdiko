@@ -104,10 +104,10 @@ func muteButton(m *Model) ggui.Widget {
 		}
 		entries := muteEntries("Channel", s.muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })
 		if s.muted {
-			return ui.Tooltip(ui.ButtonWith(icon.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { m.SetMuted(u, s.guild, s.id, backend.Mute{}) }).
+			return ui.Tooltip(ui.ButtonWith(icon.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { m.SetMuted(u, s.guild, s.id, backend.Mute{}) }).
 				Ghost().Size(ui.ButtonIconSmall).Name(name), name)
 		}
-		menu := ui.MenuWith(icon.Icon().Size(20).Color(theme.MutedFg), entries...).Name(name)
+		menu := ui.MenuWith(icon.Icon().Size(20).Color(subtleColor), entries...).Name(name)
 		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
 		return ui.Tooltip(menu, name)
 	})

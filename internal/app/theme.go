@@ -54,26 +54,29 @@ type look struct {
 	link, danger            color.RGBA
 }
 
+// The values are Discord's design tokens as its web client defines them
+// (read from its stylesheets on 2026-12-30), with the translucent ones laid
+// over the ground they are used on.
 var (
 	darkPalette = look{
 		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214),
-		raised: rgb(0x202024), floating: rgb(0x28282d), field: rgb(0x222327),
-		button: rgb(0x2c2d32), hover: rgb(0x1d1d20), selected: rgb(0x29292d),
-		text: rgb(0xdfe0e2), strong: rgb(0xfbfbfb), muted: rgb(0x94959c),
-		border: rgb(0x2a2a2f), inputBorder: rgb(0x38383e),
-		link: rgb(0x5197ed), danger: rgb(0xd83a42),
+		raised: rgb(0x242429), floating: rgb(0x28282d), field: rgb(0x222327),
+		button: rgb(0x29292d), hover: rgb(0x222224), selected: rgb(0x2c2c30),
+		text: rgb(0xefeff1), strong: rgb(0xfbfbfb), muted: rgb(0x96979e),
+		border: rgb(0x29292d), inputBorder: rgb(0x393a3f),
+		link: rgb(0x4d96ee), danger: rgb(0xda3e44),
 	}
 	lightPalette = look{
 		chat: rgb(0xfbfbfb), sidebar: rgb(0xf3f3f4),
-		raised: rgb(0xffffff), floating: rgb(0xffffff), field: rgb(0xf0f0f2),
-		button: rgb(0xe6e6e9), hover: rgb(0xe9e9ec), selected: rgb(0xdfdfe3),
-		text: rgb(0x2f3035), strong: rgb(0x17171a), muted: rgb(0x6d6e77),
-		border: rgb(0xe1e1e5), inputBorder: rgb(0xcfcfd4),
-		link: rgb(0x2e6fd8), danger: rgb(0xd22d39),
+		raised: rgb(0xffffff), floating: rgb(0xffffff), field: rgb(0xffffff),
+		button: rgb(0xefeff0), hover: rgb(0xe8e8e9), selected: rgb(0xdddde0),
+		text: rgb(0x2e2e34), strong: rgb(0x28282d), muted: rgb(0x6c6d76),
+		border: rgb(0xdfdfe1), inputBorder: rgb(0xd5d5d9),
+		link: rgb(0x006dd4), danger: rgb(0xd6363f),
 	}
 	// blurple is Discord's own color, the same on both pages.
 	blurple      = rgb(0x5865f2)
-	blurpleHover = rgb(0x4752c4)
+	blurpleHover = rgb(0x4654c0)
 )
 
 // provideLook puts child under a theme of Theme's. A theme only keeps the
@@ -91,15 +94,20 @@ type colorPair struct{ light, dark color.RGBA }
 
 // ownColors are the colors the theme has no token for.
 var ownColors = map[string]colorPair{
-	"link":         {lightPalette.link, darkPalette.link},
-	"spoiler":      {rgb(0xc4c5cb), rgb(0x0e0e10)},
-	"mention-text": {rgb(0x3c45a5), rgb(0xc9cdfb)},
-	"mention":      {rgb(0xdfe2fb), rgb(0x33376b)},
-	"mentioned":    {rgb(0xfbf2dc), rgb(0x302b23)},
-	"marked":       {rgb(0xe0e4ff), rgb(0x2a2d4f)},
-	"strong":       {lightPalette.strong, darkPalette.strong},
-	"row-hover":    {rgb(0xf3f3f5), rgb(0x1e1e22)},
-	"panel":        {rgb(0xffffff), rgb(0x202024)},
+	"link":          {lightPalette.link, darkPalette.link},
+	"spoiler":       {rgb(0x8f9097), rgb(0x666770)},
+	"mention-text":  {rgb(0x2e3c88), rgb(0xa9bbff)},
+	"mention":       {rgb(0xd4d7f9), rgb(0x292c51)},
+	"mentioned":     {rgb(0xfaf4e7), rgb(0x2b251c)},
+	"mentioned-bar": {rgb(0xbb7300), rgb(0xfdb833)},
+	"marked":        {rgb(0xe1e3fa), rgb(0x242640)},
+	"strong":        {lightPalette.strong, darkPalette.strong},
+	"subtle":        {rgb(0x595a63), rgb(0xabacb2)},
+	"channel":       {rgb(0x666770), rgb(0x81828a)},
+	"row-hover":     {rgb(0xefeff0), rgb(0x29292d)},
+	"panel":         {rgb(0xfbfbfb), rgb(0x202024)},
+	"code":          {rgb(0xf4f5fa), rgb(0x1f202f)},
+	"reacted-text":  {rgb(0x273478), rgb(0xb9c8ff)},
 }
 
 var (
@@ -123,16 +131,25 @@ var (
 	panelFill = theme.Var("panel")
 	// mentionedBar is the line down the edge of a message that mentions the
 	// account.
-	mentionedBar = rgb(0xf0b232)
+	mentionedBar = theme.Var("mentioned-bar")
+	// subtleColor is the icons of the headers and the composer, and the
+	// counts of reactions.
+	subtleColor = theme.Var("subtle")
+	// channelColor is the name of a channel with nothing new in it.
+	channelColor = theme.Var("channel")
+	// codeFill is the ground of code.
+	codeFill = theme.Var("code")
+	// reactedColor is the count of a reaction the account gave.
+	reactedColor = theme.Var("reacted-text")
 )
 
 // Colors that are the same on a light and a dark page.
 var (
 	// badgeFill and badgeText draw a count of mentions.
-	badgeFill = rgb(0xda373c)
+	badgeFill = rgb(0xd22d39)
 	badgeText = rgb(0xffffff)
 	// The dots of the four statuses.
-	statusOnline  = rgb(0x23a55a)
+	statusOnline  = rgb(0x3d9e60)
 	statusIdle    = rgb(0xf0b232)
 	statusDND     = rgb(0xf23f43)
 	statusOffline = rgb(0x80848e)

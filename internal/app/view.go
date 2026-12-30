@@ -24,7 +24,7 @@ import (
 // Sizes of the window's fixed parts, in logical pixels.
 const (
 	railWidth     = 72
-	channelsWidth = 240
+	channelsWidth = 268
 	membersWidth  = 264
 	headerHeight  = 48
 	guildIconSize = 40
@@ -178,7 +178,7 @@ func chatPane(m *Model) ggui.Widget {
 	return ggui.If(friends, func() ggui.Widget {
 		return widget.Column(
 			widget.Box(widget.Row(
-				lucide.Users.Icon().Size(20).Color(theme.MutedFg), headerTitle(ggui.Const("Friends")),
+				lucide.Users.Icon().Size(20).Color(subtleColor), headerTitle(ggui.Const("Friends")),
 			).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16),
 			ui.Divider(),
 			widget.Expanded(friendsPage(m)),
@@ -202,7 +202,7 @@ func channelPage(m *Model) ggui.Widget {
 	})
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
 	header := widget.Box(widget.Row(
-		ggui.View(kind, func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(20).Color(theme.MutedFg) }),
+		ggui.View(kind, func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(20).Color(subtleColor) }),
 		widget.Box(headerTitle(name)).MaxWidth(360),
 		// A dot sets the topic off from the name.
 		ggui.If(ggui.Map(topic, func(s string) bool { return s != "" }), func() ggui.Widget {
@@ -222,7 +222,7 @@ func channelPage(m *Model) ggui.Widget {
 		}),
 		searchButton(m),
 		ui.Tooltip(
-			ui.ButtonWith(lucide.Users.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
+			ui.ButtonWith(lucide.Users.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
 				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),
 			"Members",
 		),
@@ -442,12 +442,12 @@ func composerView(m *Model) ggui.Widget {
 	editing := ggui.Map(m.Editing, func(msg backend.Message) bool { return msg.ID.Valid() })
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
 	box := widget.Box(widget.Column(pendingView(m), widget.Row(
-		ui.Tooltip(ui.ButtonWith(lucide.CirclePlus.Icon().Size(20).Color(theme.MutedFg), m.ChooseFiles).Ghost().Size(ui.ButtonIcon).
+		ui.Tooltip(ui.ButtonWith(lucide.CirclePlus.Icon().Size(20).Color(subtleColor), m.ChooseFiles).Ghost().Size(ui.ButtonIcon).
 			Name("Attach files").BindDisabled(editing), "Attach files"),
-		widget.Expanded(widget.Box(field).Pad(7, 0).MaxHeight(composerMaxHeight)),
-		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(theme.MutedFg), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
-		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(theme.MutedFg), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
-		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(theme.MutedFg), "Emoji", nil, emojiPicker, m.InsertEmoji),
+		widget.Expanded(widget.Box(field).Pad(9, 0).MaxHeight(composerMaxHeight)),
+		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
+		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
+		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", nil, emojiPicker, m.InsertEmoji),
 		// Enter sends too; the button lights up once there is something to
 		// send.
 		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(18), m.Send).
@@ -457,7 +457,7 @@ func composerView(m *Model) ggui.Widget {
 				}
 				return ui.ButtonPrimary
 			})).Size(ui.ButtonIcon).Name("Send").BindDisabled(empty),
-	).Gap(4).Align(widget.AlignEnd)).Stretch()).Pad(8).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
+	).Gap(4).Align(widget.AlignEnd)).Stretch()).Pad(7, 8).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 	return widget.Padding(widget.Column(
 		ggui.If(failed, func() ggui.Widget {
 			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)

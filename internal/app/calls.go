@@ -291,7 +291,7 @@ func callButton(m *Model) ggui.Widget {
 			return ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(18), m.LeaveCall).
 				Ghost().Size(ui.ButtonIconSmall).Name("Leave call"), "Leave call")
 		}
-		return ui.Tooltip(ui.ButtonWith(lucide.Phone.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
+		return ui.Tooltip(ui.ButtonWith(lucide.Phone.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
 			Ghost().Size(ui.ButtonIconSmall).Name("Call"), "Call")
 	})
 }

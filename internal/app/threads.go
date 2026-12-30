@@ -122,7 +122,7 @@ func threadsButton(m *Model) ggui.Widget {
 			return ggui.Empty()
 		}
 		open := ggui.State(false)
-		popover := ui.PopoverWith(lucide.MessagesSquare.Icon().Size(20).Color(theme.MutedFg), ggui.If(open, func() ggui.Widget {
+		popover := ui.PopoverWith(lucide.MessagesSquare.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
 			return widget.Box(threadList(m, s.id, "This channel has no threads.", func(u ggui.UI, id backend.ID) {
 				u.Set(open, false)
 				m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
