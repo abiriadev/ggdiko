@@ -763,6 +763,10 @@ type Session interface {
 	Saved(ctx context.Context) ([]Saved, error)
 	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
 	Unsave(ctx context.Context, channel, message ID) error
+	// MoveChannel moves a channel of a server into a category, or with
+	// a zero parent out of any, after another channel there, or first
+	// with a zero after. It arrives as a GuildsChanged.
+	MoveChannel(ctx context.Context, guild, channel, parent, after ID) error
 	// Arrange keeps the order of the account's servers and the folders
 	// they are in. It arrives as a GuildsChanged.
 	Arrange(ctx context.Context, entries []RailEntry) error

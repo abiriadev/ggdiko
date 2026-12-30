@@ -526,3 +526,27 @@ func (s *Session) DeleteEmoji(ctx context.Context, guild, emoji backend.ID) erro
 		return nil
 	})
 }
+
+func (s *Session) MoveChannel(ctx context.Context, guild, channel, parent, after backend.ID) error {
+	return s.manage(ctx, func() error {
+		all := s.channels[guild]
+		at := slices.IndexFunc(all, func(c backend.Channel) bool { return c.ID == channel })
+		if at < 0 {
+			return errors.New("no such channel")
+		}
+		c := all[at]
+		c.ParentID = parent
+		all = slices.Delete(slices.Clone(all), at, at+1)
+		// After the one named, or before the first of the category.
+		to := slices.IndexFunc(all, func(o backend.Channel) bool { return o.ID == after }) + 1
+		if after == 0 {
+			to = slices.IndexFunc(all, func(o backend.Channel) bool { return o.Kind != backend.KindCategory && o.ParentID == parent })
+			if to < 0 {
+				to = len(all)
+			}
+		}
+		s.channels[guild] = slices.Insert(all, to, c)
+		s.place(guild)
+		return nil
+	})
+}

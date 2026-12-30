@@ -358,3 +358,23 @@ func (s *Session) Bans(ctx context.Context, guild backend.ID) ([]backend.Ban, er
 	}
 	return out, nil
 }
+
+func (s *Session) MoveChannel(ctx context.Context, guild, channel, parent, after backend.ID) error {
+	places := backend.PlaceChannel(s.Channels(guild), channel, parent, after)
+	if len(places) == 0 {
+		return nil
+	}
+	// As the web client tells it: each channel whose place changes, and
+	// for the moved one its category.
+	body := make([]map[string]any, len(places))
+	for i, p := range places {
+		body[i] = map[string]any{"id": p.ID.String(), "position": p.Position}
+		if p.ID == channel {
+			body[i]["parent_id"] = nil
+			if p.Parent.Valid() {
+				body[i]["parent_id"] = p.Parent.String()
+			}
+		}
+	}
+	return s.ask(ctx, nil, "PATCH", api.EndpointGuilds+guild.String()+"/channels", body)
+}
