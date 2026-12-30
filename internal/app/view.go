@@ -95,12 +95,11 @@ func clientView(m *Model) ggui.Widget {
 			widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
 			accountPanel(m),
 		).Stretch()).Width(s.railWidth() + channelsWidth).Fill(theme.Sidebar)
-		// Ctrl+K, or Cmd+K, opens the quick switcher, as in Discord.
-		return widget.Shortcut(widget.Row(
+		return withShortcuts(m, widget.Row(
 			side,
 			ui.Divider().Vertical(),
 			widget.Expanded(chatPane(m)),
-		).Stretch(), ggui.MustChord("cmd+k"), func() { ggui.RunAction(m.OpenSwitcher) })
+		).Stretch())
 	})
 }
 
@@ -515,6 +514,11 @@ func composerView(m *Model) ggui.Widget {
 				// editor does on its own.
 				if ev.Kind != ggui.KeyPress {
 					return false
+				}
+				// The editor keeps modified arrows to itself: the shortcuts
+				// made of them are run from here.
+				if (ev.Key == ggui.KeyArrowUp || ev.Key == ggui.KeyArrowDown) && runShortcut(m, ev) {
+					return true
 				}
 				// Copied files and pictures are attached, where the editor
 				// would paste their names, or what words came with them.

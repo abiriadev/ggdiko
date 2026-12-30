@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/ironpark/ggui"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
@@ -54,4 +56,25 @@ func TestQuickSwitcher(t *testing.T) {
 	h.p.Text("#라운")
 	h.p.Key("enter")
 	h.wait("the other server", func() bool { return h.p.Read(h.m.Guild) != fake.DemoGuild && h.p.Read(h.m.Current).Name == "라운지" })
+}
+
+func TestShortcuts(t *testing.T) {
+	h := ready(t, desktop)
+	for _, group := range shortcuts {
+		for _, k := range group.keys {
+			if _, err := ggui.ParseChord(k.chord); err != nil {
+				t.Errorf("%s: %v", k.chord, err)
+			}
+		}
+	}
+	// The channels in turn, and those with something unread.
+	h.p.Key("alt+down")
+	h.wait("the next channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
+	h.p.Key("alt+up")
+	h.wait("the channel before", func() bool { return h.p.Read(h.m.Channel) == fake.DemoGeneral })
+	h.p.Key("ctrl+alt+down")
+	h.wait("the next server", func() bool { return h.p.Read(h.m.Guild) != fake.DemoGuild })
+	h.p.Key("ctrl+slash")
+	h.see("Previous unread channel")
+	h.shot("shortcuts", desktop)
 }
