@@ -731,6 +731,11 @@ func TestReactions(t *testing.T) {
 	h.p.Tap(party.Name + " 1")
 	h.wait("the reaction to count", func() bool { n, me := count(party); return n == 2 && me })
 	h.shot("reactions", desktop)
+	// Who reacted, as Discord lists them.
+	h.p.Do(func(u ggui.UI) { h.m.reactionsDialog(u, last(), 0) })
+	h.see("juniper")
+	h.shot("reactions-dialog", desktop)
+	h.p.Key("escape")
 
 	// Someone else's reactions arrive as events.
 	eyes := backend.Emoji{Name: "\U0001F440"}

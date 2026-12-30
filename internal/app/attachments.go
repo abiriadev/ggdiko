@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"image/color"
 	"strings"
+	"time"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -300,8 +302,79 @@ func reactionsView(m *Model, msg backend.Message) ggui.Widget {
 			emojiGlyph(emoji, 14),
 			widget.Text(fmt.Sprint(r.Count)).Size(13).Weight(ggui.WeightMedium).Color(ink).NoWrap(),
 		).Gap(6).Align(widget.AlignCenter)).Pad(3, 8).Radius(8).Fill(fill).Border(1, border)
-		chips[i] = ui.ButtonWith(chip, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) }).
-			Ghost().Pad(0).Radius(8).Name(fmt.Sprintf("%s %d", emojiName(emoji), r.Count))
+		at := i
+		chips[i] = ui.ContextMenuFunc(ui.Tooltip(ui.ButtonWith(chip, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) }).
+			Ghost().Pad(0).Radius(8).Name(fmt.Sprintf("%s %d", emojiName(emoji), r.Count)), ":"+emojiName(emoji)+":"),
+			func() []ui.MenuEntry {
+				return []ui.MenuEntry{ui.MenuItem("View Reactions", func(ggui.UI) {
+					m.port.Post(func(u ggui.UI) { m.reactionsDialog(u, msg, at) })
+				}).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16))}
+			})
 	}
 	return widget.Wrap(chips...).Gap(4).RunGap(4)
+}
+
+// reactionsDialog lists who reacted to a message: its reactions on the
+// left, and on the right those who gave the chosen one.
+func (m *Model) reactionsDialog(u ggui.UI, msg backend.Message, at int) {
+	s := m.session
+	if s == nil || len(msg.Reactions) == 0 {
+		return
+	}
+	type state struct {
+		loading bool
+		err     string
+		users   []backend.User
+	}
+	chosen := ggui.State(min(max(at, 0), len(msg.Reactions)-1))
+	tabs := make([]ggui.Widget, len(msg.Reactions))
+	for i, r := range msg.Reactions {
+		tabs[i] = ui.ButtonWith(widget.Row(
+			emojiGlyph(r.Emoji, 18),
+			widget.Text(fmt.Sprint(r.Count)).Size(14).Weight(ggui.WeightMedium).NoWrap(),
+		).Gap(8).Align(widget.AlignCenter), ggui.SetTo(chosen, i)).Ghost().Start().Radius(8).
+			BindSelected(ggui.Map(chosen, func(c int) bool { return c == i })).Name("Reactions " + emojiName(r.Emoji))
+	}
+	who := ggui.View(chosen, func(i int) ggui.Widget {
+		return ggui.Component(func(ggui.Build) ggui.Widget {
+			got := ggui.State(state{loading: true}).WithEqual(func(a, b state) bool { return false })
+			ggui.RunAction(func(u ggui.UI) {
+				u.Async(msg.Reactions[i].Emoji, func(ctx context.Context, e backend.Emoji) ([]backend.User, error) {
+					ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+					defer cancel()
+					return s.Reactors(ctx, msg.ChannelID, msg.ID, e)
+				}, func(u ggui.UI, users []backend.User, err error) {
+					next := state{users: users}
+					if err != nil {
+						next.err = "Could not load who reacted: " + err.Error()
+					}
+					u.Set(got, next)
+				})
+			})
+			return ggui.View(got, func(st state) ggui.Widget {
+				switch {
+				case st.loading:
+					return widget.Row(ui.Spinner().Size(14).Name("Loading reactions"), ui.Caption("Loading...")).Gap(8)
+				case st.err != "":
+					return widget.Text(st.err).Size(13).Color(theme.Destructive)
+				}
+				rows := make([]ggui.Widget, len(st.users))
+				for i, who := range st.users {
+					rows[i] = widget.Row(
+						picture(who.AvatarURL, who.Name, 32, 16),
+						widget.Column(
+							widget.Text(who.Name).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
+							widget.Text(who.Username).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+						).Gap(0),
+					).Gap(10).Align(widget.AlignCenter)
+				}
+				return widget.Scroll(widget.Column(rows...).Gap(12).Stretch())
+			})
+		})
+	})
+	u.Present(ui.Dialog("Reactions", widget.Box(widget.Row(
+		widget.Box(widget.Scroll(widget.Column(tabs...).Gap(4).Stretch())).Width(96),
+		ui.Divider().Vertical(),
+		widget.Expanded(who),
+	).Gap(16).Stretch()).Height(320)).Name("Reactions").Width(480))
 }

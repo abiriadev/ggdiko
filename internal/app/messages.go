@@ -655,6 +655,11 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 	if msg.Author.ID == m.self {
 		entries = append(entries, ui.MenuItem("Edit Message", edit).Leading(lucide.Pencil.Icon().Size(16)))
 	}
+	if len(msg.Reactions) > 0 {
+		entries = append(entries, ui.MenuItem("View Reactions", func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.reactionsDialog(u, msg, 0) })
+		}).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)))
+	}
 	entries = append(entries, ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)))
 	kind := m.kindOf(msg.ChannelID)
 	if !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
