@@ -60,6 +60,11 @@ func pageRows(m *Model, g backend.Guild, shownKey ggui.Source[string]) []ggui.Wi
 			icon, widget.Expanded(widget.Text(name).Size(textSize).NoWrap().Ellipsis()),
 		).Gap(8).Align(widget.AlignCenter), act).Pad(m.shape.rowPad(), 8))
 	}
+	if g.ID.Valid() && g.ID != backend.Home {
+		// Events open over the channel, as Discord's do: the row is never
+		// the one shown.
+		row("events", "Events", lucide.CalendarDays.Icon().Size(20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
+	}
 	if g.Guided {
 		row(guideKey, "Server Guide", lucide.Signpost.Icon().Size(20), m.OpenGuide)
 	}
