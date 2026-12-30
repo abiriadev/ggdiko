@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
@@ -308,10 +309,30 @@ func discordLink(url string) (guild, channel, message backend.ID, ok bool) {
 // message in one, and goes there.
 func (b *bodyBuilder) place(guild, channel, message backend.ID, style inlineStyle, revealed bool) widget.TextSpan {
 	name := "#" + b.m.channelName(channel)
-	if message.Valid() {
-		name += " \u203a message"
+	if !message.Valid() || (style.spoiler && !revealed) {
+		return b.goes(mentionChip(b.styled(name, style, revealed), style, revealed), guild, channel, message)
 	}
-	return b.goes(mentionChip(b.styled(name, style, revealed), style, revealed), guild, channel, message)
+	// A message's is the channel, an arrow, and the mark of a message.
+	m, size := b.m, b.m.shape.FontSize
+	chip := widget.Box(widget.Row(
+		widget.Text(name).Size(size).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap(),
+		lucide.ChevronRight.Icon().Size(size-4).Color(mentionColor),
+		lucide.MessageCircle.Icon().Size(size-2).Color(mentionColor),
+	).Gap(2).Align(widget.AlignCenter)).Pad(0, 2).Radius(4).Fill(mentionFill)
+	return widget.WidgetSpan(widget.Pointer(chip).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) {
+		m.port.Post(func(u ggui.UI) { m.goTo(u, guild, channel, message) })
+	})).Alt(name)
+}
+
+// goTo shows a channel, and a message in it if one is named. guild is the
+// channel's server, or 0 for the shown one.
+func (m *Model) goTo(u ggui.UI, guild, channel, message backend.ID) {
+	if guild.Valid() && u.Peek(m.Guild) != guild {
+		m.SelectGuild(u, guild)
+		m.port.Post(func(u ggui.UI) { m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel}) })
+		return
+	}
+	m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel})
 }
 
 // goes makes a tap on a span show a channel, and a message in it if one
@@ -319,14 +340,7 @@ func (b *bodyBuilder) place(guild, channel, message backend.ID, style inlineStyl
 func (b *bodyBuilder) goes(sp widget.TextSpan, guild, channel, message backend.ID) widget.TextSpan {
 	m := b.m
 	return sp.OnTap(func() {
-		m.port.Post(func(u ggui.UI) {
-			if guild.Valid() && u.Peek(m.Guild) != guild {
-				m.SelectGuild(u, guild)
-				m.port.Post(func(u ggui.UI) { m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel}) })
-				return
-			}
-			m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel})
-		})
+		m.port.Post(func(u ggui.UI) { m.goTo(u, guild, channel, message) })
 	})
 }
 

@@ -176,7 +176,7 @@ func Demo(at time.Time) *Session {
 	say(1013, DemoBot, time.Minute, "Asking for a friend.")
 	say(DemoPost, DemoFriend, time.Minute, "A light theme, and one with more contrast.")
 	say(DemoPost, DemoMe, time.Minute, "Yes please")
-	say(1019, DemoMe, 0, "# The rules\nSay what you tried.")
+	say(1019, DemoMe, 0, fmt.Sprintf("# The rules\nSay what you tried. Start from https://discord.com/channels/%d/%d/%d and go on.", DemoGuild, DemoGeneral, backend.IDAt(at.Add(-30*time.Hour))))
 	// A message passed on from another channel.
 	s.Seed(1013, backend.Message{
 		Author: DemoFriend, Time: at.Add(-2 * time.Hour), Content: "this client is written in Go on ggui", Forwarded: true,

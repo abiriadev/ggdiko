@@ -94,6 +94,12 @@ func TestForum(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { h.m.OpenThread(u, 1013) })
 	h.named("Go to the forwarded message")
 	h.shot("forwarded", desktop)
+	// The address of a message is shown as the channel it is in.
+	h.p.Do(func(u ggui.UI) { h.m.OpenThread(u, 1019) })
+	h.see("The rules")
+	h.shot("link-chip", desktop)
+	h.p.Do(func(u ggui.UI) { h.m.OpenThread(u, 1013) })
+	h.named("Go to the forwarded message")
 	h.p.Tap("Go to the forwarded message")
 	h.wait("the forward's channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoGeneral })
 	h.open(fake.DemoForum)
