@@ -1020,20 +1020,32 @@ func sized(url string, size int) string {
 }
 
 // inFormat asks Discord's media proxy for a picture in another format.
-func inFormat(url, format string) string {
+func inFormat(url, format string) string { return asked(url, "format="+format) }
+
+// allFrames asks the proxy for every frame of a picture in WebP, of which
+// it serves the first alone unless asked. One that is still comes as it is.
+func allFrames(url string) string { return asked(url, "animated=true") }
+
+// asked is url with one more thing asked of it.
+func asked(url, what string) string {
 	sep := "?"
 	if strings.Contains(url, "?") {
 		sep = "&"
 	}
-	return url + sep + "format=" + format
+	return url + sep + what
 }
 
 // picture is one at proxy, on Discord's media proxy, or else at its own
 // url. Of a GIF the proxy also has the first frame, much the smaller file.
+// A WebP is asked for whole: nothing here says whether it moves.
 func picture(proxy, url string, width, height uint) backend.Picture {
 	out := backend.Picture{URL: cmp.Or(proxy, url), Width: int(width), Height: int(height)}
-	if proxy != "" && extension(proxy) == ".gif" {
+	switch {
+	case proxy == "":
+	case extension(proxy) == ".gif":
 		out.URL, out.Moving = inFormat(proxy, "webp"), proxy
+	case extension(proxy) == ".webp":
+		out.URL = allFrames(proxy)
 	}
 	return out
 }
@@ -1044,26 +1056,28 @@ func extension(url string) string {
 	return strings.ToLower(path.Ext(file))
 }
 
-// movingGIFV is where the picture of a "gifv" embed is as an animated GIF.
-// Discord describes such a GIF by a video and a thumbnail.
-func movingGIFV(thumb backend.Picture, url string) string {
-	if thumb.Moving != "" {
-		return thumb.Moving
+// movingGIFV is the picture of a "gifv" embed, which Discord describes by
+// a video and the thumbnail at proxy and url: its first frame, and where
+// it moves.
+func movingGIFV(proxy, url string, width, height uint) backend.Picture {
+	out := picture(proxy, url, width, height)
+	if out.Moving != "" {
+		return out
 	}
 	// The thumbnail of Tenor's is a still, which the end of its ID says:
 	// "e" for that, "d" for the GIF of a middling size.
 	if rest, ok := strings.CutPrefix(url, "https://media.tenor.com/"); ok {
 		id, name, _ := strings.Cut(rest, "/")
 		if id, ok := strings.CutSuffix(id, "AAAAe"); ok {
-			return "https://media.tenor.com/" + id + "AAAAd/" + strings.TrimSuffix(name, path.Ext(name)) + ".gif"
+			out.Moving = "https://media.tenor.com/" + id + "AAAAd/" + strings.TrimSuffix(name, path.Ext(name)) + ".gif"
 		}
 	}
-	// Others are moving pictures in WebP, of which the proxy serves the
-	// first frame, or all of them as a GIF.
-	if extension(thumb.URL) == ".webp" && strings.HasPrefix(thumb.URL, "https://images-ext-") {
-		return inFormat(thumb.URL, "gif")
+	// Others are moving pictures in WebP, a fifth of what the proxy makes
+	// of them as a GIF.
+	if proxy != "" && extension(proxy) == ".webp" {
+		out.URL, out.Moving = proxy, allFrames(proxy)
 	}
-	return ""
+	return out
 }
 
 func attachment(a discord.Attachment) backend.Attachment {
@@ -1119,7 +1133,7 @@ func embed(e discord.Embed) backend.Embed {
 	if e.Thumbnail != nil {
 		out.Thumbnail = picture(e.Thumbnail.Proxy, e.Thumbnail.URL, e.Thumbnail.Width, e.Thumbnail.Height)
 		if e.Type == discord.GIFVEmbed {
-			out.Thumbnail.Moving = movingGIFV(out.Thumbnail, e.Thumbnail.URL)
+			out.Thumbnail = movingGIFV(e.Thumbnail.Proxy, e.Thumbnail.URL, e.Thumbnail.Width, e.Thumbnail.Height)
 		}
 	}
 	// The preview of a bare picture or video carries it as a thumbnail;

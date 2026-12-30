@@ -85,7 +85,11 @@ func TestMovingPictures(t *testing.T) {
 		},
 		"another picture": {
 			attachment(discord.Attachment{Filename: "a.webp", ContentType: "image/webp", Proxy: "https://media.discordapp.net/attachments/1/2/a.webp", Width: 20, Height: 10}).Picture,
-			"https://media.discordapp.net/attachments/1/2/a.webp", "",
+			"https://media.discordapp.net/attachments/1/2/a.webp?animated=true", "",
+		},
+		"a still one": {
+			attachment(discord.Attachment{Filename: "a.png", ContentType: "image/png", Proxy: "https://media.discordapp.net/attachments/1/2/a.png?ex=1", Width: 20, Height: 10}).Picture,
+			"https://media.discordapp.net/attachments/1/2/a.png?ex=1", "",
 		},
 		"a video": {
 			attachment(discord.Attachment{Filename: "a.mp4", ContentType: "video/mp4", Proxy: "https://media.discordapp.net/attachments/1/2/a.mp4", Width: 20, Height: 10}).Picture,
@@ -93,7 +97,7 @@ func TestMovingPictures(t *testing.T) {
 		},
 		"the picker's GIF": {
 			gifv(ext+"static.klipy.com/ii/a/b.webp", "https://static.klipy.com/ii/a/b.webp"),
-			ext + "static.klipy.com/ii/a/b.webp", ext + "static.klipy.com/ii/a/b.webp?format=gif",
+			ext + "static.klipy.com/ii/a/b.webp", ext + "static.klipy.com/ii/a/b.webp?animated=true",
 		},
 		"Tenor's still": {
 			gifv(ext+"media.tenor.com/xyzAAAAe/tea-time.png", "https://media.tenor.com/xyzAAAAe/tea-time.png"),

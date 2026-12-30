@@ -26,7 +26,8 @@ const maxImageBytes = 8 << 20
 var imageClient = &http.Client{Timeout: 30 * time.Second}
 
 // loadImage fetches and decodes the picture at url. It is the loader of
-// every remote image the client shows, and has an animated GIF played.
+// every remote image the client shows, and has one that moves played:
+// a GIF, a PNG or a WebP.
 func loadImage(ctx context.Context, url string) (image.Image, error) {
 	if name, ok := strings.CutPrefix(url, "demo:"); ok {
 		if name, ok := strings.CutPrefix(name, "moving-"); ok {
@@ -39,7 +40,7 @@ func loadImage(ctx context.Context, url string) (image.Image, error) {
 		return nil, err
 	}
 	defer body.Close()
-	// A GIF that is cut short plays as far as it goes.
+	// One that is cut short plays as far as it goes.
 	data, err := io.ReadAll(io.LimitReader(body, maxImageBytes))
 	if err != nil {
 		return nil, err
