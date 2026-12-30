@@ -161,6 +161,9 @@ type Model struct {
 	Search      *ggui.StateValue[Search]
 	// searches numbers the searches, to tell the latest.
 	searches int
+	// heldUnread is the channel that was marked unread by hand, which
+	// being shown does not mark read.
+	heldUnread backend.ID
 
 	// Page is what the wide pane shows.
 	Page *ggui.StateValue[Page]
@@ -536,6 +539,9 @@ func (m *Model) markRead(u ggui.UI) {
 	if m.session == nil || log == nil || !log.loaded || len(log.msgs) == 0 || !u.Peek(m.Focused) {
 		return
 	}
+	if id == m.heldUnread {
+		return // it was marked unread by hand
+	}
 	m.withdraw(id)
 	m.session.MarkRead(id, log.msgs[len(log.msgs)-1].ID)
 }
@@ -625,6 +631,7 @@ func (m *Model) SelectChannel(u ggui.UI, id backend.ID) {
 
 func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	u.Set(m.Page, PageChat)
+	m.heldUnread = 0
 	if u.Peek(m.Channel) != id {
 		m.CancelCompose(u)
 	}

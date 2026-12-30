@@ -38,11 +38,17 @@ func TestFolders(t *testing.T) {
 func TestMuting(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(func(u ggui.UI) { h.m.SetMuted(u, fake.DemoGuild, fake.DemoGeneral, backend.Mute{On: true}) })
-	h.named("Unmute Channel")
+	h.wait("the mute", func() bool { return h.p.Read(h.m.Current).Muted })
 	h.s.Receive(fake.DemoRandom, backend.Message{Author: fake.DemoFriend, Content: "x"})
 	h.shot("muted", desktop)
+	h.p.Tap("Notification Settings")
+	h.shot("notify-menu", desktop)
 	h.p.Tap("Unmute Channel")
-	h.named("Mute Channel")
+	h.wait("the mute to end", func() bool { return !h.p.Read(h.m.Current).Muted })
+	// Which of its messages the account is told of.
+	h.p.Tap("Notification Settings")
+	h.p.Tap("Only @mentions")
+	h.wait("the choice", func() bool { return h.p.Read(h.m.Current).Notify == backend.NotifyMentions })
 
 	// A muted server is not unread, except for a mention.
 	unread := func() bool { return h.p.Read(h.m.Guilds)[1].Unread }

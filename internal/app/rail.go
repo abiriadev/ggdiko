@@ -82,35 +82,58 @@ func muteEntries(what string, muted bool, set func(ggui.UI, backend.Mute)) []ui.
 	return []ui.MenuEntry{ui.Submenu("Mute "+what, times...).Leading(lucide.BellOff.Icon().Size(16))}
 }
 
-// muteButton is the header's menu that mutes the shown channel.
+// SetNotify sets which messages of a channel, or of a server when channel
+// is zero, the account is told of.
+func (m *Model) SetNotify(_ ggui.UI, guild, channel backend.ID, n backend.Notify) {
+	m.do("That did not work", func(ctx context.Context, s backend.Session) error {
+		return s.SetNotify(ctx, guild, channel, n)
+	}, nil)
+}
+
+// notifyEntries are the choices of what to be told of, for a channel
+// when it is given and else for the server.
+func notifyEntries(m *Model, guild, channel backend.ID, now backend.Notify) []ui.MenuEntry {
+	at := ggui.Bind(func(ggui.Read) backend.Notify { return now }, func(u ggui.UI, n backend.Notify) { m.SetNotify(u, guild, channel, n) })
+	levels := []backend.Notify{backend.NotifyAll, backend.NotifyMentions, backend.NotifyNothing}
+	if channel.Valid() && guild != backend.Home {
+		levels = append([]backend.Notify{backend.NotifyDefault}, levels...)
+	}
+	out := make([]ui.MenuEntry, len(levels))
+	for i, n := range levels {
+		out[i] = ui.MenuRadio(n.String(), at, n)
+	}
+	return out
+}
+
+// muteButton is the header's menu of what the account is told of in the
+// shown channel: to mute it, and which of its messages notify.
 func muteButton(m *Model) ggui.Widget {
 	type state struct {
 		id, guild backend.ID
 		muted     bool
+		notify    backend.Notify
 	}
 	cur := ggui.Map(m.Current, func(c backend.Channel) state {
 		if c.Kind == backend.KindThread {
 			// A thread is muted another way, which the client lacks.
 			return state{}
 		}
-		return state{c.ID, c.GuildID, c.Muted}
+		return state{c.ID, c.GuildID, c.Muted, c.Notify}
 	})
 	return ggui.View(cur, func(s state) ggui.Widget {
 		if !s.id.Valid() {
 			return ggui.Empty()
 		}
-		icon, name := lucide.Bell, "Mute Channel"
+		icon := lucide.Bell
 		if s.muted {
-			icon, name = lucide.BellOff, "Unmute Channel"
+			icon = lucide.BellOff
 		}
 		entries := muteEntries("Channel", s.muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })
-		if s.muted {
-			return ui.Tooltip(ui.ButtonWith(icon.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { m.SetMuted(u, s.guild, s.id, backend.Mute{}) }).
-				Ghost().Size(ui.ButtonIconSmall).Name(name), name)
-		}
-		menu := ui.MenuWith(icon.Icon().Size(20).Color(subtleColor), entries...).Name(name)
+		entries = append(entries, ui.MenuSeparator())
+		entries = append(entries, notifyEntries(m, s.guild, s.id, s.notify)...)
+		menu := ui.MenuWith(icon.Icon().Size(20).Color(subtleColor), entries...).Name("Notification Settings")
 		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
-		return ui.Tooltip(menu, name)
+		return ui.Tooltip(menu, "Notification Settings")
 	})
 }
 

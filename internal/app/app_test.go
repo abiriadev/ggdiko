@@ -1279,3 +1279,23 @@ func TestNewMessagesBar(t *testing.T) {
 	h.p.Tap("Mark As Read")
 	h.wait("the bar to go", func() bool { return !h.has("Mark As Read") && !h.has("NEW") })
 }
+
+func TestMessageMenu(t *testing.T) {
+	h := ready(t, desktop)
+	h.see("this client is written in Go on ggui")
+	said, _ := h.p.FindText("this client is written in Go on ggui")
+	at := ggui.Pt(said.Rect.Origin.X+20, said.Rect.Origin.Y+6)
+	h.p.ClickButton(at, ggui.MouseButtonRight)
+	h.see("Mark Unread")
+	h.see("Copy Message ID")
+	h.shot("message-menu", desktop)
+	h.p.Tap("Copy Message Link")
+	h.wait("the link", func() bool {
+		return strings.HasPrefix(ggui.CurrentClipboard().Read(), "https://discord.com/channels/"+fake.DemoGuild.String()+"/"+fake.DemoGeneral.String()+"/")
+	})
+	// Marked unread, the channel stays so while it is shown.
+	h.p.ClickButton(at, ggui.MouseButtonRight)
+	h.p.Tap("Mark Unread")
+	h.wait("the unread mark", func() bool { return h.p.Read(h.m.Current).Unread && h.p.Read(h.m.Fresh).Valid() })
+	h.shot("marked-unread", desktop)
+}

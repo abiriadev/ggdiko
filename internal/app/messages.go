@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"image/color"
 	"slices"
 	"strconv"
@@ -589,10 +590,6 @@ func plainLine(m *Model, line string, name func(backend.MentionKind, backend.ID)
 func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 	reply := func(u ggui.UI) { m.StartReply(u, msg) }
 	edit := func(u ggui.UI) { m.StartEdit(u, msg) }
-	remove := func(u ggui.UI) {
-		u.Present(ui.AlertDialog("Delete message?", "This cannot be undone.").
-			Confirm("Delete", func(u ggui.UI) { m.DeleteMessage(u, msg) }).Destructive())
-	}
 
 	hover := ggui.State(false)
 	// The bar stays while its picker is open, wherever the pointer goes.
@@ -618,11 +615,15 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 			button("Reply", lucide.Reply.Icon(), reply),
 		)
 		if msg.Author.ID == m.self {
-			buttons = append(buttons,
-				button("Edit", lucide.Pencil.Icon(), edit),
-				button("Delete", lucide.Trash.Icon(), remove),
-			)
+			buttons = append(buttons, button("Edit", lucide.Pencil.Icon(), edit))
 		}
+		// The rest is in the menu, as under the other button.
+		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), messageEntries(m, msg)...).Name("More")
+		more.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		more.Popup().OnClose(func() { ggui.RunAction(ggui.SetTo(picking, false)) })
+		buttons = append(buttons, ui.Tooltip(widget.Within(more).OnDown(func(ggui.PointerEvent) {
+			ggui.RunAction(ggui.SetTo(picking, true))
+		}), "More"))
 		return widget.Box(widget.Row(buttons...).Gap(2)).Pad(2).Radius(8).Fill(theme.Popover).Border(1, theme.Border)
 	})
 	hovered := widget.Within(
@@ -646,32 +647,66 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 		emoji := backend.Emoji{Name: name}
 		reactions[i] = ui.MenuItem(name, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) })
 	}
+	// In the order of Discord's menu.
 	entries := []ui.MenuEntry{
 		ui.Submenu("Add Reaction", reactions...).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)),
-		ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)),
+		ui.MenuSeparator(),
 	}
 	if msg.Author.ID == m.self {
-		entries = append(entries, ui.MenuItem("Edit", edit).Leading(lucide.Pencil.Icon().Size(16)))
+		entries = append(entries, ui.MenuItem("Edit Message", edit).Leading(lucide.Pencil.Icon().Size(16)))
+	}
+	entries = append(entries, ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)))
+	kind := m.kindOf(msg.ChannelID)
+	if !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
+		entries = append(entries, ui.MenuItem("Create Thread", func(u ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, msg) })
+		}).Leading(lucide.MessagesSquare.Icon().Size(16)))
+	}
+	entries = append(entries, ui.MenuSeparator())
+	if msg.Content != "" {
+		entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))
 	}
 	// Anyone may pin in a direct message. In a server it takes a
 	// permission the client does not work out yet.
-	if kind := m.kindOf(msg.ChannelID); kind == backend.KindDM || kind == backend.KindGroupDM {
+	if kind == backend.KindDM || kind == backend.KindGroupDM {
 		label, pin := "Pin Message", true
 		if msg.Pinned {
 			label, pin = "Unpin Message", false
 		}
 		entries = append(entries, ui.MenuItem(label, func(u ggui.UI) { m.PinMessage(u, msg, pin) }).Leading(lucide.Pin.Icon().Size(16)))
 	}
-	if kind := m.kindOf(msg.ChannelID); !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
-		entries = append(entries, ui.MenuItem("Create Thread", func(u ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, msg) })
-		}).Leading(lucide.MessagesSquare.Icon().Size(16)))
-	}
-	if msg.Content != "" {
-		entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))
-	}
+	entries = append(entries,
+		ui.MenuItem("Mark Unread", func(u ggui.UI) { m.MarkUnread(u, msg) }).Leading(lucide.MessageCircleDashed.Icon().Size(16)),
+		ui.MenuItem("Copy Message Link", func(u ggui.UI) {
+			ggui.CurrentClipboard().Write(messageLink(u.Peek(m.Guild), msg.ChannelID, msg.ID))
+		}).Leading(lucide.Link.Icon().Size(16)),
+	)
 	if msg.Author.ID == m.self {
-		entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Delete", remove).Leading(lucide.Trash.Icon().Size(16)).Destructive())
+		entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Delete Message", remove).Leading(lucide.Trash.Icon().Size(16)).Destructive())
 	}
+	entries = append(entries, ui.MenuSeparator(),
+		ui.MenuItem("Copy Message ID", func(ggui.UI) { ggui.CurrentClipboard().Write(msg.ID.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
 	return entries
+}
+
+// messageLink is the address of a message, as Discord writes it.
+func messageLink(guild, channel, message backend.ID) string {
+	where := "@me"
+	if guild != backend.Home {
+		where = guild.String()
+	}
+	return "https://discord.com/channels/" + where + "/" + channel.String() + "/" + message.String()
+}
+
+// MarkUnread makes a message of the shown channel, and what came after
+// it, unread again. They stay so until the channel is opened anew.
+func (m *Model) MarkUnread(_ ggui.UI, msg backend.Message) {
+	m.heldUnread = msg.ChannelID
+	m.do("The message was not marked unread", func(ctx context.Context, s backend.Session) error {
+		return s.MarkUnread(ctx, msg.ChannelID, msg.ID)
+	}, func(u ggui.UI) {
+		if m.session != nil && u.Peek(m.Channel) == msg.ChannelID {
+			u.Set(m.Fresh, m.session.LastRead(msg.ChannelID))
+		}
+	})
 }
