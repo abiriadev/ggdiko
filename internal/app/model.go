@@ -139,6 +139,9 @@ type Model struct {
 	// SendAt, when not zero, is when the next message is to be sent: it
 	// is scheduled then, not sent now.
 	SendAt *ggui.StateValue[time.Time]
+	// settingsAt is the page the window of settings that was opened last
+	// shows.
+	settingsAt *ggui.StateValue[string]
 	// VoiceChat is whether a voice channel shows what is written in it
 	// beside the talk.
 	VoiceChat *ggui.StateValue[bool]

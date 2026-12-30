@@ -33,28 +33,72 @@ const (
 	settingsColumn  = 696
 )
 
-// settingsPage is one page of the settings: where it stands in the list,
-// and the words it is found by.
+// settingsPage is one page of a window of settings: where it stands in
+// the list, the words it is found by, and what it shows.
 type settingsPage struct {
 	name  string
 	group string
 	icon  func() *icons.Widget
 	finds string
+	// body makes the page, given the way to close the window.
+	body func(shut ggui.Action) ggui.Widget
 }
 
-var settingsPages = []settingsPage{
-	{pageAccount, "", lucide.CircleUser.Icon, "account info display name username status custom status online idle do not disturb invisible"},
-	{pageNotifications, "", lucide.Bell.Icon, "notifications desktop sounds"},
-	{pageAppearance, "Experience", lucide.Palette.Icon, "appearance theme light ash dark onyx device messages avatars chat box send message button"},
-	{pageAccessibility, "Experience", lucide.Accessibility.Icon, "accessibility text size chat font zoom density compact spacious message display space between message groups role colors"},
-	{pageTime, "Experience", lucide.Languages.Icon, "language time format 12-hour 24-hour clock"},
+// userPages are the pages of the client's own settings.
+func (m *Model) userPages() []settingsPage {
+	sections := func(make func() []ggui.Widget) func(ggui.Action) ggui.Widget {
+		return func(ggui.Action) ggui.Widget { return sectioned(make()...) }
+	}
+	return []settingsPage{
+		{pageAccount, "", lucide.CircleUser.Icon, "account info display name username status custom status online idle do not disturb invisible",
+			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage(shut)...) }},
+		{pageNotifications, "", lucide.Bell.Icon, "notifications desktop sounds", sections(m.notificationsPage)},
+		{pageAppearance, "Experience", lucide.Palette.Icon, "appearance theme light ash dark onyx device messages avatars chat box send message button",
+			sections(m.appearancePage)},
+		{pageAccessibility, "Experience", lucide.Accessibility.Icon,
+			"accessibility text size chat font zoom density compact spacious message display space between message groups role colors",
+			sections(m.accessibilityPage)},
+		{pageTime, "Experience", lucide.Languages.Icon, "language time format 12-hour 24-hour clock", sections(m.timePage)},
+	}
 }
 
-// openSettings shows what can be chosen about the client itself, in a
-// window like Discord's: the pages down the side with a field to find one
-// by, the shown page beside them under its name.
+// sectioned lays the sections of a page out down a column of the width
+// Discord gives it, ruled off from one another.
+func sectioned(sections ...ggui.Widget) ggui.Widget {
+	parts := make([]ggui.Widget, 0, 2*len(sections))
+	for i, s := range sections {
+		if i > 0 {
+			parts = append(parts, widget.Padding(ui.Divider(), 40, 0))
+		}
+		parts = append(parts, s)
+	}
+	column := widget.Box(widget.Column(parts...).Stretch()).MaxWidth(settingsColumn)
+	return widget.Scroll(widget.Padding(widget.Align(column).At(0.5, 0), 56, 24, 64, 24))
+}
+
+// openSettings shows what can be chosen about the client itself.
 func (m *Model) openSettings(u ggui.UI) {
-	page := ggui.State(pageAccount)
+	m.settingsWindow(u, settingsFace(m), m.userPages(), func(shut ggui.Action) ggui.Widget {
+		return ui.ButtonWith(widget.Row(
+			lucide.LogOut.Icon().Size(20),
+			widget.Expanded(widget.Text("Log Out").Size(16).NoWrap()),
+		).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
+			shut(u)
+			m.Logout(u)
+		}).Variant(rowDanger).Start().Radius(8).Pad(8).Name("Log Out")
+	})
+}
+
+// settingsWindow shows pages of settings in a window like Discord's: the
+// pages down the side under head with a field to find one by, the shown
+// page beside them under its name. last, if any, makes the row under the
+// pages: the way out that cannot be taken back.
+func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, last func(shut ggui.Action) ggui.Widget) {
+	if len(all) == 0 {
+		return
+	}
+	page := ggui.State(all[0].name)
+	m.settingsAt = page
 	query := ggui.State("")
 	var shown ggui.OverlayHandle
 	shut := func(ggui.UI) { shown.Dismiss() }
@@ -66,35 +110,28 @@ func (m *Model) openSettings(u ggui.UI) {
 			widget.Expanded(widget.Text(p.name).Size(16).NoWrap().Ellipsis()),
 		).Gap(8).Align(widget.AlignCenter), ggui.SetTo(page, p.name)).Pad(8)
 	}
-	logOut := ui.ButtonWith(widget.Row(
-		lucide.LogOut.Icon().Size(20),
-		widget.Expanded(widget.Text("Log Out").Size(16).NoWrap()),
-	).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
-		shown.Dismiss()
-		m.Logout(u)
-	}).Variant(rowDanger).Start().Radius(8).Pad(8).Name("Log Out")
 	pages := ggui.View(query, func(q string) ggui.Widget {
 		q = strings.ToLower(strings.TrimSpace(q))
 		var rows []ggui.Widget
-		group := ""
-		for _, p := range settingsPages {
-			if q != "" && !strings.Contains(p.finds, q) {
+		group := all[0].group
+		for _, p := range all {
+			if q != "" && !strings.Contains(p.finds, q) && !strings.Contains(strings.ToLower(p.name), q) {
 				continue
 			}
 			if p.group != group {
 				group = p.group
-				rows = append(rows,
-					widget.Padding(ui.Divider(), 8, 0),
-					widget.Padding(widget.Text(group).Size(14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap(), 0, 8, 6, 8),
-				)
+				rows = append(rows, widget.Padding(ui.Divider(), 8, 0))
+				if group != "" {
+					rows = append(rows, widget.Padding(widget.Text(group).Size(14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap(), 0, 8, 6, 8))
+				}
 			}
 			rows = append(rows, row(p))
 		}
 		if len(rows) == 0 {
 			return widget.Padding(widget.Text("No settings found.").Size(14).Color(theme.MutedFg), 8)
 		}
-		if q == "" {
-			rows = append(rows, widget.Padding(ui.Divider(), 8, 0), logOut)
+		if q == "" && last != nil {
+			rows = append(rows, widget.Padding(ui.Divider(), 8, 0), last(shut))
 		}
 		return widget.Column(rows...).Stretch()
 	})
@@ -104,7 +141,7 @@ func (m *Model) openSettings(u ggui.UI) {
 			Style(ggui.TextStyle{Size: 16})),
 	).Gap(10).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Border(1, theme.Border)
 	side := widget.Box(widget.Column(
-		widget.Padding(settingsFace(m), 8, 8, 16, 8),
+		widget.Padding(head, 8, 8, 16, 8),
 		find,
 		widget.Expanded(widget.Scroll(widget.Padding(pages, 12, 0, 16, 0))),
 	).Stretch()).Width(settingsSidebar).Pad(16, 16, 0, 16)
@@ -114,30 +151,13 @@ func (m *Model) openSettings(u ggui.UI) {
 		ui.Tooltip(ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), shut).
 			Ghost().Size(ui.ButtonIcon).Name("Close settings"), "Close"),
 	).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, 16)
-	body := ggui.View(page, func(p string) ggui.Widget {
-		var sections []ggui.Widget
-		switch p {
-		case pageNotifications:
-			sections = m.notificationsPage()
-		case pageAppearance:
-			sections = m.appearancePage()
-		case pageAccessibility:
-			sections = m.accessibilityPage()
-		case pageTime:
-			sections = m.timePage()
-		default:
-			sections = m.accountPage(shut)
-		}
-		// Discord rules its sections off from one another.
-		parts := make([]ggui.Widget, 0, 2*len(sections))
-		for i, s := range sections {
-			if i > 0 {
-				parts = append(parts, widget.Padding(ui.Divider(), 40, 0))
+	body := ggui.View(page, func(name string) ggui.Widget {
+		for _, p := range all {
+			if p.name == name {
+				return p.body(shut)
 			}
-			parts = append(parts, s)
 		}
-		column := widget.Box(widget.Column(parts...).Stretch()).MaxWidth(settingsColumn)
-		return widget.Scroll(widget.Padding(widget.Align(column).At(0.5, 0), 56, 24, 64, 24))
+		return ggui.Empty()
 	})
 	window := widget.Box(widget.Row(
 		side,
