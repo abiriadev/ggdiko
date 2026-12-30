@@ -130,3 +130,16 @@ func TestProfileTabs(t *testing.T) {
 	h.p.Tap("More about Marlow")
 	h.see("Block")
 }
+
+func TestNewMessage(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Direct Messages")
+	h.p.Tap("Create DM")
+	h.see("1 / 10 member limit")
+	h.p.Tap("Pick Marlow")
+	h.p.Tap("Pick Rowan")
+	h.see("3 / 10 member limit")
+	h.shot("new-message", desktop)
+	h.p.Tap("Create Message")
+	h.wait("the group to open", func() bool { return h.p.Read(h.m.Current).Name == "Marlow, Rowan" })
+}

@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -900,4 +902,96 @@ func hiddenRow(row func() ggui.Widget) ggui.Widget {
 			ui.Button("Show", ggui.SetTo(shown, true)).Ghost().Size(ui.ButtonSmall).Name("Show blocked message"),
 		).Gap(4).Align(widget.AlignCenter), 4, 16, 4, 16+messageInset)
 	})
+}
+
+// groupLimit is how many a group direct message holds, the account
+// among them.
+const groupLimit = 10
+
+// newMessageDialog picks friends to write to, as Discord's New Message
+// does: one opens the direct message with them, more make a group.
+func (m *Model) newMessageDialog(u ggui.UI) {
+	var friends []backend.User
+	for _, c := range u.Peek(m.Contacts) {
+		if c.Relation == backend.RelationFriend {
+			friends = append(friends, c.User)
+		}
+	}
+	query := ggui.State("")
+	picked := ggui.State([]backend.ID(nil))
+	var dialog ggui.OverlayHandle
+	toggle := func(id backend.ID) ggui.Action {
+		return func(u ggui.UI) {
+			now := slices.Clone(u.Peek(picked))
+			if i := slices.Index(now, id); i >= 0 {
+				now = slices.Delete(now, i, i+1)
+			} else if len(now) < groupLimit-1 {
+				now = append(now, id)
+			}
+			u.Set(picked, now)
+		}
+	}
+	create := func(u ggui.UI) {
+		ids := u.Peek(picked)
+		if len(ids) == 0 {
+			return
+		}
+		dialog.Dismiss()
+		if len(ids) == 1 {
+			m.MessageUser(u, ids[0])
+			return
+		}
+		var channel backend.ID
+		m.do("The group could not be made", func(ctx context.Context, s backend.Session) (err error) {
+			channel, err = s.OpenGroup(ctx, ids)
+			return err
+		}, func(u ggui.UI) {
+			m.lastChannel[backend.Home] = channel
+			u.Set(m.Page, PageChat)
+			m.showGuild(u, backend.Home)
+		})
+	}
+	list := ggui.View(ggui.Map(query, func(q string) string { return strings.ToLower(strings.TrimSpace(q)) }), func(q string) ggui.Widget {
+		var rows []ggui.Widget
+		for _, who := range friends {
+			if q != "" && !strings.Contains(strings.ToLower(who.Name), q) && !strings.Contains(strings.ToLower(who.Username), q) {
+				continue
+			}
+			on := ggui.Map(picked, func(ids []backend.ID) bool { return slices.Contains(ids, who.ID) })
+			box := ggui.View(on, func(on bool) ggui.Widget {
+				if on {
+					return widget.Box(widget.Center(lucide.Check.Icon().Size(14).Color(color.White))).Size(20, 20).Radius(4).Fill(blurple)
+				}
+				return widget.Box(widget.EmptyBox()).Size(20, 20).Radius(4).Border(1, theme.MutedFg)
+			})
+			rows = append(rows, ui.ButtonWith(widget.Row(
+				picture(who.AvatarURL, who.Name, 32, 16),
+				widget.Expanded(widget.Column(
+					widget.Text(who.Name).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
+					widget.Text(who.Username).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+				).Gap(0).Stretch()),
+				box,
+			).Gap(12).Align(widget.AlignCenter), toggle(who.ID)).Ghost().Start().Pad(6, 8).Radius(8).
+				BindSelected(on).Name("Pick "+who.Name))
+		}
+		if len(rows) == 0 {
+			return widget.Padding(ui.Caption("No friends found."), 8, 0)
+		}
+		return widget.Scroll(widget.Column(rows...).Gap(2).Stretch())
+	})
+	count := ggui.Map(picked, func(ids []backend.ID) string {
+		return fmt.Sprintf("%d / %d member limit", len(ids)+1, groupLimit)
+	})
+	none := ggui.Map(picked, func(ids []backend.ID) bool { return len(ids) == 0 })
+	dialog = u.Present(ui.Dialog("New Message", widget.Column(
+		widget.TextOf(count).Size(14).Color(theme.MutedFg),
+		widget.Box(widget.TextInput(query).Name("Search friends").Placeholder("Search").Style(ggui.TextStyle{Size: 16})).
+			Height(40).Pad(8, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
+		ui.Caption("Add friends to a group DM."),
+		widget.Box(list).Height(220),
+	).Gap(8).Stretch()).Name("New Message").Width(480).
+		Footer(widget.Row(
+			widget.Expanded(ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary()),
+			widget.Expanded(ui.Button("Create Message", create).BindDisabled(none)),
+		).Gap(8)))
 }

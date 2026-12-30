@@ -101,7 +101,11 @@ func channelPane(m *Model) ggui.Widget {
 			}
 			rows := channelRows(m, s.channels, shownKey)
 			if home {
-				heading := widget.Padding(widget.Text("Direct Messages").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap(), 12, 8, 4, 8)
+				heading := widget.Padding(widget.Row(
+					widget.Expanded(widget.Text("Direct Messages").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap()),
+					ui.Tooltip(ui.ButtonWith(lucide.Plus.Icon().Size(16).Color(theme.MutedFg), m.newMessageDialog).
+						Ghost().Size(ui.ButtonIconSmall).Name("Create DM"), "Create DM"),
+				).Align(widget.AlignCenter), 8, 4, 0, 8)
 				rows = append([]ggui.Widget{friendsRow(m, shownKey), widget.Padding(ui.Divider(), 8, 0, 0, 0), heading}, rows...)
 			}
 			return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 8, 8, 16, 8))
