@@ -269,6 +269,15 @@ type profileState struct {
 	profile backend.Profile
 }
 
+// The sizes of a profile, as Discord's own window of one is measured.
+const (
+	profileWidth  = 962
+	profileCard   = 400
+	profileBanner = 140
+	profileFace   = 120
+	profileRing   = 9
+)
+
 // ShowProfile opens the profile of an account, as the shown server knows
 // it.
 func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
@@ -279,11 +288,16 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	state := ggui.State(profileState{loading: true, profile: backend.Profile{User: who}}).
 		WithEqual(func(a, b profileState) bool { return false })
 	note := ggui.State("")
-	var dialog ggui.OverlayHandle
-	dismiss := func() { dialog.Dismiss() }
+	var shown ggui.OverlayHandle
+	dismiss := func() { shown.Dismiss() }
 	s := m.session
 	load := func() { m.loadProfile(s, guild, who, state, note) }
-	dialog = u.Present(ui.Dialog("", profileView(m, m.guildNow(guild), state, note, load, dismiss)).Name("Profile of " + who.Name).Width(440))
+	view := profileView(m, m.guildNow(guild), state, note, load, dismiss)
+	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
+		Scrim: color.RGBA{A: 0xb3},
+		Build: func(func()) ggui.Widget { return widget.Padding(widget.Center(view), 24) },
+	}))
 	load()
 }
 
@@ -305,25 +319,88 @@ func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.Use
 	})
 }
 
-func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], note *ggui.StateValue[string], reload, dismiss func()) ggui.Widget {
-	return ggui.View(state, func(st profileState) ggui.Widget {
-		p := st.profile
-		names := []ggui.Widget{
-			widget.Row(widget.Text(p.User.Name).Size(20).Weight(ggui.WeightSemibold), authorTag(p.User)).Gap(8).Align(widget.AlignCenter),
+// bannerColors are the colors of Discord's stock avatars, which an account
+// without a banner of its own has one of behind its picture.
+var bannerColors = []color.Color{rgb(0x5865f2), rgb(0x757e8a), rgb(0x3ba55c), rgb(0xfaa61a), rgb(0xed4245), rgb(0xeb459e)}
+
+func bannerColor(id backend.ID) color.Color {
+	return bannerColors[(uint64(id)>>22)%uint64(len(bannerColors))]
+}
+
+// memberNow is the account as the shown channel's members have it, for
+// whether it is around and what it is doing.
+func memberNow(l backend.MemberList, id backend.ID) (backend.Member, bool) {
+	for _, r := range l.Rows {
+		if r.Section == "" && r.Member.User.ID == id {
+			return r.Member, true
 		}
+	}
+	return backend.Member{}, false
+}
+
+// profileSection is a part of a profile under its small heading.
+func profileSection(title string, body ggui.Widget) ggui.Widget {
+	return widget.Column(
+		widget.Text(title).Size(12).Weight(ggui.WeightMedium).Color(strongColor),
+		body,
+	).Gap(8).Stretch()
+}
+
+// profileView is a profile laid out as Discord's: the account's card, with
+// its banner and its picture over it, and beside the card what there is to
+// read about it.
+func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], note *ggui.StateValue[string], reload, dismiss func()) ggui.Widget {
+	tab := ggui.State(0)
+	body := ggui.View(state, func(st profileState) ggui.Widget {
+		p := st.profile
+		self := p.User.ID == m.self
+		loaded := !st.loading && st.err == ""
+
+		// The picture stands half over the banner, ringed in the card's
+		// ground, with whether the account is around at its foot.
+		face := ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
+			pic := widget.Box(picture(backend.MovingFace(p.User.AvatarURL), p.User.Name, profileFace, profileFace/2)).
+				Pad(profileRing).Radius(profileFace/2 + profileRing).Fill(theme.Card)
+			mem, ok := memberNow(l, p.User.ID)
+			if !ok {
+				return pic
+			}
+			dot := widget.Box(widget.EmptyBox().Size(20, 20).Radius(10).Fill(statusColor(mem.Status))).Pad(6).Radius(16).Fill(theme.Card)
+			return widget.Stack(pic).Over(widget.Align(widget.Padding(dot, 0, 6, 6, 0)).Right().Bottom())
+		})
+		head := widget.Stack(widget.Column(
+			widget.EmptyBox().Height(profileBanner).Fill(bannerColor(p.User.ID)),
+			widget.EmptyBox().Height(76),
+		).Stretch()).Over(widget.Align(widget.Padding(face, 80-profileRing, 0, 0, 32-profileRing)).Left().Top())
+
 		handle := p.User.Username
 		if p.Pronouns != "" {
-			handle += "  (" + p.Pronouns + ")"
+			handle += "  \u2022  " + p.Pronouns
 		}
-		names = append(names, ui.Caption(handle))
-		parts := []ggui.Widget{widget.Row(
-			picture(backend.MovingFace(p.User.AvatarURL), p.User.Name, 72, 36),
-			widget.Expanded(widget.Column(names...).Gap(2).Stretch()),
-		).Gap(16).Align(widget.AlignCenter)}
-		section := func(title string, body ggui.Widget) {
-			parts = append(parts, widget.Column(ui.Caption(title), body).Gap(4).Stretch())
+		parts := []ggui.Widget{widget.Column(
+			widget.Row(
+				widget.Flexible(widget.Text(p.User.Name).Size(24).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
+				authorTag(p.User),
+			).Gap(8).Align(widget.AlignCenter),
+			widget.Text(handle).Size(14).NoWrap().Ellipsis(),
+			ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
+				if mem, ok := memberNow(l, p.User.ID); ok && mem.Activity != "" {
+					return widget.Padding(widget.Text(mem.Activity).Size(14).Color(theme.MutedFg), 6, 0, 0, 0)
+				}
+				return ggui.Empty()
+			}),
+		).Stretch()}
+		switch {
+		case st.loading:
+			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
+		case st.err != "":
+			parts = append(parts, widget.Box(widget.Text(st.err).Size(14)).Pad(12).Radius(8).Fill(theme.Muted))
 		}
-		if p.User.ID != m.self {
+		if !p.TimedOut.IsZero() {
+			parts = append(parts, widget.Box(widget.Text("Timed out until "+p.TimedOut.Local().Format("January 2, 15:04")+".").
+				Size(14).Color(theme.Destructive)).Pad(12).Radius(8).Fill(theme.Muted))
+		}
+		if !self {
 			parts = append(parts, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
 				var moderate ggui.Widget
 				if !p.Joined.IsZero() { // a member still
@@ -332,50 +409,31 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				return profileActions(m, p.User, relationIn(cs, p.User.ID), dismiss, moderate)
 			}))
 		} else if !p.Joined.IsZero() && g.May.Has(backend.MayRenameSelf) {
-			parts = append(parts, widget.Row(ui.Button("Change Nickname", func(u ggui.UI) { m.nicknameDialog(u, g, p.User, p.Nick, reload) }).Outline()))
+			parts = append(parts, widget.Row(ui.Button("Change Nickname", func(u ggui.UI) { m.nicknameDialog(u, g, p.User, p.Nick, reload) }).Secondary()))
 		}
-		switch {
-		case st.loading:
-			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
-		case st.err != "":
-			parts = append(parts, widget.Text(st.err).Size(13).Color(theme.Destructive))
+		// When it came to Discord and, after the server's mark, to here.
+		since := []ggui.Widget{
+			lucide.Gamepad2.Icon().Size(16).Color(theme.MutedFg),
+			widget.Text(p.User.ID.Time().Local().Format("Jan 2, 2006")).Size(14).NoWrap(),
 		}
-		if !p.TimedOut.IsZero() {
-			parts = append(parts, widget.Text("Timed out until "+p.TimedOut.Local().Format("January 2, 15:04")+".").Size(13).Color(theme.Destructive))
+		if !p.Joined.IsZero() {
+			since = append(since,
+				widget.Text("\u2022").Size(14).Color(theme.MutedFg),
+				widget.Box(widget.Center(widget.Text(initials(g.Name)).Size(8).NoWrap())).Size(16, 16).Radius(4).Fill(theme.Muted),
+				widget.Text(p.Joined.Local().Format("Jan 2, 2006")).Size(14).NoWrap(),
+			)
 		}
-		if p.Bio != "" {
-			section("About", messageBody(m, backend.Message{Content: p.Bio}))
-		}
+		parts = append(parts, profileSection("Member Since", widget.Row(since...).Gap(6).Align(widget.AlignCenter)))
 		if len(p.Roles) > 0 {
 			chips := make([]ggui.Widget, len(p.Roles))
 			for i, r := range p.Roles {
 				chips[i] = roleChip(r)
 			}
-			section("Roles", widget.Wrap(chips...).Gap(6))
+			parts = append(parts, profileSection("Roles", widget.Wrap(chips...).Gap(4)))
 		}
-		since := "On Discord since " + p.User.ID.Time().Local().Format("January 2, 2006")
-		if !p.Joined.IsZero() {
-			since += "\nIn this server since " + p.Joined.Local().Format("January 2, 2006")
-		}
-		section("Member since", widget.Text(since).Size(14))
-		if p.User.ID != m.self && !st.loading && st.err == "" {
-			mutual := "No servers in common"
-			if n := len(p.Mutual); n > 0 {
-				mutual = "In common: " + strings.Join(p.Mutual[:min(n, 5)], ", ")
-				if n > 5 {
-					mutual += " and " + strconv.Itoa(n-5) + " more"
-				}
-			}
-			switch p.MutualFriends {
-			case 0:
-			case 1:
-				mutual += "\n1 friend in common"
-			default:
-				mutual += "\n" + strconv.Itoa(p.MutualFriends) + " friends in common"
-			}
-			section("Servers and friends", widget.Text(mutual).Size(14))
+		if !self && loaded {
 			saved := p.Note
-			section("Note (only you can see this)", ui.TextField(note).Name("Note").Placeholder("Add a note").
+			parts = append(parts, profileSection("Note (only visible to you)", ui.TextField(note).Name("Note").Placeholder("Click to add a note").
 				OnCommit(func(text string) {
 					if text == saved {
 						return
@@ -384,21 +442,112 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 					m.do("The note was not saved", func(ctx context.Context, s backend.Session) error {
 						return s.SetNote(ctx, p.User.ID, text)
 					}, nil)
-				}))
+				})))
 		}
-		return widget.Box(widget.Scroll(widget.Column(parts...).Gap(16).Stretch())).MaxHeight(520)
+		card := widget.Box(widget.Column(
+			head,
+			widget.Padding(widget.Column(parts...).Gap(24).Stretch(), 4, 24, 32, 32),
+		).Stretch()).Radius(16).Clip().Fill(theme.Card).Border(1, theme.Border)
+
+		// Beside the card: what the account says of itself, and what it
+		// has in common with this one.
+		about := func() ggui.Widget {
+			if p.Bio == "" {
+				return widget.Text("Nothing written here.").Size(14).Color(theme.MutedFg)
+			}
+			return widget.Styled(messageBody(m, backend.Message{Content: p.Bio})).Size(14)
+		}
+		tabs := []string{"About Me"}
+		panes := []func() ggui.Widget{about}
+		if !self && loaded {
+			servers := "No Mutual Servers"
+			switch n := len(p.Mutual); n {
+			case 0:
+			case 1:
+				servers = "1 Mutual Server"
+			default:
+				servers = strconv.Itoa(n) + " Mutual Servers"
+			}
+			tabs = append(tabs, servers)
+			panes = append(panes, func() ggui.Widget {
+				rows := make([]ggui.Widget, 0, len(p.Mutual)+1)
+				for _, name := range p.Mutual {
+					rows = append(rows, widget.Row(
+						widget.Box(widget.Center(widget.Text(initials(name)).Size(14).Weight(ggui.WeightMedium).NoWrap())).
+							Size(40, 40).Radius(12).Fill(theme.Muted),
+						widget.Expanded(widget.Text(name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
+					).Gap(12).Align(widget.AlignCenter))
+				}
+				switch p.MutualFriends {
+				case 0:
+				case 1:
+					rows = append(rows, widget.Text("1 friend in common").Size(14).Color(theme.MutedFg))
+				default:
+					rows = append(rows, widget.Text(strconv.Itoa(p.MutualFriends)+" friends in common").Size(14).Color(theme.MutedFg))
+				}
+				if len(rows) == 0 {
+					return widget.Text("No servers in common").Size(14).Color(theme.MutedFg)
+				}
+				return widget.Column(rows...).Gap(12).Stretch()
+			})
+		}
+		heads := make([]ggui.Widget, len(tabs))
+		for i, name := range tabs {
+			on := ggui.Map(tab, func(now int) bool { return min(now, len(tabs)-1) == i })
+			bar := ggui.Map(on, func(on bool) color.Color {
+				if on {
+					return strongColor
+				}
+				return color.RGBA{}
+			})
+			heads[i] = ui.ButtonWith(widget.Column(
+				widget.Padding(widget.Text(name).Size(14).Weight(ggui.WeightMedium).NoWrap(), 0, 0, 12, 0),
+				widget.EmptyBox().Height(2).BindFill(bar),
+			).Stretch(), ggui.SetTo(tab, i)).BindVariant(ggui.Map(on, func(on bool) *ui.ButtonVariant {
+				if on {
+					return tabShown
+				}
+				return tabQuiet
+			})).Pad(0).Radius(0).Name(name).BindSelected(on)
+		}
+		side := widget.Column(
+			widget.Column(widget.Row(heads...).Gap(24), ui.Divider()).Stretch(),
+			ggui.View(tab, func(now int) ggui.Widget { return panes[min(now, len(panes)-1)]() }),
+		).Gap(16).Stretch()
+
+		return widget.Responsive(820,
+			widget.Row(widget.Box(card).Width(profileCard), widget.Expanded(widget.Padding(side, 44, 0, 0, 0))).Gap(32).Align(widget.AlignStart),
+			widget.Column(card, side).Gap(24).Stretch(),
+		)
 	})
+	shut := ui.ButtonWith(lucide.X.Icon().Size(16), func(ggui.UI) { dismiss() }).Secondary().Size(ui.ButtonIcon).Name("Close profile")
+	return widget.Box(widget.Stack(
+		widget.Scroll(widget.Padding(body, 48, 32, 32, 48)),
+	).Over(widget.Align(widget.Padding(shut, 8, 8, 0, 0)).Right().Top())).
+		MaxWidth(profileWidth).Radius(12).Clip().Fill(theme.Bg).Border(1, theme.Border)
 }
+
+// The headings of a profile's tabs: the shown one is marked under it.
+var (
+	tabQuiet = ui.NewVariant("tab-quiet", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Label: t.MutedFg, HoverLabel: t.Fg}
+	})
+	tabShown = ui.NewVariant("tab-shown", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Label: t.Fg, HoverLabel: t.Fg}
+	})
+)
 
 // profileActions are the buttons of a profile, by what the account is to
 // this one.
 func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func(), moderate ggui.Widget) ggui.Widget {
 	set := func(label string, to backend.Relation) ggui.Widget {
-		return ui.Button(label, func(u ggui.UI) { m.SetRelation(u, who.ID, to) }).Outline()
+		return ui.Button(label, func(u ggui.UI) { m.SetRelation(u, who.ID, to) }).Secondary()
 	}
 	var buttons []ggui.Widget
 	if r != backend.RelationBlocked {
-		buttons = append(buttons, ui.Button("Message", func(u ggui.UI) {
+		buttons = append(buttons, ui.ButtonWith(widget.Row(
+			lucide.MessageCircle.Icon().Size(16), widget.Text("Message").NoWrap(),
+		).Gap(6).Align(widget.AlignCenter), func(u ggui.UI) {
 			dismiss()
 			m.MessageUser(u, who.ID)
 		}).Name("Message "+who.Name))
@@ -409,7 +558,7 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 			buttons = append(buttons, set("Add Friend", backend.RelationFriend))
 		}
 	case backend.RelationFriend:
-		buttons = append(buttons, ui.Button("Remove Friend", func(u ggui.UI) { m.confirmUnfriend(u, who) }).Outline())
+		buttons = append(buttons, ui.Button("Remove Friend", func(u ggui.UI) { m.confirmUnfriend(u, who) }).Secondary())
 	case backend.RelationIncoming:
 		buttons = append(buttons, set("Accept Request", backend.RelationFriend))
 	case backend.RelationOutgoing:
@@ -418,7 +567,7 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 	if r == backend.RelationBlocked {
 		buttons = append(buttons, set("Unblock", backend.RelationNone))
 	} else {
-		buttons = append(buttons, ui.Button("Block", func(u ggui.UI) { m.confirmBlock(u, who) }).Outline())
+		buttons = append(buttons, ui.Button("Block", func(u ggui.UI) { m.confirmBlock(u, who) }).Secondary())
 	}
 	if moderate != nil {
 		buttons = append(buttons, moderate)
@@ -438,8 +587,8 @@ func roleDot(c uint32) ggui.Widget {
 func roleChip(r backend.Role) ggui.Widget {
 	return widget.Box(widget.Row(
 		roleDot(r.Color),
-		widget.Text(r.Name).Size(13).NoWrap(),
-	).Gap(6).Align(widget.AlignCenter)).Pad(2, 8).Radius(6).Fill(theme.Muted)
+		widget.Text(r.Name).Size(12).Weight(ggui.WeightMedium).NoWrap(),
+	).Gap(6).Align(widget.AlignCenter)).Pad(4, 8).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 }
 
 // opensProfile makes a tap on w open an account's profile.
