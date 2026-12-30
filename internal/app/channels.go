@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/ironpark/ggui"
@@ -94,6 +95,8 @@ func channelPane(m *Model) ggui.Widget {
 			quiet bool
 			// guild is the server, which may have pages of its own.
 			guild backend.Guild
+			// folded are the categories whose channels are put away.
+			folded map[backend.ID]bool
 		}
 		list := ggui.Derived(func(r ggui.Read) shown {
 			id := r.Get(m.Guild)
@@ -101,9 +104,9 @@ func channelPane(m *Model) ggui.Widget {
 			if i := slices.IndexFunc(r.Get(m.Guilds), func(g backend.Guild) bool { return g.ID == id }); i >= 0 {
 				guild = r.Get(m.Guilds)[i]
 			}
-			return shown{r.Get(m.Channels), r.Get(m.Voices), r.Get(m.HideMuted)[id], guild}
+			return shown{r.Get(m.Channels), r.Get(m.Voices), r.Get(m.HideMuted)[id], guild, r.Get(m.Folded)}
 		}).WithEqual(func(a, b shown) bool {
-			return a.voices == b.voices && a.quiet == b.quiet && slices.Equal(a.channels, b.channels) &&
+			return a.voices == b.voices && a.quiet == b.quiet && slices.Equal(a.channels, b.channels) && maps.Equal(a.folded, b.folded) &&
 				a.guild.Guided == b.guild.Guided && a.guild.Community == b.guild.Community
 		})
 		return ggui.View(list, func(s shown) ggui.Widget {
@@ -114,6 +117,11 @@ func channelPane(m *Model) ggui.Widget {
 				s.channels = slices.DeleteFunc(slices.Clone(s.channels), func(c backend.Channel) bool {
 					return c.Muted && c.Mentions == 0 && c.ID != at
 				})
+			}
+			if !home {
+				var at backend.ID
+				ggui.RunAction(func(u ggui.UI) { at = u.Peek(m.Channel) })
+				s.channels = unfolded(m, s.channels, s.folded, at)
 			}
 			rows := channelRows(m, s.channels, shownKey)
 			if home {
@@ -209,12 +217,61 @@ func channelRows(m *Model, channels []backend.Channel, shownKey ggui.Source[stri
 	return rows
 }
 
-// categoryRow is the heading over the channels of a category.
+// unfolded leaves out the channels of the categories that are folded, but
+// for those Discord keeps in sight: the shown one, one with something
+// unread that is not muted, and a voice channel someone is in.
+func unfolded(m *Model, channels []backend.Channel, folded map[backend.ID]bool, at backend.ID) []backend.Channel {
+	if len(folded) == 0 {
+		return channels
+	}
+	out := make([]backend.Channel, 0, len(channels))
+	var category backend.ID
+	for _, c := range channels {
+		switch {
+		case c.Kind == backend.KindCategory:
+			category = c.ID
+			out = append(out, c)
+			continue
+		case c.Kind != backend.KindThread && !c.ParentID.Valid():
+			category = 0
+		}
+		if !folded[category] || c.ID == at || c.Mentions > 0 || c.Unread && !c.Muted ||
+			c.Kind.Speaks() && m.session != nil && len(m.session.Talkers(c.ID)) > 0 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// ToggleCategory folds a category, or opens it again.
+func (m *Model) ToggleCategory(u ggui.UI, id backend.ID) {
+	folded := maps.Clone(u.Peek(m.Folded))
+	if folded == nil {
+		folded = map[backend.ID]bool{}
+	}
+	if folded[id] {
+		delete(folded, id)
+	} else {
+		folded[id] = true
+	}
+	u.Set(m.Folded, folded)
+}
+
+// categoryRow is the heading over the channels of a category: a tap on it
+// folds the category.
 func categoryRow(m *Model, c backend.Channel) ggui.Widget {
+	chevron := ggui.View(ggui.Map(m.Folded, func(f map[backend.ID]bool) bool { return f[c.ID] }), func(folded bool) ggui.Widget {
+		if folded {
+			return lucide.ChevronRight.Icon().Size(12).Color(channelColor)
+		}
+		return lucide.ChevronDown.Icon().Size(12).Color(channelColor)
+	})
 	parts := []ggui.Widget{
-		widget.Text(c.Name).Size(14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap().Ellipsis(),
-		lucide.ChevronDown.Icon().Size(12).Color(channelColor),
-		widget.Spacer(),
+		widget.Expanded(widget.Align(ui.ButtonWith(widget.Row(
+			widget.Flexible(widget.Text(c.Name).Size(14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap().Ellipsis()),
+			chevron,
+		).Gap(4).Align(widget.AlignCenter), func(u ggui.UI) { m.ToggleCategory(u, c.ID) }).
+			Ghost().Pad(0).Name("Fold " + c.Name)).Left()),
 	}
 	if c.CanManage {
 		parts = append(parts, categoryMenu(m, c))

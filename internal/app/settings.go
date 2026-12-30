@@ -28,6 +28,12 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 			}
 		}
 		slices.Sort(p.HideMuted)
+		for id, on := range r.Get(m.Folded) {
+			if on {
+				p.Folded = append(p.Folded, uint64(id))
+			}
+		}
+		slices.Sort(p.Folded)
 		p.setShape(r.Get(m.Shape))
 		return p
 	}).WithEqual(Prefs.equal)
@@ -47,6 +53,11 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 		hidden[backend.ID(id)] = true
 	}
 	u.Set(m.HideMuted, hidden)
+	folded := map[backend.ID]bool{}
+	for _, id := range p.Folded {
+		folded[backend.ID(id)] = true
+	}
+	u.Set(m.Folded, folded)
 }
 
 // SetStatus changes how the account shows to others.

@@ -278,3 +278,20 @@ func TestPictures(t *testing.T) {
 		t.Error("text passes for a picture")
 	}
 }
+
+// A folded category keeps only what Discord keeps in sight: the channel
+// that is shown, and one with something unread.
+func TestFoldCategory(t *testing.T) {
+	h := ready(t, desktop)
+	h.see("tea-room")
+	h.p.Tap("Fold Text Channels")
+	h.gone("tea-room")
+	h.see("general") // the shown one
+	h.see("random")  // unread
+	h.shot("folded", desktop)
+	if !h.p.Read(h.m.Prefs()).equal(h.p.Read(h.m.Prefs())) || len(h.p.Read(h.m.Prefs()).Folded) != 1 {
+		t.Errorf("folded in the preferences = %v", h.p.Read(h.m.Prefs()).Folded)
+	}
+	h.p.Tap("Fold Text Channels")
+	h.see("tea-room")
+}

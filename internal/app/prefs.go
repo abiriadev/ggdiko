@@ -28,6 +28,8 @@ type Prefs struct {
 	HideMembers bool    `json:"hide_members,omitempty"`
 	// HideMuted are the servers whose muted channels are not listed.
 	HideMuted []uint64 `json:"hide_muted,omitempty"`
+	// Folded are the categories whose channels are put away.
+	Folded []uint64 `json:"folded,omitempty"`
 	// NoNotifications turns notifications off, and QuietNotifications
 	// their sound.
 	NoNotifications    bool `json:"no_notifications,omitempty"`
@@ -59,7 +61,7 @@ func (p *Prefs) setShape(s Shape) {
 
 func (p Prefs) equal(o Prefs) bool {
 	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers &&
-		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted)
+		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded)
 }
 
 // fixed puts Discord's own value in place of an odd one.
