@@ -156,6 +156,9 @@ type calls struct {
 	server chan *voiceServerEvent // where a joining call waits for its server
 	conn   voiceConn
 	sound  callSound
+	// streams are the shared screens the account has to do with, by key:
+	// its own, and those it watches.
+	streams map[string]*stream
 }
 
 // noteCall takes up what the gateway says of voice channels and calls.
@@ -271,6 +274,7 @@ func (s *Session) talker(guild discord.GuildID, vs discord.VoiceState, speaking 
 	out := backend.Talker{
 		User:  backend.User{ID: backend.ID(vs.UserID), Name: "Someone"},
 		Muted: vs.Mute || vs.SelfMute, Deafened: vs.Deaf || vs.SelfDeaf, Speaking: speaking,
+		Sharing: vs.SelfStream,
 	}
 	switch {
 	case backend.ID(vs.UserID) == s.me.ID && !guild.IsValid():
@@ -331,6 +335,16 @@ func (s *Session) Call() backend.Call {
 	out := s.calls.now
 	out.Muted, out.Deafened = s.calls.muted || s.calls.deafened, s.calls.deafened
 	out.Encrypted = s.calls.conn != nil && s.calls.conn.Encrypted()
+	for _, st := range s.calls.streams {
+		switch {
+		case st.conn == nil:
+		case backend.ID(st.user) == s.me.ID:
+			out.Sharing = st.share != nil
+		default:
+			out.Watching = append(out.Watching, backend.ID(st.user))
+		}
+	}
+	slices.Sort(out.Watching)
 	return out
 }
 
@@ -572,9 +586,15 @@ func (s *Session) dropCall(epoch int, err error, quiet bool) {
 	}
 	s.calls.epoch++
 	conn, out, guild := s.calls.conn, s.calls.sound, s.calls.now.Guild
-	s.calls.conn, s.calls.sound, s.calls.server, s.calls.speaking = nil, nil, nil, nil
+	streams := s.calls.streams
+	s.calls.conn, s.calls.sound, s.calls.server, s.calls.speaking, s.calls.streams = nil, nil, nil, nil, nil
 	s.calls.now = backend.Call{}
 	s.mu.Unlock()
+	// The screens go with the call: Discord ends them as it hears that
+	// the call was left.
+	for _, st := range streams {
+		s.closeStream(st, out)
+	}
 	if out != nil {
 		out.Close()
 	}

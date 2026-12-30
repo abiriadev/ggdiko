@@ -1,7 +1,8 @@
 // Package voice speaks to a Discord voice server: the websocket on which a
 // call is agreed, the UDP packets that carry its sound, and DAVE, the
-// encryption from one end to the other. It knows nothing of microphones
-// and speakers: it takes and gives Opus frames.
+// encryption from one end to the other. It knows nothing of microphones,
+// speakers and screens: it takes and gives Opus frames, and pictures of
+// H.264.
 package voice
 
 import (
@@ -38,7 +39,27 @@ type Config struct {
 	Audio func(user uint64, f Frame, arrived time.Time)
 	// Left is called when another account's client has gone.
 	Left func(user uint64)
-	Log  *slog.Logger
+	// Video has the connection carry video as well: the pictures of
+	// others come to Picture, and SendPicture sends the account's own.
+	// It is what the connection to a shared screen is made with.
+	Video bool
+	// Picture is called with each whole picture of another account's
+	// video, in order, on the goroutine of Audio.
+	Picture func(user uint64, p Picture)
+	// Shows is called when another account begins or ends to send video.
+	Shows func(user uint64, on bool)
+	// KeyWanted is called when those who watch need a key picture: one
+	// came new, or lost a packet.
+	KeyWanted func()
+	Log       *slog.Logger
+}
+
+// Picture is one picture of video as it travelled: H.264, each unit after
+// a start code.
+type Picture struct {
+	Timestamp uint32 // when it is to be shown, in 1/90000 of a second
+	Data      []byte
+	Key       bool // it can be decoded without the ones before
 }
 
 // Frame is one Opus frame as it travelled.
@@ -78,6 +99,7 @@ const (
 	opClientsConnect     = 11
 	opVideo              = 12
 	opClientDisconnect   = 13
+	opSinkWants          = 15
 
 	opDavePrepareTransition = 21
 	opDaveExecuteTransition = 22
@@ -104,7 +126,7 @@ const (
 type Conn struct {
 	cfg  Config
 	log  *slog.Logger
-	dave godave.Session
+	dave *dave.Session
 
 	ctx  context.Context
 	stop context.CancelFunc
@@ -130,7 +152,44 @@ type Conn struct {
 	speaking bool
 	sequence uint16
 	last     uint32 // the timestamp of the last frame sent
+
+	// Of video. The streams are those the server gave the account to
+	// send with: one for pictures, one for packets sent again.
+	video    stream
+	resent   stream
+	showing  bool                  // the account sends video
+	unwanted bool                  // nobody takes it
+	kept     [keep]sentPacket      // the last packets of video, to send again
+	watched  map[uint32]uint64     // who sends video with an SSRC
+	pictures map[uint32]*assembler // of each such SSRC
+	asked    time.Time             // when a key picture was last asked for
 }
+
+// stream is one stream of packets the account sends.
+type stream struct {
+	ssrc     uint32
+	sequence uint16
+	packets  uint32
+	octets   uint32
+	stamp    uint32 // the timestamp of the last packet
+}
+
+// sentPacket is a packet of video that was sent.
+type sentPacket struct {
+	sequence uint16
+	stamp    uint32
+	marker   bool
+	payload  []byte
+}
+
+const (
+	// keep is how many packets of video are kept to be sent again.
+	keep = 1024
+	// reportEvery is how often the server is told how much was sent.
+	reportEvery = time.Second
+	// askEvery is how often at most a key picture is asked for.
+	askEvery = 500 * time.Millisecond
+)
 
 // Connect joins the voice server and returns when sound can be sent, or
 // with why it cannot.
@@ -138,6 +197,7 @@ func Connect(ctx context.Context, cfg Config) (*Conn, error) {
 	c := &Conn{
 		cfg: cfg, log: cfg.Log, done: make(chan struct{}), ready: make(chan struct{}),
 		seq: -1, version: -1, users: map[uint32]uint64{},
+		watched: map[uint32]uint64{}, pictures: map[uint32]*assembler{},
 	}
 	if c.log == nil {
 		c.log = slog.New(slog.DiscardHandler)
@@ -368,19 +428,36 @@ func (c *Conn) message(ws *websocket.Conn, op int, data json.RawMessage) error {
 				"server_id": id(c.cfg.ServerID), "session_id": c.cfg.SessionID, "token": c.cfg.Token, "seq_ack": seq,
 			})
 		}
-		return c.send(opIdentify, map[string]any{
+		identify := map[string]any{
 			"server_id": id(c.cfg.ServerID), "user_id": id(c.cfg.UserID), "session_id": c.cfg.SessionID, "token": c.cfg.Token,
-			"video": false, "max_dave_protocol_version": c.dave.MaxSupportedProtocolVersion(),
-		})
+			"video": c.cfg.Video, "max_dave_protocol_version": c.dave.MaxSupportedProtocolVersion(),
+		}
+		if c.cfg.Video {
+			identify["streams"] = []map[string]any{{"type": "screen", "rid": "100", "quality": 100}}
+		}
+		return c.send(opIdentify, identify)
 	case opReady:
 		var d struct {
-			SSRC  uint32   `json:"ssrc"`
-			IP    string   `json:"ip"`
-			Port  int      `json:"port"`
-			Modes []string `json:"modes"`
+			SSRC    uint32   `json:"ssrc"`
+			IP      string   `json:"ip"`
+			Port    int      `json:"port"`
+			Modes   []string `json:"modes"`
+			Streams []struct {
+				SSRC uint32 `json:"ssrc"`
+				RTX  uint32 `json:"rtx_ssrc"`
+			} `json:"streams"`
 		}
 		if err := json.Unmarshal(data, &d); err != nil {
 			return err
+		}
+		if len(d.Streams) > 0 && d.Streams[0].SSRC != 0 {
+			st := d.Streams[0]
+			if st.RTX == 0 {
+				st.RTX = st.SSRC + 1
+			}
+			c.mu.Lock()
+			c.video.ssrc, c.resent.ssrc = st.SSRC, st.RTX
+			c.mu.Unlock()
 		}
 		// The address is asked off this goroutine, which has heartbeats
 		// to see answered.
@@ -410,19 +487,63 @@ func (c *Conn) message(ws *websocket.Conn, op int, data json.RawMessage) error {
 		c.sealer, c.version = sealer, d.Dave
 		c.mu.Unlock()
 		c.dave.OnSelectProtocolAck(uint16(d.Dave))
+		if c.cfg.Video {
+			// What a client that takes video says before any comes: that
+			// it sends none, that it is there, and that it wants all.
+			c.mu.Lock()
+			ssrc := c.ssrc
+			c.mu.Unlock()
+			c.send(opVideo, map[string]any{"audio_ssrc": ssrc, "video_ssrc": 0, "rtx_ssrc": 0, "streams": []any{}})
+			c.send(opSpeaking, map[string]any{"speaking": 0, "delay": 0, "ssrc": ssrc})
+			c.send(opSinkWants, map[string]any{"any": 100})
+		}
 		c.readyOnce.Do(func() { close(c.ready) })
 	case opSpeaking, opVideo:
 		var d struct {
-			User  string `json:"user_id"`
-			SSRC  uint32 `json:"ssrc"`
-			Audio uint32 `json:"audio_ssrc"`
+			User    string `json:"user_id"`
+			SSRC    uint32 `json:"ssrc"`
+			Audio   uint32 `json:"audio_ssrc"`
+			Video   uint32 `json:"video_ssrc"`
+			Streams []struct {
+				SSRC   uint32 `json:"ssrc"`
+				Active *bool  `json:"active"`
+			} `json:"streams"`
 		}
-		if err := json.Unmarshal(data, &d); err == nil && d.User != "" {
-			if ssrc := max(d.SSRC, d.Audio); ssrc != 0 {
-				c.mu.Lock()
-				c.users[ssrc] = snowflake(d.User)
-				c.mu.Unlock()
-			}
+		if err := json.Unmarshal(data, &d); err != nil || d.User == "" {
+			break
+		}
+		user := snowflake(d.User)
+		c.mu.Lock()
+		if ssrc := max(d.SSRC, d.Audio); ssrc != 0 {
+			c.users[ssrc] = user
+		}
+		c.mu.Unlock()
+		if op == opVideo {
+			c.shows(user, d.Video, func(yield func(uint32, bool) bool) {
+				for _, st := range d.Streams {
+					if !yield(st.SSRC, st.Active == nil || *st.Active) {
+						return
+					}
+				}
+			})
+		}
+	case opSinkWants:
+		// Which of the account's own streams anybody takes.
+		var d map[string]any
+		if err := json.Unmarshal(data, &d); err != nil {
+			break
+		}
+		c.mu.Lock()
+		want, named := d[strconv.FormatUint(uint64(c.video.ssrc), 10)].(float64)
+		if !named {
+			want, named = d["any"].(float64)
+		}
+		was := c.unwanted
+		c.unwanted = named && want == 0
+		wanted := was && !c.unwanted && c.showing
+		c.mu.Unlock()
+		if wanted && c.cfg.KeyWanted != nil {
+			c.cfg.KeyWanted()
 		}
 	case opClientsConnect:
 		var d struct {
@@ -447,6 +568,7 @@ func (c *Conn) message(ws *websocket.Conn, op int, data json.RawMessage) error {
 				}
 			}
 			c.mu.Unlock()
+			c.shows(user, 0, func(func(uint32, bool) bool) {})
 			if c.cfg.Left != nil {
 				c.cfg.Left(user)
 			}
@@ -610,9 +732,15 @@ func (c *Conn) openUDP(ssrc uint32, ip string, port int, modes []string) error {
 	go c.receive(udp)
 	go c.keepAlive(udp)
 	found := map[string]any{"address": address, "port": seen, "mode": mode}
+	codecs := []map[string]any{{"name": "opus", "type": "audio", "priority": 1000, "payload_type": opusPayload}}
+	if c.cfg.Video {
+		codecs = append(codecs, map[string]any{
+			"name": "H264", "type": "video", "priority": 1000, "payload_type": h264Payload, "rtx_payload_type": rtxPayload,
+			"encode": true, "decode": true,
+		})
+	}
 	return c.send(opSelectProtocol, map[string]any{
-		"protocol": "udp", "data": found, "address": address, "port": seen, "mode": mode,
-		"codecs": []map[string]any{{"name": "opus", "type": "audio", "priority": 1000, "payload_type": opusPayload}},
+		"protocol": "udp", "data": found, "address": address, "port": seen, "mode": mode, "codecs": codecs,
 	})
 }
 
@@ -647,13 +775,16 @@ func (c *Conn) receive(udp *net.UDPConn) {
 		}
 		arrived := time.Now()
 		packet := buf[:n]
-		if isRTCP(packet) {
-			continue
-		}
 		c.mu.Lock()
 		sealer, version := c.sealer, c.version
 		c.mu.Unlock()
 		if sealer == nil {
+			continue
+		}
+		if isRTCP(packet) {
+			if plain, err := sealer.openRTCP(packet); err == nil {
+				c.told(readRTCP(plain))
+			}
 			continue
 		}
 		got, err := sealer.open(packet)
@@ -662,7 +793,13 @@ func (c *Conn) receive(udp *net.UDPConn) {
 		}
 		c.mu.Lock()
 		user, known := c.users[got.ssrc]
+		watched, video := c.watched[got.ssrc]
+		pictures := c.pictures[got.ssrc]
 		c.mu.Unlock()
+		if video && pictures != nil {
+			c.picture(watched, got, pictures, version)
+			continue
+		}
 		if !known {
 			continue
 		}
@@ -745,4 +882,229 @@ func (c *Conn) Encrypted() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.version > 0 && c.dave.Ready()
+}
+
+// shows notes which streams of video an account sends now. video is the
+// SSRC it names for its pictures, zero for none.
+func (c *Conn) shows(user uint64, video uint32, streams func(func(ssrc uint32, active bool) bool)) {
+	if !c.cfg.Video {
+		return
+	}
+	on := false
+	c.mu.Lock()
+	was := false
+	for ssrc, u := range c.watched {
+		if u == user {
+			was = true
+			delete(c.watched, ssrc)
+			delete(c.pictures, ssrc)
+		}
+	}
+	var ask []uint32
+	for ssrc, active := range streams {
+		if ssrc == 0 || !active || video == 0 {
+			continue
+		}
+		on = true
+		c.watched[ssrc], c.pictures[ssrc] = user, &assembler{}
+		ask = append(ask, ssrc)
+	}
+	c.mu.Unlock()
+	if on {
+		wants := map[string]any{"any": 100}
+		for _, ssrc := range ask {
+			wants[strconv.FormatUint(uint64(ssrc), 10)] = 100
+		}
+		c.send(opSinkWants, wants)
+		for _, ssrc := range ask {
+			c.askKey(ssrc, true)
+		}
+	}
+	if on != was && c.cfg.Shows != nil {
+		c.cfg.Shows(user, on)
+	}
+}
+
+// picture takes a packet of another account's video, and gives the
+// picture it completes.
+func (c *Conn) picture(user uint64, got received, pictures *assembler, version int) {
+	data, lost := pictures.add(got.sequence, got.timestamp, got.marker, got.payload)
+	if data != nil && version != 0 {
+		who := godave.UserID(id(user))
+		plain := make([]byte, c.dave.MaxDecryptedFrameSize(who, len(data)))
+		n, err := c.dave.Decrypt(who, data, plain)
+		if err != nil {
+			// Its key is not here yet, or a part of it was another's.
+			data, lost = nil, true
+		} else {
+			data = plain[:n]
+		}
+	}
+	if lost {
+		c.askKey(got.ssrc, false)
+	}
+	if data != nil && c.cfg.Picture != nil {
+		c.cfg.Picture(user, Picture{Timestamp: got.timestamp, Data: data, Key: isKey(data)})
+	}
+}
+
+// AskKey asks the account that sends video for a key picture, as when one
+// of its pictures could not be decoded.
+func (c *Conn) AskKey(user uint64) {
+	c.mu.Lock()
+	var ask []uint32
+	for ssrc, u := range c.watched {
+		if u == user {
+			ask = append(ask, ssrc)
+		}
+	}
+	c.mu.Unlock()
+	for _, ssrc := range ask {
+		c.askKey(ssrc, false)
+	}
+}
+
+func (c *Conn) askKey(of uint32, now bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sealer == nil || c.udp == nil || !now && time.Since(c.asked) < askEvery {
+		return
+	}
+	c.asked = time.Now()
+	c.udp.Write(c.sealer.sealRTCP(keyRequest(c.ssrc, of)))
+}
+
+// told takes what the server says of the video the account sends.
+func (c *Conn) told(f feedback) {
+	if len(f.resend) > 0 {
+		c.mu.Lock()
+		if c.sealer != nil && c.udp != nil && c.showing {
+			for _, sequence := range f.resend {
+				p := c.kept[int(sequence)%keep]
+				if p.payload == nil || p.sequence != sequence {
+					continue
+				}
+				// Sent again on a stream of its own, after the number
+				// it had the first time.
+				body := make([]byte, 2, 2+len(p.payload))
+				binary.BigEndian.PutUint16(body, sequence)
+				c.resent.sequence++
+				c.udp.Write(c.sealer.sealVideo(rtxPayload, p.marker, c.resent.sequence, p.stamp, c.resent.ssrc, append(body, p.payload...)))
+			}
+		}
+		c.mu.Unlock()
+	}
+	if f.key && c.cfg.KeyWanted != nil {
+		c.cfg.KeyWanted()
+	}
+}
+
+// SetVideo tells the others that the account sends video of the size
+// from now on, or with on false that it has stopped.
+func (c *Conn) SetVideo(on bool, width, height, frameRate int) error {
+	c.mu.Lock()
+	audio, video, again := c.ssrc, c.video.ssrc, c.resent.ssrc
+	if video == 0 {
+		c.mu.Unlock()
+		return errors.New("voice: the server gave no stream for video")
+	}
+	began := on && !c.showing
+	c.showing = on
+	c.mu.Unlock()
+	if !on {
+		return c.send(opVideo, map[string]any{"audio_ssrc": audio, "video_ssrc": 0, "rtx_ssrc": 0, "streams": []any{}})
+	}
+	err := c.send(opVideo, map[string]any{
+		"audio_ssrc": audio, "video_ssrc": video, "rtx_ssrc": again,
+		"streams": []map[string]any{{
+			"type": "video", "rid": "100", "ssrc": video, "active": true, "quality": 100, "rtx_ssrc": again,
+			"max_bitrate": 8_000_000, "max_framerate": frameRate,
+			"max_resolution": map[string]any{"type": "fixed", "width": width, "height": height},
+		}},
+	})
+	if err != nil || !began {
+		return err
+	}
+	go c.report()
+	// A screen is shared with its sound, and the server waits to hear of
+	// that before it passes anything on.
+	return c.send(opSpeaking, map[string]any{"speaking": 2, "delay": 0, "ssrc": audio})
+}
+
+// report tells the server now and then how much video was sent.
+func (c *Conn) report() {
+	tick := time.NewTicker(reportEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-tick.C:
+		}
+		c.mu.Lock()
+		if !c.showing {
+			c.mu.Unlock()
+			return
+		}
+		if v := c.video; c.sealer != nil && c.udp != nil && v.packets > 0 {
+			c.udp.Write(c.sealer.sealRTCP(senderReport(v.ssrc, time.Now(), v.stamp, v.packets, v.octets)))
+		}
+		c.mu.Unlock()
+	}
+}
+
+// SendPicture sends one picture of the account's own video: H.264, each
+// unit after a start code. It reports whether the picture went out: one
+// that cannot be encrypted yet for all who watch, or that nobody takes, is
+// dropped, and the next to go out is then to be a key picture.
+func (c *Conn) SendPicture(timestamp uint32, picture []byte) (sent bool, err error) {
+	laid, clear, units, ok := layH264(picture)
+	if !ok {
+		return false, errors.New("voice: not a picture of H.264")
+	}
+	c.mu.Lock()
+	if c.sealer == nil || c.udp == nil || !c.showing || c.unwanted {
+		c.mu.Unlock()
+		return false, nil
+	}
+	if c.version != 0 {
+		if c.version < 0 || !c.dave.Ready() {
+			c.mu.Unlock()
+			return false, nil
+		}
+		sealed := make([]byte, len(laid)+64+20*len(clear))
+		n, err := c.dave.EncryptRanges(laid, clear, sealed, func(e []byte) bool { return validH264(e, clear) })
+		if err != nil {
+			c.mu.Unlock()
+			c.log.Warn("voice: a picture could not be encrypted", "err", err)
+			return false, nil
+		}
+		laid = sealed[:n]
+	}
+	parts := payloads(laid, units)
+	c.mu.Unlock()
+	// A large picture is many packets: they go out a few at a time, for a
+	// burst of them is what routers drop.
+	for i, payload := range parts {
+		if i > 0 && i%24 == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		c.mu.Lock()
+		if c.sealer == nil || c.udp == nil {
+			c.mu.Unlock()
+			return false, nil
+		}
+		v, marker := &c.video, i == len(parts)-1
+		v.sequence++
+		v.packets++
+		v.octets += uint32(len(payload))
+		v.stamp = timestamp
+		c.kept[int(v.sequence)%keep] = sentPacket{sequence: v.sequence, stamp: timestamp, marker: marker, payload: payload}
+		_, err := c.udp.Write(c.sealer.sealVideo(h264Payload, marker, v.sequence, timestamp, v.ssrc, payload))
+		c.mu.Unlock()
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }

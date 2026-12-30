@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"time"
 
 	"golang.org/x/crypto/chacha20poly1305"
 )
@@ -78,19 +79,135 @@ func (s *sealer) nonce(counter []byte) []byte {
 	return n
 }
 
-// seal makes the packet that carries payload. It is not safe for use by
-// several goroutines.
-func (s *sealer) seal(sequence uint16, timestamp, ssrc uint32, payload []byte) []byte {
-	out := make([]byte, rtpHeader, rtpHeader+len(payload)+s.aead.Overhead()+nonceLen)
-	out[0], out[1] = 0x80, opusPayload
-	binary.BigEndian.PutUint16(out[2:], sequence)
-	binary.BigEndian.PutUint32(out[4:], timestamp)
-	binary.BigEndian.PutUint32(out[8:], ssrc)
+// sealParts makes a packet of a header, which stays readable, and a body,
+// which does not. It is not safe for use by several goroutines.
+func (s *sealer) sealParts(header, body []byte) []byte {
+	out := make([]byte, len(header), len(header)+len(body)+s.aead.Overhead()+nonceLen)
+	copy(out, header)
 	s.sent++
 	var counter [nonceLen]byte
 	binary.BigEndian.PutUint32(counter[:], s.sent)
-	out = s.aead.Seal(out, s.nonce(counter[:]), payload, out[:rtpHeader])
+	out = s.aead.Seal(out, s.nonce(counter[:]), body, out)
 	return append(out, counter[:]...)
+}
+
+// seal makes the packet that carries a frame of sound.
+func (s *sealer) seal(sequence uint16, timestamp, ssrc uint32, payload []byte) []byte {
+	var header [rtpHeader]byte
+	header[0], header[1] = 0x80, opusPayload
+	binary.BigEndian.PutUint16(header[2:], sequence)
+	binary.BigEndian.PutUint32(header[4:], timestamp)
+	binary.BigEndian.PutUint32(header[8:], ssrc)
+	return s.sealParts(header[:], payload)
+}
+
+// videoExtension is the header extension that Discord's clients put on
+// each packet of video: one element, which says not to hold the picture
+// back before it is shown. Its first four bytes travel in the open.
+var videoExtension = []byte{0xbe, 0xde, 0x00, 0x01, 0x51, 0x00, 0x00, 0x00}
+
+// sealVideo makes a packet of video. marker is set on the last packet of
+// a picture.
+func (s *sealer) sealVideo(kind byte, marker bool, sequence uint16, timestamp, ssrc uint32, payload []byte) []byte {
+	var header [rtpHeader + 4]byte
+	header[0], header[1] = 0x90, kind
+	if marker {
+		header[1] |= 0x80
+	}
+	binary.BigEndian.PutUint16(header[2:], sequence)
+	binary.BigEndian.PutUint32(header[4:], timestamp)
+	binary.BigEndian.PutUint32(header[8:], ssrc)
+	copy(header[rtpHeader:], videoExtension[:4])
+	body := make([]byte, 0, 4+len(payload))
+	body = append(append(body, videoExtension[4:]...), payload...)
+	return s.sealParts(header[:], body)
+}
+
+// The packets about a connection, which travel beside those of sound and
+// video.
+const (
+	rtcpHeader   = 8
+	rtcpSender   = 200 // what was sent, and when
+	rtcpFeedback = 205 // of the transport: packets that did not come
+	rtcpPayload  = 206 // of the payload: a key picture is wanted
+)
+
+// sealRTCP makes a packet about the connection of its plain form.
+func (s *sealer) sealRTCP(plain []byte) []byte {
+	return s.sealParts(plain[:rtcpHeader], plain[rtcpHeader:])
+}
+
+// openRTCP gives the plain form of a packet about the connection.
+func (s *sealer) openRTCP(packet []byte) ([]byte, error) {
+	end := len(packet) - nonceLen
+	if end < rtcpHeader+s.aead.Overhead() {
+		return nil, errShort
+	}
+	plain, err := s.aead.Open(nil, s.nonce(packet[end:]), packet[rtcpHeader:end], packet[:rtcpHeader])
+	if err != nil {
+		return nil, fmt.Errorf("voice: decrypt: %w", err)
+	}
+	return append(packet[:rtcpHeader:rtcpHeader], plain...), nil
+}
+
+// senderReport says how much of a stream was sent, and which moment of
+// the clock its timestamp is.
+func senderReport(ssrc uint32, now time.Time, timestamp, packets, octets uint32) []byte {
+	out := make([]byte, 28)
+	out[0], out[1], out[3] = 0x80, rtcpSender, 6
+	binary.BigEndian.PutUint32(out[4:], ssrc)
+	// Seconds since 1900, and the fraction of one.
+	binary.BigEndian.PutUint32(out[8:], uint32(now.Unix()+2208988800))
+	binary.BigEndian.PutUint32(out[12:], uint32(uint64(now.Nanosecond())<<32/1e9))
+	binary.BigEndian.PutUint32(out[16:], timestamp)
+	binary.BigEndian.PutUint32(out[20:], packets)
+	binary.BigEndian.PutUint32(out[24:], octets)
+	return out
+}
+
+// keyRequest asks the sender of a stream of video for a key picture.
+func keyRequest(from, of uint32) []byte {
+	out := make([]byte, 12)
+	out[0], out[1], out[3] = 0x81, rtcpPayload, 2
+	binary.BigEndian.PutUint32(out[4:], from)
+	binary.BigEndian.PutUint32(out[8:], of)
+	return out
+}
+
+// feedback is what packets about a connection ask of the sender of video.
+type feedback struct {
+	key    bool     // a key picture
+	resend []uint16 // packets that did not come
+}
+
+// readRTCP reads the packets about a connection that one datagram holds.
+func readRTCP(plain []byte) feedback {
+	var f feedback
+	for len(plain) >= 4 {
+		n := 4 * (int(binary.BigEndian.Uint16(plain[2:])) + 1)
+		if n > len(plain) {
+			break
+		}
+		one, format := plain[:n], plain[0]&0x1f
+		switch {
+		case one[1] == rtcpPayload && (format == 1 || format == 4):
+			f.key = true
+		case one[1] == rtcpFeedback && format == 1:
+			// Each entry names a packet, and with a bit each which of
+			// the sixteen after it.
+			for at := 12; at+4 <= n; at += 4 {
+				first, more := binary.BigEndian.Uint16(one[at:]), binary.BigEndian.Uint16(one[at+2:])
+				f.resend = append(f.resend, first)
+				for i := range uint16(16) {
+					if more&(1<<i) != 0 {
+						f.resend = append(f.resend, first+i+1)
+					}
+				}
+			}
+		}
+		plain = plain[n:]
+	}
+	return f
 }
 
 // received is a packet taken apart.
@@ -98,6 +215,8 @@ type received struct {
 	sequence  uint16
 	timestamp uint32
 	ssrc      uint32
+	kind      byte // the payload type
+	marker    bool // set on the last packet of a picture
 	payload   []byte
 }
 
@@ -141,6 +260,7 @@ func (s *sealer) open(packet []byte) (received, error) {
 		plain = plain[:len(plain)-int(plain[len(plain)-1])]
 	}
 	return received{
+		kind: packet[1] & 0x7f, marker: packet[1]&0x80 != 0,
 		sequence:  binary.BigEndian.Uint16(packet[2:]),
 		timestamp: binary.BigEndian.Uint32(packet[4:]),
 		ssrc:      binary.BigEndian.Uint32(packet[8:]),

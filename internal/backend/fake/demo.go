@@ -56,7 +56,7 @@ func Demo(at time.Time) *Session {
 	)
 
 	s.SetTalkers(DemoVoice,
-		backend.Talker{User: DemoFriend, Speaking: true},
+		backend.Talker{User: DemoFriend, Speaking: true, Sharing: true},
 		backend.Talker{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan", AvatarURL: "demo:forest"}, Muted: true},
 	)
 

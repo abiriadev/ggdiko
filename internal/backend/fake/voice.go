@@ -5,6 +5,10 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/ggstaxx/ggvd"
+	"github.com/ggstaxx/ggvd/ggvdtest"
+	"github.com/ggstaxx/ggvd/videoview"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
@@ -16,6 +20,11 @@ type voices struct {
 	call    backend.Call
 	// JoinErr, when set, is what JoinCall returns.
 	joinErr error
+	// screens are the shared screens that show: the account's own, and
+	// those it watches.
+	screens map[backend.ID]*videoview.Video
+	// shareErr, when set, is what ShareScreen returns.
+	shareErr error
 }
 
 // SetTalkers puts accounts into a voice channel, or the call of a direct
@@ -88,7 +97,9 @@ func (s *Session) Talkers(channel backend.ID) []backend.Talker {
 func (s *Session) Call() backend.Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.voices.call
+	out := s.voices.call
+	out.Watching = slices.Clone(out.Watching)
+	return out
 }
 
 func (s *Session) Rings() []backend.Ring {
@@ -112,6 +123,7 @@ func (s *Session) hangUp() backend.ID {
 	defer s.mu.Unlock()
 	was := s.voices.call
 	s.voices.call = backend.Call{Muted: was.Muted, Deafened: was.Deafened}
+	s.voices.screens = nil
 	if was.State == backend.CallNone {
 		return backend.Home
 	}
@@ -192,4 +204,112 @@ func (s *Session) setCall(change func(*backend.Call)) {
 	s.mu.Unlock()
 	s.emit(backend.CallChanged{})
 	s.emit(backend.VoiceChanged{GuildID: call.Guild})
+}
+
+// SetSharing has an account in a voice channel begin or end to share its
+// screen.
+func (s *Session) SetSharing(channel, user backend.ID, on bool) {
+	s.mu.Lock()
+	for i, t := range s.voices.talkers[channel] {
+		if t.User.ID == user {
+			s.voices.talkers[channel][i].Sharing = on
+		}
+	}
+	if !on {
+		delete(s.voices.screens, user)
+		s.voices.call.Watching = slices.DeleteFunc(s.voices.call.Watching, func(u backend.ID) bool { return u == user })
+	}
+	guild := s.guildOfLocked(channel)
+	s.mu.Unlock()
+	s.emit(backend.CallChanged{})
+	s.emit(backend.VoiceChanged{GuildID: guild})
+}
+
+// SetShareErr has ShareScreen fail with err.
+func (s *Session) SetShareErr(err error) {
+	s.mu.Lock()
+	s.voices.shareErr = err
+	s.mu.Unlock()
+}
+
+// testScreen is a screen with a made-up picture on it, the nth.
+func testScreen(n int) *videoview.Video {
+	frame := ggvd.NewFrame(ggvd.FormatBGRX, 640, 360)
+	ggvdtest.Draw(frame, n)
+	video := videoview.New()
+	video.Show(frame)
+	return video
+}
+
+// show puts a screen where the account sees it. The lock is held.
+func (s *Session) show(user backend.ID) {
+	if s.voices.screens == nil {
+		s.voices.screens = map[backend.ID]*videoview.Video{}
+	}
+	s.voices.screens[user] = testScreen(len(s.voices.screens) * 40)
+}
+
+func (s *Session) ShareScreen(ctx context.Context) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	call, err := s.voices.call, s.voices.shareErr
+	if err == nil && call.State != backend.CallOn {
+		err = errors.New("fake: in no call")
+	}
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.show(s.me.ID)
+	s.mu.Unlock()
+	s.setCall(func(c *backend.Call) { c.Sharing = true })
+	s.SetSharing(call.Channel, s.me.ID, true)
+	return nil
+}
+
+func (s *Session) StopSharing(context.Context) error {
+	s.mu.Lock()
+	call := s.voices.call
+	s.mu.Unlock()
+	s.setCall(func(c *backend.Call) { c.Sharing = false })
+	s.SetSharing(call.Channel, s.me.ID, false)
+	return nil
+}
+
+func (s *Session) WatchScreen(ctx context.Context, user backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	call := s.voices.call
+	sharing := slices.ContainsFunc(s.voices.talkers[call.Channel], func(t backend.Talker) bool { return t.User.ID == user && t.Sharing })
+	if call.State != backend.CallOn || !sharing {
+		s.mu.Unlock()
+		return errors.New("fake: no such screen")
+	}
+	if !slices.Contains(call.Watching, user) {
+		s.show(user)
+		s.voices.call.Watching = append(s.voices.call.Watching, user)
+		slices.Sort(s.voices.call.Watching)
+	}
+	s.mu.Unlock()
+	s.emit(backend.CallChanged{})
+	return nil
+}
+
+func (s *Session) StopWatching(_ context.Context, user backend.ID) error {
+	s.mu.Lock()
+	delete(s.voices.screens, user)
+	s.voices.call.Watching = slices.DeleteFunc(s.voices.call.Watching, func(u backend.ID) bool { return u == user })
+	s.mu.Unlock()
+	s.emit(backend.CallChanged{})
+	return nil
+}
+
+func (s *Session) Screen(user backend.ID) *videoview.Video {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.voices.screens[user]
 }

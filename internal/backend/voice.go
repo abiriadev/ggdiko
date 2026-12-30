@@ -1,6 +1,11 @@
 package backend
 
-import "context"
+import (
+	"context"
+	"errors"
+
+	"github.com/ggstaxx/ggvd/videoview"
+)
 
 // Talker is an account in a voice channel or a call.
 type Talker struct {
@@ -10,6 +15,8 @@ type Talker struct {
 	Muted, Deafened bool
 	// Speaking is known only of those in the call the account is in.
 	Speaking bool
+	// Sharing is whether the account shares its screen.
+	Sharing bool
 }
 
 // CallState is how far the account is into a voice channel or call.
@@ -39,6 +46,10 @@ type Call struct {
 	// Problem says, when not empty, what is wrong with a call that goes
 	// on: no microphone, say.
 	Problem string
+	// Sharing is whether the account shares its screen in the call, and
+	// Watching whose screens it watches.
+	Sharing  bool
+	Watching []ID
 }
 
 // Ring is a call in a direct message that asks for the account.
@@ -82,4 +93,22 @@ type Caller interface {
 	// SetCallDeafened the account hear nobody, which also mutes it.
 	SetCallMuted(ctx context.Context, muted bool) error
 	SetCallDeafened(ctx context.Context, deafened bool) error
+
+	// ShareScreen shares a screen or a window with the call the account
+	// is in: which, the system asks the user where it can.
+	// ErrNothingChosen is the user choosing none.
+	ShareScreen(ctx context.Context) error
+	// StopSharing ends it.
+	StopSharing(ctx context.Context) error
+	// WatchScreen begins to watch the screen an account shares in the
+	// call the account is in, and StopWatching ends that.
+	WatchScreen(ctx context.Context, user ID) error
+	StopWatching(ctx context.Context, user ID) error
+	// Screen is where a screen shows that is watched, or the account's
+	// own while it is shared. Nil is neither.
+	Screen(user ID) *videoview.Video
 }
+
+// ErrNothingChosen says that the user was asked what to share, and chose
+// nothing.
+var ErrNothingChosen = errors.New("nothing was chosen to share")

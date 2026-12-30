@@ -30,6 +30,10 @@ github.com/ggstaxx/ggau v0.3.1-0.20261230041917-c310774ac8c8 h1:Fds6r+yv9VCJozUr
 github.com/ggstaxx/ggau v0.3.1-0.20261230041917-c310774ac8c8/go.mod h1:pY9ZQLkE69wzcU1YR7R6wYybyLLnCdVw6owkrAL3+F4=
 github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71 h1:Zd7ahu40q4dAZub+Eede6hsvTXvDedJFeylkEu2E0EY=
 github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71/go.mod h1:TmLAOFxfQqPQILjC8oWDyocT6NeyQbueWKMUk5ypm+g=
+github.com/ggstaxx/ggvd v0.0.0-20261229142247-8cdc6343a86a h1:N0O7V6ohkHlXvB/zdd9RcWEfKJNZBjffU9l/9CUMyj4=
+github.com/ggstaxx/ggvd v0.0.0-20261229142247-8cdc6343a86a/go.mod h1:akiVmD0aeDXY0MthKtInq8SiAi6mLAmesyAVmDIDfKA=
+github.com/godbus/dbus/v5 v5.2.4 h1:F2gUCy++NMIxGmo9J+z5le/+ZC8W1OgeR51P4i9ZB/U=
+github.com/godbus/dbus/v5 v5.2.4/go.mod h1:3AAv2+hPq5rdnr5txxxRwiGjPXamgoIHgz9FPBfOp3c=
 github.com/gogpu/naga v0.22.12 h1:2NMLKndEyUMLIj6D/H+tteHbX3UrQ+kDcypB1+cEtPg=
 github.com/gogpu/naga v0.22.12/go.mod h1:ECTINZmFotQbzq0LMyUn7BMFHYGqQqX/HByIh+pwhD0=
 github.com/gorilla/schema v1.4.1 h1:jUg5hUjCSDZpNGLuXQOgIWGdlgrIdYvgQ0wZtdK1M3E=
@@ -70,8 +74,6 @@ github.com/tam7t/hpkp v0.0.0-20160821193359-2b70b4024ed5 h1:YqAladjX7xpA6BM04leX
 github.com/tam7t/hpkp v0.0.0-20160821193359-2b70b4024ed5/go.mod h1:2JjD2zLQYH5HO74y5+aE3remJQvl6q4Sn6aWA2wD1Ng=
 github.com/tetratelabs/wazero v1.12.0 h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZopYU=
 github.com/tetratelabs/wazero v1.12.0/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
-github.com/thomas-vilte/dave-go v0.6.2 h1:YuG1DoIsi08+n052Kr5YQwlH0a4Dzk/VjYDO7FOXNsM=
-github.com/thomas-vilte/dave-go v0.6.2/go.mod h1:XanNiXOkuNgAiDGI7EilIJBhPNNF966hNASQtgfShAA=
 github.com/thomas-vilte/mls-go v1.11.0 h1:ywwtwnsy79TB+SyktKDcWIV6UwY6cT06nkPHBpEm/Ow=
 github.com/thomas-vilte/mls-go v1.11.0/go.mod h1:pXQnFpK3iBhA0GpmxNlVn8rYzvhlAIQqDwn7mEXVFig=
 github.com/twmb/murmur3 v1.1.8 h1:8Yt9taO/WN3l08xErzjeschgZU2QSrwm1kclYq+0aRg=

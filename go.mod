@@ -10,6 +10,7 @@ require (
 	github.com/disgoorg/godave v0.3.0
 	github.com/ggstaxx/ggau v0.3.1-0.20261230041917-c310774ac8c8
 	github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71
+	github.com/ggstaxx/ggvd v0.0.0-20261229142247-8cdc6343a86a
 	github.com/gorilla/websocket v1.5.3
 	github.com/ironpark/ggfx v0.22.0
 	github.com/ironpark/ggui v0.44.1-0.20261230032244-61b8e4b1ff2b
@@ -32,6 +33,7 @@ require (
 	github.com/bogdanfinn/websocket v1.5.9-barnius // indirect
 	github.com/ebitengine/hideconsole v1.0.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
+	github.com/godbus/dbus/v5 v5.2.4 // indirect
 	github.com/gogpu/naga v0.22.12 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
 	github.com/ironpark/svgx v0.5.2 // indirect
@@ -51,3 +53,5 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
+
+replace github.com/thomas-vilte/dave-go => ./third_party/dave-go

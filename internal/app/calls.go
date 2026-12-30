@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/ggstaxx/ggvd/videoview"
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
@@ -47,6 +49,33 @@ func (m *Model) ToggleMute(u ggui.UI) {
 func (m *Model) ToggleDeafen(u ggui.UI) {
 	deafened := !u.Peek(m.Call).Deafened
 	m.do("The sound was not changed", func(ctx context.Context, s backend.Session) error { return s.SetCallDeafened(ctx, deafened) }, nil)
+}
+
+// ToggleShare shares a screen with the call, which the system asks the
+// user to choose, or ends the sharing.
+func (m *Model) ToggleShare(u ggui.UI) {
+	if u.Peek(m.Call).Sharing {
+		m.do("The screen is still shared", func(ctx context.Context, s backend.Session) error { return s.StopSharing(ctx) }, nil)
+		return
+	}
+	m.do("The screen could not be shared", func(ctx context.Context, s backend.Session) error {
+		// The dialog of the system waits for the user, however long.
+		err := s.ShareScreen(context.WithoutCancel(ctx))
+		if errors.Is(err, backend.ErrNothingChosen) {
+			return nil
+		}
+		return err
+	}, nil)
+}
+
+// WatchScreen begins to watch the screen an account shares in the call,
+// and StopWatching ends that.
+func (m *Model) WatchScreen(_ ggui.UI, user backend.ID) {
+	m.do("The screen could not be watched", func(ctx context.Context, s backend.Session) error { return s.WatchScreen(ctx, user) }, nil)
+}
+
+func (m *Model) StopWatching(_ ggui.UI, user backend.ID) {
+	m.do("The screen is still watched", func(ctx context.Context, s backend.Session) error { return s.StopWatching(ctx, user) }, nil)
 }
 
 // callChanged takes up a change of the account's call, or of who rings.
@@ -126,11 +155,18 @@ func talkerEntries(m *Model, c backend.Channel) []ui.SidebarEntry {
 		face := widget.Box(picture(t.User.AvatarURL, t.User.Name, 24, 12)).Pad(2).Radius(14).Fill(ring)
 		entry := ui.SidebarItem(talkerKey+c.ID.String()+":"+t.User.ID.String(), t.User.Name).
 			Size(ui.SidebarSizeLarge).Leading(widget.Padding(face, 0, 0, 0, 16))
+		var marks []ggui.Widget
+		if t.Sharing {
+			marks = append(marks, lucide.MonitorUp.Icon().Size(14).Color(theme.Destructive))
+		}
 		switch {
 		case t.Deafened:
-			entry = entry.Action(lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
+			marks = append(marks, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
 		case t.Muted:
-			entry = entry.Action(lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
+			marks = append(marks, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
+		}
+		if len(marks) > 0 {
+			entry = entry.Action(widget.Row(marks...).Gap(6).Align(widget.AlignCenter))
 		}
 		out = append(out, entry)
 	}
@@ -183,6 +219,7 @@ func callBar(m *Model) ggui.Widget {
 				widget.Row(
 					toggle("Mute", c.Muted, lucide.MicOff.Icon().Size(16), lucide.Mic.Icon().Size(16), m.ToggleMute),
 					toggle("Deafen", c.Deafened, lucide.HeadphoneOff.Icon().Size(16), lucide.Headphones.Icon().Size(16), m.ToggleDeafen),
+					ui.Tooltip(shareToggle(m, c, 16).Ghost().Size(ui.ButtonIconSmall), shareLabel(c)),
 				).Gap(4),
 			).Gap(6).Stretch()).Pad(8, 10),
 			ui.Divider(),
@@ -261,8 +298,31 @@ func callButton(m *Model) ggui.Widget {
 	})
 }
 
-// voiceStage is the page of a voice channel beside its messages: who is
-// in it, each on a tile, and the way in or out.
+// liveBadge marks one who shares a screen.
+func liveBadge() ggui.Widget {
+	return widget.Box(widget.Text("LIVE").Size(10).Weight(ggui.WeightBold).Color(color.White).NoWrap()).
+		Pad(1, 5).Radius(4).Fill(theme.Destructive)
+}
+
+func shareLabel(c backend.Call) string {
+	if c.Sharing {
+		return "Stop sharing"
+	}
+	return "Share your screen"
+}
+
+// shareToggle shares a screen with the call, or ends that.
+func shareToggle(m *Model, c backend.Call, size float64) *ui.ButtonWidget {
+	icon := lucide.ScreenShare.Icon().Size(size)
+	if c.Sharing {
+		icon = lucide.ScreenShareOff.Icon().Size(size)
+	}
+	return ui.ButtonWith(icon, m.ToggleShare).Name(shareLabel(c)).Selected(c.Sharing).Disabled(c.State != backend.CallOn)
+}
+
+// voiceStage is the talk of a channel beside its messages: the screens
+// that are shared and watched, who is in it, each on a tile, and the way
+// in or out.
 func voiceStage(m *Model) ggui.Widget {
 	type shown struct {
 		channel backend.ID
@@ -276,9 +336,23 @@ func voiceStage(m *Model) ggui.Widget {
 		}
 		talkers := m.session.Talkers(s.channel)
 		in := s.call.State != backend.CallNone && s.call.Channel == s.channel
-		tiles := make([]ggui.Widget, len(talkers))
-		for i, t := range talkers {
-			tiles[i] = talkerTile(m, t)
+		me := m.session.Me().ID
+		var screens, tiles []ggui.Widget
+		for _, t := range talkers {
+			if video := m.session.Screen(t.User.ID); t.Sharing && video != nil && in {
+				screens = append(screens, widget.Expanded(screenView(m, t.User, video, t.User.ID == me)))
+			}
+		}
+		// Beside screens, those in the call are small.
+		width, height := float64(tileWidth), float64(tileHeight)
+		if len(screens) > 0 {
+			width, height = tileWidth/2, tileHeight/2+16
+		}
+		for _, t := range talkers {
+			tiles = append(tiles, talkerTile(m, t, width, height))
+			if t.Sharing && in && t.User.ID != me && m.session.Screen(t.User.ID) == nil {
+				tiles = append(tiles, screenTile(m, t.User, width, height))
+			}
 		}
 		var middle ggui.Widget = widget.Wrap(tiles...).Gap(12).RunGap(12)
 		if len(talkers) == 0 {
@@ -295,14 +369,78 @@ func voiceStage(m *Model) ggui.Widget {
 			foot = widget.Row(
 				callToggle("Mute", s.call.Muted, lucide.MicOff.Icon().Size(18), lucide.Mic.Icon().Size(18), m.ToggleMute).Outline().Size(ui.ButtonIcon),
 				callToggle("Deafen", s.call.Deafened, lucide.HeadphoneOff.Icon().Size(18), lucide.Headphones.Icon().Size(18), m.ToggleDeafen).Outline().Size(ui.ButtonIcon),
+				shareToggle(m, s.call, 18).Outline().Size(ui.ButtonIcon),
 				ui.ButtonWith(lucide.PhoneOff.Icon().Size(18), m.LeaveCall).Variant(ui.ButtonDestructive).Size(ui.ButtonIcon).Name("Leave the voice channel"),
 			).Gap(8)
 		}
-		return widget.Box(widget.Column(
-			widget.Expanded(widget.Scroll(widget.Padding(widget.Center(middle), 16))),
-			widget.Padding(widget.Center(foot), 12),
-		).Stretch()).Fill(theme.Muted)
+		rows := []ggui.Widget{widget.Expanded(widget.Scroll(widget.Padding(widget.Center(middle), 16)))}
+		if len(screens) > 0 {
+			// The screens take the room, and those in the call a row
+			// under them.
+			rows = []ggui.Widget{
+				widget.Expanded(widget.Padding(widget.Column(screens...).Gap(12).Stretch(), 12, 12, 0, 12)),
+				widget.Box(widget.Scroll(widget.Padding(widget.Row(tiles...).Gap(8), 12)).Horizontal()).Height(height + 24),
+			}
+		}
+		rows = append(rows, widget.Padding(widget.Center(foot), 12))
+		return widget.Box(widget.Column(rows...).Stretch()).Fill(theme.Muted)
 	})
+}
+
+// callScreens is the talk of the shown channel when the account is in its
+// call and a screen is shared there, and nothing otherwise.
+func callScreens(m *Model) ggui.Widget {
+	any := ggui.Derived(func(r ggui.Read) bool {
+		call := r.Get(m.Call)
+		r.Get(m.Voices)
+		if m.session == nil || call.State != backend.CallOn || call.Channel != r.Get(m.Channel) {
+			return false
+		}
+		return slices.ContainsFunc(m.session.Talkers(call.Channel), func(t backend.Talker) bool { return t.Sharing })
+	})
+	return ggui.View(any, func(on bool) ggui.Widget {
+		if !on {
+			return ggui.Empty()
+		}
+		return widget.Box(voiceStage(m)).Height(callScreensHeight)
+	})
+}
+
+// callScreensHeight is how tall the screens of a call are over the
+// messages of a direct message.
+const callScreensHeight = 420
+
+// screenView is a shared screen that shows: one that is watched, or the
+// account's own.
+func screenView(m *Model, who backend.User, video *videoview.Video, own bool) ggui.Widget {
+	title, stop, do := "Screen of "+who.Name, "Stop watching the screen of "+who.Name, func(u ggui.UI) { m.StopWatching(u, who.ID) }
+	if own {
+		title, stop, do = "Your screen", "Stop sharing", func(u ggui.UI) { m.ToggleShare(u) }
+	}
+	return widget.Box(widget.Column(
+		widget.Expanded(video.View(videoview.Options{Alt: title})),
+		widget.Padding(widget.Row(
+			liveBadge(),
+			widget.Expanded(widget.Text(title).Size(13).NoWrap().Ellipsis()),
+			ui.Tooltip(ui.ButtonWith(lucide.X.Icon().Size(14), do).Ghost().Size(ui.ButtonIconSmall).Name(stop), stop),
+		).Gap(8).Align(widget.AlignCenter), 4, 8),
+	).Stretch()).Radius(10).Fill(color.Black)
+}
+
+// screenTile is a screen that somebody shares and the account does not
+// watch.
+func screenTile(m *Model, who backend.User, width, height float64) ggui.Widget {
+	watch := ui.ButtonWith(
+		widget.Row(lucide.MonitorPlay.Icon().Size(16), widget.Text("Watch")).Gap(8).Align(widget.AlignCenter),
+		func(u ggui.UI) { m.WatchScreen(u, who.ID) },
+	).Name("Watch the screen of " + who.Name)
+	if width < tileWidth {
+		watch = watch.Size(ui.ButtonSmall)
+	}
+	return widget.Box(widget.Column(
+		widget.Expanded(widget.Center(watch)),
+		widget.Row(liveBadge(), widget.Text(who.Name).Size(13).NoWrap().Ellipsis()).Gap(6).Align(widget.AlignCenter),
+	).Gap(6).Align(widget.AlignCenter)).Pad(8).Radius(12).Fill(theme.Card).Size(width, height)
 }
 
 // callToggle is a button that turns something of the call on and off.
@@ -315,10 +453,14 @@ func callToggle(name string, on bool, yes, no ggui.Widget, do func(ggui.UI)) *ui
 }
 
 // talkerTile is one account on the page of a voice channel.
-func talkerTile(m *Model, t backend.Talker) ggui.Widget {
+func talkerTile(m *Model, t backend.Talker, width, height float64) ggui.Widget {
 	var ring color.Color = theme.Card
 	if t.Speaking {
 		ring = statusOnline
+	}
+	face := float64(72)
+	if width < tileWidth {
+		face = 32
 	}
 	name := []ggui.Widget{widget.Text(t.User.Name).Size(13).NoWrap().Ellipsis()}
 	switch {
@@ -328,9 +470,9 @@ func talkerTile(m *Model, t backend.Talker) ggui.Widget {
 		name = append(name, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
 	}
 	return widget.Box(widget.Box(widget.Column(
-		widget.Expanded(widget.Center(picture(t.User.AvatarURL, t.User.Name, 72, 36))),
+		widget.Expanded(widget.Center(picture(t.User.AvatarURL, t.User.Name, face, face/2))),
 		widget.Row(name...).Gap(6).Align(widget.AlignCenter),
-	).Gap(8).Align(widget.AlignCenter)).Pad(12).Radius(10).Fill(theme.Card).Size(tileWidth-4, tileHeight-4)).
+	).Gap(6).Align(widget.AlignCenter)).Pad(8).Radius(10).Fill(theme.Card).Size(width-4, height-4)).
 		Pad(2).Radius(12).Fill(ring)
 }
 

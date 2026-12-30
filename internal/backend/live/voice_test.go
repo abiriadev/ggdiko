@@ -3,13 +3,21 @@ package live
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/ggstaxx/ggvd"
+	"github.com/ggstaxx/ggvd/auto"
+	"github.com/ggstaxx/ggvd/ggvdtest"
+	"github.com/ggstaxx/ggvd/videoview"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/screen"
 	"github.com/abiriadev/ggdiko/internal/sound"
 	"github.com/abiriadev/ggdiko/internal/voice"
 )
@@ -380,3 +388,193 @@ func TestCallInDirectMessage(t *testing.T) {
 		t.Errorf("the call is %+v", c)
 	}
 }
+
+// fakeStream stands for the voice server of a shared screen, and for what
+// shows one.
+type fakeStream struct {
+	*fakeVoice
+	video  []string // what was said of the account's video
+	sent   int      // pictures
+	keys   []uint64 // whose key pictures were asked for
+	shown  int
+	closed bool // the viewer
+}
+
+func (f *fakeStream) SetVideo(on bool, w, h, rate int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.video = append(f.video, fmt.Sprint(on, " ", w, "x", h, " ", rate))
+	return nil
+}
+
+func (f *fakeStream) SendPicture(uint32, []byte) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent++
+	return true, nil
+}
+func (f *fakeStream) AskKey(user uint64) { f.mu.Lock(); f.keys = append(f.keys, user); f.mu.Unlock() }
+func (f *fakeStream) Show([]byte, bool)  { f.mu.Lock(); f.shown++; f.mu.Unlock() }
+
+// viewer is the fakeStream as what shows a screen, which is closed apart
+// from its connection.
+type viewer struct{ *fakeStream }
+
+func (v viewer) Close() { v.mu.Lock(); v.closed = true; v.mu.Unlock() }
+
+func (m *mockDiscord) saidOfStreams() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.streams)
+}
+
+func TestScreens(t *testing.T) {
+	withFakeVoice(t)
+	connect, pick, view := connectStream, pickScreen, newViewer
+	t.Cleanup(func() { connectStream, pickScreen, newViewer = connect, pick, view })
+	var mu sync.Mutex
+	var streams []*fakeStream
+	var asks []func()
+	last := func() *fakeStream { mu.Lock(); defer mu.Unlock(); return streams[len(streams)-1] }
+	connectStream = func(_ context.Context, cfg voice.Config) (streamConn, error) {
+		f := &fakeStream{fakeVoice: &fakeVoice{cfg: cfg, done: make(chan struct{})}}
+		mu.Lock()
+		streams = append(streams, f)
+		mu.Unlock()
+		return f, nil
+	}
+	newViewer = func(ask func()) (screenViewer, *videoview.Video, error) {
+		mu.Lock()
+		asks = append(asks, ask)
+		mu.Unlock()
+		// What it shows goes to the stream made next.
+		return lateViewer{func() screenViewer { return viewer{last()} }}, videoview.New(), nil
+	}
+	var chosen error
+	pickScreen = func(context.Context) (ggvd.Source, error) {
+		if chosen != nil {
+			return nil, chosen
+		}
+		return ggvdtest.NewSource(320, 240, 30), nil
+	}
+
+	marlow := map[string]any{"user": map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"}, "roles": []string{}}
+	m, s := connectTweaked(t, func(ready map[string]any) {
+		guild := ready["guilds"].([]any)[0].(map[string]any)
+		guild["voice_states"] = []any{map[string]any{"user_id": "101", "channel_id": voiceID, "session_id": "theirs", "self_stream": true, "member": marlow}}
+	})
+	const channel = backend.ID(1004)
+	ctx := context.Background()
+	theirs, mine := "guild:"+guildID+":"+voiceID+":101", "guild:"+guildID+":"+voiceID+":"+meID
+
+	if got := s.Talkers(channel); len(got) != 1 || !got[0].Sharing {
+		t.Fatalf("in the channel: %+v", got)
+	}
+	// Outside the call there is nothing to watch or to share.
+	if err := s.WatchScreen(ctx, 101); err == nil {
+		t.Error("a screen was watched from outside its call")
+	}
+	if err := s.ShareScreen(ctx); err == nil {
+		t.Error("a screen was shared with no call")
+	}
+	if err := s.JoinCall(ctx, channel); err != nil {
+		t.Fatal(err)
+	}
+
+	// Watching: Discord is asked, names a server, and that is reached as
+	// the call's is, with the keys of a group of its own.
+	if err := s.WatchScreen(ctx, 101); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.saidOfStreams(); !slices.Equal(got, []string{"20 " + theirs}) {
+		t.Errorf("told Discord %v", got)
+	}
+	f := last()
+	if c := f.cfg; c.Endpoint != "stream.test:443" || c.Token != "stream-token" || c.SessionID != "session" || c.UserID != 100 || c.ServerID != 7001 || c.ChannelID != 7000 || !c.Video {
+		t.Errorf("reached the server of the screen with %+v", c)
+	}
+	if c := s.Call(); !slices.Equal(c.Watching, []backend.ID{101}) || c.Sharing || s.Screen(101) == nil {
+		t.Errorf("the call is %+v", c)
+	}
+	// Its pictures are shown, and no other's; a key picture is asked of
+	// the one who shares.
+	f.cfg.Picture(101, voice.Picture{Data: []byte{1}, Key: true})
+	f.cfg.Picture(102, voice.Picture{Data: []byte{1}})
+	mu.Lock()
+	asks[0]()
+	mu.Unlock()
+	f.get(func() {
+		if f.shown != 1 || !slices.Equal(f.keys, []uint64{101}) {
+			t.Errorf("shown %d, key pictures asked of %v", f.shown, f.keys)
+		}
+	})
+	// Watching twice changes nothing.
+	if err := s.WatchScreen(ctx, 101); err != nil || len(m.saidOfStreams()) != 1 {
+		t.Errorf("watched again: %v, %v", err, m.saidOfStreams())
+	}
+	if err := s.StopWatching(ctx, 101); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "no longer watched", func() bool {
+		return len(s.Call().Watching) == 0 && s.Screen(101) == nil && slices.Contains(m.saidOfStreams(), "19 "+theirs)
+	})
+	f.get(func() {
+		if f.closed == false || f.fakeVoice.closed != 1 {
+			t.Errorf("the viewer closed: %v, the connection %d times", f.closed, f.fakeVoice.closed)
+		}
+	})
+
+	// One that is full says so.
+	m.mu.Lock()
+	m.fullStreams = []string{theirs}
+	m.mu.Unlock()
+	if err := s.WatchScreen(ctx, 101); err == nil || !strings.Contains(err.Error(), "too many") {
+		t.Errorf("watching a full one: %v", err)
+	}
+	if len(s.Call().Watching) != 0 {
+		t.Errorf("the call is %+v", s.Call())
+	}
+
+	// Sharing: nothing is said when the user chooses nothing.
+	chosen = screen.ErrCancelled
+	before := len(m.saidOfStreams())
+	if err := s.ShareScreen(ctx); !errors.Is(err, backend.ErrNothingChosen) || len(m.saidOfStreams()) != before {
+		t.Errorf("choosing nothing: %v", err)
+	}
+	chosen = nil
+	if enc, err := auto.NewEncoder(ggvd.EncoderConfig{Width: 64, Height: 64}); err != nil {
+		t.Skipf("no H.264 here: %v", err)
+	} else {
+		enc.Close()
+	}
+	if err := s.ShareScreen(ctx); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "Discord told", func() bool {
+		return slices.Equal(m.saidOfStreams()[before:], []string{"18 " + mine, "22 " + mine})
+	})
+	f = last()
+	eventually(t, "pictures sent", func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.sent > 3 })
+	f.get(func() {
+		if !slices.Equal(f.video, []string{"true 320x240 30"}) {
+			t.Errorf("said of the video: %v", f.video)
+		}
+	})
+	if c := s.Call(); !c.Sharing || s.Screen(100) == nil {
+		t.Errorf("the call is %+v", c)
+	}
+	// Leaving the call ends the sharing with it.
+	s.LeaveCall(ctx)
+	eventually(t, "the end", func() bool { return s.Call().State == backend.CallNone && s.Screen(100) == nil })
+	f.get(func() {
+		if f.fakeVoice.closed != 1 {
+			t.Errorf("the connection of the screen closed %d times", f.fakeVoice.closed)
+		}
+	})
+}
+
+// lateViewer is a viewer that is known only when first used.
+type lateViewer struct{ of func() screenViewer }
+
+func (l lateViewer) Show(data []byte, key bool) { l.of().Show(data, key) }
+func (l lateViewer) Close()                     { l.of().Close() }

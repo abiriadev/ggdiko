@@ -50,6 +50,10 @@ type mockDiscord struct {
 	// noVoiceServer has no voice server named for it.
 	voiceStates   []map[string]any
 	noVoiceServer bool
+	// streams are what the client said of shared screens, each as its op
+	// and the key it names; fullStreams are those nobody more may watch.
+	streams     []string
+	fullStreams []string
 }
 
 const (
@@ -348,6 +352,32 @@ func (m *mockDiscord) gateway(w http.ResponseWriter, r *http.Request) {
 				m.dispatch("VOICE_SERVER_UPDATE", map[string]any{
 					"guild_id": state["guild_id"], "channel_id": state["channel_id"], "token": "voice-token", "endpoint": "voice.test:443",
 				})
+			}
+		case 18, 19, 20, 22: // a shared screen: begin, end, watch, pause
+			var d struct {
+				Key     string `json:"stream_key"`
+				Guild   string `json:"guild_id"`
+				Channel string `json:"channel_id"`
+			}
+			json.Unmarshal(frame.D, &d)
+			if frame.Op == 18 {
+				d.Key = "guild:" + d.Guild + ":" + d.Channel + ":" + meID
+			}
+			m.mu.Lock()
+			m.streams = append(m.streams, fmt.Sprint(frame.Op, " ", d.Key))
+			full := slices.Contains(m.fullStreams, d.Key)
+			m.mu.Unlock()
+			switch {
+			case frame.Op == 22:
+			case frame.Op == 19:
+				m.dispatch("STREAM_DELETE", map[string]any{"stream_key": d.Key, "reason": "user_requested"})
+			case full:
+				m.dispatch("STREAM_DELETE", map[string]any{"stream_key": d.Key, "reason": "stream_full"})
+			default:
+				m.dispatch("STREAM_CREATE", map[string]any{
+					"stream_key": d.Key, "rtc_server_id": "7001", "rtc_channel_id": "7002", "region": "test", "viewer_ids": []string{}, "paused": false,
+				})
+				m.dispatch("STREAM_SERVER_UPDATE", map[string]any{"stream_key": d.Key, "token": "stream-token", "endpoint": "stream.test:443"})
 			}
 		case 8: // ask for members
 			var ask struct {

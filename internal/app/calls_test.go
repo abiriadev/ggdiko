@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -58,6 +59,34 @@ func TestVoiceChannel(t *testing.T) {
 	// Somebody comes, and somebody speaks.
 	h.s.SetTalkers(fake.DemoVoice, append(h.s.Talkers(fake.DemoVoice), backend.Talker{User: backend.User{ID: 105, Name: "Hazel"}})...)
 	h.wait("the newcomer", func() bool { return h.has("Hazel") })
+
+	// One there shares a screen: it is watched, and no longer.
+	h.wait("a screen to watch", func() bool { return h.has("Watch the screen of Marlow") })
+	h.p.Tap("Watch the screen of Marlow")
+	h.wait("the screen", func() bool {
+		return h.has("Stop watching the screen of Marlow") && h.s.Screen(fake.DemoFriend.ID) != nil
+	})
+	if h.has("Watch the screen of Marlow") {
+		t.Error("a screen that is watched is still offered")
+	}
+	// The account shares its own, unless the user chooses nothing.
+	h.s.SetShareErr(backend.ErrNothingChosen)
+	h.p.Tap("Share your screen")
+	h.p.Settle(300 * time.Millisecond)
+	if h.s.Call().Sharing || h.has("could not be shared") {
+		t.Error("choosing nothing shares, or is told of as a failure")
+	}
+	h.s.SetShareErr(nil)
+	h.p.Tap("Share your screen")
+	h.wait("the account's screen", func() bool { return h.s.Call().Sharing && h.has("Your screen") })
+	h.shot("screens", desktop)
+	h.p.Tap("Stop sharing")
+	h.wait("no longer shared", func() bool { return !h.s.Call().Sharing && !h.has("Your screen") })
+	h.p.Tap("Stop watching the screen of Marlow")
+	h.wait("no longer watched", func() bool { return len(h.s.Call().Watching) == 0 && h.has("Watch the screen of Marlow") })
+	// The one who shares stops.
+	h.s.SetSharing(fake.DemoVoice, fake.DemoFriend.ID, false)
+	h.wait("no screen", func() bool { return !h.has("Watch the screen of Marlow") })
 
 	h.p.Tap("Leave call")
 	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone && !h.has("Voice connected") })

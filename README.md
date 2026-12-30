@@ -28,8 +28,11 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Threads and forums**: browse, open, start, join and leave.
 - **Search** with filters, and jumping to a message.
 - **Voice channels and calls**: join a voice channel or call a friend, with noise reduction, mute and deafen, and
-  who is speaking. The sound is encrypted from end to end (DAVE), and played and recorded by
-  [ggau](https://github.com/ggstaxx/ggau).
+  who is speaking. A voice channel has a page of its own, with its text chat beside those in it. The sound is
+  encrypted from end to end (DAVE), and played and recorded by [ggau](https://github.com/ggstaxx/ggau).
+- **Screen sharing**: share a screen or a window, and watch the ones others share, encrypted from end to end as
+  well. Capture and H.264 are [ggvd](https://github.com/ggstaxx/ggvd)'s: the GPU through VA-API or VideoToolbox,
+  or else OpenH264.
 - **Invites**: make a link to a server, with the expiry and number of uses you choose.
 - **Server management**: channels, roles and their order, permissions, invites, nicknames, the icon, emoji,
   time-outs, kicks and bans, and the audit log.
@@ -39,7 +42,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Notifications** on the desktop, by your settings on Discord; a click opens the channel.
 - **Several accounts**, with a menu to switch between them.
 
-Not there yet: video and screen sharing, and signing in with email and password. The client is a prototype; expect rough edges.
+Not there yet: cameras, the sound of a shared screen, and signing in with email and password. The client is a prototype; expect rough edges.
 
 ## Try it
 

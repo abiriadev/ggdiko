@@ -46,6 +46,12 @@
             libxinerama
             libxrandr
             libxrender
+            # Calls. Sound goes through PipeWire, as does a screen that the
+            # desktop lets the user pick; video is coded on the GPU through
+            # VA-API, or else by OpenH264.
+            pipewire
+            libva
+            openh264
           ]
         );
     in

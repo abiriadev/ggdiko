@@ -365,7 +365,9 @@ func channelPage(m *Model) ggui.Widget {
 			// written beside it.
 			return ggui.View(kind, func(k backend.ChannelKind) ggui.Widget {
 				if !k.Speaks() {
-					return chat
+					// The screens shared in the call of a direct message
+					// show over what is written there.
+					return widget.Column(callScreens(m), widget.Expanded(chat)).Stretch()
 				}
 				return widget.Row(
 					widget.Expanded(voiceStage(m)),
