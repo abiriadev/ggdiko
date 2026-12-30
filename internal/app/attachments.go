@@ -42,6 +42,9 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	for _, e := range msg.Embeds {
 		out = append(out, embedView(m, msg, e))
 	}
+	if msg.Poll.Asked() {
+		out = append(out, pollView(m, msg))
+	}
 	if len(msg.Components) > 0 {
 		out = append(out, componentsView(m, msg))
 	}

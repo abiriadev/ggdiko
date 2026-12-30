@@ -1396,3 +1396,38 @@ func TestRemindTimes(t *testing.T) {
 		t.Errorf("monday is %v", at)
 	}
 }
+
+func TestPolls(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoBots)
+	h.see("Which tea for the release party?")
+	h.see("Select one answer")
+	h.shot("poll", desktop)
+	// A vote shows how the votes fell, and can be taken back.
+	h.p.Tap("Answer Black")
+	h.p.Tap("Vote")
+	h.see("40%")
+	h.named("Remove Vote")
+	h.shot("poll-voted", desktop)
+	h.p.Tap("Remove Vote")
+	h.see("Select one answer")
+
+	// A poll of one's own.
+	h.p.Tap("Attach files")
+	h.p.Tap("Create Poll")
+	h.see("0 / 300")
+	h.p.Tap("Question")
+	h.p.Text("Scones?")
+	h.p.Tap("Answer 1")
+	h.p.Text("Yes")
+	h.p.Tap("Add another answer")
+	h.p.Tap("Answer 2")
+	h.p.Text("With jam")
+	h.shot("poll-new", desktop)
+	h.p.Tap("Post poll")
+	h.wait("the poll to be posted", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		p := msgs[len(msgs)-1].Poll
+		return p.Question == "Scones?" && len(p.Answers) == 2 && p.Answers[1].Text == "With jam"
+	})
+}

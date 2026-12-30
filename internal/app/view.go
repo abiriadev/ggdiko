@@ -729,6 +729,7 @@ func attachMenu(m *Model, off ggui.Readable[bool]) ggui.Widget {
 				m.newThreadDialog(u, backend.Message{ChannelID: c.ID})
 			})
 		}).Leading(lucide.MessagesSquare.Icon().Size(16)),
+		ui.MenuItem("Create Poll", func(ggui.UI) { m.port.Post(m.pollDialog) }).Leading(lucide.ChartBarBig.Icon().Size(16)),
 		ui.MenuItem("Use Apps", func(u ggui.UI) { u.Set(m.Draft, "/") }).Leading(lucide.LayoutGrid.Icon().Size(16)),
 	).Name("Attach files").BindDisabled(off)
 	menu.Trigger().Ghost().Size(ui.ButtonIcon)
