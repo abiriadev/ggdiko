@@ -10,7 +10,7 @@ import (
 // Users of the demo data.
 var (
 	DemoMe     = backend.User{ID: 100, Name: "June", Username: "juniper", AvatarURL: "demo:sunset"}
-	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean", Color: 0x3ba5d9, RoleIcon: "\U0001F375"}
+	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean", Color: 0x3ba5d9, RoleIcon: "\U0001F375", Tag: "TEA", TagBadge: "demo:sunset"}
 	DemoBot    = backend.User{ID: 102, Name: "Clyde", Username: "clyde", Bot: true, AvatarURL: "demo:forest"}
 )
 

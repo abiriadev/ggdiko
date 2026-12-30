@@ -31,7 +31,9 @@ import (
 // Session is a signed-in Discord account.
 type Session struct {
 	state *ningen.State
-	me    backend.User
+	// tags are the server tags read from Discord's answers.
+	tags *tagBook
+	me   backend.User
 
 	mu    sync.Mutex
 	self  backend.Self
@@ -66,8 +68,10 @@ var _ backend.Session = (*Session)(nil)
 // Connect signs in to Discord with a user token. It is a
 // backend.Connector.
 func Connect(ctx context.Context, token string) (backend.Session, error) {
+	tags := &tagBook{}
 	s := &Session{
-		state:  newState(token),
+		state:  newState(token, tags),
+		tags:   tags,
 		subs:   map[int]func(backend.Event){},
 		latest: map[discord.ChannelID]discord.MessageID{},
 		opened: map[discord.ChannelID]bool{},
@@ -1143,6 +1147,9 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 		Username:  u.Username,
 		AvatarURL: sized(u.AvatarURLWithType(discord.PNGImage), 128),
 		Bot:       u.Bot,
+	}
+	if t, ok := s.tags.of(u.ID); ok {
+		out.Tag, out.TagBadge = t.text, t.badgeURL()
 	}
 	if guild.IsValid() {
 		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {

@@ -46,8 +46,8 @@ func newTLSClient(options ...tlsclient.HttpClientOption) tlsclient.HttpClient {
 
 // newAPIClient returns arikawa's API client for token, sending as the
 // browser does: its handshake, its headers, and its cookies kept.
-func newAPIClient(token string, p persona) *api.Client {
-	driver := tlsDriver{newTLSClient(tlsclient.WithCookieJar(tlsclient.NewCookieJar()))}
+func newAPIClient(token string, p persona, tags *tagBook) *api.Client {
+	driver := tlsDriver{client: newTLSClient(tlsclient.WithCookieJar(tlsclient.NewCookieJar())), tags: tags}
 	client := api.NewCustomClient(token, httputil.NewClientWithDriver(driver))
 	client.UserAgent = browserUserAgent()
 	client.OnRequest = append(client.OnRequest, httputil.WithHeaders(p.headers()))
@@ -67,7 +67,11 @@ func newDialer(options ...tlsclient.HttpClientOption) websocket.Dialer {
 
 // tlsDriver lets arikawa send its requests through a tls-client, whose
 // request type is its own copy of net/http's.
-type tlsDriver struct{ client tlsclient.HttpClient }
+type tlsDriver struct {
+	client tlsclient.HttpClient
+	// tags, if not nil, is told of the server tags in the answers.
+	tags *tagBook
+}
 
 var _ httpdriver.Client = tlsDriver{}
 
@@ -87,6 +91,9 @@ func (d tlsDriver) Do(req httpdriver.Request) (httpdriver.Response, error) {
 	resp, err := d.client.Do((*fhttp.Request)(req.(*tlsRequest)))
 	if err != nil {
 		return nil, err
+	}
+	if d.tags != nil && resp.StatusCode == http.StatusOK && resp.Body != nil && tagged(req.GetPath()) {
+		resp.Body = d.tags.read(resp.Body)
 	}
 	return (*tlsResponse)(resp), nil
 }

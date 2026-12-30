@@ -89,7 +89,7 @@ func TestAPIHandshakeIsTheBrowsers(t *testing.T) {
 		t.Fatal("Go's own hello has GREASE: the test tells nothing apart")
 	}
 
-	driver := tlsDriver{newTLSClient(tlsclient.WithInsecureSkipVerify())}
+	driver := tlsDriver{client: newTLSClient(tlsclient.WithInsecureSkipVerify())}
 	req, err := driver.NewRequest(context.Background(), http.MethodGet, server.URL)
 	if err != nil {
 		t.Fatal(err)

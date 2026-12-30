@@ -505,10 +505,26 @@ func systemRow(m *Model, msg backend.Message) ggui.Widget {
 	).Gap(messageInset-avatarSize).Align(widget.AlignCenter), 8, 16, 2, 16)
 }
 
-// authorTag marks a bot's messages.
+// serverTag is the tag of a server an account wears beside its name, as
+// Discord draws it: its little picture and its letters in a chip.
+func serverTag(u backend.User) ggui.Widget {
+	if u.Tag == "" {
+		return ggui.Empty()
+	}
+	parts := []ggui.Widget{}
+	if u.TagBadge != "" {
+		parts = append(parts, widget.AsyncImage(u.TagBadge).Loader(loadImage).Size(12, 12).Fit(ggui.FitContain).
+			Placeholder(widget.EmptyBox().Size(12, 12)).Alt("tag badge"))
+	}
+	parts = append(parts, widget.Text(u.Tag).Size(11).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap())
+	return widget.Box(widget.Row(parts...).Gap(3).Align(widget.AlignCenter)).Pad(1, 4).Radius(4).Fill(theme.Secondary).Border(1, theme.Border)
+}
+
+// authorTag marks a bot's messages, and shows the server tag of anyone
+// else who wears one.
 func authorTag(u backend.User) ggui.Widget {
 	if !u.Bot {
-		return ggui.Empty()
+		return serverTag(u)
 	}
 	// Discord calls a bot an app.
 	return widget.Box(

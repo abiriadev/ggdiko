@@ -45,6 +45,9 @@ type User struct {
 	// role there that has one: an address, or an emoji, or "".
 	Color    uint32
 	RoleIcon string
+	// Tag is the server tag worn beside the name, a few letters, and
+	// TagBadge the address of its little picture. Both may be "".
+	Tag, TagBadge string
 }
 
 // Status is whether an account is around.
