@@ -69,6 +69,13 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 		if len(msgs) > 0 {
 			t.First, t.Last = msgs[0], msgs[len(msgs)-1].Time
 		}
+		t.People = nil
+		for _, m := range msgs {
+			if !slices.ContainsFunc(t.People, func(u backend.User) bool { return u.ID == m.Author.ID }) {
+				t.People = append(t.People, m.Author)
+			}
+		}
+		t.Members = len(t.People)
 		out = append(out, t)
 	}
 	slices.SortFunc(out, func(a, b backend.Thread) int {

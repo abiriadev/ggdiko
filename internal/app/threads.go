@@ -287,6 +287,15 @@ func threadRows(m *Model, l ThreadList, f postFilter, empty string, more ggui.Ac
 				}
 				return b.Last.Compare(a.Last)
 			})
+			// A channel's threads are headed as Discord heads them: how
+			// many are active, and then the older ones.
+			posts := slices.ContainsFunc(threads, func(t backend.Thread) bool { return t.Channel.Post })
+			heading := func(text string) ggui.Widget {
+				return widget.Padding(widget.Text(text).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg), 4, 0, 0, 0)
+			}
+			if active := len(threads) - len(slices.DeleteFunc(slices.Clone(threads), func(t backend.Thread) bool { return !t.Archived })); !posts && active > 0 {
+				rows = append(rows, heading(countOf(active, "active thread")))
+			}
 			for _, t := range threads {
 				if t.Pinned {
 					rows = append(rows, threadCard(m, t, func(u ggui.UI) { show(u, t.Channel.ID) }))
@@ -294,7 +303,7 @@ func threadRows(m *Model, l ThreadList, f postFilter, empty string, more ggui.Ac
 				}
 				if t.Archived && !archived {
 					archived = true
-					rows = append(rows, widget.Padding(ui.Caption("Older"), 8, 0, 0, 0))
+					rows = append(rows, heading("older threads"))
 				}
 				rows = append(rows, threadCard(m, t, func(u ggui.UI) { show(u, t.Channel.ID) }))
 			}
@@ -377,6 +386,20 @@ func threadCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
 				Size(postThumb, postThumb).Fit(ggui.FitCover).Placeholder(widget.EmptyBox().Size(postThumb, postThumb).Fill(theme.Muted))).
 				Size(postThumb, postThumb).Radius(8).Clip(),
 		).Gap(12).Align(widget.AlignCenter)
+	}
+	// Some of those in a thread are at the end of its card, and how many
+	// more there are.
+	if n := len(t.People); n > 0 && !t.Channel.Post && thumb.URL == "" {
+		const most = 5
+		faces := make([]ggui.Widget, 0, most+1)
+		for _, who := range t.People[:min(n, most)] {
+			faces = append(faces, picture(who.AvatarURL, who.Name, 24, 12))
+		}
+		if more := max(t.Members, n) - min(n, most); more > 0 {
+			faces = append(faces, widget.Box(widget.Center(widget.Text("+"+strconv.Itoa(more)).Size(11).Weight(ggui.WeightSemibold).NoWrap())).
+				Height(24).MinWidth(24).Pad(0, 6).Radius(12).Fill(theme.Muted))
+		}
+		card = widget.Row(widget.Expanded(card), widget.Row(faces...).Gap(-6).Align(widget.AlignCenter)).Gap(12).Align(widget.AlignCenter)
 	}
 	// A card has a line around it, as Discord's has.
 	return ui.ButtonWith(card, open).Outline().Start().Pad(12, 12).Radius(8).Name("Open " + t.Channel.Name)

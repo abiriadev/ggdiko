@@ -16,6 +16,9 @@ type Thread struct {
 	First Message
 	// Tags name the forum's tags it carries.
 	Tags []string
+	// People are some of those in it, and Members counts them all.
+	People  []User
+	Members int
 }
 
 // Tag is a label a forum offers for its posts.

@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strconv"
@@ -76,10 +77,23 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 		"archived": {strconv.FormatBool(archived)}, "sort_by": {"last_message_time"}, "sort_order": {"desc"},
 		"limit": {strconv.Itoa(backend.ThreadPageSize)}, "tag_setting": {"match_some"}, "offset": {strconv.Itoa(offset)},
 	}
-	var ans api.SearchThreadsResponse
-	if err := s.askIndex(ctx, api.EndpointChannels+channel.String()+"/threads/search", query, &ans); err != nil {
+	var raw json.RawMessage
+	if err := s.askIndex(ctx, api.EndpointChannels+channel.String()+"/threads/search", query, &raw); err != nil {
 		return backend.ThreadPage{}, err
 	}
+	var ans api.SearchThreadsResponse
+	if err := json.Unmarshal(raw, &ans); err != nil {
+		return backend.ThreadPage{}, err
+	}
+	// Some of those in each thread, which the library's channel leaves out.
+	var previews struct {
+		Threads []struct {
+			ID      discord.ChannelID `json:"id"`
+			Members []discord.UserID  `json:"member_ids_preview"`
+			Count   int               `json:"member_count"`
+		} `json:"threads"`
+	}
+	_ = json.Unmarshal(raw, &previews)
 	page := backend.ThreadPage{More: ans.HasMore, Threads: make([]backend.Thread, 0, len(ans.Threads))}
 	for _, c := range ans.Threads {
 		c.GuildID = parent.GuildID
@@ -89,6 +103,18 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 			t.Last = c.LastMessageID.Time()
 		}
 		t.Archived = c.ThreadMetadata != nil && c.ThreadMetadata.Archived
+		for _, p := range previews.Threads {
+			if p.ID != c.ID {
+				continue
+			}
+			t.Members = p.Count
+			for _, id := range p.Members {
+				// Only those the client has met have a face to show.
+				if m, err := s.state.Cabinet.Member(parent.GuildID, id); err == nil {
+					t.People = append(t.People, s.user(m.User, parent.GuildID))
+				}
+			}
+		}
 		t.Pinned = c.Flags&discord.PinnedThread != 0
 		for _, tag := range parent.AvailableTags {
 			if slices.Contains(c.AppliedTags, tag.ID) {
