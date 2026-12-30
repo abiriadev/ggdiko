@@ -8,16 +8,25 @@ import (
 	"strings"
 	"time"
 
+	"image/color"
+
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
-const searchWidth = 340
+// The sizes of the search, as Discord's are measured.
+const (
+	searchWidth      = 418
+	searchFieldWidth = 244
+	searchHintsWidth = 356
+	searchHintRow    = 44
+)
 
 // Search is what the search pane shows.
 type Search struct {
@@ -30,8 +39,13 @@ type Search struct {
 	Msgs    []backend.Message // the latest first
 }
 
-// More reports whether there are results past the ones held.
-func (s Search) More() bool { return s.Asked && s.Err == "" && len(s.Msgs) < s.Total }
+// Page is which page of the results is held, from one.
+func (s Search) Page() int { return s.Query.Offset/backend.SearchPageSize + 1 }
+
+// Pages is how many pages the results make.
+func (s Search) Pages() int {
+	return max((s.Total+backend.SearchPageSize-1)/backend.SearchPageSize, 1)
+}
 
 // SubmitSearch looks for what is typed in the search field: in the shown
 // server, or in the shown direct message.
@@ -40,12 +54,18 @@ func (m *Model) SubmitSearch(u ggui.UI) {
 	q, err := parseSearch(u.Peek(m.SearchDraft), m.self, people(u.Peek(m.Members), u.Peek(m.Messages)), u.Peek(m.Channels))
 	if err != nil {
 		u.Set(m.Search, Search{Asked: true, Err: err.Error()})
+		u.Set(m.ShowSearch, true)
+		u.Set(m.SearchHints, false)
 		return
 	}
 	if q == (backend.SearchQuery{}) {
 		u.Set(m.Search, Search{})
 		return
 	}
+	// The order chosen is kept from one search to the next.
+	q.Order = u.Peek(m.Search).Query.Order
+	u.Set(m.ShowSearch, true)
+	u.Set(m.SearchHints, false)
 	q.Guild = guild
 	if guild == backend.Home {
 		if !channel.Valid() {
@@ -56,17 +76,39 @@ func (m *Model) SubmitSearch(u ggui.UI) {
 	m.search(u, Search{Query: q})
 }
 
-// SearchMore asks for the next page of results.
-func (m *Model) SearchMore(u ggui.UI) {
+// SearchPage asks for a page of the results, counted from one.
+func (m *Model) SearchPage(u ggui.UI, page int) {
 	cur := u.Peek(m.Search)
-	if cur.Loading || !cur.More() {
+	if !cur.Asked || cur.Loading || page < 1 || page > cur.Pages() || page == cur.Page() {
 		return
 	}
-	cur.Query.Offset += backend.SearchPageSize
+	cur.Query.Offset = (page - 1) * backend.SearchPageSize
 	m.search(u, cur)
 }
 
-// search asks for the page of next.Query and adds it to next.
+// SearchSort asks for the results again in another order.
+func (m *Model) SearchSort(u ggui.UI, order backend.SearchOrder) {
+	cur := u.Peek(m.Search)
+	if cur.Query.Order == order {
+		return
+	}
+	cur.Query.Order, cur.Query.Offset = order, 0
+	if !cur.Asked || cur.Query.Content == "" && cur.Query == (backend.SearchQuery{Guild: cur.Query.Guild, Channel: cur.Query.Channel, Order: order}) {
+		u.Set(m.Search, cur)
+		return
+	}
+	m.search(u, cur)
+}
+
+// CloseSearch forgets what was searched for and closes its pane.
+func (m *Model) CloseSearch(u ggui.UI) {
+	m.resetSearch(u)
+	u.Set(m.ShowSearch, false)
+	u.Set(m.SearchHints, false)
+}
+
+// search asks for the page of next.Query, which takes the place of what
+// next holds.
 func (m *Model) search(_ ggui.UI, next Search) {
 	if m.session == nil {
 		return
@@ -90,10 +132,10 @@ func (m *Model) search(_ ggui.UI, next Search) {
 			if err != nil {
 				next.Err = "Could not search: " + err.Error()
 			} else {
-				next.Msgs, next.Total = append(slices.Clone(next.Msgs), page.Messages...), page.Total
+				next.Msgs, next.Total = page.Messages, max(page.Total, next.Query.Offset+len(page.Messages))
 				if len(page.Messages) == 0 {
 					// Discord's total is a guess: this is the end.
-					next.Total = len(next.Msgs)
+					next.Total = next.Query.Offset
 				}
 			}
 			u.Set(m.Search, next)
@@ -216,60 +258,449 @@ func searchWords(text string) []string {
 	return out
 }
 
-func searchButton(m *Model) ggui.Widget {
-	return ui.Tooltip(
-		ui.ButtonWith(lucide.Search.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { u.Toggle(m.ShowSearch) }).
-			Ghost().Size(ui.ButtonIconSmall).Name("Search").BindSelected(m.ShowSearch),
-		"Search",
-	)
+// searchToken writes a filter as it is typed: the name in quotes if it
+// has spaces.
+func searchToken(key, value string) string {
+	if strings.ContainsAny(value, " \t") {
+		value = `"` + value + `"`
+	}
+	return key + ":" + value
 }
 
-// searchPane is the field to search with, and what it found.
+// searchHint is one row of what the search field offers.
+type searchHint struct {
+	icon   *icons.Widget
+	face   ggui.Widget // in place of the icon: a picture
+	title  string
+	key    string // what is typed for it, as "from:"
+	detail string
+	// text is what the field holds once the row is taken, and run whether
+	// it is searched for at once.
+	text string
+	run  bool
+	// more opens the dialog of filters instead.
+	more bool
+}
+
+// searchHintGroup is some rows under a heading.
+type searchHintGroup struct {
+	title string
+	rows  []searchHint
+}
+
+// searchHas says what each value after "has:" finds.
+var searchHasNames = map[string]string{
+	"link": "Link", "embed": "Embed", "file": "File", "image": "Image", "video": "Video",
+	"sound": "Sound", "sticker": "Sticker", "poll": "Poll",
+}
+
+// searchHints is what the field offers for what is typed in it: the
+// filters there are for an empty one, and for a word the search for it,
+// and those and the channels it may name.
+func searchHints(text string, home bool, known []backend.User, channels []backend.Channel) []searchHintGroup {
+	cut := strings.LastIndexAny(text, " \t") + 1
+	head, last := text[:cut], text[cut:]
+	with := func(token string) string { return head + token + " " }
+	has := func(s, part string) bool { return strings.Contains(strings.ToLower(s), strings.ToLower(part)) }
+	users := func(title, key, part string, limit int) searchHintGroup {
+		g := searchHintGroup{title: title}
+		seen := map[backend.ID]bool{}
+		for _, who := range known {
+			if len(g.rows) == limit {
+				break
+			}
+			if seen[who.ID] || part != "" && !has(who.Name, part) && !has(who.Username, part) {
+				continue
+			}
+			seen[who.ID] = true
+			name := cmp(who.Username, who.Name)
+			g.rows = append(g.rows, searchHint{
+				face: picture(who.AvatarURL, who.Name, 20, 10), icon: lucide.User.Icon(),
+				title: who.Name, key: key + ":", detail: name, text: with(searchToken(key, name)), run: true,
+			})
+		}
+		return g
+	}
+	rooms := func(part string, limit int) searchHintGroup {
+		g := searchHintGroup{title: "In Channel"}
+		for _, c := range channels {
+			if len(g.rows) == limit {
+				break
+			}
+			if !c.Kind.Readable() || part != "" && !has(c.Name, part) {
+				continue
+			}
+			g.rows = append(g.rows, searchHint{
+				icon: lucide.Hash.Icon(), key: "in:", detail: c.Name, text: with(searchToken("in", c.Name)), run: true,
+			})
+		}
+		return g
+	}
+	kinds := func(part string) searchHintGroup {
+		g := searchHintGroup{title: "Message Contains"}
+		for _, v := range searchHas {
+			if part == "" || strings.HasPrefix(v, strings.ToLower(part)) {
+				g.rows = append(g.rows, searchHint{
+					icon: lucide.Paperclip.Icon(), key: "has:", detail: strings.ToLower(searchHasNames[v]), text: with("has:" + v), run: true,
+				})
+			}
+		}
+		return g
+	}
+	key, value, filter := strings.Cut(last, ":")
+	var out []searchHintGroup
+	switch key = strings.ToLower(key); {
+	case filter && key == "from":
+		out = append(out, users("From User", "from", strings.Trim(value, `"@`), 6))
+	case filter && key == "mentions":
+		out = append(out, users("Mentions User", "mentions", strings.Trim(value, `"@`), 6))
+	case filter && key == "in" && !home:
+		out = append(out, rooms(strings.Trim(value, `"#`), 6))
+	case filter && key == "has":
+		out = append(out, kinds(value))
+	case last == "":
+		g := searchHintGroup{title: "Filters", rows: []searchHint{
+			{icon: lucide.User.Icon(), title: "From a specific user", key: "from:", detail: "user", text: text + "from:"},
+			{icon: lucide.Hash.Icon(), title: "Sent in a specific channel", key: "in:", detail: "channel", text: text + "in:"},
+			{icon: lucide.Paperclip.Icon(), title: "Includes a specific type of data", key: "has:", detail: "link, embed or file", text: text + "has:"},
+			{icon: lucide.AtSign.Icon(), title: "Mentions a specific user", key: "mentions:", detail: "user", text: text + "mentions:"},
+			{icon: lucide.SlidersHorizontal.Icon(), title: "More filters", detail: "all of them in one place", more: true},
+		}}
+		if home {
+			g.rows = slices.Delete(g.rows, 1, 2)
+		}
+		return []searchHintGroup{g}
+	default:
+		out = append(out, searchHintGroup{rows: []searchHint{
+			{icon: lucide.Search.Icon(), key: "Search for", detail: strings.TrimSpace(text), text: text, run: true},
+			{icon: lucide.SlidersHorizontal.Icon(), title: "Add search filters", more: true},
+		}}, users("From User", "from", last, 3))
+		if !home {
+			out = append(out, rooms(last, 3))
+		}
+		out = append(out, users("Mentions User", "mentions", last, 3))
+	}
+	return slices.DeleteFunc(out, func(g searchHintGroup) bool { return len(g.rows) == 0 })
+}
+
+// searchField is the field of the header to search with. What can be
+// typed in it opens under it.
+func searchField(m *Model) ggui.Widget {
+	open := ggui.SetTo(m.SearchHints, true)
+	place := ggui.Derived(func(r ggui.Read) string {
+		guild := r.Get(m.Guild)
+		for _, g := range r.Get(m.Guilds) {
+			if g.ID == guild {
+				return "Search " + g.Name
+			}
+		}
+		return "Search"
+	})
+	field := ggui.View(place, func(place string) ggui.Widget {
+		return ui.TextField(m.SearchDraft).Ghost().Name("Search").Key("search").Placeholder(place).
+			Style(ggui.TextStyle{Size: 14}).
+			OnChange(func(string) { ggui.RunAction(open) }).
+			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })
+	})
+	// The glass gives way to what clears the field once there is something.
+	end := ggui.View(ggui.Map(m.SearchDraft, func(s string) bool { return s != "" }), func(typed bool) ggui.Widget {
+		if !typed {
+			return widget.Padding(lucide.Search.Icon().Size(16).Color(theme.MutedFg), 0, 4)
+		}
+		return widget.Box(ui.ButtonWith(lucide.X.Icon().Size(16).Color(theme.MutedFg), m.CloseSearch).
+			Ghost().Pad(0).Radius(6).Name("Clear search")).Size(24, 24)
+	})
+	box := widget.Box(widget.Row(widget.Expanded(field), end).Align(widget.AlignCenter)).
+		Size(searchFieldWidth, 32).Pad(0, 4, 0, 0).Radius(8).Border(1, theme.Border).Fill(color.NRGBA{A: 0x1f})
+	anchor := widget.Within(box).
+		OnFocus(func(in bool) {
+			if in {
+				ggui.RunAction(open)
+			}
+		}).
+		OnDown(func(ggui.PointerEvent) { ggui.RunAction(open) })
+	hints := ggui.If(m.SearchHints, func() ggui.Widget { return searchHintsView(m) })
+	return widget.Popup(anchor, hints).BindOpen(m.SearchHints).Modal(false).FocusOnOpen(false).
+		Side(widget.PopupBottom).Align(widget.PopupEnd).Gap(8)
+}
+
+// searchHintsView is what opens under the search field.
+func searchHintsView(m *Model) ggui.Widget {
+	type offer struct {
+		text string
+		home bool
+	}
+	shown := ggui.Derived(func(r ggui.Read) offer { return offer{r.Get(m.SearchDraft), r.Get(m.Guild) == backend.Home} })
+	groups := ggui.Derived(func(r ggui.Read) []searchHintGroup {
+		o := r.Get(shown)
+		return searchHints(o.text, o.home, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels))
+	})
+	row := func(h searchHint) ggui.Widget {
+		var lead ggui.Widget = h.icon.Size(20).Color(theme.MutedFg)
+		if h.face != nil {
+			lead = h.face
+		}
+		lead = widget.Box(widget.Center(lead)).Size(20, 20)
+		key := widget.Span(h.key).Weight(ggui.WeightSemibold)
+		detail := widget.RichText(key, widget.Span(" "+h.detail)).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis()
+		var words ggui.Widget
+		switch {
+		case h.key == "Search for":
+			words = widget.RichText(widget.Span(h.key+" "), widget.Span(h.detail).Weight(ggui.WeightSemibold)).Size(14).NoWrap().Ellipsis()
+		case h.title == "":
+			words = detail
+		case h.key == "" && h.detail == "":
+			words = widget.Text(h.title).Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+		case h.key == "":
+			words = widget.Column(
+				widget.Text(h.title).Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
+				widget.Text(h.detail).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis(),
+			).Gap(0)
+		default:
+			words = widget.Column(widget.Text(h.title).Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(), detail).Gap(0)
+		}
+		name := strings.TrimSpace(cmp(h.title, h.key+" "+h.detail))
+		if h.title != "" && h.run {
+			name = h.key + " " + h.detail
+		}
+		height := float64(searchHintRow)
+		if h.title == "" || h.key == "" && h.detail == "" || h.key == "Search for" {
+			height = 32
+		}
+		return widget.Box(ui.ButtonWith(widget.Row(lead, widget.Expanded(words)).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
+			switch {
+			case h.more:
+				u.Set(m.SearchHints, false)
+				m.searchFilters(u)
+			case h.run:
+				u.Set(m.SearchDraft, h.text)
+				m.SubmitSearch(u)
+			default:
+				u.Set(m.SearchDraft, h.text)
+			}
+		}).Ghost().Start().Pad(0, 8).Radius(8).Name(name)).Height(height)
+	}
+	return widget.Box(ggui.View(groups, func(groups []searchHintGroup) ggui.Widget {
+		var rows []ggui.Widget
+		for i, g := range groups {
+			if i > 0 {
+				rows = append(rows, widget.Padding(ui.Divider(), 8, 0))
+			}
+			if g.title != "" {
+				rows = append(rows, widget.Padding(
+					widget.Text(g.title).Size(12).Weight(ggui.WeightMedium).Color(theme.MutedFg), 4, 8, 8, 8))
+			}
+			for _, h := range g.rows {
+				rows = append(rows, row(h))
+			}
+		}
+		return widget.Column(rows...).Gap(4).Stretch()
+	})).Width(searchHintsWidth).Pad(12, 8).Radius(8).Fill(theme.Popover).Border(1, theme.Border)
+}
+
+// searchFilters opens the filters of a search all in one place. What is
+// chosen there is written into the field and searched for.
+func (m *Model) searchFilters(u ggui.UI) {
+	home := u.Peek(m.Guild) == backend.Home
+	known, channels := people(u.Peek(m.Members), u.Peek(m.Messages)), u.Peek(m.Channels)
+	was, _ := parseSearch(u.Peek(m.SearchDraft), m.self, known, channels)
+	id := func(v backend.ID) string {
+		if !v.Valid() {
+			return ""
+		}
+		return v.String()
+	}
+	from, in, has, mentions := ggui.State(id(was.Author)), ggui.State(id(was.Channel)), ggui.State(was.Has), ggui.State(id(was.Mentions))
+	var who, where []string
+	names := map[string]string{}
+	for _, p := range known {
+		who = append(who, p.ID.String())
+		names[p.ID.String()] = cmp(p.Username, p.Name)
+	}
+	for _, c := range channels {
+		if c.Kind.Readable() {
+			where = append(where, c.ID.String())
+			names[c.ID.String()] = c.Name
+		}
+	}
+	named := func(v string) string { return names[v] }
+	section := func(title, note string, field ggui.Widget) ggui.Widget {
+		return widget.Column(
+			widget.Text(title).Size(16).Weight(ggui.WeightMedium),
+			widget.Text(note).Size(14).Color(theme.MutedFg),
+			widget.EmptyBox().Height(4),
+			field,
+		).Gap(2).Stretch()
+	}
+	pick := func(value *ggui.StateValue[string], options []string, name, place string) ggui.Widget {
+		return ui.Combobox(value).Options(options).Format(named).Name(name).Placeholder(place).ClearButton(true).ClearTo("")
+	}
+	example := "ex. " + cmp(u.Peek(m.Me).Username, "someone")
+	parts := []ggui.Widget{section("From", "Sent by the selected user", pick(from, who, "From", example))}
+	if !home {
+		place := "ex. a channel"
+		if len(where) > 0 {
+			place = "ex. " + names[where[0]]
+		}
+		parts = append(parts, section("In", "Sent in the selected channel", pick(in, where, "In", place)))
+	}
+	parts = append(parts,
+		section("Has", "Includes the selected type of data",
+			ui.Select(has).Options(append([]string{""}, searchHas...)).Name("Has").MinWidth(480-2*24).Format(func(v string) string {
+				return cmp(searchHasNames[v], "Any content")
+			})),
+		section("Mentions", "Mentions the selected user", pick(mentions, who, "Mentions", example)),
+	)
+	var dialog ggui.OverlayHandle
+	clear := func(u ggui.UI) {
+		for _, s := range []*ggui.StateValue[string]{from, in, has, mentions} {
+			u.Set(s, "")
+		}
+	}
+	apply := func(u ggui.UI) {
+		text := []string{}
+		if was.Content != "" {
+			text = append(text, was.Content)
+		}
+		add := func(key, value string) {
+			if value != "" {
+				text = append(text, searchToken(key, cmp(names[value], value)))
+			}
+		}
+		add("from", u.Peek(from))
+		add("in", u.Peek(in))
+		add("has", u.Peek(has))
+		add("mentions", u.Peek(mentions))
+		dialog.Dismiss()
+		u.Set(m.SearchDraft, strings.Join(text, " "))
+		m.SubmitSearch(u)
+	}
+	dialog = u.Present(ui.Dialog("Filters", widget.Column(parts...).Gap(20).Stretch()).Name("Filters").Width(480).
+		Footer(widget.Row(
+			ui.Button("Clear Filters", clear).Link().Name("Clear Filters"),
+			widget.Expanded(widget.EmptyBox()),
+			ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary(),
+			ui.Button("Apply Filters", apply).Name("Apply Filters"),
+		).Gap(8).Align(widget.AlignCenter)))
+}
+
+// grouped writes a count with commas between its thousands.
+func grouped(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// searchCard is one message a search found, as the channel shows it, in
+// a frame. A tap on it goes to the message.
+func searchCard(m *Model, msg backend.Message) ggui.Widget {
+	show := func(u ggui.UI) { m.OpenMessage(u, msg) }
+	head := widget.Row(
+		widget.Expanded(widget.Row(
+			widget.Flexible(widget.Text(msg.Author.Name).Size(16).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis()),
+			widget.Text(m.stamp(msg.Time)).Size(12).Color(theme.MutedFg).NoWrap(),
+		).Gap(8).Align(widget.AlignCenter)),
+		ui.Button("Jump", show).Secondary().Size(ui.ButtonSmall).Name("Jump to message"),
+	).Gap(8).Align(widget.AlignCenter)
+	parts := []ggui.Widget{head}
+	if msg.Content != "" && !justItsPicture(msg) {
+		parts = append(parts, messageBody(m, msg))
+	}
+	parts = append(parts, messageExtras(m, msg)...)
+	row := widget.Row(
+		picture(msg.Author.AvatarURL, msg.Author.Name, 40, 20),
+		widget.Expanded(widget.Column(parts...).Gap(4).Stretch()),
+	).Gap(16).Align(widget.AlignStart)
+	return widget.Pointer(widget.Box(row).Pad(12, 16).Radius(8).Fill(theme.Bg).Border(1, theme.Border)).
+		Cursor(ggui.CursorShapePointer).OnTap(show)
+}
+
+// searchPane is what a search found: how much, the ways to narrow and
+// order it, the messages under the channels they are in, and the pages.
 func searchPane(m *Model) ggui.Widget {
-	field := ui.TextField(m.SearchDraft).Name("Search messages").Key("search").
-		Placeholder("Search, or from: in: has: mentions:").
-		OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })
+	order := ggui.Bind(func(r ggui.Read) backend.SearchOrder { return r.Get(m.Search).Query.Order }, m.SearchSort)
+	tool := func(icon *icons.Widget, label string) ggui.Widget {
+		return widget.Row(icon.Size(16), widget.Text(label).Size(14).Weight(ggui.WeightMedium)).Gap(6).Align(widget.AlignCenter)
+	}
+	sort := ui.MenuWith(tool(lucide.ArrowUpDown.Icon(), "Sort"),
+		ui.MenuRadio("Newest", order, backend.SearchNewest),
+		ui.MenuRadio("Oldest", order, backend.SearchOldest),
+		ui.MenuRadio("Most Relevant", order, backend.SearchRelevant),
+	).Name("Sort")
+	sort.Trigger().Secondary().Size(ui.ButtonSmall)
+	count := ggui.Map(m.Search, func(s Search) string {
+		switch {
+		case s.Loading:
+			return "Searching..."
+		case !s.Asked || s.Err != "":
+			return "Search"
+		case s.Total == 0:
+			return "No Results"
+		case s.Total == 1:
+			return "1 Result"
+		}
+		return grouped(s.Total) + " Results"
+	})
+	head := widget.Box(widget.Row(
+		widget.Expanded(widget.TextOf(count).Size(16).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()),
+		ui.ButtonWith(tool(lucide.SlidersHorizontal.Icon(), "Filters"), m.searchFilters).Secondary().Size(ui.ButtonSmall).Name("Filters"),
+		sort,
+	).Gap(8).Align(widget.AlignCenter)).Height(48).Pad(0, 16)
+
 	results := ggui.View(m.Search, func(s Search) ggui.Widget {
-		note := func(text string) ggui.Widget { return widget.Padding(ui.Caption(text), 4, 16) }
+		note := func(title, text string) ggui.Widget {
+			return widget.Center(widget.Padding(widget.Column(
+				lucide.SearchX.Icon().Size(40).Color(theme.MutedFg),
+				widget.Text(title).Size(16).Weight(ggui.WeightSemibold).Align(0.5),
+				widget.Text(text).Size(14).Color(theme.MutedFg).Align(0.5),
+			).Gap(8).Align(widget.AlignCenter), 24))
+		}
 		switch {
 		case !s.Asked:
-			return note("Type what to look for and press Enter.")
-		case s.Err != "" && len(s.Msgs) == 0:
-			return widget.Padding(widget.Text(s.Err).Size(13).Color(theme.Destructive), 4, 16)
-		case s.Loading && len(s.Msgs) == 0:
-			return widget.Padding(widget.Row(ui.Spinner().Size(14).Name("Searching"), ui.Caption("Searching...")).Gap(8), 4, 16)
+			return note("Search", "Type what to look for and press Enter.")
+		case s.Loading:
+			return widget.Center(widget.Row(ui.Spinner().Size(16).Name("Searching"), ui.Caption("Searching...")).Gap(8).Align(widget.AlignCenter))
+		case s.Err != "":
+			return note("The search did not work", s.Err)
 		case len(s.Msgs) == 0:
-			return note("Nothing was found.")
+			return note("No results found", "Nothing matches what you looked for.")
 		}
-		count := strconv.Itoa(s.Total) + " results"
-		if s.Total == 1 {
-			count = "1 result"
-		}
-		rows := []ggui.Widget{ui.Caption(count)}
+		var rows []ggui.Widget
 		var in backend.ID
 		for _, msg := range s.Msgs {
 			if s.Query.Guild != backend.Home && msg.ChannelID != in {
 				in = msg.ChannelID
-				rows = append(rows, widget.Padding(ui.Caption("#"+m.channelName(in)).NoWrap().Ellipsis(), 4, 0, 0, 0))
+				icon := lucide.Hash.Icon()
+				if m.session != nil && m.session.ShowThread(in) {
+					icon = lucide.MessageCircle.Icon()
+				}
+				top := 12.0
+				if len(rows) == 0 {
+					top = 0
+				}
+				rows = append(rows, widget.Padding(widget.Row(
+					icon.Size(16).Color(theme.MutedFg),
+					widget.Expanded(widget.Text(m.channelName(in)).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
+				).Gap(6).Align(widget.AlignCenter), top, 0, 0, 0))
 			}
-			rows = append(rows, messageCard(m, msg, func(u ggui.UI) { m.OpenMessage(u, msg) }))
+			rows = append(rows, searchCard(m, msg))
 		}
-		if s.Err != "" {
-			rows = append(rows, widget.Text(s.Err).Size(13).Color(theme.Destructive))
-		}
-		switch {
-		case s.Loading:
-			rows = append(rows, widget.Center(ui.Spinner().Size(16).Name("Searching")))
-		case s.More() || s.Err != "":
-			rows = append(rows, ui.Button("Show more", m.SearchMore).Outline())
-		}
-		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 0, 16, 16, 16))
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 16))
+	})
+	page := ggui.Bind(func(r ggui.Read) int { return r.Get(m.Search).Page() }, m.SearchPage)
+	pages := ggui.Map(m.Search, func(s Search) int { return s.Pages() })
+	pager := ggui.If(ggui.Map(m.Search, func(s Search) bool { return s.Asked && s.Err == "" && s.Pages() > 1 }), func() ggui.Widget {
+		return widget.Padding(widget.Center(ui.Pagination(page, pages)), 12, 8)
 	})
 	return widget.Row(
 		ui.Divider().Vertical(),
 		widget.Box(widget.Column(
-			widget.Padding(field, 12, 16, 8, 16),
+			head,
+			ui.Divider(),
 			widget.Expanded(results),
+			pager,
 		).Stretch()).Width(searchWidth).Fill(theme.Card),
 	).Stretch()
 }

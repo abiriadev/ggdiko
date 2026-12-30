@@ -256,12 +256,12 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return pinsButton(m)
 		}),
-		searchButton(m),
 		ui.Tooltip(
 			ui.ButtonWith(lucide.Users.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
 				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),
 			"Members",
 		),
+		searchField(m),
 	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 12, 0, 16)
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)

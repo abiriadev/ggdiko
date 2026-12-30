@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,14 +71,24 @@ func TestSearchPages(t *testing.T) {
 	h.p.Tap("Search")
 	h.search("메시지")
 	first := h.p.Read(h.m.Search)
-	if len(first.Msgs) != backend.SearchPageSize || first.Total != 180 || !first.More() {
+	if len(first.Msgs) != backend.SearchPageSize || first.Total != 180 || first.Pages() != 8 {
 		t.Fatalf("%d of %d", len(first.Msgs), first.Total)
 	}
-	h.p.Do(h.m.SearchMore)
-	h.wait("the next page", func() bool { return len(h.p.Read(h.m.Search).Msgs) == 2*backend.SearchPageSize })
-	if got := h.p.Read(h.m.Search).Msgs; got[25].ID >= got[24].ID {
+	h.see("180 Results")
+	h.shot("search-pages", desktop)
+	h.p.Do(func(u ggui.UI) { h.m.SearchPage(u, 2) })
+	h.wait("the next page", func() bool { s := h.p.Read(h.m.Search); return s.Page() == 2 && !s.Loading })
+	if got := h.p.Read(h.m.Search).Msgs; len(got) != backend.SearchPageSize || got[0].ID >= first.Msgs[24].ID {
 		t.Error("the pages overlap")
 	}
+	// The oldest first, from the first page again.
+	h.p.Tap("Sort")
+	h.shot("search-sort", desktop)
+	h.p.Tap("Oldest")
+	h.wait("the other order", func() bool {
+		s := h.p.Read(h.m.Search)
+		return !s.Loading && s.Page() == 1 && len(s.Msgs) > 1 && s.Msgs[0].ID < s.Msgs[1].ID
+	})
 }
 
 func TestSearchSaysWhatWentWrong(t *testing.T) {
@@ -91,5 +102,69 @@ func TestSearchSaysWhatWentWrong(t *testing.T) {
 	h.search("x")
 	if got := h.p.Read(h.m.Search).Err; !strings.Contains(got, "refused") {
 		t.Errorf("Err = %q", got)
+	}
+}
+
+func TestSearchField(t *testing.T) {
+	h := ready(t, desktop)
+	// The field offers the filters there are.
+	h.p.Tap("Search")
+	h.see("From a specific user")
+	h.see("More filters")
+	h.shot("search-filters", desktop)
+	// And for a word, the search for it and whom and what it may name.
+	h.p.Text("mar")
+	h.named("Search for mar")
+	h.see("From User")
+	h.shot("search-hints", desktop)
+	h.p.Tap("from: marlow_k")
+	h.wait("the search", func() bool {
+		s := h.p.Read(h.m.Search)
+		return s.Asked && !s.Loading && s.Query.Author == fake.DemoFriend.ID && h.p.Read(h.m.ShowSearch)
+	})
+	h.shot("search-from", desktop)
+	// The filters all in one place.
+	h.p.Tap("Filters")
+	h.see("Sent by the selected user")
+	h.shot("search-dialog", desktop)
+	h.p.Tap("Clear Filters")
+	h.p.Tap("Apply Filters")
+	// Clearing the field closes the results.
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.SearchDraft, "x") })
+	h.p.Tap("Clear search")
+	h.wait("the pane to close", func() bool { return !h.p.Read(h.m.ShowSearch) && h.p.Read(h.m.SearchDraft) == "" })
+}
+
+func TestSearchHints(t *testing.T) {
+	known := []backend.User{{ID: 2, Name: "Ann Lee", Username: "ann"}, {ID: 3, Name: "Bo", Username: "bo"}}
+	channels := []backend.Channel{{ID: 10, Name: "general"}, {ID: 11, Name: "annex"}}
+	titles := func(text string, home bool) string {
+		var out []string
+		for _, g := range searchHints(text, home, known, channels) {
+			out = append(out, g.title+"="+strconv.Itoa(len(g.rows)))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, c := range []struct {
+		text string
+		home bool
+		want string
+	}{
+		{"", false, "Filters=5"},
+		{"", true, "Filters=4"},
+		{"hello ", false, "Filters=5"},
+		{"ann", false, "=2 From User=1 In Channel=1 Mentions User=1"},
+		{"ann", true, "=2 From User=1 Mentions User=1"},
+		{"x from:", false, "From User=2"},
+		{"in:gen", false, "In Channel=1"},
+		{"has:i", false, "Message Contains=1"},
+		{"zzz", false, "=2"},
+	} {
+		if got := titles(c.text, c.home); got != c.want {
+			t.Errorf("searchHints(%q, %v) = %q; want %q", c.text, c.home, got, c.want)
+		}
+	}
+	if got := searchHints("x from:a", false, known, channels)[0].rows[0].text; got != "x from:ann " {
+		t.Errorf("taken, the field holds %q", got)
 	}
 }

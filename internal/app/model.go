@@ -154,7 +154,9 @@ type Model struct {
 
 	// ShowSearch is whether the search pane is open, SearchDraft what is
 	// typed in its field, and Search what it found.
-	ShowSearch  *ggui.StateValue[bool]
+	ShowSearch *ggui.StateValue[bool]
+	// SearchHints is whether what the search field offers is open.
+	SearchHints *ggui.StateValue[bool]
 	SearchDraft *ggui.StateValue[string]
 	Search      *ggui.StateValue[Search]
 	// searches numbers the searches, to tell the latest.
@@ -244,6 +246,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Jumped = ggui.State(jump{})
 	m.Marked = ggui.State(backend.ID(0))
 	m.ShowSearch = ggui.State(false)
+	m.SearchHints = ggui.State(false)
 	m.SearchDraft = ggui.State("")
 	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
 	m.ThemeMode = ggui.State(ThemeDark)
