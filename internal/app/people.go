@@ -658,7 +658,56 @@ const (
 func profilePopup(m *Model, who backend.User, side widget.PopupSide, anchor func(open ggui.Action) ggui.Widget) ggui.Widget {
 	open := ggui.State(false)
 	card := ggui.If(open, func() ggui.Widget { return profilePopout(m, who, ggui.SetTo(open, false)) })
-	return widget.Popup(anchor(ggui.SetTo(open, true)), card).BindOpen(open).Side(side).Gap(8)
+	popup := widget.Popup(anchor(ggui.SetTo(open, true)), card).BindOpen(open).Side(side).Gap(8)
+	return ui.ContextMenuFunc(popup, func() []ui.MenuEntry { return m.userEntries(who) })
+}
+
+// userEntries are what the menu of an account offers, in the order of
+// Discord's.
+func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
+	post := func(do func(ggui.UI)) ggui.Action { return func(ggui.UI) { m.port.Post(do) } }
+	entries := []ui.MenuEntry{
+		ui.MenuItem("Profile", post(func(u ggui.UI) { m.ShowProfile(u, who) })).Leading(lucide.CircleUser.Icon().Size(16)),
+		ui.MenuItem("Mention", func(u ggui.UI) {
+			draft := u.Peek(m.Draft)
+			if draft != "" && !strings.HasSuffix(draft, " ") {
+				draft += " "
+			}
+			u.Set(m.Draft, draft+"@"+cmp(who.Username, who.Name)+" ")
+		}).Leading(lucide.AtSign.Icon().Size(16)),
+	}
+	if who.ID == m.self {
+		return append(entries, ui.MenuSeparator(),
+			ui.MenuItem("Copy User ID", func(ggui.UI) { ggui.CurrentClipboard().Write(who.ID.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
+	}
+	var r backend.Relation
+	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who.ID) })
+	set := func(to backend.Relation) ggui.Action { return func(u ggui.UI) { m.SetRelation(u, who.ID, to) } }
+	if r != backend.RelationBlocked {
+		entries = append(entries, ui.MenuItem("Message", func(u ggui.UI) { m.MessageUser(u, who.ID) }).Leading(lucide.MessageCircle.Icon().Size(16)))
+	}
+	entries = append(entries, ui.MenuSeparator())
+	switch r {
+	case backend.RelationNone:
+		if !who.Bot {
+			entries = append(entries, ui.MenuItem("Add Friend", set(backend.RelationFriend)).Leading(lucide.UserPlus.Icon().Size(16)))
+		}
+	case backend.RelationFriend:
+		entries = append(entries, ui.MenuItem("Remove Friend", post(func(u ggui.UI) { m.confirmUnfriend(u, who) })).
+			Leading(lucide.UserMinus.Icon().Size(16)))
+	case backend.RelationIncoming:
+		entries = append(entries, ui.MenuItem("Accept Friend Request", set(backend.RelationFriend)).Leading(lucide.UserCheck.Icon().Size(16)))
+	case backend.RelationOutgoing:
+		entries = append(entries, ui.MenuItem("Cancel Friend Request", set(backend.RelationNone)).Leading(lucide.UserX.Icon().Size(16)))
+	}
+	if r == backend.RelationBlocked {
+		entries = append(entries, ui.MenuItem("Unblock", set(backend.RelationNone)).Leading(lucide.Ban.Icon().Size(16)))
+	} else {
+		entries = append(entries, ui.MenuItem("Block", post(func(u ggui.UI) { m.confirmBlock(u, who) })).
+			Destructive().Leading(lucide.Ban.Icon().Size(16)))
+	}
+	return append(entries, ui.MenuSeparator(),
+		ui.MenuItem("Copy User ID", func(ggui.UI) { ggui.CurrentClipboard().Write(who.ID.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
 }
 
 // profilePopout is the small card of an account: who it is, its roles,

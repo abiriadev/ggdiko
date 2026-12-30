@@ -89,3 +89,13 @@ func TestChannelMenu(t *testing.T) {
 	h.see("Copy Server ID")
 	h.shot("server-menu", desktop)
 }
+
+func TestUserMenu(t *testing.T) {
+	h := ready(t, desktop)
+	who, _ := h.p.Find("Profile of Marlow")
+	h.p.ClickButton(who.Center(), ggui.MouseButtonRight)
+	h.see("Copy User ID")
+	h.shot("user-menu", desktop)
+	h.p.Tap("Mention")
+	h.wait("the mention", func() bool { return h.p.Read(h.m.Draft) == "@marlow_k " })
+}
