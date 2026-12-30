@@ -229,6 +229,17 @@ func channelPage(m *Model) ggui.Widget {
 			).Gap(8).Align(widget.AlignCenter)
 		}),
 		widget.Box(headerTitle(name)).MaxWidth(360),
+		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
+			if c.Kind != backend.KindAnnouncement {
+				return backend.Channel{}
+			}
+			return backend.Channel{ID: c.ID, Name: c.Name, Kind: c.Kind}
+		}), func(c backend.Channel) ggui.Widget {
+			if !c.ID.Valid() {
+				return ggui.Empty()
+			}
+			return ui.Button("Follow", func(u ggui.UI) { m.followDialog(u, c) }).Outline().Size(ui.ButtonSmall).Name("Follow #" + c.Name)
+		}),
 		// A dot sets the topic off from the name.
 		ggui.If(ggui.Map(topic, func(s string) bool { return s != "" }), func() ggui.Widget {
 			return widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Border)
@@ -261,7 +272,17 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			chat := widget.Column(
 				widget.Expanded(messageList(m)),
-				composer(m),
+				ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
+					if !c.ReadOnly {
+						return backend.Channel{}
+					}
+					return backend.Channel{ID: c.ID, Name: c.Name, Kind: c.Kind, ReadOnly: true}
+				}), func(c backend.Channel) ggui.Widget {
+					if c.ReadOnly {
+						return readOnlyBar(m, c)
+					}
+					return composer(m)
+				}),
 			).Stretch()
 			// A voice channel has its talk in the middle, and what is
 			// written beside it.
@@ -373,6 +394,59 @@ func headerTitle(name ggui.Source[string]) ggui.Widget {
 func connBadge(m *Model) ggui.Widget {
 	down := ggui.Map(m.Conn, func(s backend.ConnState) bool { return s != backend.Connected })
 	return ggui.If(down, func() ggui.Widget { return ui.Badge("Reconnecting...") })
+}
+
+// readOnlyBar stands where the composer would in a channel the account
+// may not write in. Under announcements it is the way to follow them.
+func readOnlyBar(m *Model, c backend.Channel) ggui.Widget {
+	var row ggui.Widget
+	if c.Kind == backend.KindAnnouncement {
+		row = widget.Row(
+			widget.Expanded(widget.Text("Follow to get this channel's updates in your own server.").Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
+			ui.Button("Follow", func(u ggui.UI) { m.followDialog(u, c) }).Outline().Size(ui.ButtonSmall).Name("Follow"),
+		).Gap(12).Align(widget.AlignCenter)
+	} else {
+		row = widget.Text("You do not have permission to send messages in this channel.").Color(theme.MutedFg).NoWrap().Ellipsis()
+	}
+	return widget.Padding(widget.Box(widget.Row(widget.Expanded(row)).Align(widget.AlignCenter)).
+		Height(52).Pad(0, 16).Radius(8).Fill(theme.Card).Border(1, theme.Border), 0, 8, 8, 8)
+}
+
+// followDialog asks which channel of the account's servers an
+// announcement channel is to be followed into.
+func (m *Model) followDialog(u ggui.UI, c backend.Channel) {
+	if m.session == nil {
+		return
+	}
+	chosen := ggui.State(backend.ID(0))
+	var rows []ggui.Widget
+	for _, g := range m.session.Guilds() {
+		for _, into := range m.session.Channels(g.ID) {
+			if !into.CanWebhook || into.Kind != backend.KindText {
+				continue
+			}
+			rows = append(rows, ui.ButtonWith(widget.Row(
+				lucide.Hash.Icon().Size(16).Color(subtleColor),
+				widget.Text(into.Name).NoWrap().Ellipsis(),
+				widget.Expanded(widget.Align(widget.Text(g.Name).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()).Right()),
+			).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { u.Set(chosen, into.ID) }).
+				Ghost().Start().BindSelected(ggui.Map(chosen, func(id backend.ID) bool { return id == into.ID })).
+				Name("Into #"+into.Name))
+		}
+	}
+	var dialog ggui.OverlayHandle
+	body := []ggui.Widget{ui.Caption("Updates published in #" + c.Name + " will be posted in the channel you choose.")}
+	if len(rows) == 0 {
+		body = append(body, widget.Text("You need the Manage Webhooks permission in a server to follow a channel there.").Color(theme.MutedFg))
+	} else {
+		body = append(body, widget.Box(widget.Scroll(widget.Column(rows...).Gap(2).Stretch())).MaxHeight(280))
+	}
+	dialog = u.Present(ui.Dialog("Follow this channel", widget.Column(body...).Gap(12).Stretch()).Name("Follow this channel").Width(440).
+		Footer(ui.Button("Follow", func(u ggui.UI) {
+			into := u.Peek(chosen)
+			dialog.Dismiss()
+			m.do("The channel was not followed", func(ctx context.Context, s backend.Session) error { return s.Follow(ctx, c.ID, into) }, nil)
+		}).BindDisabled(ggui.Map(chosen, func(id backend.ID) bool { return !id.Valid() })).Name("Follow the channel")))
 }
 
 func composer(m *Model) ggui.Widget {

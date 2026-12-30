@@ -133,3 +133,21 @@ func TestThreadPages(t *testing.T) {
 		t.Errorf("%d different threads, done %v", len(seen), h.p.Read(list).done)
 	}
 }
+
+func TestFollow(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoReleases)
+	// Where the account may not write, the way to follow stands in the
+	// composer's place.
+	h.see("Follow to get this channel's updates in your own server.")
+	if _, ok := h.p.Find("Message"); ok {
+		t.Error("a channel that cannot be written in has a composer")
+	}
+	h.shot("follow-bar", desktop)
+	h.p.Tap("Follow")
+	h.named("Into #general")
+	h.shot("follow", desktop)
+	h.p.Tap("Into #general")
+	h.p.Tap("Follow the channel")
+	h.wait("the channel to be followed", func() bool { return h.s.Followed(fake.DemoReleases) == fake.DemoGeneral })
+}

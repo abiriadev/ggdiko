@@ -143,6 +143,27 @@ func (s *Session) StartThread(ctx context.Context, channel backend.ID, n backend
 	return id, nil
 }
 
+// Follow notes that a channel is followed into another.
+func (s *Session) Follow(ctx context.Context, channel, target backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.followed == nil {
+		s.followed = map[backend.ID]backend.ID{}
+	}
+	s.followed[channel] = target
+	return nil
+}
+
+// Followed is the channel another was followed into, or 0.
+func (s *Session) Followed(channel backend.ID) backend.ID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.followed[channel]
+}
+
 func (s *Session) JoinThread(ctx context.Context, id backend.ID, join bool) error {
 	if err := s.wait(ctx); err != nil {
 		return err

@@ -25,6 +25,7 @@ const (
 	DemoThread     backend.ID = 1010
 	DemoPost       backend.ID = 1011
 	DemoBots       backend.ID = 1014
+	DemoReleases   backend.ID = 1020
 	DemoVoice      backend.ID = 1008
 	DemoLongGuild  backend.ID = 2000
 	DemoLongLounge backend.ID = 2001
@@ -47,6 +48,7 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: 1004, Name: "Development", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoDev, ParentID: 1004, Name: "ggui", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, Topic: "The toolkit under this client"},
 		backend.Channel{ID: 1006, ParentID: 1004, Name: "announcements", Kind: backend.KindAnnouncement, CanInvite: true, CanManage: true, CanPermit: true},
+		backend.Channel{ID: DemoReleases, ParentID: 1004, Name: "releases", Kind: backend.KindAnnouncement, ReadOnly: true},
 		backend.Channel{ID: DemoForum, ParentID: 1004, Name: "ideas", Kind: backend.KindForum, CanInvite: true, CanManage: true, CanPermit: true, Topic: "One post for each idea"},
 		backend.Channel{ID: 1007, Name: "Voice Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoVoice, ParentID: 1007, Name: "General", Kind: backend.KindVoice, CanInvite: true, CanManage: true, CanPermit: true},

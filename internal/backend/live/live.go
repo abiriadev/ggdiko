@@ -369,6 +369,13 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			CanManage: s.state.HasPermissions(c.ID, discord.PermissionManageChannels),
 			CanPermit: s.state.HasPermissions(c.ID, discord.PermissionManageRoles),
 		}
+		// What is not known is not held against the account.
+		if me, err := s.state.Cabinet.Me(); err == nil {
+			if perms, err := s.state.Permissions(c.ID, me.ID); err == nil {
+				out[i].ReadOnly = !perms.Has(discord.PermissionSendMessages)
+				out[i].CanWebhook = perms.Has(discord.PermissionManageWebhooks)
+			}
+		}
 		if out[i].Kind.Readable() {
 			out[i].Unread, out[i].Mentions = s.unread(c)
 		}

@@ -64,7 +64,7 @@ func TestReorderChannels(t *testing.T) {
 	h.drag("Move random", "Move announcements")
 	h.p.Tap("Save Order")
 	h.gone("Move random")
-	const once = "[Text Channels] general tea-room [Development] ggui random announcements ideas [Voice Channels] General"
+	const once = "[Text Channels] general tea-room [Development] ggui random announcements releases ideas [Voice Channels] General"
 	if got := h.channelNames(); got != once {
 		t.Errorf("order = %s", got)
 	}
@@ -76,7 +76,7 @@ func TestReorderChannels(t *testing.T) {
 	h.shot("manage-reorder-categories", desktop)
 	h.p.Tap("Save Order")
 	h.gone("Move Voice Channels")
-	if got := h.channelNames(); got != "[Voice Channels] General [Text Channels] general tea-room [Development] ggui random announcements ideas" {
+	if got := h.channelNames(); got != "[Voice Channels] General [Text Channels] general tea-room [Development] ggui random announcements releases ideas" {
 		t.Errorf("order = %s", got)
 	}
 }

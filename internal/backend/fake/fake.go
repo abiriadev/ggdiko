@@ -19,6 +19,7 @@ import (
 // make one with New or Demo.
 type Session struct {
 	mu           sync.Mutex
+	followed     map[backend.ID]backend.ID // by the channel followed
 	me           backend.User
 	self         backend.Self
 	guilds       []backend.Guild
@@ -336,6 +337,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	})
 	for i := range chs {
 		chs[i].Unread, chs[i].Mentions = s.unread(chs[i])
+		chs[i].CanWebhook = chs[i].CanManage && chs[i].Kind == backend.KindText
 	}
 	chs = backend.PlaceThreads(chs)
 	if guild == backend.Home {

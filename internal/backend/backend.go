@@ -183,6 +183,10 @@ type Channel struct {
 	// CanManage is whether it may change the channel, and CanPermit
 	// whether it may change who can do what there.
 	CanManage, CanPermit bool
+	// ReadOnly is true where the account may read but not write, and
+	// CanWebhook where it may make webhooks, which following another
+	// server's announcements into the channel takes.
+	ReadOnly, CanWebhook bool
 	// Joined is whether the account is in a thread.
 	Joined bool
 	// Post is true for a thread that is a forum's post, and OwnerID is
@@ -589,6 +593,9 @@ type Session interface {
 	// JoinThread puts the account in a thread, or takes it out, which
 	// also ends its listing.
 	JoinThread(ctx context.Context, id ID, join bool) error
+	// Follow has what an announcement channel publishes posted in target,
+	// a channel of a server the account may make webhooks in.
+	Follow(ctx context.Context, channel, target ID) error
 	// SetMuted mutes a channel, or without one a whole guild, or ends
 	// that. The change arrives as a GuildsChanged.
 	SetMuted(ctx context.Context, guild, channel ID, m Mute) error
