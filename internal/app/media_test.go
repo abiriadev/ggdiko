@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
 	"image"
 	"image/png"
 	"maps"
@@ -258,4 +259,46 @@ func TestPickerTabs(t *testing.T) {
 	h.p.Tap("Emoji tab")
 	h.named("Search emoji")
 	h.named("Go to Flags")
+}
+
+func TestMediaViewer(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoNews)
+	h.see("What a site says about itself when it is linked.")
+	// The picture is under what the card says.
+	said, _ := h.p.FindText("What a site says about itself when it is linked.")
+	at := ggui.Pt(said.Rect.Origin.X+100, said.Rect.Origin.Y+100)
+
+	// Its menu is the message's, and what can be done with the picture.
+	h.p.ClickButton(at, ggui.MouseButtonRight)
+	h.see("Save Image")
+	h.see("Open Link")
+	h.see("Reply")
+	h.shot("picture-menu", desktop)
+	h.p.Tap("Copy Link")
+	h.wait("the link to be copied", func() bool { return ggui.CurrentClipboard().Read() == "demo:ocean" })
+
+	// A tap on a picture opens it in the viewer, with who sent it and
+	// what can be done with it.
+	h.p.Click(at)
+	h.named("Zoom In")
+	h.named("Open in Browser")
+	h.named("More")
+	h.shot("viewer", desktop)
+	h.p.Tap("Zoom In")
+	h.named("Zoom Out")
+	h.shot("viewer-zoom", desktop)
+	h.p.Tap("Zoom Out")
+	h.named("Zoom In")
+	h.p.Tap("More")
+	h.see("Copy Media Link")
+	h.shot("viewer-more", desktop)
+	h.p.Key("escape")
+	h.p.Tap("Close")
+	h.wait("the viewer to close", func() bool { return !h.has("Zoom In") })
+	// A tap beside the picture closes it too.
+	h.p.Click(at)
+	h.named("Zoom In")
+	h.p.Click(ggui.Pt(40, 400))
+	h.wait("the viewer to close", func() bool { return !h.has("Zoom In") })
 }

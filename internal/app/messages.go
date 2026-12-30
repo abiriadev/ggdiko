@@ -214,7 +214,7 @@ func freshBar(m *Model) ggui.Widget {
 
 // freshButton is a button on the bar of what is new: of its color.
 var freshButton = ui.NewVariant("fresh", func(*theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Hover: color.RGBA{0xff, 0xff, 0xff, 0x24}, Label: color.White}
+	return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x24}, Label: color.White}
 })
 
 // forwardOrigin names where a forwarded message is from, when it is a
@@ -593,7 +593,6 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 		u.Present(ui.AlertDialog("Delete message?", "This cannot be undone.").
 			Confirm("Delete", func(u ggui.UI) { m.DeleteMessage(u, msg) }).Destructive())
 	}
-	copyText := func(ggui.UI) { ggui.CurrentClipboard().Write(msg.Content) }
 
 	hover := ggui.State(false)
 	// The bar stays while its picker is open, wherever the pointer goes.
@@ -630,39 +629,49 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 		widget.Stack(row).Over(widget.Align(bar).Right().Top(), ggui.EdgeInsets{Top: -12, Right: 16}),
 	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 
-	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry {
-		reactions := make([]ui.MenuEntry, len(quickReactions))
-		for i, name := range quickReactions {
-			emoji := backend.Emoji{Name: name}
-			reactions[i] = ui.MenuItem(name, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) })
+	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry { return messageEntries(m, msg) })
+}
+
+// messageEntries are what a message's menu offers.
+func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
+	reply := func(u ggui.UI) { m.StartReply(u, msg) }
+	edit := func(u ggui.UI) { m.StartEdit(u, msg) }
+	remove := func(u ggui.UI) {
+		u.Present(ui.AlertDialog("Delete message?", "This cannot be undone.").
+			Confirm("Delete", func(u ggui.UI) { m.DeleteMessage(u, msg) }).Destructive())
+	}
+	copyText := func(ggui.UI) { ggui.CurrentClipboard().Write(msg.Content) }
+	reactions := make([]ui.MenuEntry, len(quickReactions))
+	for i, name := range quickReactions {
+		emoji := backend.Emoji{Name: name}
+		reactions[i] = ui.MenuItem(name, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) })
+	}
+	entries := []ui.MenuEntry{
+		ui.Submenu("Add Reaction", reactions...).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)),
+		ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)),
+	}
+	if msg.Author.ID == m.self {
+		entries = append(entries, ui.MenuItem("Edit", edit).Leading(lucide.Pencil.Icon().Size(16)))
+	}
+	// Anyone may pin in a direct message. In a server it takes a
+	// permission the client does not work out yet.
+	if kind := m.kindOf(msg.ChannelID); kind == backend.KindDM || kind == backend.KindGroupDM {
+		label, pin := "Pin Message", true
+		if msg.Pinned {
+			label, pin = "Unpin Message", false
 		}
-		entries := []ui.MenuEntry{
-			ui.Submenu("Add Reaction", reactions...).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)),
-			ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)),
-		}
-		if msg.Author.ID == m.self {
-			entries = append(entries, ui.MenuItem("Edit", edit).Leading(lucide.Pencil.Icon().Size(16)))
-		}
-		// Anyone may pin in a direct message. In a server it takes a
-		// permission the client does not work out yet.
-		if kind := m.kindOf(msg.ChannelID); kind == backend.KindDM || kind == backend.KindGroupDM {
-			label, pin := "Pin Message", true
-			if msg.Pinned {
-				label, pin = "Unpin Message", false
-			}
-			entries = append(entries, ui.MenuItem(label, func(u ggui.UI) { m.PinMessage(u, msg, pin) }).Leading(lucide.Pin.Icon().Size(16)))
-		}
-		if kind := m.kindOf(msg.ChannelID); !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
-			entries = append(entries, ui.MenuItem("Create Thread", func(u ggui.UI) {
-				m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, msg) })
-			}).Leading(lucide.MessagesSquare.Icon().Size(16)))
-		}
-		if msg.Content != "" {
-			entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))
-		}
-		if msg.Author.ID == m.self {
-			entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Delete", remove).Leading(lucide.Trash.Icon().Size(16)).Destructive())
-		}
-		return entries
-	})
+		entries = append(entries, ui.MenuItem(label, func(u ggui.UI) { m.PinMessage(u, msg, pin) }).Leading(lucide.Pin.Icon().Size(16)))
+	}
+	if kind := m.kindOf(msg.ChannelID); !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
+		entries = append(entries, ui.MenuItem("Create Thread", func(u ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, msg) })
+		}).Leading(lucide.MessagesSquare.Icon().Size(16)))
+	}
+	if msg.Content != "" {
+		entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))
+	}
+	if msg.Author.ID == m.self {
+		entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Delete", remove).Leading(lucide.Trash.Icon().Size(16)).Destructive())
+	}
+	return entries
 }

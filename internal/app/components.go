@@ -97,7 +97,7 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 			if f.Name == "" {
 				f.Name = "file"
 			}
-			files[i] = attachmentView(f)
+			files[i] = attachmentView(nil, backend.Message{}, f)
 		}
 		return widget.Column(files...).Gap(4)
 	case backend.ComponentSeparator:

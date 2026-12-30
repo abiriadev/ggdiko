@@ -32,7 +32,7 @@ const (
 func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	var out []ggui.Widget
 	for _, a := range msg.Attachments {
-		out = append(out, attachmentView(a))
+		out = append(out, attachmentView(m, msg, a))
 	}
 	for _, st := range msg.Stickers {
 		out = append(out, widget.Align(stickerView(st, stickerSize)).Left())
@@ -71,6 +71,11 @@ func fitWithin(w, h int, maxW, maxH float64) (float64, float64) {
 // pictureView shows a remote picture no larger than the box, and opens
 // link in the browser on a tap.
 func pictureView(p backend.Picture, name, link string, maxW, maxH float64, video bool) ggui.Widget {
+	return pictureWith(p, name, maxW, maxH, video, func(ggui.UI) { _ = platform.OpenURL(link) })
+}
+
+// pictureWith is pictureView with what a tap on the picture does.
+func pictureWith(p backend.Picture, name string, maxW, maxH float64, video bool, tap ggui.Action) ggui.Widget {
 	w, h := fitWithin(p.Width, p.Height, maxW, maxH)
 	load := func(url string) *widget.AsyncImageWidget {
 		if p.Width > 0 && p.Height > 0 {
@@ -98,14 +103,16 @@ func pictureView(p backend.Picture, name, link string, maxW, maxH float64, video
 		view = load(p.Moving).Placeholder(waiting).Fallback(view)
 	}
 	clipped := widget.Box(view).Size(w, h).Radius(8).Clip()
-	return widget.Pointer(clipped).Cursor(ggui.CursorShapePointer).OnTap(func(ggui.UI) { _ = platform.OpenURL(link) })
+	return widget.Pointer(clipped).Cursor(ggui.CursorShapePointer).OnTap(tap)
 }
 
 // attachmentView shows a file: a picture or a video's first frame where
 // there is one, a card naming it otherwise.
-func attachmentView(a backend.Attachment) ggui.Widget {
+func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Widget {
 	var view ggui.Widget
-	if a.Picture.URL != "" {
+	if a.Picture.URL != "" && !a.Video && m != nil {
+		view = mediaView(m, msg, a.Picture, a.Name, a.URL, mediaMaxWidth, mediaMaxHeight)
+	} else if a.Picture.URL != "" {
 		view = pictureView(a.Picture, a.Name, a.URL, mediaMaxWidth, mediaMaxHeight, a.Video)
 	} else {
 		view = fileCard(a)
@@ -183,6 +190,9 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 		if e.Image.URL == "" {
 			return ggui.Empty()
 		}
+		if !e.Video {
+			return widget.Align(mediaView(m, msg, e.Image, "", e.Image.URL, mediaMaxWidth, mediaMaxHeight)).Left()
+		}
 		return widget.Align(pictureView(e.Image, "", cmp(link, e.Image.URL), mediaMaxWidth, mediaMaxHeight, e.Video)).Left()
 	}
 
@@ -217,14 +227,18 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 	if e.Thumbnail.URL != "" && e.Image.URL == "" {
 		body = widget.Row(
 			widget.Expanded(body),
-			pictureView(e.Thumbnail, "", cmp(link, e.Thumbnail.URL), thumbnailSize, thumbnailSize, false),
+			mediaView(m, msg, e.Thumbnail, "", e.Thumbnail.URL, thumbnailSize, thumbnailSize),
 		).Gap(12).Align(widget.AlignStart)
 	}
 	content := []ggui.Widget{body}
 	if e.Image.URL != "" {
-		content = append(content, widget.Align(
-			pictureView(e.Image, "", cmp(link, e.Image.URL), embedWidth-4-2*12, mediaMaxHeight, e.Video),
-		).Left())
+		var pic ggui.Widget
+		if e.Video {
+			pic = pictureView(e.Image, "", cmp(link, e.Image.URL), embedWidth-4-2*12, mediaMaxHeight, e.Video)
+		} else {
+			pic = mediaView(m, msg, e.Image, "", e.Image.URL, embedWidth-4-2*12, mediaMaxHeight)
+		}
+		content = append(content, widget.Align(pic).Left())
 	}
 	if e.Footer != "" {
 		content = append(content, ui.Caption(e.Footer))
