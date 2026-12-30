@@ -798,7 +798,7 @@ func TestMembersPane(t *testing.T) {
 	h := ready(t, desktop)
 	h.wait("the members", func() bool { return len(h.p.Read(h.m.Members).Rows) == 7 })
 	h.p.Frame()
-	if _, ok := h.p.FindText("maintainers - 1"); !ok {
+	if _, ok := h.p.FindText("maintainers \u2014 1"); !ok {
 		t.Error("no heading for the role")
 	}
 	h.shot("members", desktop)

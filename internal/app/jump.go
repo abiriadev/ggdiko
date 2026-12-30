@@ -94,13 +94,15 @@ func (m *Model) reveal(u ggui.UI, id backend.ID) {
 
 // rowFill is what is behind a message's row: a tint while it is marked by
 // a jump, or for as long as it mentions the account.
-func rowFill(m *Model, msg backend.Message) ggui.Source[color.Color] {
-	return ggui.Map(m.Marked, func(id backend.ID) color.Color {
+func rowFill(m *Model, msg backend.Message, hover ggui.Source[bool]) ggui.Source[color.Color] {
+	return ggui.Derived(func(r ggui.Read) color.Color {
 		switch {
-		case id == msg.ID:
+		case r.Get(m.Marked) == msg.ID:
 			return markedFill
 		case msg.MentionsMe:
 			return mentionedFill
+		case r.Get(hover):
+			return rowHover
 		}
 		return color.RGBA{}
 	})

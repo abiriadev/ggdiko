@@ -24,7 +24,17 @@ const (
 	// groupWindow is how long after a message the same author's next one
 	// still joins it under one header.
 	groupWindow = 7 * time.Minute
+	// groupGap is the room over a run of one author's messages.
+	groupGap = 15
+	// mentionedBarWidth is how wide the line is down the edge of a message
+	// that mentions the account.
+	mentionedBarWidth = 2
 )
+
+// messageText sets what a message says in the size it is read at.
+func messageText(body ggui.Widget) ggui.Widget {
+	return widget.Styled(body).Size(textSize).LineHeight(1.375)
+}
 
 // rowShape is what of a message's surroundings decides how its row looks.
 type rowShape struct {
@@ -102,7 +112,7 @@ func messageList(m *Model) ggui.Widget {
 
 		// atEnd is whether the end was in view at the last paint.
 		atEnd := true
-		scroller := chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).
+		scroller := chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).StartButton(false).
 			// As tall as its room, rather than the 320 it is by default.
 			Height(ggui.Unbounded).
 			OnVisibility(func(v chat.TranscriptVisibility) {
@@ -198,7 +208,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if shape.hidden {
 		return withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
 	}
-	body := messageBody(m, msg)
+	body := messageText(messageBody(m, msg))
 	if extras := messageExtras(m, msg); len(extras) > 0 {
 		parts := extras
 		if msg.Content != "" && !justItsPicture(msg) || !msg.Edited.IsZero() {
@@ -206,33 +216,44 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		}
 		body = widget.Column(parts...).Gap(6).Stretch()
 	}
+	// A message that mentions the account has a line down its edge, in
+	// the room of its inset.
+	left := 16.0
+	if msg.MentionsMe {
+		left -= mentionedBarWidth
+	}
 	var row ggui.Widget
 	if shape.head {
 		header := widget.Row(
-			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Weight(ggui.WeightSemibold).NoWrap()),
+			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(textSize).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
 			authorTag(msg.Author),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
-		top := 14.0
-		if msg.Reply.ID.Valid() || msg.Used.Command != "" {
-			top = 4
-		}
 		row = widget.Padding(widget.Row(
-			opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2)),
-			widget.Expanded(widget.Column(header, body).Gap(2).Stretch()),
-		).Gap(messageInset-avatarSize).Align(widget.AlignStart), top, 16, 2, 16)
+			widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2)), 2, 0, 0, 0),
+			widget.Expanded(widget.Column(header, body).Stretch()),
+		).Gap(messageInset-avatarSize).Align(widget.AlignStart), 2, 16, 2, left)
 		if msg.Reply.ID.Valid() {
-			row = widget.Column(replyPreview(m, msg.Reply), row).Stretch()
+			row = widget.Column(replyPreview(m, msg.Reply, left), row).Stretch()
 		} else if msg.Used.Command != "" {
 			row = widget.Column(usedLine(msg.Used), row).Stretch()
 		}
 	} else {
-		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 16, 2, 16+messageInset)))
+		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 16, 2, left+messageInset)))
 	}
-	row = widget.Box(row).BindFill(rowFill(m, msg))
+	if msg.MentionsMe {
+		row = widget.Row(widget.EmptyBox().Width(mentionedBarWidth).Fill(mentionedBar), widget.Expanded(row)).Stretch()
+	}
+	hover := ggui.State(false)
+	row = widget.Box(row).BindFill(rowFill(m, msg, hover))
+	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	if !msg.Private {
 		// Discord knows nothing of a private message to act on.
 		row = withActions(m, msg, row)
+	}
+	if shape.head {
+		// A run stands off from the one before it.
+		row = widget.Padding(row, groupGap, 0, 0, 0)
 	}
 	return withDay(msg, shape, row)
 }
@@ -242,8 +263,8 @@ func withDay(msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
 	if !shape.day {
 		return row
 	}
-	rule := chat.Marker(ui.Caption(msg.Time.Local().Format("January 2, 2006"))).Separator()
-	return widget.Column(widget.Padding(rule, 12, 16, 0, 16), row).Stretch()
+	rule := chat.Marker(widget.Text(msg.Time.Local().Format("January 2, 2006")).Size(12).Weight(ggui.WeightSemibold).Color(theme.MutedFg)).Separator()
+	return widget.Column(widget.Padding(rule, 20, 16, 4, 16), row).Stretch()
 }
 
 // systemRow draws Discord's notice about the channel: a mark where the
@@ -268,7 +289,10 @@ func authorTag(u backend.User) ggui.Widget {
 	if !u.Bot {
 		return ggui.Empty()
 	}
-	return ui.Badge("BOT")
+	// Discord calls a bot an app.
+	return widget.Box(
+		widget.Text("APP").Size(11).Weight(ggui.WeightSemibold).Color(badgeText).NoWrap(),
+	).Pad(1, 5).Radius(4).Fill(blurple)
 }
 
 // stamp is how a message's time reads beside its author.
@@ -301,7 +325,7 @@ func picture(url, name string, size, radius float64) ggui.Widget {
 
 // replyPreview is the line above an answer that says what it answers. A
 // tap on it goes there.
-func replyPreview(m *Model, r backend.Reply) ggui.Widget {
+func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 	arrow := lucide.CornerUpRight.Icon().Size(14).Color(theme.MutedFg)
 	var parts []ggui.Widget
 	if r.Gone {
@@ -323,7 +347,7 @@ func replyPreview(m *Model, r backend.Reply) ggui.Widget {
 	if !r.Gone {
 		line = widget.Pointer(line).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.JumpTo(u, r.ID) })
 	}
-	return widget.Padding(line, 14, 16, 0, 16+avatarSize/2-7)
+	return widget.Padding(line, 2, 16, 2, left+avatarSize/2-7)
 }
 
 // previewText is a message's first line as plain text.

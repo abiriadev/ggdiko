@@ -218,7 +218,7 @@ func searchWords(text string) []string {
 
 func searchButton(m *Model) ggui.Widget {
 	return ui.Tooltip(
-		ui.ButtonWith(lucide.Search.Icon().Size(18), func(u ggui.UI) { u.Toggle(m.ShowSearch) }).
+		ui.ButtonWith(lucide.Search.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { u.Toggle(m.ShowSearch) }).
 			Ghost().Size(ui.ButtonIconSmall).Name("Search").BindSelected(m.ShowSearch),
 		"Search",
 	)

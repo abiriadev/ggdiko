@@ -104,10 +104,10 @@ func muteButton(m *Model) ggui.Widget {
 		}
 		entries := muteEntries("Channel", s.muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })
 		if s.muted {
-			return ui.Tooltip(ui.ButtonWith(icon.Icon().Size(18), func(u ggui.UI) { m.SetMuted(u, s.guild, s.id, backend.Mute{}) }).
+			return ui.Tooltip(ui.ButtonWith(icon.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { m.SetMuted(u, s.guild, s.id, backend.Mute{}) }).
 				Ghost().Size(ui.ButtonIconSmall).Name(name), name)
 		}
-		menu := ui.MenuWith(icon.Icon().Size(18), entries...).Name(name)
+		menu := ui.MenuWith(icon.Icon().Size(20).Color(theme.MutedFg), entries...).Name(name)
 		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
 		return ui.Tooltip(menu, name)
 	})
@@ -128,27 +128,33 @@ func guildRail(m *Model) ggui.Widget {
 	homeSelected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == backend.Home })
 	homeButton := ui.Tooltip(
 		ui.ButtonWith(
-			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(24))).Size(guildIconSize, guildIconSize),
+			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(22))).Size(guildIconSize, guildIconSize),
 			func(u ggui.UI) { m.SelectGuild(u, backend.Home) },
-		).Secondary().Pad(0).Radius(16).Name("Direct Messages").BindSelected(homeSelected),
+		).BindVariant(ggui.Map(homeSelected, func(on bool) *ui.ButtonVariant {
+			// The shown one is in Discord's own color.
+			if on {
+				return ui.ButtonPrimary
+			}
+			return ui.ButtonSecondary
+		})).Pad(0).Radius(guildIconRadius).Name("Direct Messages").BindSelected(homeSelected),
 		"Direct Messages",
 	).Side(widget.PopupRight)
 	home := widget.Row(
-		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(8),
+		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(railInset),
 		ggui.View(m.HomeUnread, func(n int) ggui.Widget { return railBadge(homeButton, n) }),
-	).Gap(4)
+	)
 	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, 20)
 	return widget.Box(
-		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds).Gap(8), 12, 0)),
-	).Width(railWidth).Fill(theme.Sidebar)
+		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds).Gap(8), 8, 0)),
+	).Width(railWidth)
 }
 
 // guildEntry is a server's icon, with its marks and its menu.
 func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 	selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == g.ID })
-	icon := picture(g.IconURL, g.Name, guildIconSize, 16)
+	icon := picture(g.IconURL, g.Name, guildIconSize, guildIconRadius)
 	button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, g.ID) }).
-		Ghost().Pad(0).Radius(16).Name(g.Name).BindSelected(selected)
+		Ghost().Pad(0).Radius(guildIconRadius).Name(g.Name).BindSelected(selected)
 	tip := g.Name
 	if g.Muted {
 		tip += " (muted)"
@@ -161,12 +167,12 @@ func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 			return append(entries,
 				muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
 		}),
-	).Gap(4)
+	)
 }
 
 // pillFor is the mark beside an entry whose unread state is settled.
 func pillFor(selected ggui.Source[bool], unread bool) ggui.Widget {
-	return widget.Box(railPill(selected, ggui.Map(selected, func(bool) bool { return unread }))).Width(8)
+	return widget.Box(railPill(selected, ggui.Map(selected, func(bool) bool { return unread }))).Width(railInset)
 }
 
 // folderEntry is a folder: a button that opens it, and once open its
@@ -192,35 +198,40 @@ func folderEntry(m *Model, e railEntry) ggui.Widget {
 	button := func(content ggui.Widget) ggui.Widget {
 		return ui.Tooltip(
 			ui.ButtonWith(widget.Box(widget.Center(content)).Size(guildIconSize, guildIconSize), func(u ggui.UI) { m.ToggleFolder(u, e.folder.ID) }).
-				Secondary().Pad(0).Radius(16).Name(name),
+				Secondary().Pad(0).Radius(guildIconRadius).Name(name),
 			name,
 		).Side(widget.PopupRight)
 	}
 	return ggui.View(open, func(open bool) ggui.Widget {
 		if open {
-			rows := []ggui.Widget{widget.Row(widget.EmptyBox().Width(8), button(lucide.FolderOpen.Icon().Size(22).Color(tint))).Gap(4)}
+			rows := []ggui.Widget{widget.Row(widget.EmptyBox().Width(railInset), button(lucide.FolderOpen.Icon().Size(20).Color(tint)))}
 			for _, g := range e.guilds {
 				rows = append(rows, guildEntry(m, g))
 			}
-			return widget.Box(widget.Column(rows...).Gap(8)).Radius(16).Fill(theme.Muted)
+			// The ground is as wide as the icons, with a little around them.
+			ground := widget.Row(
+				widget.EmptyBox().Width(railInset-4),
+				widget.Expanded(widget.EmptyBox().Radius(guildIconRadius+4).Fill(theme.Secondary)),
+			).Stretch()
+			return widget.Stack(widget.Padding(widget.Column(rows...).Gap(8), 4, 4, 4, 0)).Under(ground)
 		}
 		mark := pillFor(holdsShown, unread)
 		if !slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.IconURL != "" }) {
 			// Initials cannot be read that small.
-			return widget.Row(mark, railBadge(button(lucide.Folder.Icon().Size(22).Color(tint)), mentions)).Gap(4)
+			return widget.Row(mark, railBadge(button(lucide.Folder.Icon().Size(20).Color(tint)), mentions))
 		}
 		// Closed, it shows the first four of its servers, small.
 		var lines []ggui.Widget
 		for pair := range slices.Chunk(e.guilds[:min(len(e.guilds), 4)], 2) {
 			var small []ggui.Widget
 			for _, g := range pair {
-				small = append(small, picture(g.IconURL, g.Name, 17, 6))
+				small = append(small, picture(g.IconURL, g.Name, 15, 5))
 			}
-			lines = append(lines, widget.Row(small...).Gap(3))
+			lines = append(lines, widget.Row(small...).Gap(2))
 		}
 		return widget.Row(
 			mark,
-			railBadge(button(widget.Column(lines...).Gap(3)), mentions),
-		).Gap(4)
+			railBadge(button(widget.Column(lines...).Gap(2)), mentions),
+		)
 	})
 }

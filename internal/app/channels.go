@@ -1,0 +1,213 @@
+package app
+
+import (
+	"slices"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// The looks of a row of the channels: quiet until there is something to
+// read in it, and on a ground of its own while it is the one shown.
+var (
+	rowQuiet = ui.NewVariant("row", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: t.Accent, Label: t.MutedFg, HoverLabel: t.Fg}
+	})
+	rowUnread = ui.NewVariant("row-unread", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: t.Accent, Label: strongColor, HoverLabel: strongColor}
+	})
+	rowShown = ui.NewVariant("row-shown", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: t.SidebarAccent, Hover: t.SidebarAccent, Label: strongColor, HoverLabel: strongColor}
+	})
+)
+
+// listRow is a row of the channels: content that opens something, drawn by
+// whether that is shown and whether it has something unread.
+func listRow(name string, shown ggui.Source[bool], unread bool, content ggui.Widget, act ggui.Action) *ui.ButtonWidget {
+	variant := ggui.Map(shown, func(on bool) *ui.ButtonVariant {
+		switch {
+		case on:
+			return rowShown
+		case unread:
+			return rowUnread
+		}
+		return rowQuiet
+	})
+	return ui.ButtonWith(content, act).BindVariant(variant).Start().Radius(8).Name(name).BindSelected(shown)
+}
+
+// channelPane is the shown server's name and its channels.
+func channelPane(m *Model) ggui.Widget {
+	guildName := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
+		if id == backend.Home {
+			return "Direct Messages"
+		}
+		for _, g := range gs {
+			if g.ID == id {
+				return g.Name
+			}
+		}
+		return ""
+	})
+	header := widget.Box(
+		widget.Row(
+			widget.Expanded(widget.TextOf(guildName).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
+			inviteButton(m),
+			serverButton(m),
+		).Gap(4).Align(widget.AlignCenter),
+	).Height(headerHeight).Pad(0, 8, 0, 16)
+
+	// shownKey is the row that is shown: the friends page, or a channel.
+	shownKey := ggui.Derived(func(r ggui.Read) string {
+		if r.Get(m.Page) == PageFriends {
+			return friendsKey
+		}
+		return r.Get(m.Channel).String()
+	})
+	atHome := ggui.Map(m.Guild, func(id backend.ID) bool { return id == backend.Home })
+	list := ggui.View(atHome, func(home bool) ggui.Widget {
+		type shown struct {
+			channels []backend.Channel
+			voices   int
+		}
+		list := ggui.Derived(func(r ggui.Read) shown { return shown{r.Get(m.Channels), r.Get(m.Voices)} }).
+			WithEqual(func(a, b shown) bool { return a.voices == b.voices && slices.Equal(a.channels, b.channels) })
+		return ggui.View(list, func(s shown) ggui.Widget {
+			rows := channelRows(m, s.channels, shownKey)
+			if home {
+				rows = append([]ggui.Widget{friendsRow(m, shownKey), widget.EmptyBox().Height(8)}, rows...)
+			}
+			return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 8, 8, 16, 8))
+		})
+	})
+
+	return widget.Row(
+		ui.Divider().Vertical(),
+		widget.Expanded(widget.Column(
+			header,
+			ui.Divider(),
+			widget.Expanded(list),
+		).Stretch()),
+	).Stretch()
+}
+
+// friendsKey is the friends page among the channels of the direct messages.
+const friendsKey = "friends"
+
+func friendsRow(m *Model, shownKey ggui.Source[string]) ggui.Widget {
+	shown := ggui.Map(shownKey, func(k string) bool { return k == friendsKey })
+	return listRow("Friends", shown, false, widget.Row(
+		lucide.Users.Icon().Size(20),
+		widget.Expanded(widget.Text("Friends").Size(textSize).NoWrap()),
+		ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
+			if n := incoming(cs); n > 0 {
+				return mentionBadge(n)
+			}
+			return ggui.Empty()
+		}),
+	).Gap(12).Align(widget.AlignCenter), m.OpenFriends).Pad(9, 10)
+}
+
+// openChannel shows a channel of the list; a voice channel is joined as it
+// is shown.
+func (m *Model) openChannel(u ggui.UI, c backend.Channel) {
+	if c.Kind.Speaks() {
+		if call := u.Peek(m.Call); call.Channel != c.ID || call.State == backend.CallNone {
+			m.JoinCall(u, c.ID)
+		}
+	}
+	m.SelectChannel(u, c.ID)
+}
+
+// channelRows turns a guild's channels, sorted as the backend sorts them,
+// into the rows of the list: a heading for each category, a row for each
+// channel.
+func channelRows(m *Model, channels []backend.Channel, shownKey ggui.Source[string]) []ggui.Widget {
+	rows := make([]ggui.Widget, 0, len(channels))
+	for _, c := range channels {
+		if c.Kind == backend.KindCategory {
+			rows = append(rows, categoryRow(m, c))
+			continue
+		}
+		rows = append(rows, channelRow(m, c, shownKey))
+		if c.Kind.Speaks() {
+			rows = append(rows, talkerRows(m, c)...)
+		}
+	}
+	return rows
+}
+
+// categoryRow is the heading over the channels of a category.
+func categoryRow(m *Model, c backend.Channel) ggui.Widget {
+	parts := []ggui.Widget{
+		widget.Text(c.Name).Size(13).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis(),
+		lucide.ChevronDown.Icon().Size(12).Color(theme.MutedFg),
+		widget.Spacer(),
+	}
+	if c.CanManage {
+		parts = append(parts, categoryMenu(m, c))
+	}
+	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(40).Pad(16, 0, 0, 8)
+}
+
+// channelRow is one channel, or one conversation of the direct messages.
+func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.Widget {
+	key := c.ID.String()
+	shown := ggui.Map(shownKey, func(k string) bool { return k == key })
+	open := func(u ggui.UI) { m.openChannel(u, c) }
+	name := widget.Expanded(widget.Text(c.Name).Size(textSize).NoWrap().Ellipsis())
+
+	if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
+		// A conversation is a taller row, with a face.
+		face := picture(c.IconURL, c.Name, 32, 16)
+		if c.Kind == backend.KindDM {
+			face = withStatus(face, c.Status, theme.Sidebar)
+		}
+		parts := []ggui.Widget{face, name}
+		if c.Unread {
+			parts = append(parts, unreadMark(c))
+		}
+		return listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(12).Align(widget.AlignCenter), open).Pad(5, 8)
+	}
+
+	var icon ggui.Widget = channelIcon(c.Kind).Size(20)
+	left := 8.0
+	if c.Kind == backend.KindThread {
+		// Under its channel.
+		icon, left = channelIcon(c.Kind).Size(16), 28
+	}
+	parts := []ggui.Widget{icon, name}
+	switch {
+	case c.Mentions > 0:
+		parts = append(parts, mentionBadge(c.Mentions))
+	case c.Muted:
+		parts = append(parts, lucide.BellOff.Icon().Size(14))
+	}
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(6).Align(widget.AlignCenter), open).Pad(5, 8, 5, left)
+	if !c.Kind.Opens() {
+		row = row.Disabled(true)
+	}
+	var out ggui.Widget = row
+	if c.CanManage && c.Mentions == 0 && !c.Muted {
+		// The way to its settings shows while the pointer is over the row.
+		hover := ggui.State(false)
+		gear := ggui.If(hover, func() ggui.Widget {
+			return ui.ButtonWith(lucide.Settings.Icon().Size(14), func(u ggui.UI) { m.editChannelDialog(u, c) }).
+				Ghost().Size(ui.ButtonIconExtraSmall).Name("Edit " + c.Name)
+		})
+		out = widget.Within(
+			widget.Stack(row).Over(widget.Align(gear).Right(), ggui.EdgeInsets{Right: 6}),
+		).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+	}
+	if c.Unread && c.Mentions == 0 {
+		// Something unread shows as a mark at the list's edge.
+		mark := widget.EmptyBox().Size(4, 8).Radius(2).Fill(strongColor)
+		out = widget.Stack(out).Over(widget.Align(mark).Left(), ggui.EdgeInsets{Left: -8})
+	}
+	return out
+}

@@ -141,34 +141,32 @@ func (m *Model) openTalker(u ggui.UI, key string) {
 	}
 }
 
-// talkerEntries are the rows under a voice channel: who is in it.
-func talkerEntries(m *Model, c backend.Channel) []ui.SidebarEntry {
+// talkerRows are the rows under a voice channel: who is in it.
+func talkerRows(m *Model, c backend.Channel) []ggui.Widget {
 	if m.session == nil {
 		return nil
 	}
-	var out []ui.SidebarEntry
+	var out []ggui.Widget
 	for _, t := range m.session.Talkers(c.ID) {
-		var ring color.Color = theme.Card
+		var ring color.Color = theme.Sidebar
 		if t.Speaking {
 			ring = statusOnline
 		}
 		face := widget.Box(picture(t.User.AvatarURL, t.User.Name, 24, 12)).Pad(2).Radius(14).Fill(ring)
-		entry := ui.SidebarItem(talkerKey+c.ID.String()+":"+t.User.ID.String(), t.User.Name).
-			Size(ui.SidebarSizeLarge).Leading(widget.Padding(face, 0, 0, 0, 16))
-		var marks []ggui.Widget
+		parts := []ggui.Widget{face, widget.Expanded(widget.Text(t.User.Name).Size(14).NoWrap().Ellipsis())}
 		if t.Sharing {
-			marks = append(marks, lucide.MonitorUp.Icon().Size(14).Color(theme.Destructive))
+			parts = append(parts, lucide.MonitorUp.Icon().Size(14).Color(theme.Destructive))
 		}
 		switch {
 		case t.Deafened:
-			marks = append(marks, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
+			parts = append(parts, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
 		case t.Muted:
-			marks = append(marks, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
+			parts = append(parts, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
 		}
-		if len(marks) > 0 {
-			entry = entry.Action(widget.Row(marks...).Gap(6).Align(widget.AlignCenter))
-		}
-		out = append(out, entry)
+		key := talkerKey + c.ID.String() + ":" + t.User.ID.String()
+		row := ui.ButtonWith(widget.Row(parts...).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { m.openTalker(u, key) }).
+			Variant(rowQuiet).Start().Pad(2, 8, 2, 28).Radius(8).Name(t.User.Name)
+		out = append(out, row)
 	}
 	return out
 }
@@ -293,7 +291,7 @@ func callButton(m *Model) ggui.Widget {
 			return ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(18), m.LeaveCall).
 				Ghost().Size(ui.ButtonIconSmall).Name("Leave call"), "Leave call")
 		}
-		return ui.Tooltip(ui.ButtonWith(lucide.Phone.Icon().Size(18), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
+		return ui.Tooltip(ui.ButtonWith(lucide.Phone.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
 			Ghost().Size(ui.ButtonIconSmall).Name("Call"), "Call")
 	})
 }

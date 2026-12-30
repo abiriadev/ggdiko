@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/color"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -26,9 +25,16 @@ import (
 const (
 	railWidth     = 72
 	channelsWidth = 240
-	membersWidth  = 232
+	membersWidth  = 264
 	headerHeight  = 48
-	guildIconSize = 48
+	guildIconSize = 40
+	// guildIconRadius rounds a server's icon.
+	guildIconRadius = 12
+	// railInset is the room beside a rail entry, where its mark is.
+	railInset = (railWidth - guildIconSize) / 2
+	// textSize is the size of what is read: messages, and the names of
+	// channels and members.
+	textSize = 16
 	// composerMaxHeight is where the composer stops growing and scrolls.
 	composerMaxHeight = 240
 )
@@ -84,9 +90,15 @@ func loginView(m *Model) ggui.Widget {
 }
 
 func clientView(m *Model) ggui.Widget {
+	// The rail and the channels are one ground, with the account's panel
+	// across the foot of both.
+	side := widget.Box(widget.Column(
+		widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
+		accountPanel(m),
+	).Stretch()).Width(railWidth + channelsWidth).Fill(theme.Sidebar)
 	return widget.Row(
-		guildRail(m),
-		channelPane(m),
+		side,
+		ui.Divider().Vertical(),
 		widget.Expanded(chatPane(m)),
 	).Stretch()
 }
@@ -97,13 +109,13 @@ func railPill(selected, unread ggui.Source[bool]) ggui.Widget {
 	height := ggui.Combine(selected, unread, func(on, unread bool) float64 {
 		switch {
 		case on:
-			return 32
+			return 36
 		case unread:
 			return 8
 		}
 		return 0
 	})
-	return widget.Center(widget.EmptyBox().Width(4).Radius(2).BindHeight(height).Fill(theme.Fg))
+	return widget.Align(widget.EmptyBox().Width(4).Radius(2).BindHeight(height).Fill(strongColor)).Left()
 }
 
 // railBadge puts a count of mentions on the corner of a rail entry.
@@ -134,151 +146,12 @@ func unreadMark(c backend.Channel) ggui.Widget {
 	if c.Mentions > 0 {
 		return mentionBadge(c.Mentions)
 	}
-	return widget.EmptyBox().Size(8, 8).Radius(4).Fill(theme.Fg)
-}
-
-// channelPane is the shown server's name, its channels and the account.
-func channelPane(m *Model) ggui.Widget {
-	guildName := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
-		if id == backend.Home {
-			return "Direct Messages"
-		}
-		for _, g := range gs {
-			if g.ID == id {
-				return g.Name
-			}
-		}
-		return ""
-	})
-	header := widget.Box(
-		widget.Row(
-			widget.Expanded(ui.HeadingOf(guildName).NoWrap().Ellipsis()),
-			inviteButton(m),
-			serverButton(m),
-		).Gap(4).Align(widget.AlignCenter),
-	).Height(headerHeight).Pad(0, 8, 0, 16)
-
-	selected := ggui.Bind(
-		func(r ggui.Read) string {
-			if r.Get(m.Page) == PageFriends {
-				return friendsKey
-			}
-			return r.Get(m.Channel).String()
-		},
-		func(u ggui.UI, key string) {
-			if key == friendsKey {
-				m.OpenFriends(u)
-				return
-			}
-			if strings.HasPrefix(key, talkerKey) {
-				m.openTalker(u, key)
-				return
-			}
-			id, err := strconv.ParseUint(key, 10, 64)
-			if err != nil {
-				return
-			}
-			// A voice channel is joined as it is shown.
-			if slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == backend.ID(id) && c.Kind.Speaks() }) {
-				if call := u.Peek(m.Call); call.Channel != backend.ID(id) || call.State == backend.CallNone {
-					m.JoinCall(u, backend.ID(id))
-				}
-			}
-			m.SelectChannel(u, backend.ID(id))
-		},
-	)
-	atHome := ggui.Map(m.Guild, func(id backend.ID) bool { return id == backend.Home })
-	list := ggui.View(atHome, func(home bool) ggui.Widget {
-		type shown struct {
-			channels []backend.Channel
-			voices   int
-		}
-		list := ggui.Derived(func(r ggui.Read) shown { return shown{r.Get(m.Channels), r.Get(m.Voices)} }).
-			WithEqual(func(a, b shown) bool { return a.voices == b.voices && slices.Equal(a.channels, b.channels) })
-		return ggui.View(list, func(s shown) ggui.Widget {
-			entries := channelEntries(m, s.channels)
-			if home {
-				entries = append([]ui.SidebarEntry{friendsEntry(m)}, entries...)
-			}
-			return ui.Sidebar(selected, entries...).Name("Channels").Width(channelsWidth)
-		})
-	})
-
-	return widget.Box(widget.Column(
-		header,
-		ui.Divider(),
-		widget.Expanded(list),
-		ui.Divider(),
-		ringCards(m),
-		callBar(m),
-		accountBar(m),
-	).Stretch()).Width(channelsWidth).Fill(theme.Card)
+	return widget.EmptyBox().Size(8, 8).Radius(4).Fill(strongColor)
 }
 
 // voiceChatWidth is how wide the messages of a voice channel are, beside
 // those in it.
 const voiceChatWidth = 380
-
-// friendsKey is the friends page among the channels of the direct messages.
-const friendsKey = "friends"
-
-func friendsEntry(m *Model) ui.SidebarEntry {
-	return ui.SidebarItem(friendsKey, "Friends").Leading(lucide.Users.Icon().Size(16)).
-		Action(ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
-			if n := incoming(cs); n > 0 {
-				return mentionBadge(n)
-			}
-			return ggui.Empty()
-		}))
-}
-
-// channelEntries turns a guild's channels, sorted as the backend sorts
-// them, into sidebar rows: a section for each category, a row for each
-// channel.
-func channelEntries(m *Model, channels []backend.Channel) []ui.SidebarEntry {
-	entries := make([]ui.SidebarEntry, 0, len(channels))
-	for _, c := range channels {
-		if c.Kind == backend.KindCategory {
-			section := ui.SidebarSection(c.Name)
-			if c.CanManage {
-				section = section.Action(categoryMenu(m, c))
-			}
-			entries = append(entries, section)
-			continue
-		}
-		entry := ui.SidebarItem(c.ID.String(), c.Name)
-		if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
-			// A conversation is a taller row, with a face.
-			face := picture(c.IconURL, c.Name, 32, 16)
-			if c.Kind == backend.KindDM {
-				face = withStatus(face, c.Status, theme.Card)
-			}
-			entry = entry.Size(ui.SidebarSizeLarge).Leading(face)
-		} else if c.Kind == backend.KindThread {
-			// Under its channel.
-			entry = entry.Leading(widget.Padding(channelIcon(c.Kind).Size(14).Color(theme.MutedFg), 0, 0, 0, 16))
-		} else {
-			entry = entry.Leading(channelIcon(c.Kind).Size(16))
-		}
-		if !c.Kind.Opens() {
-			entry = entry.Disabled(true)
-		}
-		switch {
-		case c.Unread:
-			entry = entry.Action(unreadMark(c))
-		case c.Muted:
-			entry = entry.Action(lucide.BellOff.Icon().Size(14).Color(theme.MutedFg))
-		case c.CanManage:
-			entry = entry.Action(ui.ButtonWith(lucide.Settings2.Icon().Size(14), func(u ggui.UI) { m.editChannelDialog(u, c) }).
-				Ghost().Size(ui.ButtonIconExtraSmall).Name("Edit " + c.Name)).ActionOnHover()
-		}
-		entries = append(entries, entry)
-		if c.Kind.Speaks() {
-			entries = append(entries, talkerEntries(m, c)...)
-		}
-	}
-	return entries
-}
 
 func channelIcon(k backend.ChannelKind) *icons.Widget {
 	switch k {
@@ -305,7 +178,7 @@ func chatPane(m *Model) ggui.Widget {
 	return ggui.If(friends, func() ggui.Widget {
 		return widget.Column(
 			widget.Box(widget.Row(
-				lucide.Users.Icon().Size(18).Color(theme.MutedFg), ui.Heading("Friends"),
+				lucide.Users.Icon().Size(20).Color(theme.MutedFg), headerTitle(ggui.Const("Friends")),
 			).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16),
 			ui.Divider(),
 			widget.Expanded(friendsPage(m)),
@@ -329,9 +202,13 @@ func channelPage(m *Model) ggui.Widget {
 	})
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
 	header := widget.Box(widget.Row(
-		ggui.View(kind, func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(18).Color(theme.MutedFg) }),
-		widget.Box(ui.HeadingOf(name).NoWrap().Ellipsis()).MaxWidth(360),
-		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
+		ggui.View(kind, func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(20).Color(theme.MutedFg) }),
+		widget.Box(headerTitle(name)).MaxWidth(360),
+		// A dot sets the topic off from the name.
+		ggui.If(ggui.Map(topic, func(s string) bool { return s != "" }), func() ggui.Widget {
+			return widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Border)
+		}),
+		widget.Expanded(widget.TextOf(topic).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis()),
 		connBadge(m),
 		callButton(m),
 		threadsButton(m),
@@ -345,11 +222,11 @@ func channelPage(m *Model) ggui.Widget {
 		}),
 		searchButton(m),
 		ui.Tooltip(
-			ui.ButtonWith(lucide.Users.Icon().Size(18), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
+			ui.ButtonWith(lucide.Users.Icon().Size(20).Color(theme.MutedFg), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
 				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),
 			"Members",
 		),
-	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16)
+	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 12, 0, 16)
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
 	body := ggui.If(hasChannel, func() ggui.Widget {
@@ -407,21 +284,22 @@ func membersPane(m *Model) ggui.Widget {
 		for i, row := range l.Rows {
 			if row.Section != "" {
 				rows[i] = widget.Padding(
-					ui.Caption(row.Section+" - "+strconv.Itoa(row.Count)).NoWrap().Ellipsis(), 16, 8, 4, 8)
+					widget.Text(row.Section+" \u2014 "+strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
+						Color(theme.MutedFg).NoWrap().Ellipsis(), 20, 8, 4, 8)
 				continue
 			}
 			rows[i] = memberRow(m, row.Member)
 		}
-		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 8, 12, 8))
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(1).Stretch(), 0, 8, 12, 8))
 	})
 	return widget.Row(
 		ui.Divider().Vertical(),
-		widget.Box(list).Width(membersWidth).Fill(theme.Card),
+		widget.Box(list).Width(membersWidth),
 	).Stretch()
 }
 
 func memberRow(m *Model, mem backend.Member) ggui.Widget {
-	name := widget.Text(mem.User.Name).NoWrap().Ellipsis()
+	name := widget.Text(mem.User.Name).Size(textSize).NoWrap().Ellipsis()
 	switch {
 	case mem.Status == backend.StatusOffline:
 		name = name.Color(theme.MutedFg)
@@ -433,17 +311,17 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
 	}
 	return ui.ButtonWith(widget.Row(
-		withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Card),
+		withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Bg),
 		widget.Expanded(widget.Column(text...).Stretch()),
-	).Gap(10).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, mem.User) }).
-		Ghost().Start().Pad(4, 8).Name("Profile of " + mem.User.Name)
+	).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, mem.User) }).
+		Variant(rowQuiet).Start().Pad(5, 8).Radius(8).Name("Profile of " + mem.User.Name)
 }
 
 // withStatus puts a status dot on the corner of an account's picture,
 // ringed in the color of what is behind it.
 func withStatus(pic ggui.Widget, s backend.Status, behind color.Color) ggui.Widget {
-	dot := widget.Box(widget.EmptyBox().Size(8, 8).Radius(4).Fill(statusColor(s))).Pad(2).Radius(6).Fill(behind)
-	return widget.Stack(pic).Over(widget.Align(dot).Right().Bottom(), ggui.EdgeInsets{Right: -2, Bottom: -2})
+	dot := widget.Box(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(s))).Pad(3).Radius(8).Fill(behind)
+	return widget.Stack(pic).Over(widget.Align(dot).Right().Bottom(), ggui.EdgeInsets{Right: -4, Bottom: -4})
 }
 
 func statusColor(s backend.Status) color.Color {
@@ -456,6 +334,11 @@ func statusColor(s backend.Status) color.Color {
 		return statusDND
 	}
 	return statusOffline
+}
+
+// headerTitle is the name of what a page shows, in its header.
+func headerTitle(name ggui.Source[string]) ggui.Widget {
+	return widget.TextOf(name).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()
 }
 
 // connBadge says so when the session is not connected.
@@ -487,6 +370,7 @@ func composerView(m *Model) ggui.Widget {
 		// It has the keys as soon as its channel opens, to write or paste
 		// into.
 		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
+			Style(ggui.TextStyle{Size: textSize}).
 			Placeholder("Message " + title).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
@@ -558,14 +442,22 @@ func composerView(m *Model) ggui.Widget {
 	editing := ggui.Map(m.Editing, func(msg backend.Message) bool { return msg.ID.Valid() })
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
 	box := widget.Box(widget.Column(pendingView(m), widget.Row(
-		ui.Tooltip(ui.ButtonWith(lucide.Paperclip.Icon().Size(16), m.ChooseFiles).Ghost().Size(ui.ButtonIconSmall).
+		ui.Tooltip(ui.ButtonWith(lucide.CirclePlus.Icon().Size(20).Color(theme.MutedFg), m.ChooseFiles).Ghost().Size(ui.ButtonIcon).
 			Name("Attach files").BindDisabled(editing), "Attach files"),
-		widget.Expanded(widget.Box(field).Pad(6, 0).MaxHeight(composerMaxHeight)),
-		pickerButton(m, lucide.ImagePlay.Icon().Size(16), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
-		pickerButton(m, lucide.Sticker.Icon().Size(16), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
-		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(16), "Emoji", nil, emojiPicker, m.InsertEmoji),
-		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(16), m.Send).Ghost().Name("Send").BindDisabled(empty),
-	).Gap(8).Align(widget.AlignEnd)).Stretch()).Pad(6, 6, 6, 8).Radius(10).Fill(theme.Muted)
+		widget.Expanded(widget.Box(field).Pad(7, 0).MaxHeight(composerMaxHeight)),
+		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(theme.MutedFg), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
+		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(theme.MutedFg), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
+		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(theme.MutedFg), "Emoji", nil, emojiPicker, m.InsertEmoji),
+		// Enter sends too; the button lights up once there is something to
+		// send.
+		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(18), m.Send).
+			BindVariant(ggui.Map(empty, func(e bool) *ui.ButtonVariant {
+				if e {
+					return ui.ButtonGhost
+				}
+				return ui.ButtonPrimary
+			})).Size(ui.ButtonIcon).Name("Send").BindDisabled(empty),
+	).Gap(4).Align(widget.AlignEnd)).Stretch()).Pad(8).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 	return widget.Padding(widget.Column(
 		ggui.If(failed, func() ggui.Widget {
 			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)
@@ -576,9 +468,9 @@ func composerView(m *Model) ggui.Widget {
 		// The line is always there, so the composer does not jump when
 		// someone starts typing.
 		widget.Box(
-			widget.Align(widget.TextOf(ggui.Map(m.Typing, typingLine)).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()).Left(),
-		).Height(16).Pad(0, 4),
-	).Gap(4).Stretch(), 0, 16, 4, 16)
+			widget.Align(widget.TextOf(ggui.Map(m.Typing, typingLine)).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis()).Left(),
+		).Height(20).Pad(0, 8),
+	).Gap(4).Stretch(), 0, 8, 2, 8)
 }
 
 // composeBar says what the draft is, above the composer, while it is an

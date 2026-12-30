@@ -87,8 +87,18 @@ func cutTo(text string, n int) string {
 	return text
 }
 
-// accountBar is the signed-in account at the foot of the channel pane:
-// its menu and the way to the settings.
+// accountPanel floats across the foot of the rail and the channels: the
+// calls that ask for the account, the call it is in, and the account.
+func accountPanel(m *Model) ggui.Widget {
+	return widget.Padding(widget.Box(widget.Column(
+		ringCards(m),
+		callBar(m),
+		accountBar(m),
+	).Stretch()).Radius(10).Clip().Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
+}
+
+// accountBar is the signed-in account: its menu and the way to the
+// settings.
 func accountBar(m *Model) ggui.Widget {
 	name := ggui.Map(m.Me, func(u backend.User) string { return u.Name })
 	line := ggui.Combine(m.Me, m.Self, func(u backend.User, s backend.Self) string {
@@ -100,7 +110,7 @@ func accountBar(m *Model) ggui.Widget {
 	avatar := func() ggui.Widget {
 		return ggui.View(m.Me, func(u backend.User) ggui.Widget {
 			return ggui.View(m.Self, func(s backend.Self) ggui.Widget {
-				return withStatus(picture(u.AvatarURL, u.Name, 32, 16), s.Status, theme.Card)
+				return withStatus(picture(u.AvatarURL, u.Name, 32, 16), s.Status, panelFill)
 			})
 		})
 	}
@@ -112,7 +122,7 @@ func accountBar(m *Model) ggui.Widget {
 		return widget.Row(
 			avatar(),
 			widget.Expanded(widget.Column(
-				widget.TextOf(name).NoWrap().Ellipsis(),
+				widget.TextOf(name).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
 				ui.CaptionOf(line).NoWrap().Ellipsis(),
 			).Stretch()),
 		).Gap(8).Align(widget.AlignCenter)
@@ -139,8 +149,8 @@ func accountBar(m *Model) ggui.Widget {
 	return widget.Box(widget.Row(
 		widget.Expanded(menu),
 		ui.Tooltip(
-			ui.ButtonWith(lucide.Settings.Icon().Size(16), m.openSettings).Ghost().Size(ui.ButtonIconSmall).Name("Settings"),
+			ui.ButtonWith(lucide.Settings.Icon().Size(18).Color(theme.MutedFg), m.openSettings).Ghost().Size(ui.ButtonIcon).Name("Settings"),
 			"Settings",
 		),
-	).Gap(4).Align(widget.AlignCenter)).Pad(6, 8)
+	).Gap(4).Align(widget.AlignCenter)).Pad(8)
 }
