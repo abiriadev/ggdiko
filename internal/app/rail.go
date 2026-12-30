@@ -143,13 +143,15 @@ func muteButton(m *Model) ggui.Widget {
 
 // guildRail is the column of servers on the window's left edge.
 func guildRail(m *Model) ggui.Widget {
+	// Where a server being dragged is over the rail.
+	over := ggui.State(railHover{})
 	guilds := widget.EachKeyed(ggui.Map(m.Guilds, railEntries), railEntry.key,
 		func(_ ggui.Build, key string, e ggui.Source[railEntry]) ggui.Widget {
 			return ggui.View(e, func(e railEntry) ggui.Widget {
 				if e.folder.ID == 0 {
-					return guildEntry(m, e.guilds[0])
+					return guildEntry(m, e.guilds[0], over)
 				}
-				return folderEntry(m, e)
+				return folderEntry(m, e, over)
 			})
 		},
 	).Gap(8)
@@ -200,7 +202,7 @@ func guildRail(m *Model) ggui.Widget {
 }
 
 // guildEntry is a server's icon, with its marks and its menu.
-func guildEntry(m *Model, g backend.Guild) ggui.Widget {
+func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggui.Widget {
 	selected := m.guildShown(g.ID)
 	icon := picture(g.IconURL, g.Name, guildIconSize, guildIconRadius)
 	if g.IconURL == "" {
@@ -228,7 +230,10 @@ func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 	if g.Muted {
 		tip += " (muted)"
 	}
-	entry := railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions)
+	// It is dragged to another place, into a folder, or onto a server
+	// on its own to make a folder of the two.
+	entry := railZone(m, over, railSpot{guild: g.ID}, railDrag{guild: g.ID}, g.Folder.ID == 0,
+		railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
 	return widget.Row(
 		pillFor(m, selected, g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
@@ -284,7 +289,7 @@ func pillFor(m *Model, selected ggui.Source[bool], unread bool) ggui.Widget {
 
 // folderEntry is a folder: a button that opens it, and once open its
 // servers under it, on a ground of their own.
-func folderEntry(m *Model, e railEntry) ggui.Widget {
+func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.Widget {
 	name := e.folder.Name
 	if name == "" {
 		name = "Folder"
@@ -303,17 +308,40 @@ func folderEntry(m *Model, e railEntry) ggui.Widget {
 		mentions += g.Mentions
 	}
 	button := func(content ggui.Widget) ggui.Widget {
-		return ui.Tooltip(
+		tip := ui.Tooltip(
 			ui.ButtonWith(widget.Box(widget.Center(content)).Size(guildIconSize, guildIconSize), func(u ggui.UI) { m.ToggleFolder(u, e.folder.ID) }).
 				Secondary().Pad(0).Radius(guildIconRadius).Name(name),
 			name,
 		).Side(widget.PopupRight)
+		// The folder is dragged as a whole, and takes a server dropped
+		// on it.
+		zone := railZone(m, over, railSpot{folder: e.folder.ID}, railDrag{folder: e.folder.ID}, true, tip)
+		return ui.ContextMenuFunc(zone, func() []ui.MenuEntry {
+			return []ui.MenuEntry{
+				ui.MenuItem("Mark Folder As Read", func(u ggui.UI) {
+					if m.session == nil {
+						return
+					}
+					var ids []backend.ID
+					for _, g := range e.guilds {
+						for _, c := range m.session.Channels(g.ID) {
+							ids = append(ids, c.ID)
+						}
+					}
+					m.MarkAllRead(u, ids...)
+				}).Disabled(!unread).Leading(lucide.CheckCheck.Icon().Size(16)),
+				ui.MenuSeparator(),
+				ui.MenuItem("Folder Settings", func(ggui.UI) {
+					m.port.Post(func(u ggui.UI) { m.folderDialog(u, e.folder) })
+				}).Leading(lucide.Settings.Icon().Size(16)),
+			}
+		})
 	}
 	return ggui.View(open, func(open bool) ggui.Widget {
 		if open {
 			rows := []ggui.Widget{widget.Row(widget.EmptyBox().Width(m.shape.pad()), button(lucide.FolderOpen.Icon().Size(20).Color(tint)))}
 			for _, g := range e.guilds {
-				rows = append(rows, guildEntry(m, g))
+				rows = append(rows, guildEntry(m, g, over))
 			}
 			// The ground is as wide as the icons, with a little around them.
 			ground := widget.Row(
