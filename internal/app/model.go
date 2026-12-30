@@ -336,6 +336,9 @@ func (m *Model) CustomEmojis(guild backend.ID) []backend.Emoji {
 type emojiGroup struct {
 	name   string
 	emojis []backend.Emoji
+	// title and icon are the server's own name and picture, which head
+	// the group in the picker.
+	title, icon string
 }
 
 // thisServer is what the picker calls the emoji of the shown server.
@@ -351,6 +354,7 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 	premium := m.session.Premium()
 	var out []emojiGroup
 	add := func(name string, id backend.ID) {
+		g := m.guildNow(id)
 		var list []backend.Emoji
 		for _, e := range m.session.Emojis(id) {
 			if premium || !e.Animated {
@@ -358,7 +362,7 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 			}
 		}
 		if len(list) > 0 {
-			out = append(out, emojiGroup{name, list})
+			out = append(out, emojiGroup{name: name, emojis: list, title: g.Name, icon: g.IconURL})
 		}
 	}
 	add(thisServer, guild)
