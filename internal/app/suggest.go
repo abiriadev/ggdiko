@@ -277,6 +277,32 @@ func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) {
 	u.Set(m.Draft, draft+s.Text+" ")
 }
 
+// draftColors picks out in the composer what was chosen from a list and
+// will be sent as more than its letters: a mention, a server's emoji. The
+// editor draws text alone, so an emoji shows as its name, in the color of
+// a mention.
+func (m *Model) draftColors(text string) []widget.TextColor {
+	if len(m.accepted) == 0 || text == "" {
+		return nil
+	}
+	var out []widget.TextColor
+	for i := 0; i < len(text); {
+		step := 1
+		if c := text[i]; c == '@' || c == ':' || c == '#' {
+			for token := range m.accepted {
+				if len(token) > step && strings.HasPrefix(text[i:], token) {
+					step = len(token)
+				}
+			}
+		}
+		if step > 1 {
+			out = append(out, widget.TextColor{Start: i, End: i + step, Color: mentionColor})
+		}
+		i += step
+	}
+	return out
+}
+
 // suggestionsView is the list of completions above the composer.
 func suggestionsView(m *Model) ggui.Widget {
 	return ggui.View(m.Suggestions, func(list []Suggestion) ggui.Widget {

@@ -95,3 +95,21 @@ func TestProfilesPage(t *testing.T) {
 		t.Error("the nickname of a server became the name everywhere")
 	}
 }
+
+// A tap on a server tag opens what Discord tells of the server, and the
+// account's bar its own card.
+func TestTagAndAccountCards(t *testing.T) {
+	h := ready(t, desktop)
+	h.named("Server tag TEA")
+	h.p.Tap("Server tag TEA")
+	h.see("Server Tag")
+	h.see("A quiet place by the lake.")
+	h.named("Go to Server")
+	h.shot("tag-card", desktop)
+	h.p.Key("escape")
+
+	h.p.Tap("Account")
+	h.named("Copy User ID")
+	h.p.Tap("Edit Profile")
+	h.named("Display Name")
+}
