@@ -23,7 +23,7 @@ func poll(p *discord.Poll) backend.Poll {
 	for i, a := range p.Answers {
 		out.Answers[i] = backend.PollAnswer{ID: a.AnswerID, Text: a.PollMedia.Text}
 		if e := a.PollMedia.Emoji; e != nil {
-			out.Answers[i].Emoji = backend.Emoji{ID: backend.ID(e.ID), Name: e.Name, Animated: e.Animated}
+			out.Answers[i].Emoji = backend.Emoji{ID: idOf(e.ID), Name: e.Name, Animated: e.Animated}
 		}
 	}
 	if r := p.Results; r != nil {
