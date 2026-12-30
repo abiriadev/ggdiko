@@ -58,6 +58,11 @@ func (s *Session) Tags(forum backend.ID) []backend.Tag {
 	out := make([]backend.Tag, len(ch.AvailableTags))
 	for i, t := range ch.AvailableTags {
 		out[i] = backend.Tag{ID: backend.ID(t.ID), Name: t.Name, Moderated: t.Moderated}
+		if t.EmojiID.IsValid() {
+			out[i].Emoji = backend.Emoji{ID: backend.ID(t.EmojiID), Name: t.Name}
+		} else if t.EmojiName != nil {
+			out[i].Emoji = backend.Emoji{Name: *t.EmojiName}
+		}
 	}
 	return out
 }

@@ -73,6 +73,18 @@ func TestForum(t *testing.T) {
 		return ok && pinned.Rect.Origin.Y < other.Rect.Origin.Y
 	})
 	h.shot("forum", desktop)
+	// The posts are found by a tag, and by what their titles say.
+	h.p.Tap("Posts tagged feature")
+	h.wait("the tagged posts", func() bool { return h.has("Open Themes for the client") && !h.has("Open Does it run on a phone?") })
+	h.p.Tap("Posts tagged feature")
+	h.p.Tap("Search posts")
+	h.p.Text("phone")
+	h.wait("the found post", func() bool { return h.has("Open Does it run on a phone?") && !h.has("Open Themes for the client") })
+	h.shot("forum-search", desktop)
+	for range "phone" {
+		h.p.Key("backspace")
+	}
+	h.named("Open Themes for the client")
 	// A post names its forum, begins with its title, and marks who wrote
 	// it. It is opened by its card, which is gone as soon as it is.
 	h.p.Tap("Open Themes for the client")

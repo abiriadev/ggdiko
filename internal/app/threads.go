@@ -124,7 +124,7 @@ func threadsButton(m *Model) ggui.Widget {
 		}
 		open := ggui.State(false)
 		popover := ui.PopoverWith(lucide.MessagesSquare.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
-			return widget.Box(threadList(m, s.id, "This channel has no threads.", func(u ggui.UI, id backend.ID) {
+			return widget.Box(threadList(m, s.id, "This channel has no threads.", ggui.State(postFilter{}), func(u ggui.UI, id backend.ID) {
 				u.Set(open, false)
 				m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
 			})).MaxHeight(pinsMaxHeight)
@@ -134,34 +134,113 @@ func threadsButton(m *Model) ggui.Widget {
 	})
 }
 
-// forumPage is a forum's posts, in place of messages.
+// postFilter is which of a forum's posts are listed, and in what order.
+type postFilter struct {
+	// query is what a post's title must hold, and tags, each ended by a
+	// newline, those of which it must carry one.
+	query, tags string
+	// byDate lists the posts as they were made, not as they were last
+	// answered.
+	byDate bool
+}
+
+func (f postFilter) has(tag string) bool { return strings.Contains(f.tags, tag+"\n") }
+
+// shows reports whether a post is one the filter lists.
+func (f postFilter) shows(t backend.Thread) bool {
+	if q := strings.ToLower(strings.TrimSpace(f.query)); q != "" && !strings.Contains(strings.ToLower(t.Channel.Name), q) {
+		return false
+	}
+	return f.tags == "" || slices.ContainsFunc(t.Tags, f.has)
+}
+
+// forumPage is a forum's posts, in place of messages, under what finds
+// and orders them.
 func forumPage(m *Model, forum backend.Channel) ggui.Widget {
-	return widget.Column(
-		widget.Padding(widget.Row(
-			widget.Spacer(),
-			ui.Button("New Post", func(u ggui.UI) { m.newPostDialog(u, forum) }).Leading(lucide.Plus.Icon().Size(16)),
-		).Gap(12).Align(widget.AlignCenter), 12, 16),
-		// The post is opened from the window, not from its card: what the
-		// card starts ends with the forum's page, and the post would wait
-		// for its messages for good.
-		widget.Expanded(widget.Padding(threadList(m, forum.ID, "This forum has no posts yet.", func(_ ggui.UI, id backend.ID) {
-			m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
-		}), 0, 16)),
-	).Stretch()
+	return ggui.Component(func(ggui.Build) ggui.Widget {
+		query := ggui.State("")
+		filter := ggui.State(postFilter{})
+		typed := func(q string) { ggui.RunAction(func(u ggui.UI) { f := u.Peek(filter); f.query = q; u.Set(filter, f) }) }
+		search := widget.Box(widget.Row(
+			lucide.Search.Icon().Size(20).Color(subtleColor),
+			widget.Expanded(widget.TextInput(query).Lines(1).Name("Search posts").Placeholder("Search or create a post...").
+				Style(ggui.TextStyle{Size: 16}).OnChange(typed)),
+			ui.Button("New Post", func(u ggui.UI) { m.newPostDialog(u, forum) }).Leading(lucide.MessageCircle.Icon().Size(16)).Size(ui.ButtonSmall),
+		).Gap(10).Align(widget.AlignCenter)).Height(48).Pad(0, 8, 0, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+
+		order := ui.MenuWith(widget.Row(
+			lucide.ArrowUpDown.Icon().Size(14).Color(subtleColor),
+			widget.Text("Sort & View").Size(13).Weight(ggui.WeightMedium).NoWrap(),
+			lucide.ChevronDown.Icon().Size(14).Color(subtleColor),
+		).Gap(6).Align(widget.AlignCenter),
+			ui.MenuItem("Recently Active", func(u ggui.UI) { f := u.Peek(filter); f.byDate = false; u.Set(filter, f) }),
+			ui.MenuItem("Date Posted", func(u ggui.UI) { f := u.Peek(filter); f.byDate = true; u.Set(filter, f) }),
+		).Name("Sort & View")
+		bar := []ggui.Widget{order}
+		var tags []backend.Tag
+		if m.session != nil {
+			tags = m.session.Tags(forum.ID)
+		}
+		if len(tags) > 0 {
+			bar = append(bar, widget.EmptyBox().Size(1, 24).Fill(theme.Border))
+		}
+		for _, t := range tags {
+			on := ggui.Map(filter, func(f postFilter) bool { return f.has(t.Name) })
+			bar = append(bar, ui.ButtonWith(tagFace(t.Name, t.Emoji, 13), func(u ggui.UI) {
+				f := u.Peek(filter)
+				if f.has(t.Name) {
+					f.tags = strings.Replace(f.tags, t.Name+"\n", "", 1)
+				} else {
+					f.tags += t.Name + "\n"
+				}
+				u.Set(filter, f)
+			}).Outline().Size(ui.ButtonSmall).Radius(16).BindSelected(on).Name("Posts tagged "+t.Name))
+		}
+		return widget.Column(
+			widget.Padding(widget.Column(
+				search,
+				widget.Scroll(widget.Row(bar...).Gap(8).Align(widget.AlignCenter)).Horizontal(),
+			).Gap(12).Stretch(), 16, 16, 12, 16),
+			// The post is opened from the window, not from its card: what the
+			// card starts ends with the forum's page, and the post would wait
+			// for its messages for good.
+			widget.Expanded(widget.Padding(threadList(m, forum.ID, "This forum has no posts yet.", filter, func(_ ggui.UI, id backend.ID) {
+				m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
+			}), 0, 16)),
+		).Stretch()
+	})
+}
+
+// tagFace is a forum's tag: its emoji, if it has one, and its name.
+func tagFace(name string, emoji backend.Emoji, size float64) ggui.Widget {
+	text := widget.Text(name).Size(size).Weight(ggui.WeightMedium).NoWrap()
+	if emoji.Name == "" && !emoji.ID.Valid() {
+		return text
+	}
+	return widget.Row(emojiGlyph(emoji, size), text).Gap(4).Align(widget.AlignCenter)
 }
 
 // threadList lists a channel's threads. show is told the one to open.
-func threadList(m *Model, channel backend.ID, empty string, show func(ggui.UI, backend.ID)) ggui.Widget {
+func threadList(m *Model, channel backend.ID, empty string, filter ggui.Source[postFilter], show func(ggui.UI, backend.ID)) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		list := ggui.State(ThreadList{}).WithEqual(func(a, b ThreadList) bool { return false })
 		more := func(u ggui.UI) { m.nextThreads(u, channel, list) }
 		ggui.RunAction(more)
-		return ggui.View(list, func(l ThreadList) ggui.Widget {
+		return ggui.View(filter, func(f postFilter) ggui.Widget {
+			return ggui.View(list, func(l ThreadList) ggui.Widget { return threadRows(m, l, f, empty, more, show) })
+		})
+	})
+}
+
+// threadRows are the threads of a list that a filter lets through.
+func threadRows(m *Model, l ThreadList, f postFilter, empty string, more ggui.Action, show func(ggui.UI, backend.ID)) ggui.Widget {
+	{
+		{
 			rows := make([]ggui.Widget, 0, len(l.Threads)+2)
 			archived := false
 			// What a forum pins is first, whenever it was last answered,
 			// and the rest as they were last answered.
-			threads := slices.Clone(l.Threads)
+			threads := slices.DeleteFunc(slices.Clone(l.Threads), func(t backend.Thread) bool { return !f.shows(t) })
 			slices.SortStableFunc(threads, func(a, b backend.Thread) int {
 				switch {
 				case a.Pinned != b.Pinned && a.Pinned:
@@ -172,6 +251,16 @@ func threadList(m *Model, channel backend.ID, empty string, show func(ggui.UI, b
 					return -1
 				case a.Archived != b.Archived:
 					return 1
+				}
+				if f.byDate {
+					// A post made later has the greater ID.
+					switch {
+					case a.Channel.ID > b.Channel.ID:
+						return -1
+					case a.Channel.ID < b.Channel.ID:
+						return 1
+					}
+					return 0
 				}
 				return b.Last.Compare(a.Last)
 			})
@@ -191,14 +280,16 @@ func threadList(m *Model, channel backend.ID, empty string, show func(ggui.UI, b
 				rows = append(rows, widget.Padding(widget.Row(ui.Spinner().Size(14).Name("Loading threads"), ui.Caption("Loading...")).Gap(8), 8, 0))
 			case l.Err != "":
 				rows = append(rows, widget.Text(l.Err).Size(13).Color(theme.Destructive), ui.Button("Retry", more).Outline())
-			case len(rows) == 0:
+			case len(rows) == 0 && len(l.Threads) > 0 && l.done:
+				return widget.Padding(ui.Caption("No posts match."), 12, 0)
+			case len(rows) == 0 && l.done:
 				return widget.Padding(ui.Caption(empty), 12, 0)
 			case !l.done:
 				rows = append(rows, ui.Button("Show more", more).Outline())
 			}
 			return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 0, 0, 12, 0))
-		})
-	})
+		}
+	}
 }
 
 // threadCard is one thread of a list. A forum's post is laid out as
@@ -210,8 +301,14 @@ func threadCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
 		if t.Pinned {
 			tags = append(tags, widget.Box(widget.Center(lucide.Pin.Icon().Size(12).Color(badgeText))).Size(22, 22).Radius(11).Fill(blurple))
 		}
+		emoji := map[string]backend.Emoji{}
+		if m.session != nil {
+			for _, tag := range m.session.Tags(t.Channel.ParentID) {
+				emoji[tag.Name] = tag.Emoji
+			}
+		}
 		for _, tag := range t.Tags {
-			tags = append(tags, widget.Box(widget.Text(tag).Size(12).Weight(ggui.WeightMedium).NoWrap()).Pad(2, 8).Radius(11).Fill(theme.Card).Border(1, theme.Border))
+			tags = append(tags, widget.Box(tagFace(tag, emoji[tag], 12)).Pad(2, 8).Radius(11).Fill(theme.Card).Border(1, theme.Border))
 		}
 		parts = append(parts, widget.Wrap(tags...).Gap(6).RunGap(4))
 	}

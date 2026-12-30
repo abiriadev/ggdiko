@@ -22,6 +22,8 @@ type Thread struct {
 type Tag struct {
 	ID   ID
 	Name string
+	// Emoji is the picture before the name, if it has one.
+	Emoji Emoji
 	// Moderated is true for a tag only moderators may give.
 	Moderated bool
 }
