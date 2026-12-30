@@ -395,6 +395,10 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 		}
 		name = nameLabel(who, textSize, ggui.WeightRegular, true, m.shape.PlainNames || who.Color == 0)
 	}
+	if mem.User.RoleIcon != "" {
+		// The picture of the member's role follows the name, as in Discord.
+		name = widget.Row(widget.Flexible(name), roleIcon(mem.User)).Gap(4).Align(widget.AlignCenter)
+	}
 	text := []ggui.Widget{name}
 	if mem.Activity != "" {
 		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
