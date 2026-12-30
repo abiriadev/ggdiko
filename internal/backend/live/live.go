@@ -616,6 +616,22 @@ func (s *Session) Unreact(ctx context.Context, channel, message backend.ID, emoj
 	return s.state.Client.WithContext(ctx).Unreact(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji))
 }
 
+func (s *Session) Reactors(ctx context.Context, channel, message backend.ID, emoji backend.Emoji) ([]backend.User, error) {
+	users, err := s.state.Client.WithContext(ctx).Reactions(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji), 100)
+	if err != nil {
+		return nil, err
+	}
+	var guild discord.GuildID
+	if c, err := s.state.Cabinet.Channel(discord.ChannelID(channel)); err == nil {
+		guild = c.GuildID
+	}
+	out := make([]backend.User, len(users))
+	for i, u := range users {
+		out[i] = s.user(u, guild)
+	}
+	return out, nil
+}
+
 // presence is how an account the session hears of outside any guild, a
 // friend or the other end of a direct message, is doing.
 func (s *Session) presence(id discord.UserID) (backend.Status, string) {

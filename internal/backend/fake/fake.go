@@ -510,6 +510,39 @@ func (s *Session) React(ctx context.Context, channel, id backend.ID, emoji backe
 	return s.react(ctx, channel, id, emoji, s.me.ID, true)
 }
 
+// Reactors makes up who reacted: the account if it did, and then the
+// others the demo knows, as many as the count.
+func (s *Session) Reactors(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) ([]backend.User, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return nil, s.SendErr
+	}
+	var out []backend.User
+	for _, m := range s.messages[channel] {
+		if m.ID != id {
+			continue
+		}
+		for _, r := range m.Reactions {
+			if r.Emoji != emoji {
+				continue
+			}
+			if r.Me {
+				out = append(out, s.me)
+			}
+			for _, u := range []backend.User{DemoFriend, DemoBot} {
+				if len(out) < r.Count {
+					out = append(out, u)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *Session) Unreact(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) error {
 	return s.react(ctx, channel, id, emoji, s.me.ID, false)
 }

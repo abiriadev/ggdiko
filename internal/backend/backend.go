@@ -625,6 +625,8 @@ type Session interface {
 	// it back. The change also arrives as a MessageUpdated.
 	React(ctx context.Context, channel, message ID, emoji Emoji) error
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
+	// Reactors are those who reacted to a message with an emoji.
+	Reactors(ctx context.Context, channel, message ID, emoji Emoji) ([]User, error)
 	// Pins are the pinned messages of a channel, the latest pinned first.
 	Pins(ctx context.Context, channel ID) ([]Message, error)
 	// Mentions are the latest messages that mention the account, the
