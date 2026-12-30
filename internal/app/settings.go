@@ -94,7 +94,7 @@ func accountPanel(m *Model) ggui.Widget {
 		ringCards(m),
 		callBar(m),
 		accountBar(m),
-	).Stretch()).Radius(10).Clip().Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
+	).Stretch()).Radius(8).Clip().Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
 }
 
 // accountBar is the signed-in account: its menu and the way to the
@@ -122,7 +122,7 @@ func accountBar(m *Model) ggui.Widget {
 		return widget.Row(
 			avatar(),
 			widget.Expanded(widget.Column(
-				widget.TextOf(name).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+				widget.TextOf(name).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
 				ui.CaptionOf(line).NoWrap().Ellipsis(),
 			).Stretch()),
 		).Gap(8).Align(widget.AlignCenter)

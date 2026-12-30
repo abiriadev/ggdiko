@@ -285,7 +285,7 @@ func membersPane(m *Model) ggui.Widget {
 			if row.Section != "" {
 				rows[i] = widget.Padding(
 					widget.Text(row.Section+" \u2014 "+strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
-						Color(theme.MutedFg).NoWrap().Ellipsis(), 20, 8, 4, 8)
+						Color(theme.MutedFg).NoWrap().Ellipsis(), 20, 4, 4, 8)
 				continue
 			}
 			rows[i] = memberRow(m, row.Member)
@@ -302,7 +302,8 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 	name := widget.Text(mem.User.Name).Size(textSize).NoWrap().Ellipsis()
 	switch {
 	case mem.Status == backend.StatusOffline:
-		name = name.Color(theme.MutedFg)
+		// Those away are dim, as Discord has them.
+		name = name.Color(theme.MutedFg.Alpha(.5))
 	case mem.Color != 0:
 		name = name.Color(rgb(mem.Color))
 	}
@@ -338,7 +339,7 @@ func statusColor(s backend.Status) color.Color {
 
 // headerTitle is the name of what a page shows, in its header.
 func headerTitle(name ggui.Source[string]) ggui.Widget {
-	return widget.TextOf(name).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()
+	return widget.TextOf(name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()
 }
 
 // connBadge says so when the session is not connected.
@@ -442,9 +443,9 @@ func composerView(m *Model) ggui.Widget {
 	editing := ggui.Map(m.Editing, func(msg backend.Message) bool { return msg.ID.Valid() })
 	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
 	box := widget.Box(widget.Column(pendingView(m), widget.Row(
-		ui.Tooltip(ui.ButtonWith(lucide.CirclePlus.Icon().Size(20).Color(subtleColor), m.ChooseFiles).Ghost().Size(ui.ButtonIcon).
+		ui.Tooltip(ui.ButtonWith(lucide.Plus.Icon().Size(20).Color(subtleColor), m.ChooseFiles).Ghost().Size(ui.ButtonIcon).
 			Name("Attach files").BindDisabled(editing), "Attach files"),
-		widget.Expanded(widget.Box(field).Pad(9, 0).MaxHeight(composerMaxHeight)),
+		widget.Expanded(widget.Box(field).Pad(10, 4).MaxHeight(composerMaxHeight)),
 		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
 		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
 		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", nil, emojiPicker, m.InsertEmoji),
@@ -457,7 +458,7 @@ func composerView(m *Model) ggui.Widget {
 				}
 				return ui.ButtonPrimary
 			})).Size(ui.ButtonIcon).Name("Send").BindDisabled(empty),
-	).Gap(4).Align(widget.AlignEnd)).Stretch()).Pad(7, 8).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
+	).Gap(8).Align(widget.AlignEnd)).Stretch()).Pad(7, 12).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 	return widget.Padding(widget.Column(
 		ggui.If(failed, func() ggui.Widget {
 			return widget.TextOf(m.SendErr).Color(theme.Destructive).Size(13)

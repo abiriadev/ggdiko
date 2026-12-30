@@ -232,14 +232,14 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		row = widget.Padding(widget.Row(
 			widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2)), 2, 0, 0, 0),
 			widget.Expanded(widget.Column(header, body).Stretch()),
-		).Gap(messageInset-avatarSize).Align(widget.AlignStart), 2, 16, 2, left)
+		).Gap(messageInset-avatarSize).Align(widget.AlignStart), 2, 24, 2, left)
 		if msg.Reply.ID.Valid() {
 			row = widget.Column(replyPreview(m, msg.Reply, left), row).Stretch()
 		} else if msg.Used.Command != "" {
 			row = widget.Column(usedLine(msg.Used), row).Stretch()
 		}
 	} else {
-		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 16, 2, left+messageInset)))
+		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 24, 2, left+messageInset)))
 	}
 	if msg.MentionsMe {
 		row = widget.Row(widget.EmptyBox().Width(mentionedBarWidth).Fill(mentionedBar), widget.Expanded(row)).Stretch()
@@ -264,7 +264,7 @@ func withDay(msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
 		return row
 	}
 	rule := chat.Marker(widget.Text(msg.Time.Local().Format("January 2, 2006")).Size(12).Weight(ggui.WeightSemibold).Color(theme.MutedFg)).Separator()
-	return widget.Column(widget.Padding(rule, 20, 16, 4, 16), row).Stretch()
+	return widget.Column(widget.Padding(rule, 24, 16, 8, 16), row).Stretch()
 }
 
 // systemRow draws Discord's notice about the channel: a mark where the
@@ -301,11 +301,12 @@ func (m *Model) stamp(t time.Time) string {
 	t = t.Local()
 	switch {
 	case sameDay(t, now):
-		return "Today at " + t.Format("3:04 PM")
+		// Discord says no more of today than the time.
+		return t.Format("3:04 PM")
 	case sameDay(t, now.AddDate(0, 0, -1)):
 		return "Yesterday at " + t.Format("3:04 PM")
 	}
-	return t.Format("2006-01-02 3:04 PM")
+	return t.Format("1/2/06, 3:04 PM")
 }
 
 // picture is an account's or a server's image, round or rounded, or its

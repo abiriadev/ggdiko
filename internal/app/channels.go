@@ -56,10 +56,13 @@ func channelPane(m *Model) ggui.Widget {
 	})
 	header := widget.Box(
 		widget.Row(
-			widget.Expanded(widget.TextOf(guildName).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
+			// The server's menu opens beside its name.
+			widget.Expanded(widget.Row(
+				widget.Flexible(widget.TextOf(guildName).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
+				serverButton(m),
+			).Gap(2).Align(widget.AlignCenter)),
 			inviteButton(m),
-			serverButton(m),
-		).Gap(4).Align(widget.AlignCenter),
+		).Gap(2).Align(widget.AlignCenter),
 	).Height(headerHeight).Pad(0, 8, 0, 16)
 
 	// shownKey is the row that is shown: the friends page, or a channel.
@@ -188,7 +191,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 	case c.Muted:
 		parts = append(parts, lucide.BellOff.Icon().Size(14))
 	}
-	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(6).Align(widget.AlignCenter), open).Pad(5, 8, 5, left)
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(5, 8, 5, left)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}

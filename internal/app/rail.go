@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ironpark/ggui"
@@ -153,6 +154,25 @@ func guildRail(m *Model) ggui.Widget {
 func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 	selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == g.ID })
 	icon := picture(g.IconURL, g.Name, guildIconSize, guildIconRadius)
+	if g.IconURL == "" {
+		// A server with no icon is its initials, on Discord's own color
+		// while it is the one shown.
+		fill := ggui.Map(selected, func(on bool) color.Color {
+			if on {
+				return blurple
+			}
+			return theme.Secondary
+		})
+		ink := ggui.Map(selected, func(on bool) color.Color {
+			if on {
+				return badgeText
+			}
+			return theme.Fg
+		})
+		icon = widget.Box(widget.Center(
+			widget.Text(initials(g.Name)).Size(15).Weight(ggui.WeightMedium).BindColor(ink).NoWrap(),
+		)).Size(guildIconSize, guildIconSize).Radius(guildIconRadius).Clip().BindFill(fill)
+	}
 	button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, g.ID) }).
 		Ghost().Pad(0).Radius(guildIconRadius).Name(g.Name).BindSelected(selected)
 	tip := g.Name
@@ -168,6 +188,19 @@ func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 				muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
 		}),
 	)
+}
+
+// initials are the first letters of a name's words, as Discord abbreviates
+// a server with no icon.
+func initials(name string) string {
+	var out []rune
+	for _, word := range strings.Fields(name) {
+		out = append(out, []rune(word)[0])
+		if len(out) == 3 {
+			break
+		}
+	}
+	return string(out)
 }
 
 // pillFor is the mark beside an entry whose unread state is settled.

@@ -73,15 +73,15 @@ func serverButton(m *Model) ggui.Widget {
 		if len(entries) == 0 {
 			return ggui.Empty()
 		}
-		menu := ui.MenuWith(lucide.ChevronDown.Icon().Size(20).Color(subtleColor), entries...).Name("Server Menu")
-		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		menu := ui.MenuWith(lucide.ChevronDown.Icon().Size(14).Color(strongColor), entries...).Name("Server Menu")
+		menu.Trigger().Ghost().Size(ui.ButtonIconExtraSmall)
 		return ui.Tooltip(menu, "Server Menu")
 	})
 }
 
 // categoryMenu is what can be done about a category, beside its name.
 func categoryMenu(m *Model, c backend.Channel) ggui.Widget {
-	menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(14),
+	menu := ui.MenuWith(lucide.Plus.Icon().Size(16).Color(channelColor),
 		ui.MenuItem("Create Channel", func(ggui.UI) {
 			m.port.Post(func(u ggui.UI) { m.newChannelDialog(u, c.GuildID, c.ID) })
 		}).Leading(lucide.CirclePlus.Icon().Size(16)),
