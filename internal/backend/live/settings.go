@@ -82,6 +82,73 @@ func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m bac
 	return s.state.Client.WithContext(ctx).FastRequest("PATCH", api.EndpointMe+"/guilds/"+where+"/settings", httputil.WithJSONBody(setting))
 }
 
+// notifyOf reads Discord's setting.
+func notifyOf(n gateway.UserNotification) backend.Notify {
+	switch n {
+	case gateway.AllNotifications:
+		return backend.NotifyAll
+	case gateway.OnlyMentions:
+		return backend.NotifyMentions
+	case gateway.NoNotifications:
+		return backend.NotifyNothing
+	}
+	return backend.NotifyDefault
+}
+
+// channelNotify is what the account chose for a channel, if anything.
+func (s *Session) channelNotify(id discord.ChannelID) backend.Notify {
+	o := s.state.MutedState.ChannelOverrides(id)
+	if !o.ChannelID.IsValid() {
+		return backend.NotifyDefault
+	}
+	return notifyOf(o.Notifications)
+}
+
+// guildNotify is what the account is told of in a server: what it chose,
+// or what the server has for those who did not.
+func (s *Session) guildNotify(g discord.Guild) backend.Notify {
+	if n := notifyOf(s.state.MutedState.GuildSettings(g.ID).Notifications); n != backend.NotifyDefault {
+		return n
+	}
+	if g.Notification == discord.OnlyMentions {
+		return backend.NotifyMentions
+	}
+	return backend.NotifyAll
+}
+
+func (s *Session) SetNotify(ctx context.Context, guild, channel backend.ID, n backend.Notify) error {
+	level := map[backend.Notify]gateway.UserNotification{
+		backend.NotifyDefault: gateway.GuildDefaults, backend.NotifyAll: gateway.AllNotifications,
+		backend.NotifyMentions: gateway.OnlyMentions, backend.NotifyNothing: gateway.NoNotifications,
+	}[n]
+	setting := map[string]any{"message_notifications": int(level)}
+	if channel.Valid() {
+		setting = map[string]any{"channel_overrides": map[string]any{channel.String(): setting}}
+	}
+	where := "@me"
+	if guild != backend.Home {
+		where = guild.String()
+	}
+	return s.state.Client.WithContext(ctx).FastRequest("PATCH", api.EndpointMe+"/guilds/"+where+"/settings", httputil.WithJSONBody(setting))
+}
+
+// MarkUnread tells Discord that the channel was read only up to before
+// the message, as its own client does for "Mark Unread".
+func (s *Session) MarkUnread(ctx context.Context, channel, message backend.ID) error {
+	before := discord.MessageID(message - 1)
+	err := s.state.Client.WithContext(ctx).FastRequest("POST",
+		api.EndpointChannels+channel.String()+"/messages/"+before.String()+"/ack",
+		httputil.WithJSONBody(map[string]any{"manual": true, "mention_count": 0}))
+	if err != nil {
+		return err
+	}
+	if rs := s.state.ReadState.ReadState(discord.ChannelID(channel)); rs != nil {
+		rs.LastMessageID = before
+	}
+	s.emit(backend.ReadChanged{ChannelID: channel})
+	return nil
+}
+
 func (s *Session) Self() backend.Self {
 	s.mu.Lock()
 	defer s.mu.Unlock()

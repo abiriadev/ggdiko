@@ -105,6 +105,31 @@ type Mute struct {
 	For time.Duration
 }
 
+// Notify is which messages of a channel or a server the account is told
+// of.
+type Notify int
+
+const (
+	// NotifyDefault is, for a channel, what its server is set to.
+	NotifyDefault Notify = iota
+	NotifyAll
+	NotifyMentions
+	NotifyNothing
+)
+
+// String names the setting as Discord does.
+func (n Notify) String() string {
+	switch n {
+	case NotifyAll:
+		return "All Messages"
+	case NotifyMentions:
+		return "Only @mentions"
+	case NotifyNothing:
+		return "Nothing"
+	}
+	return "Use Server Default"
+}
+
 // Guild is a server.
 type Guild struct {
 	ID      ID
@@ -115,6 +140,9 @@ type Guild struct {
 	Folder Folder
 	// Muted is true while the account has muted the server.
 	Muted bool
+	// Notify is which messages of the server the account is told of:
+	// never NotifyDefault.
+	Notify Notify
 	// Unread is true while some channel of the guild is, and Mentions
 	// adds up theirs. A muted one is unread only for its mentions.
 	Unread   bool
@@ -178,6 +206,8 @@ type Channel struct {
 	Status Status
 	// Muted is true while the account has muted the channel itself.
 	Muted bool
+	// Notify is which of its messages the account is told of.
+	Notify Notify
 	// CanInvite is whether the account may make invites to the channel.
 	CanInvite bool
 	// CanManage is whether it may change the channel, and CanPermit
@@ -664,6 +694,11 @@ type Session interface {
 	// MarkRead records that the account has read a channel up to a
 	// message. It does not block: Discord is told in the background.
 	MarkRead(channel, message ID)
+	// MarkUnread makes a message, and those after it, unread again.
+	MarkUnread(ctx context.Context, channel, message ID) error
+	// SetNotify sets which messages the account is told of: those of a
+	// channel, or of the whole guild when channel is zero.
+	SetNotify(ctx context.Context, guild, channel ID, n Notify) error
 	// LastRead is the message the account has read a channel up to, or 0
 	// when that is not known.
 	LastRead(channel ID) ID
