@@ -741,6 +741,7 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 		}
 		entries = append(entries, ui.MenuItem(label, func(u ggui.UI) { m.PinMessage(u, msg, pin) }).Leading(lucide.Pin.Icon().Size(16)))
 	}
+	entries = append(entries, m.savedEntries(msg)...)
 	entries = append(entries,
 		ui.MenuItem("Mark Unread", func(u ggui.UI) { m.MarkUnread(u, msg) }).Leading(lucide.MessageCircleDashed.Icon().Size(16)),
 		ui.MenuItem("Copy Message Link", func(u ggui.UI) {

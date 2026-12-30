@@ -173,6 +173,8 @@ type Model struct {
 	Page *ggui.StateValue[Page]
 	// Contacts are the account's friends, requests and blocks.
 	Contacts *ggui.StateValue[[]backend.Contact]
+	// Saved are the messages kept for later: bookmarks and reminders.
+	Saved *ggui.StateValue[[]backend.Saved]
 	// Changes counts the changes of the servers, for what shows more of
 	// one than Guilds and Channels hold.
 	Changes     *ggui.StateValue[int]
@@ -269,6 +271,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
+	m.Saved = ggui.State([]backend.Saved(nil)).WithEqual(func(a, b []backend.Saved) bool { return false })
 	m.Changes = ggui.State(0)
 	m.FriendDraft = ggui.State("")
 	m.FriendsTab = ggui.State(0)
@@ -352,6 +355,8 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)
 	m.refreshGuilds(u)
+	u.Set(m.Saved, nil)
+	m.refreshSaved()
 	u.Set(m.Call, s.Call())
 	u.Set(m.Rings, s.Rings())
 }

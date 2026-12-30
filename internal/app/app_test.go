@@ -1350,3 +1350,49 @@ func TestForward(t *testing.T) {
 		return len(got) > 0 && got[len(got)-1].Forwarded && got[len(got)-1].Content == msg.Content
 	})
 }
+
+func TestSavedMessages(t *testing.T) {
+	h := ready(t, desktop)
+	msgs := h.p.Read(h.m.Messages)
+	msg, other := msgs[len(msgs)-1], msgs[len(msgs)-2]
+	h.p.Do(func(u ggui.UI) {
+		h.m.SaveMessage(u, msg, time.Time{})
+		h.m.SaveMessage(u, other, h.m.Now().Add(4*time.Hour))
+	})
+	h.wait("the messages to be kept", func() bool { return len(h.p.Read(h.m.Saved)) == 2 })
+	// The menu of a kept message lets it go.
+	labels := func(m backend.Message) (out string) {
+		h.p.Do(func(ggui.UI) {
+			mark, remind := savedLabels(h.m.keptOf(m.ID))
+			out = mark + ", " + remind
+		})
+		return out
+	}
+	if got := labels(msg); got != "Remove Bookmark, Create Reminder" {
+		t.Errorf("a bookmark's entries: %v", got)
+	}
+	if got := labels(other); got != "Bookmark Message, Remove Reminder" {
+		t.Errorf("a reminder's entries: %v", got)
+	}
+	h.p.Tap("Inbox")
+	h.p.Tap("Bookmarks")
+	h.named("Remove Bookmark " + msg.ID.String())
+	h.shot("inbox-bookmarks", desktop)
+	h.p.Tap("Reminders")
+	h.see("Due in 4 hours")
+	h.shot("inbox-reminders", desktop)
+	h.p.Tap("Remove Reminder " + other.ID.String())
+	h.see("Stay organized, never forget a follow-up")
+}
+
+func TestRemindTimes(t *testing.T) {
+	// A Wednesday afternoon.
+	now := time.Date(2026, 12, 30, 15, 0, 0, 0, time.UTC)
+	got := remindTimes(now)
+	if at := got[3].at; at != time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC) {
+		t.Errorf("tomorrow is %v", at)
+	}
+	if at := got[4].at; at != time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC) {
+		t.Errorf("monday is %v", at)
+	}
+}

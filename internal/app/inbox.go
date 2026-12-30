@@ -167,7 +167,12 @@ func inboxPanel(m *Model, show func(u ggui.UI, guild, channel, message backend.I
 	})
 	return widget.Column(
 		head,
-		ui.Tabs(ggui.State(0), ui.Tab("Unreads", unreads), ui.Tab("Mentions", mentions)).Line(),
+		ui.Tabs(ggui.State(0), ui.Tab("Unreads", unreads), ui.Tab("Mentions", mentions),
+			ui.Tab("Bookmarks", savedList(m, false, show,
+				empty("Collect your favorite memories", "Right-click any message and pick Bookmark Message. Find it here, for your eyes only."), list)),
+			ui.Tab("Reminders", savedList(m, true, show,
+				empty("Stay organized, never forget a follow-up", "Right-click any message and pick Create Reminder. It shows here with when it is due."), list)),
+		).Line(),
 	).Stretch()
 }
 
