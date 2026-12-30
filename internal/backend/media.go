@@ -11,6 +11,13 @@ type Sticker struct {
 	Lottie bool
 }
 
+// StickerSet is the stickers of a server.
+type StickerSet struct {
+	Guild    ID
+	Name     string
+	Stickers []Sticker
+}
+
 // GIF is one of the moving pictures a search for them finds. It is sent as
 // a message of its URL, which Discord shows as the picture.
 type GIF struct {

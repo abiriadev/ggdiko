@@ -51,6 +51,47 @@ func TestStickers(t *testing.T) {
 	h.shot("stickers", desktop)
 }
 
+// With Nitro the emoji and stickers of the other servers are offered
+// too, and animated emoji; without it they are not.
+func TestPremiumPickers(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.SetEmojis(fake.DemoLongGuild, backend.Emoji{ID: 801, Name: "hangul"})
+	h.s.SetEmojis(fake.DemoGuild, backend.Emoji{ID: 802, Name: "still"}, backend.Emoji{ID: 803, Name: "moving", Animated: true})
+	h.s.SetStickers(fake.DemoLongGuild, backend.Sticker{ID: 811, Name: "from afar", URL: "demo:ocean"})
+	names := func() string {
+		var out []string
+		for _, g := range h.m.emojiGroups(fake.DemoGuild) {
+			for _, e := range g.emojis {
+				out = append(out, g.name+"/"+e.Name)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	if got := names(); got != "This Server/still" {
+		t.Errorf("without Nitro: %q", got)
+	}
+	h.p.Tap("Stickers")
+	h.named("Sticker sunset")
+	if h.has("Sticker from afar") {
+		t.Error("a sticker of another server is offered without Nitro")
+	}
+	h.p.Key("Escape")
+
+	h.s.SetPremium(true)
+	if got := names(); !strings.HasPrefix(got, "This Server/still This Server/moving ") || !strings.HasSuffix(got, "/hangul") {
+		t.Errorf("with Nitro: %q", got)
+	}
+	h.p.Tap("Stickers")
+	h.named("Sticker from afar")
+	h.p.Tap("Sticker from afar")
+	h.wait("the sticker", func() bool { st := h.last().Stickers; return len(st) == 1 && st[0].Name == "from afar" })
+	h.p.Tap("Emoji")
+	h.named(":hangul:")
+	h.shot("picker-premium", desktop)
+	h.p.Tap(":hangul:")
+	h.wait("the emoji", func() bool { return strings.Contains(h.p.Read(h.m.Draft), "hangul") })
+}
+
 func TestStickerThatCannotBeDrawnIsNamed(t *testing.T) {
 	p := ggui.NewProbe(stickerView(backend.Sticker{Name: "torn page", URL: "demo:torn", Lottie: true}, stickerSize), desktop)
 	defer p.Close()

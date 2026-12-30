@@ -119,12 +119,28 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 		query := ggui.State("")
 		all := ggui.State(found[backend.Sticker]{note: "Loading..."}).WithEqual(never[found[backend.Sticker]])
 		over := ggui.State(backend.Sticker{})
+		// from is the server of each sticker that is not the shown one's.
+		from := ggui.State(map[backend.ID]string{}).WithEqual(never[map[backend.ID]string])
 		b.Watch(m.Guild, func(u ggui.UI, guild backend.ID) ggui.Cleanup {
 			s := m.session
 			if s == nil {
 				return nil
 			}
 			return u.Async(guild, s.Stickers, func(u ggui.UI, got []backend.Sticker, err error) {
+				// With Nitro the stickers of the other servers follow.
+				if err == nil && s.Premium() {
+					names := map[backend.ID]string{}
+					for _, set := range s.StickerSets() {
+						if set.Guild == guild {
+							continue
+						}
+						for _, st := range set.Stickers {
+							names[st.ID] = set.Name
+						}
+						got = append(got, set.Stickers...)
+					}
+					u.Set(from, names)
+				}
 				u.Set(all, foundOf(got, err, "This place has no stickers."))
 			})
 		})
@@ -146,7 +162,13 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 			if st.Name == "" {
 				return pickerInspector(lucide.Sticker.Icon().Size(24).Color(theme.MutedFg), "Pick a sticker", "")
 			}
-			return ggui.View(place, func(name string) ggui.Widget { return pickerInspector(stickerView(st, 28), st.Name, name) })
+			named := ggui.Combine(place, from, func(name string, others map[backend.ID]string) string {
+				if other := others[st.ID]; other != "" {
+					return other
+				}
+				return name
+			})
+			return ggui.View(named, func(name string) ggui.Widget { return pickerInspector(stickerView(st, 28), st.Name, name) })
 		})
 		return widget.Column(
 			pickerSearch(query, "Search stickers", "Find the perfect sticker"),

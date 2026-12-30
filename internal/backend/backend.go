@@ -876,6 +876,12 @@ type Session interface {
 	Emojis(guild ID) []Emoji
 	// Stickers are the stickers of a guild, none for Home.
 	Stickers(ctx context.Context, guild ID) ([]Sticker, error)
+	// Premium reports whether the account has Nitro, and so may use the
+	// emoji and stickers of one server in another, and animated emoji.
+	Premium() bool
+	// StickerSets are the stickers of every server the account is in that
+	// has some, as far as the session knows them without asking.
+	StickerSets() []StickerSet
 	// GIFs searches for GIFs, or with no query gives the popular ones.
 	GIFs(ctx context.Context, query string) ([]GIF, error)
 	// Members is a channel's member list as the session holds it now. It

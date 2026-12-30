@@ -34,6 +34,8 @@ type Session struct {
 	// tags are the server tags read from Discord's answers.
 	tags *tagBook
 	me   backend.User
+	// premium is whether the account has Nitro.
+	premium bool
 
 	mu    sync.Mutex
 	self  backend.Self
@@ -99,6 +101,7 @@ func Connect(ctx context.Context, token string) (backend.Session, error) {
 		return nil, err
 	}
 	s.me = s.user(*me, 0)
+	s.premium = me.Nitro != discord.NoUserNitro
 	return s, nil
 }
 

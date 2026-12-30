@@ -307,7 +307,11 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		if word, _ := lastWord(draft); !completes(word) || draft == r.Get(m.suggestOff) {
 			return nil
 		}
-		return suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels), m.CustomEmojis(r.Get(m.Guild)))
+		var custom []backend.Emoji
+		for _, g := range m.emojiGroups(r.Get(m.Guild)) {
+			custom = append(custom, g.emojis...)
+		}
+		return suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels), custom)
 	})
 	m.reset()
 	return m
@@ -319,6 +323,47 @@ func (m *Model) CustomEmojis(guild backend.ID) []backend.Emoji {
 		return nil
 	}
 	return m.session.Emojis(guild)
+}
+
+// emojiGroup is the custom emoji of one server, under the name the
+// picker shows them by.
+type emojiGroup struct {
+	name   string
+	emojis []backend.Emoji
+}
+
+// thisServer is what the picker calls the emoji of the shown server.
+const thisServer = "This Server"
+
+// emojiGroups are the custom emoji the account can use where a guild is
+// shown: that server's and, with Nitro, every other server's, and the
+// animated ones only with Nitro.
+func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
+	if m.session == nil {
+		return nil
+	}
+	premium := m.session.Premium()
+	var out []emojiGroup
+	add := func(name string, id backend.ID) {
+		var list []backend.Emoji
+		for _, e := range m.session.Emojis(id) {
+			if premium || !e.Animated {
+				list = append(list, e)
+			}
+		}
+		if len(list) > 0 {
+			out = append(out, emojiGroup{name, list})
+		}
+	}
+	add(thisServer, guild)
+	if premium {
+		for _, g := range m.session.Guilds() {
+			if g.ID != guild {
+				add(g.Name, g.ID)
+			}
+		}
+	}
+	return out
 }
 
 func (m *Model) reset() {

@@ -49,6 +49,8 @@ type picks struct {
 type pickerEmoji struct {
 	Emoji backend.Emoji
 	Label string
+	// From is the server a custom emoji is of, as the picker names it.
+	From string
 }
 
 // pickerRow is one row of the picker: the heading of a group, or some of
@@ -62,7 +64,7 @@ type pickerRow struct {
 // pickerRows lays groups of emoji out in rows: each group under its
 // heading, the custom emoji of the server first. With a query it is the
 // emoji whose names match, under no heading.
-func pickerRows(query string, custom []backend.Emoji) []pickerRow {
+func pickerRows(query string, custom []emojiGroup) []pickerRow {
 	var rows []pickerRow
 	group := func(name string, emojis []pickerEmoji) {
 		if len(emojis) == 0 {
@@ -79,21 +81,26 @@ func pickerRows(query string, custom []backend.Emoji) []pickerRow {
 		}
 	}
 	query = strings.ToLower(strings.Trim(strings.TrimSpace(query), ":"))
-	var own []pickerEmoji
-	for _, e := range custom {
-		if query == "" || strings.Contains(strings.ToLower(e.Name), query) {
-			own = append(own, pickerEmoji{Emoji: e, Label: ":" + e.Name + ":"})
+	var found []pickerEmoji
+	for _, g := range custom {
+		var own []pickerEmoji
+		for _, e := range g.emojis {
+			if query == "" || strings.Contains(strings.ToLower(e.Name), query) {
+				own = append(own, pickerEmoji{Emoji: e, Label: ":" + e.Name + ":", From: g.name})
+			}
 		}
+		if query == "" {
+			group(g.name, own)
+		}
+		found = append(found, own...)
 	}
 	if query != "" {
-		found := own
 		for _, e := range emoji.Search(query, pickerResults) {
 			found = append(found, pickerEmoji{Emoji: backend.Emoji{Name: e.Glyph}, Label: e.Name})
 		}
 		group("", found)
 		return rows
 	}
-	group("This Server", own)
 	for _, g := range emoji.Groups() {
 		list := make([]pickerEmoji, len(g.Emojis))
 		for i, e := range g.Emojis {
@@ -153,10 +160,13 @@ func groupIcon(name string) *icons.Widget {
 		return lucide.Heart.Icon()
 	case strings.Contains(name, "Flags"):
 		return lucide.Flag.Icon()
-	case name == "This Server":
+	case name == thisServer:
 		return lucide.Star.Icon()
+	case name == "Smileys & Emotion" || name == "":
+		return lucide.FaceSlightlySmiling.Icon()
 	}
-	return lucide.FaceSlightlySmiling.Icon()
+	// Another server's emoji.
+	return lucide.Server.Icon()
 }
 
 // emojiPicker is the tab emoji are chosen from: a search field over every
@@ -166,7 +176,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		query := ggui.State("")
 		rows := ggui.Derived(func(r ggui.Read) []pickerRow {
-			return pickerRows(r.Get(query), m.CustomEmojis(r.Get(m.Guild)))
+			return pickerRows(r.Get(query), m.emojiGroups(r.Get(m.Guild)))
 		})
 		none := ggui.Map(rows, func(rows []pickerRow) bool { return len(rows) == 0 })
 		over := ggui.State(pickerEmoji{})
@@ -215,8 +225,8 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 			if e.Label == "" {
 				return pickerInspector(lucide.FaceSlightlySmiling.Icon().Size(24).Color(theme.MutedFg), "Pick an emoji", "")
 			}
-			from := ""
-			if e.Emoji.ID.Valid() {
+			from := e.From
+			if from == thisServer {
 				from = "this server"
 			}
 			name := e.Label

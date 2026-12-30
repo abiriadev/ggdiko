@@ -18,6 +18,31 @@ func (s *Session) SetStickers(guild backend.ID, stickers ...backend.Sticker) {
 	s.stickers[guild] = stickers
 }
 
+// SetPremium gives the account Nitro, or takes it away.
+func (s *Session) SetPremium(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.premium = on
+}
+
+func (s *Session) Premium() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.premium
+}
+
+func (s *Session) StickerSets() []backend.StickerSet {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []backend.StickerSet
+	for _, g := range s.guilds {
+		if list := s.stickers[g.ID]; len(list) > 0 {
+			out = append(out, backend.StickerSet{Guild: g.ID, Name: g.Name, Stickers: slices.Clone(list)})
+		}
+	}
+	return out
+}
+
 func (s *Session) Stickers(ctx context.Context, guild backend.ID) ([]backend.Sticker, error) {
 	if err := s.wait(ctx); err != nil {
 		return nil, err

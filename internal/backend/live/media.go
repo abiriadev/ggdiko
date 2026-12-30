@@ -49,6 +49,29 @@ func (s *Session) Stickers(ctx context.Context, guild backend.ID) ([]backend.Sti
 	return out, nil
 }
 
+func (s *Session) Premium() bool { return s.premium }
+
+func (s *Session) StickerSets() []backend.StickerSet {
+	guilds, err := s.state.Cabinet.Guilds()
+	if err != nil {
+		return nil
+	}
+	var out []backend.StickerSet
+	for _, g := range guilds {
+		set := backend.StickerSet{Guild: backend.ID(g.ID), Name: g.Name}
+		for _, st := range g.Stickers {
+			// One is not available after the server lost its boosts.
+			if st.Available {
+				set.Stickers = append(set.Stickers, sticker(st.ID, st.Name, st.FormatType))
+			}
+		}
+		if len(set.Stickers) > 0 {
+			out = append(out, set)
+		}
+	}
+	return out
+}
+
 func (s *Session) GIFs(ctx context.Context, query string) ([]backend.GIF, error) {
 	params := url.Values{"locale": {"en-US"}, "media_format": {"gif"}}
 	path := "gifs/trending-gifs"

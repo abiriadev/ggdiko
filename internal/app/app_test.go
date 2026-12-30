@@ -972,7 +972,7 @@ func TestSystemMessages(t *testing.T) {
 }
 
 func TestPickerRows(t *testing.T) {
-	custom := []backend.Emoji{{ID: 77, Name: "partyparrot"}}
+	custom := []emojiGroup{{thisServer, []backend.Emoji{{ID: 77, Name: "partyparrot"}}}}
 	rows := pickerRows("", custom)
 	if rows[0].Heading != "This Server" || len(rows[1].Emojis) != 1 || rows[2].Heading != "Smileys & Emotion" {
 		t.Fatalf("first rows = %+v", rows[:3])

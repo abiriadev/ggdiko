@@ -49,6 +49,7 @@ type Session struct {
 	subs         map[int]func(backend.Event)
 	nextSub      int
 	nextID       backend.ID
+	premium      bool
 	now          func() time.Time
 	closed       bool
 	voices       voices
