@@ -177,8 +177,11 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 		if guide.WelcomeBy.ID.Valid() {
 			text = append(text, widget.Text(guide.WelcomeBy.Name).Size(14).Weight(ggui.WeightSemibold).Color(strongColor))
 		}
-		text = append(text, widget.Text(guide.Welcome).Size(16))
-		out = append(out, widget.Box(widget.Row(append(by, widget.Expanded(widget.Column(text...).Gap(2).Stretch()))...).Gap(12)).
+		// Discord writes the reader's name where the welcome asks for it.
+		var me backend.User
+		ggui.RunAction(func(u ggui.UI) { me = u.Peek(m.Me) })
+		text = append(text, widget.Text(strings.ReplaceAll(guide.Welcome, "[@username]", "@"+me.Name)).Size(16))
+		out = append(out, widget.Box(widget.Row(append(by, widget.Expanded(widget.Column(text...).Gap(2).Stretch()))...).Gap(12).Align(widget.AlignStart)).
 			Pad(16).Radius(8).Fill(theme.Card).Border(1, theme.Border))
 	}
 	if len(guide.Actions) > 0 {
