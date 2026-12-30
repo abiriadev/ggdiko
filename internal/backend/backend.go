@@ -40,6 +40,11 @@ type User struct {
 	Username  string
 	AvatarURL string
 	Bot       bool
+	// Color is the color of the name in the server it is shown in, as
+	// 0xRRGGBB, or 0 for none. RoleIcon is the picture of the highest
+	// role there that has one: an address, or an emoji, or "".
+	Color    uint32
+	RoleIcon string
 }
 
 // Status is whether an account is around.

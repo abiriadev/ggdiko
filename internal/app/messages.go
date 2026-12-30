@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
@@ -292,7 +293,8 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			parts = append(parts, widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8)), 3, 0, 0, 0))
 		}
 		parts = append(parts,
-			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
+			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap()),
+			roleIcon(msg.Author),
 			authorTag(msg.Author),
 			opTag(shape),
 			widget.Expanded(body),
@@ -306,7 +308,8 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else if shape.head {
 		header := widget.Row(
 			// A long name gives way to the time after it.
-			widget.Flexible(opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(m.shape.FontSize).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis())),
+			widget.Flexible(opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(m.shape.FontSize).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis())),
+			roleIcon(msg.Author),
 			authorTag(msg.Author),
 			opTag(shape),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
@@ -375,6 +378,28 @@ func authorTag(u backend.User) ggui.Widget {
 	return widget.Box(
 		widget.Text("APP").Size(11).Weight(ggui.WeightSemibold).Color(badgeText).NoWrap(),
 	).Pad(1, 5).Radius(4).Fill(blurple)
+}
+
+// nameInk is the color of an author's name: that of their highest role
+// with one, as Discord has it.
+func nameInk(u backend.User) color.Color {
+	if u.Color == 0 {
+		return strongColor
+	}
+	return color.RGBA{uint8(u.Color >> 16), uint8(u.Color >> 8), uint8(u.Color), 0xff}
+}
+
+// roleIcon is the picture of an author's highest role that has one.
+func roleIcon(u backend.User) ggui.Widget {
+	const size = 16
+	switch {
+	case u.RoleIcon == "":
+		return ggui.Empty()
+	case strings.HasPrefix(u.RoleIcon, "https://"):
+		return widget.AsyncImage(u.RoleIcon).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).
+			Placeholder(widget.EmptyBox().Size(size, size)).Alt("role icon")
+	}
+	return widget.Text(u.RoleIcon).Size(14).NoWrap()
 }
 
 // opTag marks the one who wrote the post, as Discord does.

@@ -156,7 +156,7 @@ func (s *Session) handle(ev any) {
 		}
 		msg := s.message(ev.Message)
 		if ev.Member != nil {
-			msg.Author = asMember(msg.Author, ev.GuildID, ev.Member.Nick, ev.Member.Avatar)
+			msg.Author = s.dressed(asMember(msg.Author, ev.GuildID, ev.Member.Nick, ev.Member.Avatar), ev.GuildID, ev.Member.RoleIDs)
 		}
 		s.emit(backend.MessageCreated{Message: msg, GuildID: idOf(ev.GuildID), Notify: s.notifies(&ev.Message)})
 	case *gateway.InteractionSuccessEvent, *gateway.InteractionFailureEvent, *gateway.InteractionModalCreateEvent, *completionsEvent:
@@ -711,6 +711,33 @@ func listID(overwrites []discord.Overwrite) string {
 	return strconv.FormatUint(uint64(murmur3.StringSum32(strings.Join(parts, ","))), 10)
 }
 
+// dressed gives an account what its roles in a guild give it: the color of
+// its name and the picture beside it.
+func (s *Session) dressed(who backend.User, guild discord.GuildID, held []discord.RoleID) backend.User {
+	roles, err := s.state.Cabinet.Roles(guild)
+	if err != nil || len(held) == 0 {
+		return who
+	}
+	who.Color = nameColor(roles, held)
+	var best *discord.Role
+	for i, r := range roles {
+		if (r.Icon == "" && r.UnicodeEmoji == "") || !slices.Contains(held, r.ID) {
+			continue
+		}
+		if best == nil || r.Position > best.Position {
+			best = &roles[i]
+		}
+	}
+	switch {
+	case best == nil:
+	case best.Icon != "":
+		who.RoleIcon = sized(best.IconURL(), 32)
+	default:
+		who.RoleIcon = best.UnicodeEmoji
+	}
+	return who
+}
+
 // nameColor is the color a member's name takes: that of the highest of
 // their roles that has one, as 0xRRGGBB, or 0.
 func nameColor(roles []discord.Role, held []discord.RoleID) uint32 {
@@ -1044,7 +1071,7 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 	}
 	if guild.IsValid() {
 		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {
-			out = asMember(out, guild, m.Nick, m.Avatar)
+			out = s.dressed(asMember(out, guild, m.Nick, m.Avatar), guild, m.RoleIDs)
 		}
 	}
 	return out
