@@ -28,7 +28,7 @@ var serverTemplates = []struct {
 }
 
 // CreateGuild makes a server and shows it once Discord has it.
-func (m *Model) CreateGuild(_ ggui.UI, name string, template backend.GuildTemplate, done func(ggui.UI, error)) {
+func (m *Model) CreateGuild(_ ggui.UI, name string, template backend.GuildTemplate, icon []byte, done func(ggui.UI, error)) {
 	s := m.session
 	if s == nil {
 		return
@@ -37,7 +37,13 @@ func (m *Model) CreateGuild(_ ggui.UI, name string, template backend.GuildTempla
 		u.Async(struct{}{}, func(ctx context.Context, _ struct{}) (backend.ID, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			return s.CreateGuild(ctx, name, template)
+			id, err := s.CreateGuild(ctx, name, template)
+			if err == nil && len(icon) > 0 {
+				// The server stands without its icon too: that it was not
+				// taken is no reason to say the server was not made.
+				_ = s.SetGuildIcon(ctx, id, icon)
+			}
+			return id, err
 		}, func(u ggui.UI, id backend.ID, err error) {
 			if m.session != s {
 				return
@@ -82,10 +88,28 @@ func (m *Model) newServerDialog(u ggui.UI) {
 		}
 		return widget.Column(rows...).Gap(8).Stretch()
 	}
+	// The icon, if one was chosen: Discord's dashed circle to upload one.
+	icon := ggui.State([]byte(nil)).WithEqual(func(a, b []byte) bool { return false })
+	upload := ggui.View(icon, func(data []byte) ggui.Widget {
+		var inside ggui.Widget = widget.Column(
+			lucide.Camera.Icon().Size(22).Color(theme.MutedFg),
+			widget.Text("UPLOAD").Size(11).Weight(ggui.WeightBold).Color(theme.MutedFg),
+		).Gap(2).Align(widget.AlignCenter)
+		name := "Upload a server icon"
+		if len(data) > 0 {
+			inside, name = widget.Column(
+				lucide.CircleCheck.Icon().Size(22).Color(rgb(0x23a55a)),
+				widget.Text("CHANGE").Size(11).Weight(ggui.WeightBold).Color(theme.MutedFg),
+			).Gap(2).Align(widget.AlignCenter), "Change the server icon"
+		}
+		return widget.Center(ui.ButtonWith(widget.Box(widget.Center(inside)).Size(80, 80).Radius(40).Border(2, theme.Border), func(u ggui.UI) {
+			m.choosePicture(u, "Choose an icon", iconPicture, func(u ggui.UI, _ string, picture []byte) { u.Set(icon, picture) })
+		}).Ghost().Pad(0).Radius(40).Name(name))
+	})
 	create := func(u ggui.UI) {
 		u.Set(busy, true)
 		u.Set(failed, "")
-		m.CreateGuild(u, strings.TrimSpace(u.Peek(name)), u.Peek(template), func(u ggui.UI, err error) {
+		m.CreateGuild(u, strings.TrimSpace(u.Peek(name)), u.Peek(template), u.Peek(icon), func(u ggui.UI, err error) {
 			u.Set(busy, false)
 			if err != nil {
 				u.Set(failed, "The server was not created: "+err.Error())
@@ -100,7 +124,8 @@ func (m *Model) newServerDialog(u ggui.UI) {
 	})
 	customize := func() ggui.Widget {
 		return widget.Column(
-			widget.Text("Give your new server a personality with a name. You can always change it, and give it an icon, later.").Size(14).Color(theme.MutedFg),
+			widget.Text("Give your new server a personality with a name and an icon. You can always change it later.").Size(14).Color(theme.MutedFg),
+			upload,
 			widget.Text("Server Name").Size(14).Weight(ggui.WeightMedium),
 			widget.Box(widget.TextInput(name).Name("Server Name").Style(ggui.TextStyle{Size: 16})).
 				MinHeight(40).Pad(8, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
