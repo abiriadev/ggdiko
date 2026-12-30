@@ -1,0 +1,76 @@
+package live
+
+import (
+	"context"
+	"net/url"
+	"slices"
+	"strconv"
+
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// discoverable is a server as Discover answers with it.
+type discoverable struct {
+	ID          discord.GuildID `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Icon        string          `json:"icon"`
+	Banner      string          `json:"banner"`
+	Splash      string          `json:"splash"`
+	Discovery   string          `json:"discovery_splash"`
+	Features    []string        `json:"features"`
+	Online      int             `json:"approximate_presence_count"`
+	Members     int             `json:"approximate_member_count"`
+}
+
+const cdn = "https://cdn.discordapp.com/"
+
+func (d discoverable) discovered() backend.Discovered {
+	id := strconv.FormatUint(uint64(d.ID), 10)
+	out := backend.Discovered{
+		ID: backend.ID(d.ID), Name: d.Name, Description: d.Description, Online: d.Online, Members: d.Members,
+		Verified: slices.Contains(d.Features, "VERIFIED"), Partnered: slices.Contains(d.Features, "PARTNERED"),
+	}
+	if d.Icon != "" {
+		out.IconURL = cdn + "icons/" + id + "/" + d.Icon + ".png?size=128"
+	}
+	// The picture Discord shows over a server's card.
+	switch {
+	case d.Discovery != "":
+		out.BannerURL = cdn + "discovery-splashes/" + id + "/" + d.Discovery + ".jpg?size=600"
+	case d.Splash != "":
+		out.BannerURL = cdn + "splashes/" + id + "/" + d.Splash + ".jpg?size=600"
+	case d.Banner != "":
+		out.BannerURL = cdn + "banners/" + id + "/" + d.Banner + ".png?size=600"
+	}
+	return out
+}
+
+func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]backend.Discovered, int, error) {
+	args := url.Values{"offset": {strconv.Itoa(q.Offset)}, "limit": {strconv.Itoa(backend.DiscoverPage)}}
+	path := api.Endpoint + "discoverable-guilds"
+	if q.Search != "" {
+		path += "/search"
+		args.Set("query", q.Search)
+		args.Set("with_counts", "true")
+	} else if q.Category != backend.DiscoverHome {
+		args.Set("categories", strconv.Itoa(int(q.Category)))
+	}
+	var ans struct {
+		Guilds []discoverable `json:"guilds"`
+		Total  int            `json:"total"`
+		// A search counts under another name.
+		Found int `json:"total_count"`
+	}
+	if err := s.state.Client.WithContext(ctx).RequestJSON(&ans, "GET", path+"?"+args.Encode()); err != nil {
+		return nil, 0, err
+	}
+	out := make([]backend.Discovered, len(ans.Guilds))
+	for i, g := range ans.Guilds {
+		out[i] = g.discovered()
+	}
+	return out, max(ans.Total, ans.Found), nil
+}

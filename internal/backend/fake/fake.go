@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -32,6 +33,7 @@ type Session struct {
 	contacts     []backend.Contact
 	saved        []backend.Saved
 	scheduled    []backend.Scheduled
+	discover     map[backend.DiscoverCategory][]backend.Discovered
 	onboarding   map[backend.ID]backend.Onboarding // by guild
 	guides       map[backend.ID]backend.Guide      // by guild
 	profiles     map[backend.ID]backend.Profile
@@ -947,4 +949,43 @@ func (s *Session) CreateGuild(ctx context.Context, name string, template backend
 	}
 	s.AddGuild(backend.Guild{ID: guild, Name: name, Owned: true, May: backend.MayAll}, channels...)
 	return guild, nil
+}
+
+// SetDiscover gives Discover the servers of a category.
+func (s *Session) SetDiscover(c backend.DiscoverCategory, list ...backend.Discovered) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.discover == nil {
+		s.discover = map[backend.DiscoverCategory][]backend.Discovered{}
+	}
+	s.discover[c] = list
+}
+
+func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]backend.Discovered, int, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return nil, 0, s.SendErr
+	}
+	var all []backend.Discovered
+	if q.Search == "" {
+		all = s.discover[q.Category]
+	} else {
+		// A search looks through every category, and lists a server once.
+		seen := map[backend.ID]bool{}
+		for _, c := range slices.Sorted(maps.Keys(s.discover)) {
+			for _, d := range s.discover[c] {
+				text := strings.ToLower(d.Name + " " + d.Description)
+				if !seen[d.ID] && strings.Contains(text, strings.ToLower(q.Search)) {
+					seen[d.ID] = true
+					all = append(all, d)
+				}
+			}
+		}
+	}
+	from := min(q.Offset, len(all))
+	return slices.Clone(all[from:min(from+backend.DiscoverPage, len(all))]), len(all), nil
 }

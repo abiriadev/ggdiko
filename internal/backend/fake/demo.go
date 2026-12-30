@@ -53,6 +53,18 @@ func Demo(at time.Time) *Session {
 		},
 		Chosen: []backend.ID{7101},
 	})
+	kettle := backend.Discovered{ID: 9101, Name: "Kettle Works", Description: "Everything about tea: leaves, pots and the right temperature. Beginners welcome.",
+		BannerURL: "demo:forest", IconURL: "demo:sunset", Online: 12840, Members: 98211, Verified: true}
+	gophers := backend.Discovered{ID: 9102, Name: "Gopher Burrow", Description: "A friendly place to learn and write Go together.",
+		BannerURL: "demo:ocean", Online: 4310, Members: 51200, Partnered: true}
+	tunes := backend.Discovered{ID: 9103, Name: "Slow Tunes", Description: "Records for a rainy afternoon, shared daily.",
+		BannerURL: "demo:sunset", IconURL: "demo:ocean", Online: 902, Members: 12044}
+	boards := backend.Discovered{ID: 9104, Name: "Board Game Shelf", Description: "Find a table, teach a game, argue about rules.",
+		Online: 2210, Members: 30417}
+	s.SetDiscover(backend.DiscoverHome, kettle, gophers, tunes, boards)
+	s.SetDiscover(backend.DiscoverGaming, boards)
+	s.SetDiscover(backend.DiscoverMusic, tunes)
+	s.SetDiscover(backend.DiscoverScience, gophers)
 	s.SetGuide(DemoGuild, backend.Guide{
 		Welcome: "Welcome to the lodge. Put the kettle on and say hello.", WelcomeBy: DemoFriend,
 		Actions: []backend.GuideAction{

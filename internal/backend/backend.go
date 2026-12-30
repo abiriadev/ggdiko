@@ -756,6 +756,9 @@ type Session interface {
 	Saved(ctx context.Context) ([]Saved, error)
 	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
 	Unsave(ctx context.Context, channel, message ID) error
+	// Discover lists the servers open to all that fit a query, and says
+	// how many there are in all.
+	Discover(ctx context.Context, q DiscoverQuery) ([]Discovered, int, error)
 	// CreateGuild makes a server of the account's own from one of
 	// Discord's templates, and answers with its ID. It arrives as a
 	// GuildsChanged.
