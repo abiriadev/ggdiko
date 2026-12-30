@@ -293,7 +293,16 @@ func TestMediaViewer(t *testing.T) {
 	h.p.Tap("More")
 	h.see("Copy Media Link")
 	h.shot("viewer-more", desktop)
-	h.p.Key("escape")
+	// The picture itself is copied as a PNG.
+	copied := make(chan []byte, 1)
+	old := copyImage
+	copyImage = func(_ context.Context, data []byte) error { copied <- data; return nil }
+	defer func() { copyImage = old }()
+	h.p.Tap("Copy Image")
+	h.wait("the picture to be copied", func() bool { return len(copied) == 1 })
+	if data := <-copied; !bytes.HasPrefix(data, []byte("\x89PNG")) {
+		t.Errorf("copied %d bytes that are not a PNG", len(data))
+	}
 	h.p.Tap("Close")
 	h.wait("the viewer to close", func() bool { return !h.has("Zoom In") })
 	// A tap beside the picture closes it too.

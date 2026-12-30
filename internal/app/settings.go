@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/ironpark/ggui"
@@ -21,6 +22,12 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers),
 			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound),
 		}
+		for id, on := range r.Get(m.HideMuted) {
+			if on {
+				p.HideMuted = append(p.HideMuted, uint64(id))
+			}
+		}
+		slices.Sort(p.HideMuted)
 		p.setShape(r.Get(m.Shape))
 		return p
 	}).WithEqual(Prefs.equal)
@@ -35,6 +42,11 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.ShowMembers, !p.HideMembers)
 	u.Set(m.Notify, !p.NoNotifications)
 	u.Set(m.NotifySound, !p.QuietNotifications)
+	hidden := map[backend.ID]bool{}
+	for _, id := range p.HideMuted {
+		hidden[backend.ID(id)] = true
+	}
+	u.Set(m.HideMuted, hidden)
 }
 
 // SetStatus changes how the account shows to others.

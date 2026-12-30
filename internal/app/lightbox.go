@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
 	"image/color"
 	"image/png"
 	"io"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"strings"
 	"time"
@@ -92,10 +94,59 @@ func mediaView(m *Model, msg backend.Message, p backend.Picture, name, link stri
 // mediaEntries are what a menu offers for a picture.
 func mediaEntries(m *Model, it media) []ui.MenuEntry {
 	return []ui.MenuEntry{
+		ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(16)),
 		ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(16)),
 		ui.MenuItem("Copy Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(16)),
 		ui.MenuItem("Open Link", func(ggui.UI) { _ = platform.OpenURL(it.link) }).Leading(lucide.ExternalLink.Icon().Size(16)),
 	}
+}
+
+// imageCopiers are the programs that put a picture on the clipboard, each
+// with the picture's PNG on its input: ggui's clipboard holds text only.
+var imageCopiers = [][]string{
+	{"wl-copy", "--type", "image/png"},
+	{"xclip", "-selection", "clipboard", "-t", "image/png"},
+}
+
+// copyImage puts a PNG on the clipboard. It is a variable for the tests.
+var copyImage = func(ctx context.Context, data []byte) error {
+	for _, c := range imageCopiers {
+		path, err := exec.LookPath(c[0])
+		if err != nil {
+			continue
+		}
+		cmd := exec.CommandContext(ctx, path, c[1:]...)
+		cmd.Stdin = bytes.NewReader(data)
+		return cmd.Run()
+	}
+	return errors.New("no program to copy pictures with was found (wl-copy or xclip)")
+}
+
+// copyMedia puts a picture on the clipboard, as a PNG.
+func (m *Model) copyMedia(u ggui.UI, it media) {
+	m.port.Post(func(u ggui.UI) {
+		u.Async(it, func(ctx context.Context, it media) (struct{}, error) {
+			ctx, cancel := context.WithTimeout(ctx, time.Minute)
+			defer cancel()
+			data, err := mediaBytes(ctx, it.link)
+			if err != nil {
+				return struct{}{}, err
+			}
+			// Whatever it was sent as, it is copied as a PNG, which every
+			// program that takes a picture takes.
+			if img, _, err := image.Decode(bytes.NewReader(data)); err == nil {
+				var buf bytes.Buffer
+				if err := png.Encode(&buf, img); err == nil {
+					data = buf.Bytes()
+				}
+			}
+			return struct{}{}, copyImage(ctx, data)
+		}, func(u ggui.UI, _ struct{}, err error) {
+			if err != nil {
+				u.Set(m.SendErr, "The image was not copied: "+err.Error())
+			}
+		})
+	})
 }
 
 // saveMedia asks where to keep a picture and writes it there.
@@ -233,6 +284,7 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 			zoomName, zoomIcon = "Zoom Out", lucide.ZoomOut.Icon()
 		}
 		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(18).Color(viewerInk),
+			ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(16)),
 			ui.MenuItem("Copy Media Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(16)),
 			ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(16)),
 		).Name("More")
@@ -301,11 +353,13 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 		Build: func(func()) ggui.Widget {
 			// A tap beside the picture closes the viewer.
 			back := widget.Pointer(widget.EmptyBox()).OnTap(shut)
-			return widget.Measured(widget.Stack(back).Expand().Over(zoomed).Over(widget.Column(
+			// The arrow keys step through the pictures, as in Discord.
+			return widget.Shortcut(widget.Measured(widget.Stack(back).Expand().Over(zoomed).Over(widget.Column(
 				widget.Padding(bar, viewerPadY, viewerPadX, viewerGap, viewerPadX),
 				widget.Expanded(widget.Padding(stage, 0, viewerPadX)),
 				widget.EmptyBox().Height(viewerPadY+viewerBar+viewerGap),
-			).Stretch()), room)
+			).Stretch()), room), ggui.MustChord("left"), func() { ggui.RunAction(step(-1)) }).
+				Add(ggui.MustChord("right"), func() { ggui.RunAction(step(1)) })
 		},
 	}))
 }
