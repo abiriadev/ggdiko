@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
@@ -137,7 +138,7 @@ func (s *Session) CreateGuild(ctx context.Context, name string, template backend
 	var made struct {
 		ID discord.GuildID `json:"id"`
 	}
-	if err := s.state.Client.WithContext(ctx).RequestJSON(&made, "POST", api.EndpointGuilds, httputil.WithJSONBody(body)); err != nil {
+	if err := s.state.Client.WithContext(ctx).RequestJSON(&made, "POST", strings.TrimSuffix(api.EndpointGuilds, "/"), httputil.WithJSONBody(body)); err != nil {
 		return 0, err
 	}
 	return backend.ID(made.ID), nil
