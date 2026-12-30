@@ -1539,3 +1539,35 @@ func TestCreateServer(t *testing.T) {
 	})
 	h.wait("the dialog to close", func() bool { return !h.has("Create server") })
 }
+
+func TestDiscover(t *testing.T) {
+	h := ready(t, desktop)
+	was := h.p.Read(h.m.Guild)
+	h.p.Tap("Discover")
+	h.see("FIND YOUR COMMUNITY ON DISCORD")
+	h.see("Featured Servers")
+	h.named("Server Kettle Works")
+	h.see("12,840 Online")
+	h.shot("discover", desktop)
+	// A kind of servers.
+	h.p.Tap("Discover Music")
+	h.wait("the music servers", func() bool { return h.has("Server Slow Tunes") && !h.has("Server Kettle Works") })
+	// A search looks through all of them.
+	h.p.Tap("Search servers")
+	h.p.Text("go")
+	h.p.Key("enter")
+	h.wait("what was found", func() bool { return h.has("Server Gopher Burrow") && !h.has("Server Slow Tunes") })
+	h.see("Search results for \"go\"")
+	h.shot("discover-search", desktop)
+	h.p.Tap("Server Gopher Burrow")
+	h.see("51,200 Members")
+	h.named("Copy Server ID")
+	h.p.Key("escape")
+	h.p.Tap("Back to Discover")
+	h.named("Server Kettle Works")
+	// The server shown before comes back when it is picked again.
+	h.p.Tap("Maple Lodge")
+	h.wait("the server to come back", func() bool {
+		return h.p.Read(h.m.Page) == PageChat && h.p.Read(h.m.Guild) == was && h.p.Read(h.m.Channel).Valid()
+	})
+}

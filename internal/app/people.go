@@ -28,6 +28,8 @@ const (
 	PageFriends
 	PageGuide
 	PageRoles
+	// PageDiscover is Discord's Discover, which belongs to no server.
+	PageDiscover
 )
 
 // do runs work of the session's away from the UI and then calls after,

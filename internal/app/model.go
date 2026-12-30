@@ -611,7 +611,8 @@ func (m *Model) refreshGuilds(u ggui.UI) {
 // SelectGuild shows a guild and the channel last shown in it. backend.Home
 // shows the direct messages.
 func (m *Model) SelectGuild(u ggui.UI, id backend.ID) {
-	if m.session == nil || u.Peek(m.Guild) == id {
+	// The one last shown comes back from Discover.
+	if m.session == nil || u.Peek(m.Guild) == id && u.Peek(m.Page) != PageDiscover {
 		return
 	}
 	m.showGuild(u, id)

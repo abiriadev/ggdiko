@@ -153,7 +153,7 @@ func guildRail(m *Model) ggui.Widget {
 			})
 		},
 	).Gap(8)
-	homeSelected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == backend.Home })
+	homeSelected := m.guildShown(backend.Home)
 	homeButton := ui.Tooltip(
 		ui.ButtonWith(
 			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(22))).Size(guildIconSize, guildIconSize),
@@ -182,14 +182,26 @@ func guildRail(m *Model) ggui.Widget {
 		)
 	}
 	add := action("Add a Server", lucide.Plus, func(ggui.UI) { m.port.Post(m.newServerDialog) })
+	discovering := ggui.Map(m.Page, func(p Page) bool { return p == PageDiscover })
+	discover := widget.Row(
+		widget.Box(railPill(discovering, ggui.Const(false))).Width(m.shape.pad()),
+		ui.Tooltip(ui.ButtonWith(
+			widget.Box(widget.Center(lucide.Compass.Icon().Size(20))).Size(guildIconSize, guildIconSize), m.OpenDiscover,
+		).BindVariant(ggui.Map(discovering, func(on bool) *ui.ButtonVariant {
+			if on {
+				return ui.ButtonPrimary
+			}
+			return ui.ButtonSecondary
+		})).Pad(0).Radius(guildIconRadius).Name("Discover").BindSelected(discovering), "Discover").Side(widget.PopupRight),
+	)
 	return widget.Box(
-		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds, add).Gap(8), 8, 0)),
+		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds, add, discover).Gap(8), 8, 0)),
 	).Width(m.shape.railWidth())
 }
 
 // guildEntry is a server's icon, with its marks and its menu.
 func guildEntry(m *Model, g backend.Guild) ggui.Widget {
-	selected := ggui.Map(m.Guild, func(cur backend.ID) bool { return cur == g.ID })
+	selected := m.guildShown(g.ID)
 	icon := picture(g.IconURL, g.Name, guildIconSize, guildIconRadius)
 	if g.IconURL == "" {
 		// A server with no icon is its initials, on Discord's own color

@@ -150,7 +150,7 @@ func channelPane(m *Model) ggui.Widget {
 		})
 	})
 
-	return widget.Row(
+	pane := widget.Row(
 		ui.Divider().Vertical(),
 		widget.Expanded(widget.Column(
 			ggui.If(atHome, func() ggui.Widget { return find }).Else(func() ggui.Widget { return header }),
@@ -158,6 +158,9 @@ func channelPane(m *Model) ggui.Widget {
 			widget.Expanded(list),
 		).Stretch()),
 	).Stretch()
+	// Discover belongs to no server, and has a column of its own.
+	discovering := ggui.Map(m.Page, func(p Page) bool { return p == PageDiscover })
+	return ggui.If(discovering, discoverColumn).Else(func() ggui.Widget { return pane })
 }
 
 // friendsKey is the friends page among the channels of the direct messages.

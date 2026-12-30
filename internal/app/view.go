@@ -186,6 +186,8 @@ func chatPane(m *Model) ggui.Widget {
 			return guidePage(m)
 		case PageRoles:
 			return channelsAndRolesPage(m)
+		case PageDiscover:
+			return discoverPage(m)
 		}
 		return channelPage(m)
 	})
