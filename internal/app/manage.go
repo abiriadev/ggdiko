@@ -137,23 +137,6 @@ func categoryMenu(m *Model, c backend.Channel) ggui.Widget {
 	return menu
 }
 
-// editChannelButton changes the shown channel, where the account may.
-func editChannelButton(m *Model) ggui.Widget {
-	cur := ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
-		if !c.CanManage {
-			return backend.Channel{}
-		}
-		return backend.Channel{ID: c.ID, GuildID: c.GuildID, Name: c.Name, Kind: c.Kind, CanManage: true, CanPermit: c.CanPermit}
-	})
-	return ggui.View(cur, func(c backend.Channel) ggui.Widget {
-		if !c.ID.Valid() {
-			return ggui.Empty()
-		}
-		return ui.Tooltip(ui.ButtonWith(lucide.Settings2.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { m.editChannelDialog(u, c) }).
-			Ghost().Size(ui.ButtonIconSmall).Name("Edit Channel"), "Edit Channel")
-	})
-}
-
 // newKinds are the kinds of channel offered for a new one. The others need
 // the server to be a community.
 var newKinds = []backend.Choice{

@@ -76,7 +76,7 @@ func TestCreateCategory(t *testing.T) {
 
 func TestEditChannel(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("Edit Channel")
+	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, u.Peek(h.m.Current)) })
 	h.named("Topic")
 	h.shot("manage-edit-channel", desktop)
 	h.typed("Name", "lobby")
@@ -97,7 +97,7 @@ func TestEditChannel(t *testing.T) {
 	h.gone("Topic")
 
 	// Deleting asks first, and closes what showed the channel.
-	h.p.Tap("Edit Channel")
+	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, u.Peek(h.m.Current)) })
 	h.p.Tap("Delete Channel")
 	h.see("Its messages go with it. This cannot be undone.")
 	h.shot("manage-delete-channel", desktop)
@@ -127,7 +127,7 @@ func TestEditCategory(t *testing.T) {
 
 func TestChannelPermissions(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("Edit Channel")
+	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, u.Peek(h.m.Current)) })
 	h.p.Tap("Permissions")
 	h.named("Who")
 	h.shot("manage-permissions", desktop)

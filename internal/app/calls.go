@@ -366,7 +366,7 @@ func voiceStage(m *Model) ggui.Widget {
 		width, height := tileSize(len(talkers))
 		if !in {
 			// From outside they are small, over the way in.
-			width, height = tileWidth, tileHeight
+			width, height = 176, 99
 		}
 		if len(screens) > 0 {
 			width, height = tileWidth/2, tileHeight/2+16

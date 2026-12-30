@@ -27,7 +27,7 @@ const (
 // and where the account was mentioned, wherever it is.
 func inboxButton(m *Model) ggui.Widget {
 	open := ggui.State(false)
-	popover := ui.PopoverWith(lucide.Inbox.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
+	popover := ui.PopoverWith(lucide.Inbox.Icon().Size(18).Color(subtleColor), ggui.If(open, func() ggui.Widget {
 		return inboxPanel(m, func(u ggui.UI, guild, channel, message backend.ID) {
 			u.Set(open, false)
 			// On the client's own port: the panel is gone by then.

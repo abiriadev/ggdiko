@@ -13,6 +13,7 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
@@ -25,6 +26,7 @@ import (
 const (
 	channelsWidth = 268
 	headerHeight  = 48
+	titleHeight   = 32
 	guildIconSize = 40
 	// guildIconRadius rounds a server's icon.
 	guildIconRadius = 12
@@ -95,12 +97,59 @@ func clientView(m *Model) ggui.Widget {
 			widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
 			accountPanel(m),
 		).Stretch()).Width(s.railWidth() + channelsWidth).Fill(theme.Sidebar)
-		return withShortcuts(m, widget.Row(
-			side,
-			ui.Divider().Vertical(),
-			widget.Expanded(chatPane(m)),
+		return withShortcuts(m, widget.Column(
+			titleBar(m),
+			widget.Expanded(widget.Row(
+				side,
+				ui.Divider().Vertical(),
+				widget.Expanded(chatPane(m)),
+			).Stretch()),
 		).Stretch())
 	})
+}
+
+// titleBar is the strip across the top of the client, as Discord has it:
+// what is shown in the middle, and at its end the inbox and the way to
+// help.
+func titleBar(m *Model) ggui.Widget {
+	type place struct {
+		name, icon string
+		home       bool
+	}
+	at := ggui.Derived(func(r ggui.Read) place {
+		if r.Get(m.Page) == PageDiscover {
+			return place{name: "Discover"}
+		}
+		id := r.Get(m.Guild)
+		for _, g := range r.Get(m.Guilds) {
+			if g.ID == id {
+				return place{name: g.Name, icon: g.IconURL}
+			}
+		}
+		if r.Get(m.Page) == PageFriends {
+			return place{name: "Friends", home: true}
+		}
+		return place{name: "Direct Messages", home: true}
+	})
+	middle := ggui.View(at, func(p place) ggui.Widget {
+		var mark ggui.Widget
+		switch {
+		case p.home:
+			mark = lucide.MessageCircle.Icon().Size(14).Color(subtleColor)
+		case p.name == "Discover":
+			mark = lucide.Compass.Icon().Size(14).Color(subtleColor)
+		default:
+			mark = picture(p.icon, p.name, 16, 4)
+		}
+		return widget.Row(mark, widget.Text(p.name).Size(13).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()).
+			Gap(8).Align(widget.AlignCenter)
+	})
+	help := ui.Tooltip(ui.ButtonWith(lucide.CircleQuestionMark.Icon().Size(18).Color(subtleColor), func(ggui.UI) {
+		_ = platform.OpenURL("https://support.discord.com")
+	}).Ghost().Size(ui.ButtonIconSmall).Name("Help"), "Help")
+	return widget.Box(widget.Stack(widget.Center(middle)).
+		Over(widget.Align(widget.Row(inboxButton(m), help).Gap(4).Align(widget.AlignCenter)).Right(), ggui.EdgeInsets{Right: 8})).
+		Height(titleHeight).Fill(theme.Sidebar)
 }
 
 // railPill is the mark beside a rail entry: tall for the shown one, a dot
@@ -267,7 +316,6 @@ func channelPage(m *Model) ggui.Widget {
 		callButton(m),
 		threadsButton(m),
 		muteButton(m),
-		editChannelButton(m),
 		ggui.View(forum, func(f backend.Channel) ggui.Widget {
 			if f.ID.Valid() {
 				return ggui.Empty()
@@ -280,7 +328,6 @@ func channelPage(m *Model) ggui.Widget {
 			"Members",
 		),
 		searchField(m),
-		inboxButton(m),
 	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 12, 0, 16)
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
