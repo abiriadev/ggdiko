@@ -109,6 +109,24 @@ func (s *Session) OpenDM(ctx context.Context, user backend.ID) (backend.ID, erro
 	return backend.ID(ch.ID), nil
 }
 
+func (s *Session) OpenGroup(ctx context.Context, users []backend.ID) (backend.ID, error) {
+	recipients := make([]string, len(users))
+	for i, u := range users {
+		recipients[i] = u.String()
+	}
+	var ch discord.Channel
+	err := s.state.Client.WithContext(ctx).RequestJSON(&ch, "POST", api.EndpointMe+"/channels",
+		httputil.WithJSONBody(map[string]any{"recipients": recipients}), from(`{}`))
+	if err != nil {
+		return 0, err
+	}
+	if err := s.state.Cabinet.ChannelSet(&ch, false); err != nil {
+		return 0, err
+	}
+	s.emit(backend.GuildsChanged{})
+	return backend.ID(ch.ID), nil
+}
+
 func (s *Session) SetNote(ctx context.Context, user backend.ID, note string) error {
 	return s.state.Client.WithContext(ctx).SetNote(discord.UserID(user), note)
 }

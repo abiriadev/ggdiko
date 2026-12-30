@@ -696,6 +696,8 @@ type Session interface {
 	// OpenDM is the direct message channel with another account, made if
 	// there is none.
 	OpenDM(ctx context.Context, user ID) (ID, error)
+	// OpenGroup makes a group direct message with several accounts.
+	OpenGroup(ctx context.Context, users []ID) (ID, error)
 	// Emojis are the custom emoji of a guild, none for Home.
 	Emojis(guild ID) []Emoji
 	// Stickers are the stickers of a guild, none for Home.

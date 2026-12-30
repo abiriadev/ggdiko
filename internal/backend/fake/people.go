@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -169,5 +170,30 @@ func (s *Session) OpenDM(ctx context.Context, user backend.ID) (backend.ID, erro
 		return 0, errors.New("fake: unknown user")
 	}
 	s.AddDM(backend.Channel{ID: id, Name: who.Name, Kind: backend.KindDM, IconURL: who.AvatarURL})
+	return id, nil
+}
+
+func (s *Session) OpenGroup(ctx context.Context, users []backend.ID) (backend.ID, error) {
+	if err := s.wait(ctx); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return 0, err
+	}
+	var names []string
+	for _, id := range users {
+		if who, ok := s.known(func(u backend.User) bool { return u.ID == id }); ok {
+			names = append(names, who.Name)
+		}
+	}
+	s.nextID++
+	id := s.nextID
+	s.mu.Unlock()
+	if len(names) != len(users) {
+		return 0, errors.New("fake: unknown user")
+	}
+	s.AddDM(backend.Channel{ID: id, Name: strings.Join(names, ", "), Kind: backend.KindGroupDM})
 	return id, nil
 }
