@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -66,6 +68,12 @@ func (s *Session) wantMembers(msg discord.Message) {
 	}
 	for _, u := range msg.Mentions {
 		ids = append(ids, u.ID)
+	}
+	// A bot names accounts in its cards, which Discord tells nothing of.
+	for _, m := range mentionPattern.FindAllStringSubmatch(embedText(msg.Embeds), 20) {
+		if raw, err := strconv.ParseUint(m[2], 10, 64); err == nil && strings.HasPrefix(m[1], "@") && m[1] != "@&" {
+			ids = append(ids, discord.UserID(raw))
+		}
 	}
 	ids = slices.DeleteFunc(ids, func(id discord.UserID) bool {
 		_, err := s.state.Cabinet.Member(msg.GuildID, id)

@@ -217,6 +217,19 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		}
 		body = widget.Column(parts...).Gap(6).Stretch()
 	}
+	if msg.Forwarded {
+		// What is passed on stands behind a bar, under a word that says so.
+		body = widget.Row(
+			widget.EmptyBox().Width(4).Radius(2).Fill(theme.Border),
+			widget.Expanded(widget.Column(
+				widget.Row(
+					lucide.Forward.Icon().Size(14).Color(theme.MutedFg),
+					widget.Text("Forwarded").Size(13).Italic().Color(theme.MutedFg).NoWrap(),
+				).Gap(4).Align(widget.AlignCenter),
+				body,
+			).Gap(4).Stretch()),
+		).Gap(12).Stretch()
+	}
 	// A message that mentions the account has a line down its edge, in
 	// the room of its inset.
 	left := m.shape.pad()
@@ -248,7 +261,8 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		}
 	} else if shape.head {
 		header := widget.Row(
-			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(m.shape.FontSize).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
+			// A long name gives way to the time after it.
+			widget.Flexible(opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(m.shape.FontSize).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis())),
 			authorTag(msg.Author),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
@@ -378,6 +392,14 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 // previewText is a message's first line as plain text.
 func previewText(m *Model, content string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(content), "\n")
+	// What marks the line as a heading, small print, a quote or an item of
+	// a list is not part of what it says.
+	for _, mark := range []string{"### ", "## ", "# ", "-# ", "> ", "- ", "* "} {
+		if rest, ok := strings.CutPrefix(line, mark); ok {
+			line = strings.TrimSpace(rest)
+			break
+		}
+	}
 	return plainLine(m, line, func(backend.MentionKind, backend.ID) (string, bool) { return "", false })
 }
 

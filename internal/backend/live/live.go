@@ -877,6 +877,16 @@ func systemText(author string, msg discord.Message, name func(discord.User) stri
 // message converts a Discord message.
 func (s *Session) message(msg discord.Message) backend.Message {
 	msg.GuildID = s.guildOfMessage(msg)
+	forwarded := false
+	if len(msg.MessageSnapshots) > 0 {
+		// A forward says nothing itself: it carries what it passes on.
+		was := msg.MessageSnapshots[0].Message
+		msg.Content, msg.Embeds, msg.Attachments = was.Content, was.Embeds, was.Attachments
+		if len(was.Stickers) > 0 {
+			msg.Stickers = was.Stickers
+		}
+		forwarded = true
+	}
 	s.wantMembers(msg)
 	if first := msg.ReferencedMessage; msg.Type == discord.ThreadStarterMessage && first != nil {
 		// A thread's first message stands for the one it was started
@@ -893,6 +903,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		Time:      msg.Timestamp.Time(),
 		Nonce:     msg.Nonce,
 		Pinned:    msg.Pinned,
+		Forwarded: forwarded,
 	}
 	switch th := msg.Thread; {
 	case th != nil:
@@ -917,10 +928,20 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		out.Used = backend.CommandUse{User: s.user(by.User, msg.GuildID), Command: by.Name}
 	}
 	named := msg
-	named.Content = out.Text()
+	named.Content = out.Text() + embedText(msg.Embeds)
 	out.Mentions = s.mentions(named)
 	out.MentionsMe = s.mentionsMe(&msg)
 	out.System = systemText(out.Author.Name, msg, func(u discord.User) string { return s.user(u, msg.GuildID).Name })
+	if msg.Type == discord.ChannelNameChangeMessage && msg.GuildID.IsValid() {
+		// In a server it is a thread that was named again, or a forum's post.
+		what := "channel name"
+		if ch, err := s.state.Cabinet.Channel(msg.ChannelID); err == nil {
+			if parent, err := s.state.Cabinet.Channel(ch.ParentID); err == nil && parent.Type == discord.GuildForum {
+				what = "post title"
+			}
+		}
+		out.System = out.Author.Name + " changed the " + what + ": " + msg.Content
+	}
 	for _, a := range msg.Attachments {
 		out.Attachments = append(out.Attachments, attachment(a))
 	}
@@ -944,6 +965,18 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		out.Reply = backend.Reply{ID: backend.ID(msg.Reference.MessageID), Gone: true}
 	}
 	return out
+}
+
+// embedText is what a message's cards say, for the mentions in it.
+func embedText(embeds []discord.Embed) string {
+	var b strings.Builder
+	for _, e := range embeds {
+		b.WriteString("\n" + e.Title + "\n" + e.Description)
+		for _, f := range e.Fields {
+			b.WriteString("\n" + f.Name + "\n" + f.Value)
+		}
+	}
+	return b.String()
 }
 
 var mentionPattern = regexp.MustCompile(`<(@!?|@&|#)(\d{1,20})>`)

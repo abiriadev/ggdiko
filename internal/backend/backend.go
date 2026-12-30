@@ -400,6 +400,9 @@ type Message struct {
 	// Private is true for a message only this account sees, and Waiting
 	// while the bot has yet to write it.
 	Private, Waiting bool
+	// Forwarded says the message passes another on: its content and what
+	// comes with it are that one's, which may be of another channel.
+	Forwarded bool
 }
 
 // Equal reports whether two messages show the same.
@@ -409,7 +412,7 @@ func (m Message) Equal(o Message) bool {
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&
-		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && slices.Equal(m.Reactions, o.Reactions)
+		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && m.Forwarded == o.Forwarded && slices.Equal(m.Reactions, o.Reactions)
 }
 
 // MentionName is the name of the mention of kind and id in the message,
