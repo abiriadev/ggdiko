@@ -74,3 +74,32 @@ func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]back
 	}
 	return out, max(ans.Total, ans.Found), nil
 }
+
+func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Discovered, error) {
+	var card struct {
+		Name        string   `json:"name"`
+		Description string   `json:"description"`
+		Icon        string   `json:"icon_hash"`
+		Banner      string   `json:"custom_banner_hash"`
+		Members     int      `json:"member_count"`
+		Online      int      `json:"online_count"`
+		Tag         string   `json:"tag"`
+		Badge       string   `json:"badge_hash"`
+		Features    []string `json:"features"`
+	}
+	if err := s.ask(ctx, &card, "GET", guildPath(guild)+"/profile", nil); err != nil {
+		return backend.Discovered{}, err
+	}
+	out := backend.Discovered{
+		ID: guild, Name: card.Name, Description: card.Description, Online: card.Online, Members: card.Members,
+		Verified: slices.Contains(card.Features, "VERIFIED"), Partnered: slices.Contains(card.Features, "PARTNERED"),
+		Tag: card.Tag, TagBadge: serverTag{guild: discord.GuildID(guild), text: card.Tag, badge: card.Badge}.badgeURL(),
+	}
+	if card.Icon != "" {
+		out.IconURL = cdn + "icons/" + guild.String() + "/" + card.Icon + ".png?size=128"
+	}
+	if card.Banner != "" {
+		out.BannerURL = cdn + "discovery-splashes/" + guild.String() + "/" + card.Banner + ".jpg?size=600"
+	}
+	return out, nil
+}

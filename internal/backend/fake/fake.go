@@ -968,6 +968,33 @@ func (s *Session) SetDiscover(c backend.DiscoverCategory, list ...backend.Discov
 	s.discover[c] = list
 }
 
+// GuildCard tells of a server the account is in, or of one that Discover
+// lists.
+func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Discovered, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Discovered{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return backend.Discovered{}, s.SendErr
+	}
+	for _, list := range s.discover {
+		for _, d := range list {
+			if d.ID == guild {
+				return d, nil
+			}
+		}
+	}
+	for _, g := range s.guilds {
+		if g.ID == guild {
+			return backend.Discovered{ID: g.ID, Name: g.Name, IconURL: g.IconURL, BannerURL: g.BannerURL,
+				Description: "A quiet place by the lake.", Online: 3, Members: 5, Tag: "TEA", TagBadge: "demo:sunset"}, nil
+		}
+	}
+	return backend.Discovered{}, errors.New("fake: unknown server")
+}
+
 func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]backend.Discovered, int, error) {
 	if err := s.wait(ctx); err != nil {
 		return nil, 0, err

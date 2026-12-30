@@ -48,6 +48,8 @@ type User struct {
 	// Tag is the server tag worn beside the name, a few letters, and
 	// TagBadge the address of its little picture. Both may be "".
 	Tag, TagBadge string
+	// TagGuild is the server whose tag it is.
+	TagGuild ID
 	// Color2 and Color3 are the further colors of a role that is a
 	// gradient of two, or of three, or 0. They go with Color.
 	Color2, Color3 uint32
@@ -815,6 +817,9 @@ type Session interface {
 	// Discover lists the servers open to all that fit a query, and says
 	// how many there are in all.
 	Discover(ctx context.Context, q DiscoverQuery) ([]Discovered, int, error)
+	// GuildCard is what Discord tells anyone of a server that shows
+	// itself: the one behind a tag, say.
+	GuildCard(ctx context.Context, guild ID) (Discovered, error)
 	// CreateGuild makes a server of the account's own from one of
 	// Discord's templates, and answers with its ID. It arrives as a
 	// GuildsChanged.

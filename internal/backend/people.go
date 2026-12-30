@@ -83,9 +83,9 @@ type Profile struct {
 	Below bool
 	// TimedOut is until when it may not write there, or zero.
 	TimedOut time.Time
-	// Mutual names the servers both accounts are in, and MutualFriends
+	// Mutual are the servers both accounts are in, and MutualFriends
 	// counts the friends they share.
-	Mutual        []string
+	Mutual        []MutualGuild
 	MutualFriends int
 	// Friends are the friends they share, where Discord names them.
 	Friends []User
@@ -96,6 +96,14 @@ type Profile struct {
 	Theme [2]uint32
 	// Badges are the badges Discord shows on the profile.
 	Badges []Badge
+}
+
+// MutualGuild is a server two accounts are both in.
+type MutualGuild struct {
+	ID            ID
+	Name, IconURL string
+	// Nick is the other account's nickname there, if it has one.
+	Nick string
 }
 
 // Badge is a badge of a profile: what it says, and its picture.

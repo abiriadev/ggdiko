@@ -161,7 +161,8 @@ type profileAnswer struct {
 		Theme    []uint32     `json:"theme_colors"`
 	} `json:"guild_member_profile"`
 	MutualGuilds []struct {
-		ID discord.GuildID `json:"id"`
+		ID   discord.GuildID `json:"id"`
+		Nick string          `json:"nick"`
 	} `json:"mutual_guilds"`
 	MutualFriends int            `json:"mutual_friends_count"`
 	Friends       []discord.User `json:"mutual_friends"`
@@ -233,10 +234,14 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	}
 	for _, g := range ans.MutualGuilds {
 		if known, err := s.state.Cabinet.Guild(g.ID); err == nil {
-			out.Mutual = append(out.Mutual, known.Name)
+			out.Mutual = append(out.Mutual, backend.MutualGuild{
+				ID: backend.ID(g.ID), Name: known.Name, IconURL: sized(known.IconURLWithType(discord.PNGImage), 128), Nick: g.Nick,
+			})
 		}
 	}
-	slices.SortFunc(out.Mutual, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	slices.SortFunc(out.Mutual, func(a, b backend.MutualGuild) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	// Discord answers "not found" when there is no note.
 	if user != s.me.ID {
 		out.Note, _ = client.Note(discord.UserID(user))

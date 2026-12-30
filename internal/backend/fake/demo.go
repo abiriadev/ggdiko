@@ -10,7 +10,7 @@ import (
 // Users of the demo data.
 var (
 	DemoMe     = backend.User{ID: 100, Name: "June", Username: "juniper", AvatarURL: "demo:sunset"}
-	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean", Color: 0x3ba5d9, Color2: 0xf47fff | 1<<24, RoleIcon: "\U0001F375", Tag: "TEA", TagBadge: "demo:sunset",
+	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean", Color: 0x3ba5d9, Color2: 0xf47fff | 1<<24, RoleIcon: "\U0001F375", Tag: "TEA", TagBadge: "demo:sunset", TagGuild: DemoGuild,
 		Decoration: "demo:ring", Nameplate: "demo:sunset"}
 	DemoBot = backend.User{ID: 102, Name: "Clyde", Username: "clyde", Bot: true, AvatarURL: "demo:forest"}
 )
@@ -246,7 +246,7 @@ func Demo(at time.Time) *Session {
 	s.SetProfile(backend.Profile{
 		User: DemoFriend, Bio: "Writes **toolkits** and drinks tea.\nhttps://example.com", Pronouns: "they/them",
 		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
-		Mutual: []string{"Maple Lodge"}, MutualFriends: 1,
+		Mutual: []backend.MutualGuild{{ID: DemoGuild, Name: "Maple Lodge", IconURL: "demo:forest", Nick: "Mar"}}, MutualFriends: 1,
 		Banner: "demo:forest", Status: backend.StatusIdle, Activity: "Playing Go",
 		Theme:   [2]uint32{0x3ba5d9 | 1<<24, 0x8a3ffc | 1<<24},
 		Badges:  []backend.Badge{{Name: "Early Tea Drinker", IconURL: "demo:sunset"}},

@@ -1202,9 +1202,9 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 		Bot:       u.Bot,
 	}
 	if t, ok := s.tags.of(u.ID); ok {
-		out.Tag, out.TagBadge = t.text, t.badgeURL()
+		out.Tag, out.TagBadge, out.TagGuild = t.text, t.badgeURL(), backend.ID(t.guild)
 	} else if g := u.PrimaryGuild; g != nil && g.Tag != "" && g.GuildID.IsValid() && (g.Enabled == nil || *g.Enabled) {
-		out.Tag, out.TagBadge = g.Tag, serverTag{guild: g.GuildID, text: g.Tag, badge: string(g.Badge)}.badgeURL()
+		out.Tag, out.TagBadge, out.TagGuild = g.Tag, serverTag{guild: g.GuildID, text: g.Tag, badge: string(g.Badge)}.badgeURL(), backend.ID(g.GuildID)
 	}
 	out.Decoration, out.Nameplate = decorationURL(u.AvatarDecoration), nameplateURL(u.Collectibles)
 	if guild.IsValid() {
