@@ -1076,6 +1076,9 @@ func TestAttachAndSendFiles(t *testing.T) {
 	}
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{path}})
 	h.p.Tap("Attach files")
+	h.see("Create Thread")
+	h.shot("attach-menu", desktop)
+	h.p.Tap("Upload a File")
 	h.wait("the file", func() bool { return len(h.p.Read(h.m.Pending)) == 1 })
 	// A picture pasted into the composer joins it.
 	h.p.Do(func(u ggui.UI) { h.m.PasteImage(u, []byte("png")) })

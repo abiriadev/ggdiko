@@ -551,8 +551,7 @@ func composerView(m *Model) ggui.Widget {
 	// The three buttons open the one panel, each at its own tab.
 	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
 	box := widget.Box(widget.Column(pendingView(m), widget.Row(
-		ui.Tooltip(ui.ButtonWith(lucide.Plus.Icon().Size(20).Color(subtleColor), m.ChooseFiles).Ghost().Size(ui.ButtonIcon).
-			Name("Attach files").BindDisabled(editing), "Attach files"),
+		attachMenu(m, editing),
 		widget.Expanded(widget.Box(field).Pad(10, 4).MaxHeight(composerMaxHeight)),
 		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, tabGIFs, chosen).BindDisabled(editing),
 		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, tabStickers, chosen).BindDisabled(editing),
@@ -678,4 +677,26 @@ func isBlank(s string) bool {
 		}
 	}
 	return true
+}
+
+// attachMenu is the composer's "+": what can be added to the channel
+// besides text, as in Discord's menu.
+func attachMenu(m *Model, off ggui.Readable[bool]) ggui.Widget {
+	menu := ui.MenuWith(lucide.Plus.Icon().Size(20).Color(subtleColor),
+		ui.MenuItem("Upload a File", func(ggui.UI) { m.port.Post(m.ChooseFiles) }).Leading(lucide.FileUp.Icon().Size(16)),
+		ui.MenuItem("Create Thread", func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) {
+				c := u.Peek(m.Current)
+				if c.Kind != backend.KindText && c.Kind != backend.KindAnnouncement {
+					u.Set(m.SendErr, "A thread can be started in a text channel only.")
+					return
+				}
+				m.newThreadDialog(u, backend.Message{ChannelID: c.ID})
+			})
+		}).Leading(lucide.MessagesSquare.Icon().Size(16)),
+		ui.MenuItem("Use Apps", func(u ggui.UI) { u.Set(m.Draft, "/") }).Leading(lucide.LayoutGrid.Icon().Size(16)),
+	).Name("Attach files").BindDisabled(off)
+	menu.Trigger().Ghost().Size(ui.ButtonIcon)
+	menu.Popup().Side(widget.PopupTop)
+	return menu
 }
