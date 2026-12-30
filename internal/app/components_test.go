@@ -134,6 +134,9 @@ func TestCommandCompletion(t *testing.T) {
 			{ID: "name", Label: "name", Kind: backend.FieldText, Required: true, Complete: true}}})
 	})
 	h.named("name")
+	// The form grows as its first offers come, and moves: a tap before
+	// that lands beside the field.
+	h.named("Use Assam")
 	h.p.Tap("name")
 	h.p.Text("ge")
 	h.wait("the offers", func() bool {
