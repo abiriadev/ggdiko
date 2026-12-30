@@ -52,6 +52,8 @@ func (m *Model) userPages() []settingsPage {
 	return []settingsPage{
 		{pageAccount, "", lucide.CircleUser.Icon, "account info display name username status custom status online idle do not disturb invisible",
 			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage(shut)...) }},
+		{pageProfiles, "", lucide.IdCard.Icon, "profiles display name pronouns avatar banner about me bio nickname decoration nameplate theme nitro",
+			func(ggui.Action) ggui.Widget { return m.profilesPage() }},
 		{pageNotifications, "", lucide.Bell.Icon, "notifications desktop sounds", sections(m.notificationsPage)},
 		{pageAppearance, "Experience", lucide.Palette.Icon, "appearance theme light ash dark onyx device messages avatars chat box send message button",
 			sections(m.appearancePage)},
@@ -164,11 +166,15 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 		ui.Divider().Vertical(),
 		widget.Expanded(widget.Column(header, ui.Divider(), widget.Expanded(body)).Stretch()),
 	).Stretch()).Radius(settingsRadius).Clip().Fill(theme.Bg).Border(1, theme.Border)
-	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
-		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-		Scrim: color.RGBA{A: 0xb3},
-		Build: func(func()) ggui.Widget { return widget.Padding(window, settingsMargin) },
-	}))
+	// From the client's own port: a window opened from a button would
+	// close with it, as soon as what the button is drawn from changes.
+	m.port.Post(func(u ggui.UI) {
+		shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
+			Scrim: color.RGBA{A: 0xb3},
+			Build: func(func()) ggui.Widget { return widget.Padding(window, settingsMargin) },
+		}))
+	})
 }
 
 // rowDanger is a row of the settings that cannot be taken back.

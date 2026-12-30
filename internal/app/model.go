@@ -142,6 +142,9 @@ type Model struct {
 	// settingsAt is the page the window of settings that was opened last
 	// shows.
 	settingsAt *ggui.StateValue[string]
+	// profileAt is whose profile the page of profiles changes: the one
+	// everywhere, or a server's.
+	profileAt *ggui.StateValue[backend.ID]
 	// VoiceChat is whether a voice channel shows what is written in it
 	// beside the talk.
 	VoiceChat *ggui.StateValue[bool]
@@ -525,6 +528,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		m.callChanged(u, ev)
 	case backend.SelfChanged:
 		u.Set(m.Self, m.session.Self())
+		u.Set(m.Me, m.session.Me())
 	case backend.RelationsChanged:
 		m.refreshContacts(u)
 	case backend.TypingStarted:
