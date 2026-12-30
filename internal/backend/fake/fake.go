@@ -928,3 +928,23 @@ func (s *Session) Guide(ctx context.Context, guild backend.ID) (backend.Guide, e
 	}
 	return s.guides[guild], nil
 }
+
+func (s *Session) CreateGuild(ctx context.Context, name string, template backend.GuildTemplate) (backend.ID, error) {
+	if err := s.wait(ctx); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return 0, err
+	}
+	s.nextID += 3
+	guild, text, voice := s.nextID-2, s.nextID-1, s.nextID
+	s.mu.Unlock()
+	channels := []backend.Channel{{ID: text, Name: "general", Kind: backend.KindText}}
+	if template != backend.TemplateBlank {
+		channels = append(channels, backend.Channel{ID: voice, Name: "Lounge", Kind: backend.KindVoice})
+	}
+	s.AddGuild(backend.Guild{ID: guild, Name: name, Owned: true, May: backend.MayAll}, channels...)
+	return guild, nil
+}

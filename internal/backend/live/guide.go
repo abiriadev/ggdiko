@@ -128,3 +128,17 @@ func (s *Session) Guide(ctx context.Context, guild backend.ID) (backend.Guide, e
 	}
 	return out, nil
 }
+
+func (s *Session) CreateGuild(ctx context.Context, name string, template backend.GuildTemplate) (backend.ID, error) {
+	// As the web client asks for it.
+	body := map[string]any{
+		"name": name, "icon": nil, "channels": []any{}, "system_channel_id": nil, "guild_template_code": string(template),
+	}
+	var made struct {
+		ID discord.GuildID `json:"id"`
+	}
+	if err := s.state.Client.WithContext(ctx).RequestJSON(&made, "POST", api.EndpointGuilds, httputil.WithJSONBody(body)); err != nil {
+		return 0, err
+	}
+	return backend.ID(made.ID), nil
+}

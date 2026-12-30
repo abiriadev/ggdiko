@@ -581,6 +581,20 @@ type SearchQuery struct {
 	More SearchMore
 }
 
+// GuildTemplate is one of the templates Discord's client makes a server
+// from: its code.
+type GuildTemplate string
+
+const (
+	TemplateBlank      GuildTemplate = "2TffvPucqHkN"
+	TemplateFriends    GuildTemplate = "hgM48av5Q69A"
+	TemplateStudyGroup GuildTemplate = "FbwUwRp4j8Es"
+	TemplateSchoolClub GuildTemplate = "Ctg7PUHcQmZu"
+)
+
+// MaxGuildName is how long Discord lets a server's name be.
+const MaxGuildName = 100
+
 // Scheduled is a message Discord is to send later.
 type Scheduled struct {
 	ID, ChannelID ID
@@ -742,6 +756,10 @@ type Session interface {
 	Saved(ctx context.Context) ([]Saved, error)
 	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
 	Unsave(ctx context.Context, channel, message ID) error
+	// CreateGuild makes a server of the account's own from one of
+	// Discord's templates, and answers with its ID. It arrives as a
+	// GuildsChanged.
+	CreateGuild(ctx context.Context, name string, template GuildTemplate) (ID, error)
 	// Onboarding is what a server asks to give out channels and roles,
 	// with what the account chose; SetOnboarding chooses again. Guide is
 	// its guide for those new to it.
