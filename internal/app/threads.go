@@ -199,8 +199,9 @@ func forumPage(m *Model, forum backend.Channel) ggui.Widget {
 		return widget.Column(
 			widget.Padding(widget.Column(
 				search,
-				widget.Scroll(widget.Row(bar...).Gap(8).Align(widget.AlignCenter)).Horizontal(),
-			).Gap(12).Stretch(), 16, 16, 12, 16),
+				// Room under the tags for the bar that scrolls them.
+				widget.Scroll(widget.Padding(widget.Row(bar...).Gap(8).Align(widget.AlignCenter), 0, 0, 10, 0)).Horizontal(),
+			).Gap(12).Stretch(), 16, 16, 2, 16),
 			// The post is opened from the window, not from its card: what the
 			// card starts ends with the forum's page, and the post would wait
 			// for its messages for good.
