@@ -441,6 +441,12 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 		return backend.Message{}, err
 	}
 	m := backend.Message{Author: s.me, Content: out.Content, Nonce: out.Nonce}
+	if p := out.Poll; p != nil {
+		m.Poll = backend.Poll{Question: p.Question, Multi: p.Multi, Ends: s.now().Add(time.Duration(p.Hours) * time.Hour)}
+		for i, a := range p.Answers {
+			m.Poll.Answers = append(m.Poll.Answers, backend.PollAnswer{ID: i + 1, Text: a.Text, Emoji: a.Emoji})
+		}
+	}
 	for _, f := range out.Files {
 		a := backend.Attachment{Name: f.Name, URL: "demo:file/" + f.Name, Size: int64(len(f.Data))}
 		switch strings.ToLower(path.Ext(f.Name)) {
@@ -784,4 +790,38 @@ func (s *Session) guildOfChannel(channel backend.ID) backend.ID {
 		}
 	}
 	return 0
+}
+
+func (s *Session) Vote(ctx context.Context, channel, id backend.ID, answers []int) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	var out backend.Message
+	for i, m := range s.messages[channel] {
+		if m.ID != id {
+			continue
+		}
+		as := slices.Clone(m.Poll.Answers)
+		for j := range as {
+			if as[j].Me {
+				as[j].Votes--
+			}
+			if as[j].Me = slices.Contains(answers, as[j].ID); as[j].Me {
+				as[j].Votes++
+			}
+		}
+		m.Poll.Answers = as
+		s.messages[channel][i], out = m, m
+	}
+	s.mu.Unlock()
+	if !out.ID.Valid() {
+		return errors.New("fake: unknown message")
+	}
+	s.emit(backend.MessageUpdated{Message: out})
+	return nil
 }

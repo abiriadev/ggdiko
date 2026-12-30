@@ -560,6 +560,13 @@ func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limi
 }
 
 func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outgoing) (backend.Message, error) {
+	if out.Poll != nil {
+		msg, err := s.sendPoll(ctx, channel, out)
+		if err != nil {
+			return backend.Message{}, err
+		}
+		return s.message(*msg), nil
+	}
 	if out.Sticker.Valid() {
 		msg, err := s.sendSticker(ctx, channel, out)
 		if err != nil {
@@ -1017,6 +1024,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		Forwarded: forwarded,
 		Origin:    origin,
 	}
+	out.Poll = poll(msg.Poll)
 	switch th := msg.Thread; {
 	case th != nil:
 		out.Thread = backend.ThreadRef{ID: backend.ID(th.ID), Name: th.Name, Messages: th.MessageCount}

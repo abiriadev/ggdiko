@@ -125,6 +125,14 @@ func Demo(at time.Time) *Session {
 		{Name: "SPOILER_ending.png", URL: "https://example.com/ending.png", ContentType: "image/png", Size: 90211,
 			Picture: backend.Picture{URL: "demo:forest", Width: 800, Height: 800}, Spoiler: true},
 	}})
+	s.Seed(DemoBots, backend.Message{Author: DemoFriend, Time: t.Add(-time.Minute), Poll: backend.Poll{
+		Question: "Which tea for the release party?", Ends: at.Add(23 * time.Hour),
+		Answers: []backend.PollAnswer{
+			{ID: 1, Text: "Green", Emoji: backend.Emoji{Name: "\U0001F375"}, Votes: 3},
+			{ID: 2, Text: "Black", Votes: 1},
+			{ID: 3, Text: "None, coffee", Emoji: backend.Emoji{Name: "\u2615"}},
+		},
+	}})
 	news(backend.Message{Author: DemoBot, Embeds: []backend.Embed{{
 		Author: "ggui", Title: "v0.36.2", URL: "https://github.com/ironpark/ggui/releases",
 		Description: "**Fixed**\n- text fields keep their caret on resize\n- `MessageScroller` follows the last row",

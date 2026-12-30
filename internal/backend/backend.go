@@ -398,7 +398,64 @@ type Outgoing struct {
 	Files []Upload
 	// Sticker, when valid, is sent with the message. Files are not then.
 	Sticker ID
+	// Poll, when not nil, is asked with the message. Nothing else is
+	// sent with it then.
+	Poll *NewPoll
 }
+
+// Poll is a question a message asks, with answers to vote for.
+type Poll struct {
+	Question string
+	Answers  []PollAnswer
+	// Multi is true where more than one answer may be voted for.
+	Multi bool
+	// Ends is when the voting ends, and Closed is true once it has and
+	// the votes are counted.
+	Ends   time.Time
+	Closed bool
+}
+
+// PollAnswer is one answer of a poll, with how many voted for it.
+type PollAnswer struct {
+	ID    int
+	Text  string
+	Emoji Emoji
+	Votes int
+	// Me is true when the account voted for it.
+	Me bool
+}
+
+// Asked reports whether there is a poll at all.
+func (p Poll) Asked() bool { return p.Question != "" || len(p.Answers) > 0 }
+
+// Votes adds up the votes of a poll.
+func (p Poll) Votes() int {
+	n := 0
+	for _, a := range p.Answers {
+		n += a.Votes
+	}
+	return n
+}
+
+func (p Poll) Equal(o Poll) bool {
+	return p.Question == o.Question && p.Multi == o.Multi && p.Closed == o.Closed && p.Ends.Equal(o.Ends) && slices.Equal(p.Answers, o.Answers)
+}
+
+// NewPoll is a poll to ask: its question, the answers, each with an
+// emoji or without, and how long it stays open.
+type NewPoll struct {
+	Question string
+	Answers  []PollAnswer
+	Hours    int
+	Multi    bool
+}
+
+// The limits of a poll.
+const (
+	MaxPollQuestion = 300
+	MaxPollAnswer   = 55
+	MaxPollAnswers  = 10
+)
 
 // Upload is a file to send with a message.
 type Upload struct {
@@ -459,6 +516,8 @@ type Message struct {
 	// Private is true for a message only this account sees, and Waiting
 	// while the bot has yet to write it.
 	Private, Waiting bool
+	// Poll is the question the message asks, if it asks one.
+	Poll Poll
 	// Forwarded says the message passes another on: its content and what
 	// comes with it are that one's, which may be of another channel.
 	Forwarded bool
@@ -480,7 +539,7 @@ func (m Message) Equal(o Message) bool {
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&
-		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && m.Forwarded == o.Forwarded && m.Origin == o.Origin && slices.Equal(m.Reactions, o.Reactions)
+		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && m.Forwarded == o.Forwarded && m.Origin == o.Origin && slices.Equal(m.Reactions, o.Reactions) && m.Poll.Equal(o.Poll)
 }
 
 // MentionName is the name of the mention of kind and id in the message,
@@ -673,6 +732,9 @@ type Session interface {
 	Saved(ctx context.Context) ([]Saved, error)
 	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
 	Unsave(ctx context.Context, channel, message ID) error
+	// Vote votes for answers of a message's poll, by their IDs, in place
+	// of what the account voted before: none takes its vote back.
+	Vote(ctx context.Context, channel, message ID, answers []int) error
 	// Forward passes a message on to another channel, as it is.
 	Forward(ctx context.Context, to ID, msg Message) error
 	// Reactors are those who reacted to a message with an emoji.
