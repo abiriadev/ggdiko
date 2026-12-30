@@ -19,6 +19,7 @@ type server struct {
 	audit      []backend.AuditEntry // the latest first
 	nick       string
 	admin      admin
+	events     []backend.GuildEvent
 }
 
 // server is a guild's. The lock is held.

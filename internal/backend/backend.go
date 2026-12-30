@@ -733,6 +733,7 @@ type Session interface {
 	Manager
 	Admin
 	Dresser
+	Planner
 	Caller
 	// Me is the account signed in.
 	Me() User

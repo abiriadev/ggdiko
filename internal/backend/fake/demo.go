@@ -237,6 +237,12 @@ func Demo(at time.Time) *Session {
 		backend.Contact{User: backend.User{ID: 106, Name: "Spam Bot", Username: "spam"}, Relation: backend.RelationBlocked},
 	)
 	s.demoAdmin(at)
+	s.SetEvents(DemoGuild,
+		backend.GuildEvent{ID: 9501, Name: "Release party", Description: "Tea, and the notes of the release read aloud.",
+			Start: at.Add(26 * time.Hour), Channel: DemoVoice, Interested: 3, By: DemoFriend},
+		backend.GuildEvent{ID: 9502, Name: "Toolkit meetup", Description: "Bring a laptop.", Start: at.Add(5 * 24 * time.Hour),
+			End: at.Add(5*24*time.Hour + 2*time.Hour), Where: "The lodge by the lake", Interested: 1, Going: true, By: DemoMe},
+	)
 	s.SetProfile(backend.Profile{
 		User: DemoFriend, Bio: "Writes **toolkits** and drinks tea.\nhttps://example.com", Pronouns: "they/them",
 		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
