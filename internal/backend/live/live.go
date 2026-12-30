@@ -204,13 +204,15 @@ func (s *Session) handle(ev any) {
 			s.emit(backend.TypingStarted{ChannelID: backend.ID(ev.ChannelID), User: who})
 		}
 	case *gateway.MessageReactionAddEvent:
-		s.reacted(ev.ChannelID, ev.MessageID)
+		s.emit(backend.Reacted{ChannelID: backend.ID(ev.ChannelID), MessageID: backend.ID(ev.MessageID),
+			Emoji: emojiOf(ev.Emoji), Mine: backend.ID(ev.UserID) == s.Me().ID, Added: true})
 	case *gateway.MessageReactionRemoveEvent:
-		s.reacted(ev.ChannelID, ev.MessageID)
+		s.emit(backend.Reacted{ChannelID: backend.ID(ev.ChannelID), MessageID: backend.ID(ev.MessageID),
+			Emoji: emojiOf(ev.Emoji), Mine: backend.ID(ev.UserID) == s.Me().ID})
 	case *gateway.MessageReactionRemoveAllEvent:
-		s.reacted(ev.ChannelID, ev.MessageID)
+		s.emit(backend.ReactionsCleared{ChannelID: backend.ID(ev.ChannelID), MessageID: backend.ID(ev.MessageID), All: true})
 	case *gateway.MessageReactionRemoveEmojiEvent:
-		s.reacted(ev.ChannelID, ev.MessageID)
+		s.emit(backend.ReactionsCleared{ChannelID: backend.ID(ev.ChannelID), MessageID: backend.ID(ev.MessageID), Emoji: emojiOf(ev.Emoji)})
 	case *gateway.MessageDeleteEvent:
 		s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(ev.ID)})
 	case *gateway.MessageDeleteBulkEvent:
@@ -617,10 +619,9 @@ func (s *Session) Edit(ctx context.Context, channel, message backend.ID, content
 // reacted announces a message whose reactions changed. The state has
 // counted the change into the message it keeps; one it does not keep is
 // not shown either.
-func (s *Session) reacted(channel discord.ChannelID, id discord.MessageID) {
-	if full, err := s.state.Cabinet.Message(channel, id); err == nil {
-		s.emit(backend.MessageUpdated{Message: s.message(*full)})
-	}
+// emojiOf is an emoji as Discord names one in a reaction.
+func emojiOf(e discord.Emoji) backend.Emoji {
+	return backend.Emoji{ID: idOf(e.ID), Name: e.Name, Animated: e.Animated}
 }
 
 // idOf converts one of Discord's IDs. A JSON null decodes to a sentinel
@@ -1115,7 +1116,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	}
 	for _, r := range msg.Reactions {
 		out.Reactions = append(out.Reactions, backend.Reaction{
-			Emoji: backend.Emoji{ID: idOf(r.Emoji.ID), Name: r.Emoji.Name, Animated: r.Emoji.Animated},
+			Emoji: emojiOf(r.Emoji),
 			Count: r.Count, Me: r.Me,
 		})
 	}

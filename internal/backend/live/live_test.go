@@ -900,6 +900,19 @@ func TestReactions(t *testing.T) {
 			}
 		}
 	}
+	reacted := func(what string) backend.Reacted {
+		t.Helper()
+		for {
+			select {
+			case ev := <-events:
+				if r, ok := ev.(backend.Reacted); ok {
+					return r
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("no event for %s", what)
+			}
+		}
+	}
 	blob := backend.Emoji{ID: 55, Name: "blob"}
 	if got := next("the message").Reactions; len(got) != 1 || got[0] != (backend.Reaction{Emoji: blob, Count: 2}) {
 		t.Fatalf("reactions of the new message = %+v", got)
@@ -912,7 +925,7 @@ func TestReactions(t *testing.T) {
 	if got := <-m.reactions; got != "PUT \U0001F44D" {
 		t.Fatalf("request = %q", got)
 	}
-	if got := next("the reaction").Reactions; len(got) != 2 || got[1] != (backend.Reaction{Emoji: thumb, Count: 1, Me: true}) {
+	if got := reacted("the reaction"); got != (backend.Reacted{ChannelID: 1002, MessageID: backend.ID(id), Emoji: thumb, Mine: true, Added: true}) {
 		t.Fatalf("after reacting = %+v", got)
 	}
 
@@ -923,7 +936,7 @@ func TestReactions(t *testing.T) {
 	if got := <-m.reactions; got != "PUT blob:55" {
 		t.Fatalf("request = %q", got)
 	}
-	if got := next("the custom reaction").Reactions; got[0] != (backend.Reaction{Emoji: blob, Count: 3, Me: true}) {
+	if got := reacted("the custom reaction"); !got.Emoji.Same(blob) || !got.Mine || !got.Added {
 		t.Fatalf("after reacting with a custom emoji = %+v", got)
 	}
 
@@ -933,7 +946,7 @@ func TestReactions(t *testing.T) {
 	if got := <-m.reactions; got != "DELETE \U0001F44D" {
 		t.Fatalf("request = %q", got)
 	}
-	if got := next("the removal").Reactions; len(got) != 1 {
+	if got := reacted("the removal"); got.Emoji != thumb || !got.Mine || got.Added {
 		t.Fatalf("after taking it back = %+v", got)
 	}
 }

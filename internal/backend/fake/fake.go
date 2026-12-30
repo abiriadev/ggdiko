@@ -597,20 +597,21 @@ func (s *Session) react(ctx context.Context, channel, id backend.ID, emoji backe
 		s.mu.Unlock()
 		return err
 	}
-	var out backend.Message
-	found := false
+	found, changed := false, false
 	for i, m := range s.messages[channel] {
 		if m.ID != id {
 			continue
 		}
 		rs := slices.Clone(m.Reactions)
-		at := slices.IndexFunc(rs, func(r backend.Reaction) bool { return r.Emoji == emoji })
+		at := slices.IndexFunc(rs, func(r backend.Reaction) bool { return r.Emoji.Same(emoji) })
 		switch {
 		case add && at < 0:
 			rs = append(rs, backend.Reaction{Emoji: emoji, Count: 1, Me: mine})
+			changed = true
 		case add && !(mine && rs[at].Me):
 			rs[at].Count++
 			rs[at].Me = rs[at].Me || mine
+			changed = true
 		case !add && at >= 0 && !(mine && !rs[at].Me):
 			rs[at].Count--
 			if mine {
@@ -619,16 +620,20 @@ func (s *Session) react(ctx context.Context, channel, id backend.ID, emoji backe
 			if rs[at].Count <= 0 {
 				rs = slices.Delete(rs, at, at+1)
 			}
+			changed = true
 		}
 		m.Reactions = rs
 		s.messages[channel][i] = m
-		out, found = m, true
+		found = true
 	}
 	s.mu.Unlock()
 	if !found {
 		return errors.New("fake: unknown message")
 	}
-	s.emit(backend.MessageUpdated{Message: out})
+	if changed {
+		// As Discord tells it: the one reaction, not the message again.
+		s.emit(backend.Reacted{ChannelID: channel, MessageID: id, Emoji: emoji, Mine: mine, Added: add})
+	}
 	return nil
 }
 

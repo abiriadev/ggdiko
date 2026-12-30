@@ -384,6 +384,15 @@ type Emoji struct {
 	Animated bool
 }
 
+// Same reports whether two emoji are one: a custom emoji is known by its
+// ID, however it is named or drawn.
+func (e Emoji) Same(o Emoji) bool {
+	if e.ID.Valid() || o.ID.Valid() {
+		return e.ID == o.ID
+	}
+	return e.Name == o.Name
+}
+
 // Reaction is how many accounts answered a message with an emoji.
 type Reaction struct {
 	Emoji Emoji
@@ -680,6 +689,27 @@ type MessageCreated struct {
 // the session fills the rest from what it knows.
 type MessageUpdated struct{ Message Message }
 
+// Reacted is one reaction given to a message, or taken back. It is told
+// apart from an edit because Discord tells it of any message, also of one
+// the session no longer keeps.
+type Reacted struct {
+	ChannelID, MessageID ID
+	Emoji                Emoji
+	// Mine is whether the account is the one who reacted.
+	Mine bool
+	// Added is false for a reaction taken back.
+	Added bool
+}
+
+// ReactionsCleared is every reaction of a message taken away, or with a
+// valid Emoji every one with that emoji.
+type ReactionsCleared struct {
+	ChannelID, MessageID ID
+	Emoji                Emoji
+	// All is true when no emoji was named.
+	All bool
+}
+
 // MessageDeleted is a message taken away.
 type MessageDeleted struct{ ChannelID, ID ID }
 
@@ -715,14 +745,16 @@ const (
 // ConnChanged is a change of ConnState.
 type ConnChanged struct{ State ConnState }
 
-func (MessageCreated) event() {}
-func (MessageUpdated) event() {}
-func (MessageDeleted) event() {}
-func (GuildsChanged) event()  {}
-func (ReadChanged) event()    {}
-func (TypingStarted) event()  {}
-func (MembersChanged) event() {}
-func (ConnChanged) event()    {}
+func (MessageCreated) event()   {}
+func (MessageUpdated) event()   {}
+func (MessageDeleted) event()   {}
+func (Reacted) event()          {}
+func (ReactionsCleared) event() {}
+func (GuildsChanged) event()    {}
+func (ReadChanged) event()      {}
+func (TypingStarted) event()    {}
+func (MembersChanged) event()   {}
+func (ConnChanged) event()      {}
 
 // ErrBadToken is what a Connector returns when Discord refuses the token.
 var ErrBadToken = errors.New("discord refused the token")

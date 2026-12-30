@@ -490,6 +490,33 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			msgs[i] = ev.Message
 			return msgs
 		})
+	case backend.Reacted:
+		m.reacted(u, ev.ChannelID, ev.MessageID, func(rs []backend.Reaction) []backend.Reaction {
+			at := slices.IndexFunc(rs, func(r backend.Reaction) bool { return r.Emoji.Same(ev.Emoji) })
+			switch {
+			case ev.Added && at < 0:
+				return append(rs, backend.Reaction{Emoji: ev.Emoji, Count: 1, Me: ev.Mine})
+			case ev.Added:
+				rs[at].Count++
+				rs[at].Me = rs[at].Me || ev.Mine
+			case at >= 0:
+				rs[at].Count--
+				if ev.Mine {
+					rs[at].Me = false
+				}
+				if rs[at].Count <= 0 {
+					return slices.Delete(rs, at, at+1)
+				}
+			}
+			return rs
+		})
+	case backend.ReactionsCleared:
+		m.reacted(u, ev.ChannelID, ev.MessageID, func(rs []backend.Reaction) []backend.Reaction {
+			if ev.All {
+				return nil
+			}
+			return slices.DeleteFunc(rs, func(r backend.Reaction) bool { return r.Emoji.Same(ev.Emoji) })
+		})
 	case backend.MessageDeleted:
 		// A draft cannot answer or rewrite a message that is gone.
 		if u.Peek(m.Editing).ID == ev.ID {
@@ -1026,6 +1053,19 @@ func (m *Model) DeleteMessage(u ggui.UI, msg backend.Message) {
 	})
 }
 
+// reacted changes the reactions of a message that is shown, if it is.
+func (m *Model) reacted(u ggui.UI, channel, id backend.ID, change func([]backend.Reaction) []backend.Reaction) {
+	m.edit(u, channel, func(msgs []backend.Message) []backend.Message {
+		i := slices.IndexFunc(msgs, func(x backend.Message) bool { return x.ID == id })
+		if i < 0 {
+			return msgs
+		}
+		msgs = slices.Clone(msgs)
+		msgs[i].Reactions = change(slices.Clone(msgs[i].Reactions))
+		return msgs
+	})
+}
+
 // ToggleReaction adds the account's reaction with an emoji to a message,
 // or takes it back if it is there.
 func (m *Model) ToggleReaction(u ggui.UI, msg backend.Message, emoji backend.Emoji) {
@@ -1041,7 +1081,7 @@ func (m *Model) ToggleReaction(u ggui.UI, msg backend.Message, emoji backend.Emo
 				continue
 			}
 			for _, r := range cur.Reactions {
-				if r.Emoji == emoji {
+				if r.Emoji.Same(emoji) {
 					mine = r.Me
 				}
 			}
