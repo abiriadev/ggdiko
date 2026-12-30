@@ -30,6 +30,7 @@ type Session struct {
 	emojis       map[backend.ID][]backend.Emoji    // by guild
 	stickers     map[backend.ID][]backend.Sticker  // by guild
 	contacts     []backend.Contact
+	saved        []backend.Saved
 	profiles     map[backend.ID]backend.Profile
 	threads      map[backend.ID]backend.Thread
 	tags         map[backend.ID][]backend.Tag // by forum
@@ -713,4 +714,74 @@ func Connector(s *Session, want string) backend.Connector {
 		}
 		return s, nil
 	}
+}
+
+// Saved are the messages kept for later, the reminders first.
+func (s *Session) Saved(ctx context.Context) ([]backend.Saved, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return nil, s.SendErr
+	}
+	out := slices.Clone(s.saved)
+	slices.SortStableFunc(out, func(a, b backend.Saved) int {
+		switch {
+		case a.Due.IsZero() != b.Due.IsZero() && b.Due.IsZero():
+			return -1
+		case a.Due.IsZero() != b.Due.IsZero():
+			return 1
+		}
+		return a.Due.Compare(b.Due)
+	})
+	return out, nil
+}
+
+func (s *Session) Save(ctx context.Context, channel, message backend.ID, due time.Time) (backend.Saved, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Saved{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return backend.Saved{}, s.SendErr
+	}
+	for _, m := range s.messages[channel] {
+		if m.ID != message {
+			continue
+		}
+		kept := backend.Saved{Message: m, At: s.now(), Due: due}
+		kept.Message.GuildID = s.guildOfChannel(channel)
+		s.saved = append(slices.DeleteFunc(s.saved, func(o backend.Saved) bool { return o.Message.ID == message }), kept)
+		return kept, nil
+	}
+	return backend.Saved{}, errors.New("fake: unknown message")
+}
+
+func (s *Session) Unsave(ctx context.Context, channel, message backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return s.SendErr
+	}
+	s.saved = slices.DeleteFunc(s.saved, func(o backend.Saved) bool { return o.Message.ID == message })
+	return nil
+}
+
+// guildOfChannel is the server a channel is in, or zero for a direct
+// message; the caller holds the lock.
+func (s *Session) guildOfChannel(channel backend.ID) backend.ID {
+	for g, chs := range s.channels {
+		for _, c := range chs {
+			if c.ID == channel && g != backend.Home {
+				return g
+			}
+		}
+	}
+	return 0
 }

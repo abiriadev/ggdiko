@@ -516,6 +516,13 @@ type SearchQuery struct {
 	More SearchMore
 }
 
+// Saved is a message the account kept for later: a bookmark, or with Due
+// a reminder to come back to it then.
+type Saved struct {
+	Message Message
+	At, Due time.Time
+}
+
 // SearchMore is what a search's filters hold beyond their first value.
 // It is a comparable value, so that queries can be told apart with ==:
 // each list is written with commas between its values.
@@ -657,6 +664,12 @@ type Session interface {
 	// it back. The change also arrives as a MessageUpdated.
 	React(ctx context.Context, channel, message ID, emoji Emoji) error
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
+	// Saved are the messages the account kept for later, the reminders
+	// first. Save keeps one, as a reminder when due is not zero, and
+	// Unsave lets it go.
+	Saved(ctx context.Context) ([]Saved, error)
+	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
+	Unsave(ctx context.Context, channel, message ID) error
 	// Forward passes a message on to another channel, as it is.
 	Forward(ctx context.Context, to ID, msg Message) error
 	// Reactors are those who reacted to a message with an emoji.
