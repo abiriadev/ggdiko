@@ -645,6 +645,9 @@ type Session interface {
 	// MarkRead records that the account has read a channel up to a
 	// message. It does not block: Discord is told in the background.
 	MarkRead(channel, message ID)
+	// LastRead is the message the account has read a channel up to, or 0
+	// when that is not known.
+	LastRead(channel ID) ID
 	// Subscribe has fn called with every event, on a goroutine of the
 	// session's, in order. The returned func ends it.
 	Subscribe(fn func(Event)) (cancel func())

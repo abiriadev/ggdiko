@@ -170,6 +170,9 @@ type Model struct {
 	FriendDraft *ggui.StateValue[string]
 	FriendsTab  *ggui.StateValue[int]
 
+	// Fresh is the message the shown channel was read up to when it was
+	// opened, if it held more: those after it are new. 0 is for none.
+	Fresh *ggui.StateValue[backend.ID]
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
 
@@ -223,6 +226,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Replying:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 		Editing:     ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 	}
+	m.Fresh = ggui.State(backend.ID(0))
 	m.Current = ggui.Derived(func(r ggui.Read) backend.Channel {
 		id := r.Get(m.Channel)
 		for _, c := range r.Get(m.Channels) {
@@ -641,6 +645,13 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 		u.Set(m.History, History{})
 		return
 	}
+	// What was not read when the channel is opened is marked as new
+	// while it is shown.
+	var fresh backend.ID
+	if u.Peek(m.Current).Unread {
+		fresh = m.session.LastRead(id)
+	}
+	u.Set(m.Fresh, fresh)
 	log := m.log(id)
 	u.Set(m.Messages, log.msgs)
 	u.Set(m.History, log.hist)
@@ -740,6 +751,8 @@ func (m *Model) Send(u ggui.UI) {
 	if m.session == nil || !id.Valid() {
 		return
 	}
+	// One who answers has read what was new.
+	u.Set(m.Fresh, 0)
 	if editing := u.Peek(m.Editing); editing.ID.Valid() {
 		if content != "" {
 			m.saveEdit(u, editing, content)

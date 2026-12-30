@@ -141,6 +141,12 @@ func (s *Session) unread(c backend.Channel) (unread bool, mentions int) {
 	return unread && (!c.Muted || mentions > 0), mentions
 }
 
+func (s *Session) LastRead(channel backend.ID) backend.ID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.read[channel]
+}
+
 func (s *Session) MarkRead(channel, message backend.ID) {
 	s.mu.Lock()
 	changed := s.read[channel] < message

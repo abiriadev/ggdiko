@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/ironpark/ggui/platform"
 	"image"
 	"image/png"
@@ -489,6 +490,9 @@ func TestUnreadMarks(t *testing.T) {
 	if got := h.s.ReadUpTo(fake.DemoRandom); got == 0 {
 		t.Fatal("the session was not told the channel is read")
 	}
+	// What was unread begins under a line that says so.
+	h.see("NEW")
+	h.shot("new-line", desktop)
 
 	// A message elsewhere marks its channel and server; one in the shown
 	// channel is read as it arrives.
@@ -1258,4 +1262,20 @@ func TestReplyPreviewJumps(t *testing.T) {
 		t.Fatalf("jumped to %v, want %v", got, old.ID)
 	}
 	h.shot("reply-jumped", desktop)
+}
+
+func TestNewMessagesBar(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("ggui")
+	h.wait("another channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDev })
+	// More arrives in a channel than is in view at once.
+	for i := range 12 {
+		h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: fmt.Sprintf("news %d", i)})
+	}
+	h.p.Tap("general")
+	h.named("Mark As Read")
+	h.see("NEW")
+	h.shot("new-bar", desktop)
+	h.p.Tap("Mark As Read")
+	h.wait("the bar to go", func() bool { return !h.has("Mark As Read") && !h.has("NEW") })
 }

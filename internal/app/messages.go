@@ -2,6 +2,8 @@ package app
 
 import (
 	"image/color"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,6 +52,9 @@ type rowShape struct {
 	hidden bool
 	// op is true for a message of the one who wrote the shown post.
 	op bool
+	// fresh is true for the first message that was not read when the
+	// channel was opened.
+	fresh bool
 }
 
 // shapeOf says how msg is drawn after prev, the message before it, if any.
@@ -90,6 +95,7 @@ func messageList(m *Model) ggui.Widget {
 			atStart := r.Get(m.History).AtStart
 			contacts := r.Get(m.Contacts)
 			shown := r.Get(m.Current)
+			read := r.Get(m.Fresh)
 			out := make([]chat.MessageEntry, 0, len(msgs)+1)
 			if atStart {
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: beginning})
@@ -103,6 +109,7 @@ func messageList(m *Model) ggui.Widget {
 				shape := shapeOf(prev, msg)
 				shape.hidden = relationIn(contacts, msg.Author.ID) == backend.RelationBlocked
 				shape.op = shown.Post && shown.OwnerID.Valid() && msg.Author.ID == shown.OwnerID
+				shape.fresh = read.Valid() && msg.ID > read && prev != nil && prev.ID <= read
 				row, ok := rows[msg.ID]
 				if !ok || !row.msg.Equal(msg) || row.shape != shape {
 					row = built{msg, shape, messageRow(m, msg, shape)}
@@ -151,9 +158,64 @@ func messageList(m *Model) ggui.Widget {
 			}
 			return nil
 		})
-		return widget.Stack(scroller).Expand().Over(historyStatus(m))
+		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(freshBar(m)).Top(), ggui.EdgeInsets{Left: 8, Right: 8})
 	})
 }
+
+// freshBarFrom is how many new messages it takes for the bar over the
+// list: fewer are in view with the line they begin under.
+const freshBarFrom = 8
+
+// freshBar says how much of the shown channel is new, over its messages,
+// when it is more than is in view. It goes to where the new begins, and
+// has the way to be done with it.
+func freshBar(m *Model) ggui.Widget {
+	type news struct {
+		first backend.ID
+		count int
+		more  bool
+		since time.Time
+	}
+	src := ggui.Derived(func(r ggui.Read) news {
+		read := r.Get(m.Fresh)
+		if !read.Valid() {
+			return news{}
+		}
+		msgs := r.Get(m.Messages)
+		i := slices.IndexFunc(msgs, func(msg backend.Message) bool { return msg.ID > read })
+		if i < 0 || len(msgs)-i < freshBarFrom {
+			return news{}
+		}
+		// With nothing older loaded, there may be more that is new.
+		return news{msgs[i].ID, len(msgs) - i, i == 0 && !r.Get(m.History).AtStart, msgs[i].Time}
+	})
+	return ggui.View(src, func(n news) ggui.Widget {
+		if n.count == 0 {
+			return ggui.Empty()
+		}
+		count := strconv.Itoa(n.count)
+		if n.more {
+			count += "+"
+		}
+		text := count + " new messages since " + m.stamp(n.since)
+		return widget.Box(widget.Row(
+			widget.Expanded(ui.ButtonWith(widget.Text(text).Size(13).Weight(ggui.WeightMedium).Color(color.White).NoWrap().Ellipsis(),
+				func(u ggui.UI) { m.JumpTo(u, n.first) }).Variant(freshButton).Start().Size(ui.ButtonSmall).Name("Go to the new messages")),
+			ui.ButtonWith(widget.Row(
+				widget.Text("Mark As Read").Size(13).Weight(ggui.WeightSemibold).Color(color.White).NoWrap(),
+				lucide.CheckCheck.Icon().Size(14).Color(color.White),
+			).Gap(6).Align(widget.AlignCenter), func(u ggui.UI) {
+				u.Set(m.Fresh, 0)
+				m.markRead(u)
+			}).Variant(freshButton).Size(ui.ButtonSmall).Name("Mark As Read"),
+		).Gap(8).Align(widget.AlignCenter)).Pad(2, 4).Radius(8).Fill(blurple)
+	})
+}
+
+// freshButton is a button on the bar of what is new: of its color.
+var freshButton = ui.NewVariant("fresh", func(*theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Hover: color.RGBA{0xff, 0xff, 0xff, 0x24}, Label: color.White}
+})
 
 // forwardOrigin names where a forwarded message is from, when it is a
 // channel the account knows, and goes there.
@@ -345,6 +407,21 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 
 // withDay puts the day's rule over the first row of a day.
 func withDay(msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
+	if shape.fresh {
+		// What is new begins under a red line, which has the date too when
+		// a day begins there.
+		line := func() ggui.Widget { return widget.Expanded(widget.EmptyBox().Height(1).Fill(theme.Destructive)) }
+		parts := []ggui.Widget{line()}
+		if shape.day {
+			parts = append(parts, widget.Text(msg.Time.Local().Format("January 2, 2006")).Size(12).Weight(ggui.WeightSemibold).Color(theme.Destructive).NoWrap(), line())
+		}
+		parts = append(parts, widget.Box(widget.Text("NEW").Size(10).Weight(ggui.WeightBold).Color(color.White).NoWrap()).Pad(1, 4).Radius(4).Fill(theme.Destructive))
+		top := float64(8)
+		if shape.day {
+			top = 24
+		}
+		return widget.Column(widget.Padding(widget.Row(parts...).Gap(4).Align(widget.AlignCenter), top, 16, 8, 16), row).Stretch()
+	}
 	if !shape.day {
 		return row
 	}

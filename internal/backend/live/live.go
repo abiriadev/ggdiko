@@ -311,6 +311,13 @@ func (s *Session) unread(c discord.Channel) (unread bool, mentions int) {
 	return true, mentions
 }
 
+func (s *Session) LastRead(channel backend.ID) backend.ID {
+	if rs := s.state.ReadState.ReadState(discord.ChannelID(channel)); rs != nil {
+		return backend.ID(rs.LastMessageID)
+	}
+	return 0
+}
+
 func (s *Session) MarkRead(channel, message backend.ID) {
 	s.state.ReadState.MarkRead(discord.ChannelID(channel), discord.MessageID(message))
 }
