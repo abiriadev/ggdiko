@@ -113,7 +113,7 @@ func friendsRow(m *Model, shownKey ggui.Source[string]) ggui.Widget {
 			}
 			return ggui.Empty()
 		}),
-	).Gap(12).Align(widget.AlignCenter), m.OpenFriends).Pad(9, 10)
+	).Gap(12).Align(widget.AlignCenter), m.OpenFriends).Pad(m.shape.rowPad()+4, 10)
 }
 
 // openChannel shows a channel of the list; a voice channel is joined as it
@@ -155,7 +155,8 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 	if c.CanManage {
 		parts = append(parts, categoryMenu(m, c))
 	}
-	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(40).Pad(16, 0, 0, 8)
+	gap := m.shape.categoryGap()
+	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(24+gap).Pad(gap, 0, 0, 8)
 }
 
 // channelRow is one channel, or one conversation of the direct messages.
@@ -175,7 +176,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 		if c.Unread {
 			parts = append(parts, unreadMark(c))
 		}
-		return listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(12).Align(widget.AlignCenter), open).Pad(5, 8)
+		return listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(12).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8)
 	}
 
 	var icon ggui.Widget = channelIcon(c.Kind).Size(20)
@@ -191,7 +192,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 	case c.Muted:
 		parts = append(parts, lucide.BellOff.Icon().Size(14))
 	}
-	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(5, 8, 5, left)
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8, m.shape.rowPad(), left)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}

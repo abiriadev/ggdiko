@@ -106,6 +106,16 @@ func startWith(t *testing.T, stored, prefs string, size ggui.Size) *harness {
 		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(h.connect, h.tokens, h.prefs, func(m *Model) {
 			h.m = m
 			m.Now = func() time.Time { return demoNow }
+			if h.prefs == "" {
+				// The tests send with the button, which is a choice to make
+				// in the client; where the settings are kept in a file, they
+				// are left as they come.
+				ggui.RunAction(func(u ggui.UI) {
+					s := u.Peek(m.Shape)
+					s.SendButton = true
+					u.Set(m.Shape, s)
+				})
+			}
 		}))
 	}, size)
 	t.Cleanup(h.p.Close)

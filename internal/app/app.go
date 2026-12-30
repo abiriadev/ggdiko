@@ -17,7 +17,7 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
 		m := NewModel(b.Port(), connect, tokens)
 		b.OnCleanup(m.Close)
-		saved := Prefs{}.fixed()
+		saved := DefaultPrefs()
 		if prefs != "" {
 			var err error
 			if saved, err = LoadPrefs(prefs); err != nil {
@@ -34,8 +34,8 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 			ggui.RunAction(func(u ggui.UI) { m.openNote(u, r.ID) })
 		})
 		ggui.RunAction(m.Start)
-		look := ggui.Combine3(m.ThemeMode, ggui.SystemDark(), m.TextScale, func(mode theme.Mode, system bool, scale float64) *theme.Theme {
-			return Theme(mode.Dark(system), scale)
+		look := ggui.Combine3(m.ThemeMode, ggui.SystemDark(), m.TextScale, func(choice ThemeChoice, system bool, scale float64) *theme.Theme {
+			return Theme(choice.Resolve(system), scale)
 		})
 		return provideLook(look, ggui.Component(func(b ggui.Build) ggui.Widget {
 			// Watched here, under the theme: ggui takes the window's

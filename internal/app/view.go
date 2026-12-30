@@ -23,17 +23,12 @@ import (
 
 // Sizes of the window's fixed parts, in logical pixels.
 const (
-	railWidth     = 72
 	channelsWidth = 268
-	membersWidth  = 264
 	headerHeight  = 48
 	guildIconSize = 40
 	// guildIconRadius rounds a server's icon.
 	guildIconRadius = 12
-	// railInset is the room beside a rail entry, where its mark is.
-	railInset = (railWidth - guildIconSize) / 2
-	// textSize is the size of what is read: messages, and the names of
-	// channels and members.
+	// textSize is the size of the names of channels and members.
 	textSize = 16
 	// composerMaxHeight is where the composer stops growing and scrolls.
 	composerMaxHeight = 240
@@ -90,17 +85,22 @@ func loginView(m *Model) ggui.Widget {
 }
 
 func clientView(m *Model) ggui.Widget {
-	// The rail and the channels are one ground, with the account's panel
-	// across the foot of both.
-	side := widget.Box(widget.Column(
-		widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
-		accountPanel(m),
-	).Stretch()).Width(railWidth + channelsWidth).Fill(theme.Sidebar)
-	return widget.Row(
-		side,
-		ui.Divider().Vertical(),
-		widget.Expanded(chatPane(m)),
-	).Stretch()
+	// A choice about the client's shape builds it again: its parts read the
+	// shape as they are built.
+	return ggui.View(m.Shape, func(s Shape) ggui.Widget {
+		m.shape = s
+		// The rail and the channels are one ground, with the account's panel
+		// across the foot of both.
+		side := widget.Box(widget.Column(
+			widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
+			accountPanel(m),
+		).Stretch()).Width(s.railWidth() + channelsWidth).Fill(theme.Sidebar)
+		return widget.Row(
+			side,
+			ui.Divider().Vertical(),
+			widget.Expanded(chatPane(m)),
+		).Stretch()
+	})
 }
 
 // railPill is the mark beside a rail entry: tall for the shown one, a dot
@@ -294,7 +294,7 @@ func membersPane(m *Model) ggui.Widget {
 	})
 	return widget.Row(
 		ui.Divider().Vertical(),
-		widget.Box(list).Width(membersWidth),
+		widget.Box(list).Width(m.shape.membersWidth()),
 	).Stretch()
 }
 
@@ -304,7 +304,7 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 	case mem.Status == backend.StatusOffline:
 		// Those away are dim, as Discord has them.
 		name = name.Color(theme.MutedFg.Alpha(.5))
-	case mem.Color != 0:
+	case mem.Color != 0 && !m.shape.PlainNames:
 		name = name.Color(rgb(mem.Color))
 	}
 	text := []ggui.Widget{name}
@@ -315,7 +315,7 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 		withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Bg),
 		widget.Expanded(widget.Column(text...).Stretch()),
 	).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, mem.User) }).
-		Variant(rowQuiet).Start().Pad(5, 8).Radius(8).Name("Profile of " + mem.User.Name)
+		Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of " + mem.User.Name)
 }
 
 // withStatus puts a status dot on the corner of an account's picture,
@@ -371,7 +371,7 @@ func composerView(m *Model) ggui.Widget {
 		// It has the keys as soon as its channel opens, to write or paste
 		// into.
 		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
-			Style(ggui.TextStyle{Size: textSize}).
+			Style(ggui.TextStyle{Size: m.shape.FontSize}).
 			Placeholder("Message " + title).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
@@ -449,15 +449,7 @@ func composerView(m *Model) ggui.Widget {
 		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, gifPicker, m.SendGIF).BindDisabled(editing),
 		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, stickerPicker, m.SendSticker).BindDisabled(editing),
 		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", nil, emojiPicker, m.InsertEmoji),
-		// Enter sends too; the button lights up once there is something to
-		// send.
-		ui.ButtonWith(lucide.SendHorizontal.Icon().Size(18), m.Send).
-			BindVariant(ggui.Map(empty, func(e bool) *ui.ButtonVariant {
-				if e {
-					return ui.ButtonGhost
-				}
-				return ui.ButtonPrimary
-			})).Size(ui.ButtonIcon).Name("Send").BindDisabled(empty),
+		sendButton(m, empty),
 	).Gap(8).Align(widget.AlignEnd)).Stretch()).Pad(7, 12).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 	return widget.Padding(widget.Column(
 		ggui.If(failed, func() ggui.Widget {
@@ -472,6 +464,22 @@ func composerView(m *Model) ggui.Widget {
 			widget.Align(widget.TextOf(ggui.Map(m.Typing, typingLine)).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis()).Left(),
 		).Height(20).Pad(0, 8),
 	).Gap(4).Stretch(), 0, 8, 2, 8)
+}
+
+// sendButton sends the draft, for those who chose to have a button for
+// it: Enter sends without one, as in Discord. It lights up once there is
+// something to send.
+func sendButton(m *Model, empty ggui.Source[bool]) ggui.Widget {
+	if !m.shape.SendButton {
+		return ggui.Empty()
+	}
+	return ui.ButtonWith(lucide.SendHorizontal.Icon().Size(18), m.Send).
+		BindVariant(ggui.Map(empty, func(e bool) *ui.ButtonVariant {
+			if e {
+				return ui.ButtonGhost
+			}
+			return ui.ButtonPrimary
+		})).Size(ui.ButtonIcon).Name("Send").BindDisabled(empty)
 }
 
 // composeBar says what the draft is, above the composer, while it is an

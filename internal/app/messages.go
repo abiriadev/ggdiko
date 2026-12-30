@@ -24,16 +24,17 @@ const (
 	// groupWindow is how long after a message the same author's next one
 	// still joins it under one header.
 	groupWindow = 7 * time.Minute
-	// groupGap is the room over a run of one author's messages.
-	groupGap = 15
+	// compactStampWidth is the room of a message's time where each is on
+	// a line of its own.
+	compactStampWidth = 64
 	// mentionedBarWidth is how wide the line is down the edge of a message
 	// that mentions the account.
 	mentionedBarWidth = 2
 )
 
 // messageText sets what a message says in the size it is read at.
-func messageText(body ggui.Widget) ggui.Widget {
-	return widget.Styled(body).Size(textSize).LineHeight(1.375)
+func messageText(m *Model, body ggui.Widget) ggui.Widget {
+	return widget.Styled(body).Size(m.shape.FontSize).LineHeight(1.375)
 }
 
 // rowShape is what of a message's surroundings decides how its row looks.
@@ -208,7 +209,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if shape.hidden {
 		return withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
 	}
-	body := messageText(messageBody(m, msg))
+	body := messageText(m, messageBody(m, msg))
 	if extras := messageExtras(m, msg); len(extras) > 0 {
 		parts := extras
 		if msg.Content != "" && !justItsPicture(msg) || !msg.Edited.IsZero() {
@@ -218,28 +219,50 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	}
 	// A message that mentions the account has a line down its edge, in
 	// the room of its inset.
-	left := 16.0
+	left := m.shape.pad()
 	if msg.MentionsMe {
 		left -= mentionedBarWidth
 	}
+	inset := m.shape.messageInset()
 	var row ggui.Widget
-	if shape.head {
+	if m.shape.Compact {
+		// Each message is a line of its own: its time, its author, and what
+		// it says.
+		parts := []ggui.Widget{
+			// The time is smaller than the words: it is let down to their line.
+			widget.Padding(widget.Box(widget.Align(ui.Caption(msg.Time.Local().Format(m.shape.clock())).NoWrap()).Right()).Width(compactStampWidth), 3, 0, 0, 0),
+		}
+		if m.shape.CompactAvatars {
+			parts = append(parts, widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8)), 3, 0, 0, 0))
+		}
+		parts = append(parts,
+			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
+			authorTag(msg.Author),
+			widget.Expanded(body),
+		)
+		row = widget.Padding(messageText(m, widget.Row(parts...).Gap(8).Align(widget.AlignStart)), 1, 24, 1, left-8)
+		if msg.Reply.ID.Valid() {
+			row = widget.Column(replyPreview(m, msg.Reply, left+compactStampWidth-avatarSize/2), row).Stretch()
+		} else if msg.Used.Command != "" {
+			row = widget.Column(usedLine(msg.Used), row).Stretch()
+		}
+	} else if shape.head {
 		header := widget.Row(
-			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(textSize).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
+			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(m.shape.FontSize).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
 			authorTag(msg.Author),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
 		row = widget.Padding(widget.Row(
 			widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2)), 2, 0, 0, 0),
 			widget.Expanded(widget.Column(header, body).Stretch()),
-		).Gap(messageInset-avatarSize).Align(widget.AlignStart), 2, 24, 2, left)
+		).Gap(inset-avatarSize).Align(widget.AlignStart), 2, 24, 2, left)
 		if msg.Reply.ID.Valid() {
 			row = widget.Column(replyPreview(m, msg.Reply, left), row).Stretch()
 		} else if msg.Used.Command != "" {
 			row = widget.Column(usedLine(msg.Used), row).Stretch()
 		}
 	} else {
-		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 24, 2, left+messageInset)))
+		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 24, 2, left+inset)))
 	}
 	if msg.MentionsMe {
 		row = widget.Row(widget.EmptyBox().Width(mentionedBarWidth).Fill(mentionedBar), widget.Expanded(row)).Stretch()
@@ -251,9 +274,9 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		// Discord knows nothing of a private message to act on.
 		row = withActions(m, msg, row)
 	}
-	if shape.head {
+	if shape.head && m.shape.GroupGap > 0 {
 		// A run stands off from the one before it.
-		row = widget.Padding(row, groupGap, 0, 0, 0)
+		row = widget.Padding(row, m.shape.GroupGap, 0, 0, 0)
 	}
 	return withDay(msg, shape, row)
 }
@@ -299,14 +322,15 @@ func authorTag(u backend.User) ggui.Widget {
 func (m *Model) stamp(t time.Time) string {
 	now := m.Now().Local()
 	t = t.Local()
+	clock := m.shape.clock()
 	switch {
 	case sameDay(t, now):
 		// Discord says no more of today than the time.
-		return t.Format("3:04 PM")
+		return t.Format(clock)
 	case sameDay(t, now.AddDate(0, 0, -1)):
-		return "Yesterday at " + t.Format("3:04 PM")
+		return "Yesterday at " + t.Format(clock)
 	}
-	return t.Format("1/2/06, 3:04 PM")
+	return t.Format("1/2/06, " + clock)
 }
 
 // picture is an account's or a server's image, round or rounded, or its
@@ -375,7 +399,7 @@ func plainLine(m *Model, line string, name func(backend.MentionKind, backend.ID)
 		case markup.ChannelMention:
 			return "#" + mention(backend.MentionChannel, n.ID, "channel")
 		case markup.Timestamp:
-			return formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, m.Now())
+			return formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, m.Now(), m.shape.clock())
 		}
 		return ""
 	})

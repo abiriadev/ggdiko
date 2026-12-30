@@ -9,14 +9,16 @@ import (
 	"github.com/ironpark/ggui/ui/theme"
 )
 
-// Theme is the client's look, with every text scale times its usual size.
-// Its colors are those of Discord's own client, dark and light.
-func Theme(dark bool, scale float64) *theme.Theme {
-	p := lightPalette
-	if dark {
-		p = darkPalette
+// Theme is the client's look in one of Discord's themes, with every text
+// scale times its usual size. choice is one of the four with colors of
+// their own: see ThemeChoice.Resolve.
+func Theme(choice ThemeChoice, scale float64) *theme.Theme {
+	p, ok := looks[choice]
+	if !ok {
+		choice = ThemeDark
+		p = looks[choice]
 	}
-	t := theme.Preset{Base: theme.BaseZinc, Accent: theme.AccentIndigo}.For(dark).Derive(func(t *theme.Tokens) {
+	t := theme.Preset{Base: theme.BaseZinc, Accent: theme.AccentIndigo}.For(choice != ThemeLight).Derive(func(t *theme.Tokens) {
 		t.Bg, t.Fg = p.chat, p.text
 		t.Card, t.CardFg = p.raised, p.text
 		t.Popover, t.PopoverFg = p.floating, p.text
@@ -33,48 +35,134 @@ func Theme(dark bool, scale float64) *theme.Theme {
 		t.SidebarBorder, t.SidebarRing = p.border, p.link
 		t.Radius = layout.Px(8)
 	})
-	for name, c := range ownColors {
-		v := c.light
-		if dark {
-			v = c.dark
-		}
-		t = t.SetColor(theme.Var(name), v)
+	for name, c := range p.own() {
+		t = t.SetColor(theme.Var(name), c)
 	}
 	return t.Set(ggui.TextScaleKey, scale)
 }
 
-// look is the colors of one of Discord's themes that the theme's own
-// tokens are set from.
+// ThemeChoice is which of Discord's themes the client is drawn in.
+type ThemeChoice string
+
+const (
+	// ThemeSystem is dark or light as the desktop is.
+	ThemeSystem ThemeChoice = "system"
+	ThemeLight  ThemeChoice = "light"
+	ThemeAsh    ThemeChoice = "ash"
+	ThemeDark   ThemeChoice = "dark"
+	ThemeOnyx   ThemeChoice = "onyx"
+)
+
+// themeChoices are the themes in the order Discord offers them.
+var themeChoices = []ThemeChoice{ThemeLight, ThemeAsh, ThemeDark, ThemeOnyx, ThemeSystem}
+
+// Resolve is the theme with colors of its own that c stands for, given
+// whether the desktop is dark.
+func (c ThemeChoice) Resolve(systemDark bool) ThemeChoice {
+	if c != ThemeSystem {
+		return c
+	}
+	if systemDark {
+		return ThemeDark
+	}
+	return ThemeLight
+}
+
+// String is the theme's name as Discord has it.
+func (c ThemeChoice) String() string {
+	switch c {
+	case ThemeLight:
+		return "Light"
+	case ThemeAsh:
+		return "Ash"
+	case ThemeDark:
+		return "Dark"
+	case ThemeOnyx:
+		return "Onyx"
+	}
+	return "Sync with computer"
+}
+
+// look is the colors of one of Discord's themes.
 type look struct {
 	chat, sidebar           color.RGBA // the page of messages; the rail and the channels
 	raised, floating, field color.RGBA // cards in the page; menus and dialogs; the composer
+	panel                   color.RGBA // the account's panel, over the channels
 	button, hover, selected color.RGBA // a quiet button; a row under the pointer; the shown row
 	text, strong, muted     color.RGBA // what is read; headings and the shown row; the rest
+	subtle, channel         color.RGBA // icons of the headers; a channel with nothing new
 	border, inputBorder     color.RGBA
 	link, danger            color.RGBA
+	spoiler                 color.RGBA // hides a spoiler
+	mention, mentionText    color.RGBA // a mention's chip
+	mentioned, mentionedBar color.RGBA // a message that mentions the account, and the line down its edge
+	marked, rowHover        color.RGBA // the message jumped to; the one under the pointer
+	code, reactedText       color.RGBA // the ground of code; the count of a reaction the account gave
 }
 
-// The values are Discord's design tokens as its web client defines them
-// (read from its stylesheets on 2026-12-30), with the translucent ones laid
-// over the ground they are used on.
-var (
-	darkPalette = look{
-		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214),
-		raised: rgb(0x242429), floating: rgb(0x28282d), field: rgb(0x222327),
-		button: rgb(0x29292d), hover: rgb(0x222224), selected: rgb(0x2c2c30),
-		text: rgb(0xefeff1), strong: rgb(0xfbfbfb), muted: rgb(0x96979e),
-		border: rgb(0x29292d), inputBorder: rgb(0x393a3f),
-		link: rgb(0x4d96ee), danger: rgb(0xda3e44),
+// own are the colors the theme has no token for, by the names the
+// variables below go by.
+func (p look) own() map[string]color.RGBA {
+	return map[string]color.RGBA{
+		"link": p.link, "spoiler": p.spoiler, "mention-text": p.mentionText, "mention": p.mention,
+		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
+		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
+		"code": p.code, "reacted-text": p.reactedText,
 	}
-	lightPalette = look{
-		chat: rgb(0xfbfbfb), sidebar: rgb(0xf3f3f4),
-		raised: rgb(0xffffff), floating: rgb(0xffffff), field: rgb(0xffffff),
-		button: rgb(0xefeff0), hover: rgb(0xe8e8e9), selected: rgb(0xdddde0),
+}
+
+// looks are Discord's design tokens as its web client defines them for each
+// theme (read from its stylesheets on 2026-12-30), with the translucent
+// ones laid over the ground they are used on.
+var looks = map[ThemeChoice]look{
+	ThemeLight: {
+		chat: rgb(0xfbfbfb), sidebar: rgb(0xf3f3f4), raised: rgb(0xffffff),
+		floating: rgb(0xffffff), field: rgb(0xffffff), panel: rgb(0xfbfbfb),
+		button: rgb(0xeeeeef), hover: rgb(0xe7e7e9), selected: rgb(0xdddddf),
 		text: rgb(0x2e2e34), strong: rgb(0x28282d), muted: rgb(0x6c6d76),
-		border: rgb(0xdfdfe1), inputBorder: rgb(0xd5d5d9),
-		link: rgb(0x006dd4), danger: rgb(0xd6363f),
-	}
-	// blurple is Discord's own color, the same on both pages.
+		subtle: rgb(0x595a63), channel: rgb(0x666770), border: rgb(0xdfdfe1),
+		inputBorder: rgb(0xd5d5d9), link: rgb(0x006dd4), danger: rgb(0xd6363f),
+		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
+		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
+		rowHover: rgb(0xeeeeef), code: rgb(0xf4f5fa), reactedText: rgb(0x273478),
+	},
+	ThemeAsh: {
+		chat: rgb(0x323339), sidebar: rgb(0x2c2d32), raised: rgb(0x393a41),
+		floating: rgb(0x3c3d45), field: rgb(0x393a41), panel: rgb(0x36373e),
+		button: rgb(0x3d3e45), hover: rgb(0x38393e), selected: rgb(0x414248),
+		text: rgb(0xf3f3f4), strong: rgb(0xffffff), muted: rgb(0xabacb2),
+		subtle: rgb(0xc5c6ca), channel: rgb(0x999aa1), border: rgb(0x3d3e45),
+		inputBorder: rgb(0x4b4c54), link: rgb(0x76aff6), danger: rgb(0xda3e44),
+		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
+		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
+		rowHover: rgb(0x3d3e45), code: rgb(0x353747), reactedText: rgb(0xdfe4ff),
+	},
+	ThemeDark: {
+		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214), raised: rgb(0x242429),
+		floating: rgb(0x28282d), field: rgb(0x222327), panel: rgb(0x202024),
+		button: rgb(0x28282d), hover: rgb(0x212124), selected: rgb(0x2c2c30),
+		text: rgb(0xefeff1), strong: rgb(0xfbfbfb), muted: rgb(0x96979e),
+		subtle: rgb(0xabacb2), channel: rgb(0x81828a), border: rgb(0x28282d),
+		inputBorder: rgb(0x393a3f), link: rgb(0x4d96ee), danger: rgb(0xda3e44),
+		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
+		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
+		rowHover: rgb(0x28282d), code: rgb(0x1e1f2e), reactedText: rgb(0xb9c8ff),
+	},
+	ThemeOnyx: {
+		chat: rgb(0x000000), sidebar: rgb(0x000000), raised: rgb(0x0a0a0c),
+		floating: rgb(0x121214), field: rgb(0x101013), panel: rgb(0x000000),
+		button: rgb(0x121213), hover: rgb(0x121213), selected: rgb(0x242426),
+		text: rgb(0xd4d5d8), strong: rgb(0xdcdcdf), muted: rgb(0x81828a),
+		subtle: rgb(0x96979e), channel: rgb(0x7a7b83), border: rgb(0x1e1e20),
+		inputBorder: rgb(0x303034), link: rgb(0x2781e7), danger: rgb(0xda3e44),
+		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
+		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
+		rowHover: rgb(0x121213), code: rgb(0x070813), reactedText: rgb(0x9aadff),
+	},
+}
+
+// blurple is Discord's own color, the same in every theme.
+var (
 	blurple      = rgb(0x5865f2)
 	blurpleHover = rgb(0x4654c0)
 )
@@ -88,26 +176,6 @@ func provideLook(look ggui.Readable[*theme.Theme], child ggui.Widget) ggui.Widge
 		}
 		return env
 	}, child))
-}
-
-type colorPair struct{ light, dark color.RGBA }
-
-// ownColors are the colors the theme has no token for.
-var ownColors = map[string]colorPair{
-	"link":          {lightPalette.link, darkPalette.link},
-	"spoiler":       {rgb(0x8f9097), rgb(0x666770)},
-	"mention-text":  {rgb(0x2e3c88), rgb(0xa9bbff)},
-	"mention":       {rgb(0xd4d7f9), rgb(0x292c51)},
-	"mentioned":     {rgb(0xfaf4e7), rgb(0x2b251c)},
-	"mentioned-bar": {rgb(0xbb7300), rgb(0xfdb833)},
-	"marked":        {rgb(0xe1e3fa), rgb(0x242640)},
-	"strong":        {lightPalette.strong, darkPalette.strong},
-	"subtle":        {rgb(0x595a63), rgb(0xabacb2)},
-	"channel":       {rgb(0x666770), rgb(0x81828a)},
-	"row-hover":     {rgb(0xefeff0), rgb(0x29292d)},
-	"panel":         {rgb(0xfbfbfb), rgb(0x202024)},
-	"code":          {rgb(0xf4f5fa), rgb(0x1f202f)},
-	"reacted-text":  {rgb(0x273478), rgb(0xb9c8ff)},
 }
 
 var (
@@ -143,7 +211,7 @@ var (
 	reactedColor = theme.Var("reacted-text")
 )
 
-// Colors that are the same on a light and a dark page.
+// Colors that are the same in every theme.
 var (
 	// badgeFill and badgeText draw a count of mentions.
 	badgeFill = rgb(0xd22d39)

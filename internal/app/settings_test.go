@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ironpark/ggui"
@@ -20,17 +21,21 @@ func TestSettingsAreKept(t *testing.T) {
 		t.Error("the settings were written before anything was chosen")
 	}
 	h.p.Do(func(u ggui.UI) {
-		u.Set(h.m.ThemeMode, theme.ModeLight)
+		u.Set(h.m.ThemeMode, ThemeLight)
 		u.Set(h.m.TextScale, 1.25)
 		h.m.ToggleFolder(u, 9)
 		u.Toggle(h.m.ShowMembers)
 	})
 	h.wait("the file", func() bool {
 		p, err := LoadPrefs(path)
-		return err == nil && p.equal(Prefs{Theme: theme.ModeLight, TextScale: 1.25, OpenFolders: []int64{9}, HideMembers: true})
+		return err == nil && p.equal(func() Prefs {
+			want := DefaultPrefs()
+			want.Theme, want.TextScale, want.OpenFolders, want.HideMembers = ThemeLight, 1.25, []int64{9}, true
+			return want
+		}())
 	})
 	again := startWith(t, goodToken, path, desktop)
-	if got := again.p.Read(again.m.Prefs()); got.TextScale != 1.25 || got.Theme != theme.ModeLight || !got.HideMembers {
+	if got := again.p.Read(again.m.Prefs()); got.TextScale != 1.25 || got.Theme != ThemeLight || !got.HideMembers {
 		t.Errorf("the next run has %+v", got)
 	}
 }
@@ -39,10 +44,10 @@ func TestSettingsAreKept(t *testing.T) {
 // in a file as they are in the real client.
 func TestWindowBackground(t *testing.T) {
 	h := startWith(t, goodToken, filepath.Join(t.TempDir(), "settings.json"), desktop)
-	for _, mode := range []theme.Mode{theme.ModeDark, theme.ModeLight, theme.ModeDark} {
+	for _, mode := range []ThemeChoice{ThemeDark, ThemeLight, ThemeOnyx, ThemeAsh} {
 		h.p.Set(h.m.ThemeMode, mode)
 		h.p.Frame()
-		if got, want := h.p.SurfaceEnv().Background(), Theme(mode == theme.ModeDark, 1).Bg; got != want {
+		if got, want := h.p.SurfaceEnv().Background(), Theme(mode, 1).Bg; got != want {
 			t.Errorf("%s: the window's background is %v, want %v", mode, got, want)
 		}
 	}
@@ -52,7 +57,7 @@ func TestOddSettingsAreFixed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	for _, text := range []string{`{"theme":"pink","text_scale":90}`, `not json`} {
 		os.WriteFile(path, []byte(text), 0o600)
-		if p, _ := LoadPrefs(path); !p.equal(Prefs{}.fixed()) {
+		if p, _ := LoadPrefs(path); !p.equal(DefaultPrefs()) {
 			t.Errorf("%s gave %+v", text, p)
 		}
 	}
@@ -64,7 +69,7 @@ func TestLook(t *testing.T) {
 	h.see("ggui v0.36 is out")
 	h.p.Tap("Settings")
 	h.shot("settings", desktop)
-	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, theme.ModeLight) })
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, ThemeLight) })
 	h.shot("settings-light", desktop)
 	h.p.Key("escape")
 	h.shot("light", desktop)
@@ -78,7 +83,7 @@ func TestTextScaleReachesTheText(t *testing.T) {
 	scale := ggui.State(1.0)
 	var got float64
 	p := ggui.NewProbe(provideLook(
-		ggui.Map(scale, func(s float64) *theme.Theme { return Theme(true, s) }),
+		ggui.Map(scale, func(s float64) *theme.Theme { return Theme(ThemeDark, s) }),
 		ggui.WithEnv(func(env ggui.Env) ggui.Env { got = env.TextScale(); return env }, widget.Text("x")),
 	), ggui.Size{W: 100, H: 50})
 	defer p.Close()
@@ -105,4 +110,72 @@ func TestOwnStatus(t *testing.T) {
 	h.shot("custom-status-dialog", desktop)
 	h.p.Tap("Clear")
 	h.wait("the line to go", func() bool { return h.p.Read(h.m.Self).Custom == "" })
+}
+
+// The pages of the settings, and what the choices of Appearance do.
+func TestAppearance(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoDev)
+	h.see("ggui v0.36 is out")
+	h.p.Tap("Settings")
+	h.shot("settings-account", desktop)
+	for _, page := range []string{pageAccessibility, pageNotifications, pageTime, pageAppearance} {
+		h.p.Tap(page)
+		h.named(page)
+		h.shot("settings-"+strings.ToLower(strings.ReplaceAll(page, " & ", "-")), desktop)
+	}
+	h.p.Tap("Onyx theme")
+	if got := h.p.Read(h.m.ThemeMode); got != ThemeOnyx {
+		t.Errorf("the theme is %q after choosing Onyx", got)
+	}
+	h.shot("settings-onyx", desktop)
+	h.p.Key("escape")
+	for _, c := range []ThemeChoice{ThemeLight, ThemeAsh, ThemeDark, ThemeOnyx} {
+		h.p.Set(h.m.ThemeMode, c)
+		h.shot("theme-"+string(c), desktop)
+	}
+	h.p.Set(h.m.ThemeMode, ThemeDark)
+
+	shape := func(change func(*Shape)) {
+		t.Helper()
+		h.p.Do(func(u ggui.UI) {
+			s := u.Peek(h.m.Shape)
+			change(&s)
+			u.Set(h.m.Shape, s)
+		})
+		h.see("ggui v0.36 is out")
+	}
+	if _, ok := h.p.FindText("11:37 AM"); !ok {
+		t.Error("no time on a clock of 12 hours")
+	}
+	shape(func(s *Shape) { s.Hour24 = true })
+	if _, ok := h.p.FindText("11:37"); !ok {
+		t.Error("no time on a clock of 24 hours")
+	}
+	shape(func(s *Shape) { s.Density = DensityCompact; s.FontSize = 14; s.GroupGap = 4 })
+	h.shot("shape-dense", desktop)
+	shape(func(s *Shape) { s.Density = DensitySpacious; s.FontSize = 18; s.GroupGap = 24 })
+	h.shot("shape-spacious", desktop)
+	shape(func(s *Shape) { *s = defaultShape; s.Compact = true })
+	h.shot("shape-compact", desktop)
+	shape(func(s *Shape) { s.CompactAvatars = true })
+	h.shot("shape-compact-avatars", desktop)
+}
+
+// Enter sends; the button that does is a choice.
+func TestSendButtonIsChosen(t *testing.T) {
+	h := startWith(t, goodToken, filepath.Join(t.TempDir(), "settings.json"), desktop)
+	h.wait("messages", func() bool { return len(h.p.Read(h.m.Messages)) > 0 })
+	h.p.Frame()
+	if _, ok := h.p.Find("Send"); ok {
+		t.Error("a button to send, though none was chosen")
+	}
+	h.p.Do(func(u ggui.UI) {
+		s := u.Peek(h.m.Shape)
+		s.SendButton = true
+		u.Set(h.m.Shape, s)
+		// It can be pressed once there is something to send.
+		u.Set(h.m.Draft, "hello")
+	})
+	h.named("Send")
 }

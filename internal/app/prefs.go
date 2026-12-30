@@ -7,15 +7,22 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-
-	"github.com/ironpark/ggui/ui/theme"
 )
 
 // Prefs are the choices kept between runs, on this computer.
 type Prefs struct {
-	Theme theme.Mode `json:"theme"`
+	Theme ThemeChoice `json:"theme"`
 	// TextScale is the size of text, 1 for the usual.
 	TextScale float64 `json:"text_scale"`
+	// The choices of a Shape.
+	Density        Density `json:"density"`
+	Compact        bool    `json:"compact_messages"`
+	CompactAvatars bool    `json:"compact_avatars"`
+	FontSize       float64 `json:"font_size"`
+	GroupGap       float64 `json:"group_gap"`
+	Hour24         bool    `json:"hour_24"`
+	SendButton     bool    `json:"send_button"`
+	PlainNames     bool    `json:"plain_names"`
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders []int64 `json:"open_folders,omitempty"`
 	HideMembers bool    `json:"hide_members,omitempty"`
@@ -28,18 +35,48 @@ type Prefs struct {
 // textScales are the sizes of text offered.
 var textScales = []float64{0.8, 0.9, 1, 1.1, 1.25, 1.5}
 
+// DefaultPrefs are the choices of one who has made none: Discord's own.
+func DefaultPrefs() Prefs {
+	p := Prefs{Theme: ThemeDark, TextScale: 1}
+	p.setShape(defaultShape)
+	return p
+}
+
+// shape is the choices of p that lay the client out.
+func (p Prefs) shape() Shape {
+	return Shape{
+		Density: p.Density, Compact: p.Compact, CompactAvatars: p.CompactAvatars, FontSize: p.FontSize,
+		GroupGap: p.GroupGap, Hour24: p.Hour24, SendButton: p.SendButton, PlainNames: p.PlainNames,
+	}
+}
+
+func (p *Prefs) setShape(s Shape) {
+	p.Density, p.Compact, p.CompactAvatars, p.FontSize = s.Density, s.Compact, s.CompactAvatars, s.FontSize
+	p.GroupGap, p.Hour24, p.SendButton, p.PlainNames = s.GroupGap, s.Hour24, s.SendButton, s.PlainNames
+}
+
 func (p Prefs) equal(o Prefs) bool {
-	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.HideMembers == o.HideMembers &&
+	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers &&
 		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && slices.Equal(p.OpenFolders, o.OpenFolders)
 }
 
-// fixed puts a sensible value in place of a missing or an odd one.
+// fixed puts Discord's own value in place of an odd one.
 func (p Prefs) fixed() Prefs {
-	if !slices.Contains(theme.Modes(), p.Theme) {
-		p.Theme = theme.ModeDark // as Discord is by default
+	d := DefaultPrefs()
+	if !slices.Contains(themeChoices, p.Theme) {
+		p.Theme = d.Theme
 	}
 	if !slices.Contains(textScales, p.TextScale) {
-		p.TextScale = 1
+		p.TextScale = d.TextScale
+	}
+	if !slices.Contains(densities, p.Density) {
+		p.Density = d.Density
+	}
+	if !slices.Contains(fontSizes, p.FontSize) {
+		p.FontSize = d.FontSize
+	}
+	if !slices.Contains(groupGaps, p.GroupGap) {
+		p.GroupGap = d.GroupGap
 	}
 	return p
 }
@@ -57,14 +94,18 @@ func PrefsPath() string {
 // LoadPrefs reads the choices kept in a file. There being none is no
 // error.
 func LoadPrefs(path string) (Prefs, error) {
-	var p Prefs
+	// What the file does not say stays as Discord has it.
+	p := DefaultPrefs()
 	data, err := os.ReadFile(path)
 	if err == nil {
 		err = json.Unmarshal(data, &p)
 	} else if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
-	return p.fixed(), err
+	if err != nil {
+		return DefaultPrefs(), err
+	}
+	return p.fixed(), nil
 }
 
 // SavePrefs keeps the choices in a file. A crash half way leaves the old

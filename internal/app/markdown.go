@@ -219,7 +219,7 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.Emoji:
 			out = append(out, b.emoji(n, style))
 		case markup.Timestamp:
-			sp := b.styled(formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, b.m.Now()), style, revealed)
+			sp := b.styled(formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, b.m.Now(), b.m.shape.clock()), style, revealed)
 			if !style.spoiler || revealed {
 				sp = sp.Background(theme.Secondary)
 			}
@@ -319,23 +319,25 @@ func codeBlock(block markup.Block) ggui.Widget {
 
 // formatTimestamp writes a <t:...> token's moment in the style its letter
 // asks for, as Discord does.
-func formatTimestamp(t time.Time, format string, now time.Time) string {
+//
+// clock is the layout of a time of day: "3:04 PM" or "15:04".
+func formatTimestamp(t time.Time, format string, now time.Time, clock string) string {
 	t = t.Local()
 	switch format {
 	case "t":
-		return t.Format("3:04 PM")
+		return t.Format(clock)
 	case "T":
-		return t.Format("3:04:05 PM")
+		return t.Format(strings.Replace(clock, "04", "04:05", 1))
 	case "d":
 		return t.Format("2006-01-02")
 	case "D":
 		return t.Format("January 2, 2006")
 	case "F":
-		return t.Format("Monday, January 2, 2006 3:04 PM")
+		return t.Format("Monday, January 2, 2006 " + clock)
 	case "R":
 		return relativeTime(t, now)
 	}
-	return t.Format("January 2, 2006 3:04 PM")
+	return t.Format("January 2, 2006 " + clock)
 }
 
 // relativeTime says how far t is from now: "5 minutes ago", "in 2 days".

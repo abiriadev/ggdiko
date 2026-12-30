@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"strconv"
 	"strings"
 
 	"github.com/ironpark/ggui"
@@ -17,11 +16,13 @@ import (
 // Prefs are the user's choices as they are now.
 func (m *Model) Prefs() ggui.Source[Prefs] {
 	return ggui.Derived(func(r ggui.Read) Prefs {
-		return Prefs{
+		p := Prefs{
 			Theme: r.Get(m.ThemeMode), TextScale: r.Get(m.TextScale),
 			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers),
 			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound),
 		}
+		p.setShape(r.Get(m.Shape))
+		return p
 	}).WithEqual(Prefs.equal)
 }
 
@@ -29,6 +30,7 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.ThemeMode, p.Theme)
 	u.Set(m.TextScale, p.TextScale)
+	u.Set(m.Shape, p.shape())
 	u.Set(m.OpenFolders, p.OpenFolders)
 	u.Set(m.ShowMembers, !p.HideMembers)
 	u.Set(m.Notify, !p.NoNotifications)
@@ -44,19 +46,6 @@ func (m *Model) SetStatus(_ ggui.UI, status backend.Status) {
 // takes it away.
 func (m *Model) SetCustomStatus(_ ggui.UI, text string) {
 	m.do("Your status was not changed", func(ctx context.Context, s backend.Session) error { return s.SetCustomStatus(ctx, text) }, nil)
-}
-
-// openSettings shows what can be chosen about the client itself.
-func (m *Model) openSettings(u ggui.UI) {
-	percent := func(s float64) string { return strconv.Itoa(int(s*100+0.5)) + "%" }
-	u.Present(ui.Dialog("Settings", widget.Column(
-		ui.Field("Theme", ui.ThemeMode(m.ThemeMode).Name("Theme")),
-		ui.Field("Text size", ui.ToggleGroup(m.TextScale).Options(textScales).Format(percent).Name("Text size")),
-		ui.Caption("The text you read here changes as you choose."),
-		ui.Switch(m.Notify, "Notify me of new messages"),
-		ui.Switch(m.NotifySound, "Play a sound with notifications"),
-		ui.Caption("Which messages those are follows your settings on Discord. Do Not Disturb silences them all."),
-	).Gap(16).Stretch()).Width(480))
 }
 
 // customStatusDialog asks for the line under the account's name.

@@ -17,7 +17,6 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/platform"
-	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggwd"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -84,8 +83,12 @@ type Model struct {
 	LoginErr   *ggui.StateValue[string]
 
 	// The user's choices about the client itself.
-	ThemeMode *ggui.StateValue[theme.Mode]
+	ThemeMode *ggui.StateValue[ThemeChoice]
 	TextScale *ggui.StateValue[float64]
+	// Shape is how the client is laid out; shape is the one it was last
+	// built with, for what builds its parts to read.
+	Shape *ggui.StateValue[Shape]
+	shape Shape
 	// Notify is whether to tell of new messages with notifications, and
 	// NotifySound whether they make a sound.
 	Notify      *ggui.StateValue[bool]
@@ -239,8 +242,10 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.ShowSearch = ggui.State(false)
 	m.SearchDraft = ggui.State("")
 	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
-	m.ThemeMode = ggui.State(theme.ModeDark)
+	m.ThemeMode = ggui.State(ThemeDark)
 	m.TextScale = ggui.State(1.0)
+	m.Shape = ggui.State(defaultShape)
+	m.shape = defaultShape
 	m.Notify = ggui.State(true)
 	m.NotifySound = ggui.State(true)
 	m.Focused = ggui.State(true)

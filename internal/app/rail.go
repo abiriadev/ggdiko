@@ -141,13 +141,13 @@ func guildRail(m *Model) ggui.Widget {
 		"Direct Messages",
 	).Side(widget.PopupRight)
 	home := widget.Row(
-		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(railInset),
+		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(m.shape.pad()),
 		ggui.View(m.HomeUnread, func(n int) ggui.Widget { return railBadge(homeButton, n) }),
 	)
-	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, 20)
+	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, m.shape.pad()+4)
 	return widget.Box(
 		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds).Gap(8), 8, 0)),
-	).Width(railWidth)
+	).Width(m.shape.railWidth())
 }
 
 // guildEntry is a server's icon, with its marks and its menu.
@@ -181,7 +181,7 @@ func guildEntry(m *Model, g backend.Guild) ggui.Widget {
 	}
 	entry := railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions)
 	return widget.Row(
-		pillFor(selected, g.Unread),
+		pillFor(m, selected, g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
 			entries := append(m.inviteEntries(g.ID), m.manageEntries(g)...)
 			return append(entries,
@@ -204,8 +204,8 @@ func initials(name string) string {
 }
 
 // pillFor is the mark beside an entry whose unread state is settled.
-func pillFor(selected ggui.Source[bool], unread bool) ggui.Widget {
-	return widget.Box(railPill(selected, ggui.Map(selected, func(bool) bool { return unread }))).Width(railInset)
+func pillFor(m *Model, selected ggui.Source[bool], unread bool) ggui.Widget {
+	return widget.Box(railPill(selected, ggui.Map(selected, func(bool) bool { return unread }))).Width(m.shape.pad())
 }
 
 // folderEntry is a folder: a button that opens it, and once open its
@@ -237,18 +237,18 @@ func folderEntry(m *Model, e railEntry) ggui.Widget {
 	}
 	return ggui.View(open, func(open bool) ggui.Widget {
 		if open {
-			rows := []ggui.Widget{widget.Row(widget.EmptyBox().Width(railInset), button(lucide.FolderOpen.Icon().Size(20).Color(tint)))}
+			rows := []ggui.Widget{widget.Row(widget.EmptyBox().Width(m.shape.pad()), button(lucide.FolderOpen.Icon().Size(20).Color(tint)))}
 			for _, g := range e.guilds {
 				rows = append(rows, guildEntry(m, g))
 			}
 			// The ground is as wide as the icons, with a little around them.
 			ground := widget.Row(
-				widget.EmptyBox().Width(railInset-4),
+				widget.EmptyBox().Width(m.shape.pad()-4),
 				widget.Expanded(widget.EmptyBox().Radius(guildIconRadius+4).Fill(theme.Secondary)),
 			).Stretch()
 			return widget.Stack(widget.Padding(widget.Column(rows...).Gap(8), 4, 4, 4, 0)).Under(ground)
 		}
-		mark := pillFor(holdsShown, unread)
+		mark := pillFor(m, holdsShown, unread)
 		if !slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.IconURL != "" }) {
 			// Initials cannot be read that small.
 			return widget.Row(mark, railBadge(button(lucide.Folder.Icon().Size(20).Color(tint)), mentions))
