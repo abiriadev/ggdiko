@@ -160,6 +160,21 @@ func (s *Session) MarkRead(channel, message backend.ID) {
 	}
 }
 
+func (s *Session) LeaveGuild(ctx context.Context, guild backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.guilds = slices.DeleteFunc(s.guilds, func(g backend.Guild) bool { return g.ID == guild })
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	return nil
+}
+
 func (s *Session) MarkAllRead(channels []backend.ID) {
 	for _, id := range channels {
 		s.mu.Lock()

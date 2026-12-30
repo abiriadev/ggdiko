@@ -44,7 +44,7 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true},
-		backend.Channel{ID: DemoBots, ParentID: 1001, Name: "tea-room", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true},
+		backend.Channel{ID: DemoBots, ParentID: 1001, Name: "tea-room", Kind: backend.KindText, Slowmode: 10 * time.Second, CanInvite: true, CanManage: true, CanPermit: true},
 		backend.Channel{ID: 1004, Name: "Development", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoDev, ParentID: 1004, Name: "ggui", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, Topic: "The toolkit under this client"},
 		backend.Channel{ID: 1006, ParentID: 1004, Name: "announcements", Kind: backend.KindAnnouncement, CanInvite: true, CanManage: true, CanPermit: true},

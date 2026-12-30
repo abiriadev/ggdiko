@@ -143,6 +143,9 @@ type Guild struct {
 	// Notify is which messages of the server the account is told of:
 	// never NotifyDefault.
 	Notify Notify
+	// Owned is true for a server of the account's own, which it cannot
+	// leave.
+	Owned bool
 	// Unread is true while some channel of the guild is, and Mentions
 	// adds up theirs. A muted one is unread only for its mentions.
 	Unread   bool
@@ -208,6 +211,9 @@ type Channel struct {
 	Muted bool
 	// Notify is which of its messages the account is told of.
 	Notify Notify
+	// Slowmode, when not zero, is how long one must wait between
+	// messages there.
+	Slowmode time.Duration
 	// CanInvite is whether the account may make invites to the channel.
 	CanInvite bool
 	// CanManage is whether it may change the channel, and CanPermit
@@ -597,6 +603,8 @@ type Session interface {
 	SetCustomStatus(ctx context.Context, text string) error
 	// Guilds lists the servers in the order the user keeps them.
 	Guilds() []Guild
+	// LeaveGuild takes the account out of a server.
+	LeaveGuild(ctx context.Context, guild ID) error
 	// Channels lists the channels of a guild the account can see, sorted
 	// as Discord shows them: channels with no category first, then each
 	// category followed by its channels. Channels(Home) lists the direct

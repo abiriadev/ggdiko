@@ -276,7 +276,7 @@ func (s *Session) Guilds() []backend.Guild {
 	for i, g := range guilds {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128)}
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
-		out[i].Notify = s.guildNotify(g)
+		out[i].Notify, out[i].Owned = s.guildNotify(g), g.OwnerID == s.state.Ready().User.ID
 		// A guild is as unread as the channels the client lists.
 		chs, _ := s.state.Channels(g.ID, readTypes)
 		chs = append(chs, s.listedThreads(g.ID)...)
@@ -321,6 +321,12 @@ func (s *Session) LastRead(channel backend.ID) backend.ID {
 
 func (s *Session) MarkRead(channel, message backend.ID) {
 	s.state.ReadState.MarkRead(discord.ChannelID(channel), discord.MessageID(message))
+}
+
+func (s *Session) LeaveGuild(ctx context.Context, guild backend.ID) error {
+	// As Discord's own client asks it.
+	return s.state.Client.WithContext(ctx).FastRequest("DELETE", api.EndpointMe+"/guilds/"+guild.String(),
+		httputil.WithJSONBody(map[string]any{"lurking": false}))
 }
 
 func (s *Session) MarkAllRead(channels []backend.ID) {
@@ -378,6 +384,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
 			Muted: s.state.MutedState.Channel(c.ID), CanInvite: s.canInvite(c),
 			Notify:    s.channelNotify(c.ID),
+			Slowmode:  c.UserRateLimit.Duration(),
 			CanManage: s.state.HasPermissions(c.ID, discord.PermissionManageChannels),
 			CanPermit: s.state.HasPermissions(c.ID, discord.PermissionManageRoles),
 		}
