@@ -19,12 +19,15 @@ import (
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
-// Page is what the wide pane shows: a channel, or the friends.
+// Page is what the wide pane shows: a channel, the friends, or a page
+// of the shown server.
 type Page int
 
 const (
 	PageChat Page = iota
 	PageFriends
+	PageGuide
+	PageRoles
 )
 
 // do runs work of the session's away from the UI and then calls after,

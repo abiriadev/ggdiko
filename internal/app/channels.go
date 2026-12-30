@@ -75,8 +75,13 @@ func channelPane(m *Model) ggui.Widget {
 	).Secondary().Radius(8).Name("Find or start a conversation"))).Stretch()).Height(headerHeight).Pad(8)
 	// shownKey is the row that is shown: the friends page, or a channel.
 	shownKey := ggui.Derived(func(r ggui.Read) string {
-		if r.Get(m.Page) == PageFriends {
+		switch r.Get(m.Page) {
+		case PageFriends:
 			return friendsKey
+		case PageGuide:
+			return guideKey
+		case PageRoles:
+			return rolesKey
 		}
 		return r.Get(m.Channel).String()
 	})
@@ -87,11 +92,19 @@ func channelPane(m *Model) ggui.Widget {
 			voices   int
 			// quiet is whether the muted channels are left out.
 			quiet bool
+			// guild is the server, which may have pages of its own.
+			guild backend.Guild
 		}
 		list := ggui.Derived(func(r ggui.Read) shown {
-			return shown{r.Get(m.Channels), r.Get(m.Voices), r.Get(m.HideMuted)[r.Get(m.Guild)]}
+			id := r.Get(m.Guild)
+			var guild backend.Guild
+			if i := slices.IndexFunc(r.Get(m.Guilds), func(g backend.Guild) bool { return g.ID == id }); i >= 0 {
+				guild = r.Get(m.Guilds)[i]
+			}
+			return shown{r.Get(m.Channels), r.Get(m.Voices), r.Get(m.HideMuted)[id], guild}
 		}).WithEqual(func(a, b shown) bool {
-			return a.voices == b.voices && a.quiet == b.quiet && slices.Equal(a.channels, b.channels)
+			return a.voices == b.voices && a.quiet == b.quiet && slices.Equal(a.channels, b.channels) &&
+				a.guild.Guided == b.guild.Guided && a.guild.Community == b.guild.Community
 		})
 		return ggui.View(list, func(s shown) ggui.Widget {
 			if s.quiet {
@@ -110,6 +123,9 @@ func channelPane(m *Model) ggui.Widget {
 						Ghost().Size(ui.ButtonIconSmall).Name("Create DM"), "Create DM"),
 				).Align(widget.AlignCenter), 8, 4, 0, 8)
 				rows = append([]ggui.Widget{friendsRow(m, shownKey), widget.Padding(ui.Divider(), 8, 0, 0, 0), heading}, rows...)
+			}
+			if !home {
+				rows = append(pageRows(m, s.guild, shownKey), rows...)
 			}
 			body := widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 8, 8, 16, 8)
 			if home {

@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1461,4 +1462,52 @@ func TestScheduleMessage(t *testing.T) {
 	h.p.Tap("Scheduled")
 	h.see("see you later")
 	h.shot("inbox-scheduled", desktop)
+}
+
+func TestServerGuide(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Server Guide")
+	h.see("Get Started")
+	h.see("Welcome to the lodge. Put the kettle on and say hello.")
+	h.see("Read the announcements")
+	h.shot("guide", desktop)
+	if p := h.p.Read(h.m.Page); p != PageGuide {
+		t.Fatalf("page %v", p)
+	}
+	// A thing to do leads to its channel.
+	h.p.Tap("Share something odd")
+	h.wait("the channel to open", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoRandom && h.p.Read(h.m.Page) == PageChat
+	})
+}
+
+func TestChannelsAndRoles(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Channels & Roles")
+	h.see("Customization Questions")
+	h.see("What do you drink?")
+	h.shot("roles", desktop)
+	chosen := func() []backend.ID {
+		o, _ := h.s.Onboarding(context.Background(), fake.DemoGuild)
+		return o.Chosen
+	}
+	// Answers are told as they are picked; where one only fits, the
+	// other gives way.
+	h.p.Tap("Option Coffee")
+	h.wait("coffee to be chosen", func() bool { return slices.Equal(chosen(), []backend.ID{7101, 7102}) })
+	h.p.Tap("Option macOS")
+	h.wait("macOS to be chosen", func() bool { return slices.Contains(chosen(), 7202) })
+	h.p.Tap("Option Linux")
+	h.wait("Linux in place of macOS", func() bool { return slices.Equal(chosen(), []backend.ID{7101, 7102, 7201}) })
+	h.p.Tap("Option Coffee")
+	h.wait("coffee given up", func() bool { return slices.Equal(chosen(), []backend.ID{7101, 7201}) })
+
+	h.p.Tap("Browse Channels")
+	h.named("Browse general")
+	h.shot("roles-browse", desktop)
+	h.p.Tap("Search Channels")
+	h.p.Text("rand")
+	h.wait("the others to go", func() bool { return !h.has("Browse general") })
+	h.p.Tap("Browse random")
+	h.wait("the channel to open", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
 }

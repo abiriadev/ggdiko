@@ -35,6 +35,9 @@ func TestVoiceChannel(t *testing.T) {
 
 	// A voice channel is joined as it is shown: those in it on tiles, and
 	// beside them what is written there.
+	// The channel is far down the list: bring it up from under the
+	// account's panel first.
+	h.p.Scroll(ggui.Pt(200, 400), ggui.Pt(0, -300))
 	h.p.Tap("General")
 	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
 	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != fake.DemoVoice {

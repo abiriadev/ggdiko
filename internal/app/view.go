@@ -174,14 +174,21 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 // chatPane is the shown channel: its header, its messages and the
 // composer.
 func chatPane(m *Model) ggui.Widget {
-	friends := ggui.Map(m.Page, func(p Page) bool { return p == PageFriends })
-	return ggui.If(friends, func() ggui.Widget {
-		return widget.Column(
-			widget.Box(friendsHeader(m)).Height(headerHeight).Pad(0, 16),
-			ui.Divider(),
-			widget.Expanded(friendsPage(m)),
-		).Stretch()
-	}).Else(func() ggui.Widget { return channelPage(m) })
+	return ggui.View(m.Page, func(p Page) ggui.Widget {
+		switch p {
+		case PageFriends:
+			return widget.Column(
+				widget.Box(friendsHeader(m)).Height(headerHeight).Pad(0, 16),
+				ui.Divider(),
+				widget.Expanded(friendsPage(m)),
+			).Stretch()
+		case PageGuide:
+			return guidePage(m)
+		case PageRoles:
+			return channelsAndRolesPage(m)
+		}
+		return channelPage(m)
+	})
 }
 
 func channelPage(m *Model) ggui.Widget {
