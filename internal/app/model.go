@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1165,6 +1166,41 @@ func (m *Model) PasteImage(u ggui.UI, png []byte) {
 		return
 	}
 	m.Attach(u, backend.Upload{Name: "image.png", Data: png})
+}
+
+// PastePicture attaches the picture on the clipboard, and reports whether
+// there was one. A picture goes before words that came with it, as the
+// address a browser copies beside a picture, or the cells of a table
+// beside their likeness: Discord's own client does the same.
+func (m *Model) PastePicture(u ggui.UI) bool {
+	if u.Peek(m.Editing).ID.Valid() {
+		return false
+	}
+	picture, ok := clipboardPicture()
+	if !ok {
+		return false
+	}
+	m.Attach(u, picture)
+	return true
+}
+
+// pictureTypes are the pictures taken from the clipboard as they are,
+// beside those ggui reads and hands on as PNG.
+var pictureTypes = map[string]string{
+	"image/webp": "image.webp", "image/avif": "image.avif", "image/tiff": "image.tiff", "image/svg+xml": "image.svg",
+}
+
+// clipboardPicture is the picture the clipboard holds. Tests replace the
+// clipboard under it.
+func clipboardPicture() (backend.Upload, bool) {
+	if png, ok := platform.ReadImage(ggui.CurrentClipboard()); ok {
+		return backend.Upload{Name: "image.png", Data: png}, true
+	}
+	data, typ, err := ggwd.ClipboardData(slices.Sorted(maps.Keys(pictureTypes))...)
+	if err != nil || len(data) == 0 || pictureTypes[typ] == "" {
+		return backend.Upload{}, false
+	}
+	return backend.Upload{Name: pictureTypes[typ], Data: data}, true
 }
 
 // PasteFiles attaches the files on the clipboard, as a file manager

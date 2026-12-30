@@ -488,21 +488,17 @@ func composerView(m *Model) ggui.Widget {
 		// into.
 		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Placeholder("Message " + title).
-			OnPasteImage(func(png []byte) bool {
-				ggui.RunAction(func(u ggui.UI) { m.PasteImage(u, png) })
-				return true
-			}).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
 				// editor does on its own.
 				if ev.Kind != ggui.KeyPress {
 					return false
 				}
-				// Copied files are attached, where the editor would paste
-				// their names or nothing.
+				// Copied files and pictures are attached, where the editor
+				// would paste their names, or what words came with them.
 				if ev.Key == ggui.KeyV && ev.Mods.Cmd() {
 					taken := false
-					ggui.RunAction(func(u ggui.UI) { taken = m.PasteFiles(u) })
+					ggui.RunAction(func(u ggui.UI) { taken = m.PasteFiles(u) || m.PastePicture(u) })
 					if taken {
 						return true
 					}

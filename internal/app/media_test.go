@@ -151,6 +151,11 @@ func TestEmojiURL(t *testing.T) {
 	}
 }
 
+// captioned is a clipboard whose picture has words beside it.
+type captioned struct{ *platform.MemoryClipboard }
+
+func (captioned) Read() string { return "https://example.com/sunset.png" }
+
 func TestPaste(t *testing.T) {
 	h := ready(t, desktop)
 	var copied []string
@@ -187,6 +192,15 @@ func TestPaste(t *testing.T) {
 	}
 	clip.WriteImage(shot.Bytes())
 	paste("image.png")
+	// So is one that words came with, as the address a browser copies
+	// beside a picture: the words are left out.
+	h.p.SetClipboard(captioned{clip})
+	paste("image.png", "image.png")
+	if got := h.p.Read(h.m.Draft); got != "some words" {
+		t.Fatalf("the draft became %q", got)
+	}
+	h.p.Do(func(u ggui.UI) { h.m.Detach(u, 1) })
+	h.p.SetClipboard(clip)
 	// So are the files a file manager copied, whose names the clipboard
 	// may hold as text too.
 	dir := t.TempDir()
