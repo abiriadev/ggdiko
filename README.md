@@ -38,7 +38,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
   time-outs, kicks and bans, and the audit log.
 - **Bots**: slash commands with completion, buttons, menus and forms.
 - **People**: profiles, friends and requests, blocking, the member list, online status, typing indicators.
-- **Yours to arrange**: server folders, muting, status, light and dark themes, text size.
+- **Yours to arrange**: server folders, muting, status, and the look: Discord's Light, Ash, Dark and Onyx themes, density, compact messages, font size, 12 or 24 hour time.
 - **Notifications** on the desktop, by your settings on Discord; a click opens the channel.
 - **Several accounts**, with a menu to switch between them.
 
