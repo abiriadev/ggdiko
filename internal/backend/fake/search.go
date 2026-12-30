@@ -20,7 +20,7 @@ func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.Se
 	}
 	var found []backend.Message
 	for _, c := range s.channels[q.Guild] {
-		if q.Channel.Valid() && c.ID != q.Channel {
+		if q.Channel.Valid() && c.ID != q.Channel && !slices.Contains(q.More.List(q.More.Channels), c.ID.String()) {
 			continue
 		}
 		for _, m := range s.messages[c.ID] {
@@ -43,8 +43,28 @@ func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.Se
 }
 
 func matches(m backend.Message, q backend.SearchQuery) bool {
+	for _, kind := range q.More.List(q.More.Has) {
+		if !hasKind(m, kind) {
+			return false
+		}
+	}
+	by := q.More.List(q.More.Authors)
+	return hasKind(m, q.Has) && mentions(m, q) && (!q.Author.Valid() || m.Author.ID == q.Author || slices.Contains(by, m.Author.ID.String())) &&
+		strings.Contains(strings.ToLower(m.Content), strings.ToLower(q.Content))
+}
+
+func mentions(m backend.Message, q backend.SearchQuery) bool {
+	more := q.More.List(q.More.Mentions)
+	return !q.Mentions.Valid() || slices.ContainsFunc(m.Mentions, func(mn backend.Mention) bool {
+		return mn.Kind == backend.MentionUser && (mn.ID == q.Mentions || slices.Contains(more, mn.ID.String()))
+	})
+}
+
+// hasKind reports whether a message has a kind of thing a search's "has"
+// asks for.
+func hasKind(m backend.Message, kind string) bool {
 	has := true
-	switch q.Has {
+	switch kind {
 	case "":
 	case "image":
 		has = slices.ContainsFunc(m.Attachments, func(a backend.Attachment) bool { return a.Picture.URL != "" && !a.Video })
@@ -57,11 +77,7 @@ func matches(m backend.Message, q backend.SearchQuery) bool {
 	default:
 		has = false
 	}
-	mentioned := !q.Mentions.Valid() || slices.ContainsFunc(m.Mentions, func(mn backend.Mention) bool {
-		return mn.Kind == backend.MentionUser && mn.ID == q.Mentions
-	})
-	return has && mentioned && (!q.Author.Valid() || m.Author.ID == q.Author) &&
-		strings.Contains(strings.ToLower(m.Content), strings.ToLower(q.Content))
+	return has
 }
 
 func (s *Session) ChannelName(id backend.ID) string {

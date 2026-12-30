@@ -57,6 +57,11 @@ func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.Se
 	set("has", q.Has, q.Has != "")
 	set("author_id", q.Author.String(), q.Author.Valid())
 	set("mentions", q.Mentions.String(), q.Mentions.Valid())
+	for key, list := range map[string]string{"has": q.More.Has, "author_id": q.More.Authors, "mentions": q.More.Mentions} {
+		for _, v := range q.More.List(list) {
+			query.Add(key, v)
+		}
+	}
 	set("offset", strconv.Itoa(q.Offset), q.Offset > 0)
 	set("sort_by", "relevance", q.Order == backend.SearchRelevant)
 	set("sort_by", "timestamp", q.Order == backend.SearchOldest)
@@ -66,6 +71,9 @@ func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.Se
 		path = api.EndpointChannels + q.Channel.String()
 	} else {
 		set("channel_id", q.Channel.String(), q.Channel.Valid())
+		for _, v := range q.More.List(q.More.Channels) {
+			query.Add("channel_id", v)
+		}
 	}
 	var ans searchAnswer
 	if err := s.askIndex(ctx, path+"/messages/search", query, &ans); err != nil {

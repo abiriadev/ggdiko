@@ -509,6 +509,34 @@ type SearchQuery struct {
 	Order SearchOrder
 	// Offset is how many results to skip.
 	Offset int
+	// More are further values of the filters above, as Discord's search
+	// takes several of each: a message by any of the authors, in any of
+	// the channels, that mentions any of those named, and has every kind
+	// of thing asked for.
+	More SearchMore
+}
+
+// SearchMore is what a search's filters hold beyond their first value.
+// It is a comparable value, so that queries can be told apart with ==:
+// each list is written with commas between its values.
+type SearchMore struct {
+	Authors, Mentions, Channels, Has string
+}
+
+// Add puts one more value at the end of a list of SearchMore.
+func (SearchMore) Add(list, value string) string {
+	if list == "" {
+		return value
+	}
+	return list + "," + value
+}
+
+// List is the values of a list of SearchMore.
+func (SearchMore) List(list string) []string {
+	if list == "" {
+		return nil
+	}
+	return strings.Split(list, ",")
 }
 
 // SearchOrder is how what a search found is ordered.

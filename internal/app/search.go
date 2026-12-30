@@ -199,20 +199,39 @@ func parseSearch(text string, me backend.ID, known []backend.User, channels []ba
 		var err error
 		switch strings.ToLower(key) {
 		case "from":
-			q.Author, err = person(value)
+			var id backend.ID
+			if id, err = person(value); q.Author.Valid() && err == nil {
+				q.More.Authors = q.More.Add(q.More.Authors, id.String())
+			} else {
+				q.Author = id
+			}
 		case "mentions":
-			q.Mentions, err = person(value)
+			var id backend.ID
+			if id, err = person(value); q.Mentions.Valid() && err == nil {
+				q.More.Mentions = q.More.Add(q.More.Mentions, id.String())
+			} else {
+				q.Mentions = id
+			}
 		case "in":
 			name := strings.TrimPrefix(value, "#")
 			i := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.Kind.Readable() && strings.EqualFold(c.Name, name) })
 			if i < 0 {
 				return q, errors.New("There is no channel called \"" + name + "\" here.")
 			}
-			q.Channel = channels[i].ID
+			if q.Channel.Valid() {
+				q.More.Channels = q.More.Add(q.More.Channels, channels[i].ID.String())
+			} else {
+				q.Channel = channels[i].ID
+			}
 		case "has":
-			q.Has = strings.ToLower(value)
-			if !slices.Contains(searchHas, q.Has) {
+			kind := strings.ToLower(value)
+			if !slices.Contains(searchHas, kind) {
 				return q, errors.New("\"has:\" takes one of " + strings.Join(searchHas, ", ") + ".")
+			}
+			if q.Has != "" {
+				q.More.Has = q.More.Add(q.More.Has, kind)
+			} else {
+				q.Has = kind
 			}
 		default:
 			// A colon in a word, as in an address.
@@ -514,7 +533,15 @@ func (m *Model) searchFilters(u ggui.UI) {
 		}
 		return v.String()
 	}
-	from, in, has, mentions := ggui.State(id(was.Author)), ggui.State(id(was.Channel)), ggui.State(was.Has), ggui.State(id(was.Mentions))
+	// Each filter takes several values, as Discord's do.
+	all := func(first, more string) []string {
+		if first == "" {
+			return nil
+		}
+		return append([]string{first}, was.More.List(more)...)
+	}
+	from, in := ggui.State(all(id(was.Author), was.More.Authors)), ggui.State(all(id(was.Channel), was.More.Channels))
+	has, mentions := ggui.State(all(was.Has, was.More.Has)), ggui.State(all(id(was.Mentions), was.More.Mentions))
 	var who, where []string
 	names := map[string]string{}
 	for _, p := range known {
@@ -536,8 +563,8 @@ func (m *Model) searchFilters(u ggui.UI) {
 			field,
 		).Gap(2).Stretch()
 	}
-	pick := func(value *ggui.StateValue[string], options []string, name, place string) ggui.Widget {
-		return ui.Combobox(value).Options(options).Format(named).Name(name).Placeholder(place).ClearButton(true).ClearTo("")
+	pick := func(value *ggui.StateValue[[]string], options []string, name, place string) ggui.Widget {
+		return ui.ComboboxMultiple(value).Options(options).Format(named).Name(name).Placeholder(place)
 	}
 	example := "ex. " + cmp(u.Peek(m.Me).Username, "someone")
 	parts := []ggui.Widget{section("From", "Sent by the selected user", pick(from, who, "From", example))}
@@ -550,15 +577,15 @@ func (m *Model) searchFilters(u ggui.UI) {
 	}
 	parts = append(parts,
 		section("Has", "Includes the selected type of data",
-			ui.Select(has).Options(append([]string{""}, searchHas...)).Name("Has").MinWidth(480-2*24).Format(func(v string) string {
-				return cmp(searchHasNames[v], "Any content")
+			ui.ComboboxMultiple(has).Options(searchHas).Name("Has").Placeholder("Any content").Format(func(v string) string {
+				return cmp(searchHasNames[v], v)
 			})),
 		section("Mentions", "Mentions the selected user", pick(mentions, who, "Mentions", example)),
 	)
 	var dialog ggui.OverlayHandle
 	clear := func(u ggui.UI) {
-		for _, s := range []*ggui.StateValue[string]{from, in, has, mentions} {
-			u.Set(s, "")
+		for _, s := range []*ggui.StateValue[[]string]{from, in, has, mentions} {
+			u.Set(s, nil)
 		}
 	}
 	apply := func(u ggui.UI) {
@@ -566,8 +593,8 @@ func (m *Model) searchFilters(u ggui.UI) {
 		if was.Content != "" {
 			text = append(text, was.Content)
 		}
-		add := func(key, value string) {
-			if value != "" {
+		add := func(key string, values []string) {
+			for _, value := range values {
 				text = append(text, searchToken(key, cmp(names[value], value)))
 			}
 		}
@@ -621,12 +648,21 @@ func markWords(content string) []string {
 // briefMessage is a message as a list of them away from their channel
 // shows it. framed, it has a frame of its own.
 func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, marks ...string) ggui.Widget {
+	hover := ggui.State(false)
 	head := widget.Row(
 		widget.Expanded(widget.Row(
 			widget.Flexible(widget.Text(msg.Author.Name).Size(16).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis()),
 			widget.Text(m.stamp(msg.Time)).Size(12).Color(theme.MutedFg).NoWrap(),
 		).Gap(8).Align(widget.AlignCenter)),
-		ui.Button("Jump", show).Secondary().Size(ui.ButtonSmall).Name("Jump to message"),
+		// The way to the message shows while the pointer is over it, as
+		// in Discord.
+		ggui.View(hover, func(over bool) ggui.Widget {
+			shown := 0.0
+			if over {
+				shown = 1
+			}
+			return widget.Opacity(ui.Button("Jump", show).Secondary().Size(ui.ButtonSmall).Name("Jump to message"), shown)
+		}),
 	).Gap(8).Align(widget.AlignCenter)
 	parts := []ggui.Widget{head}
 	if msg.Content != "" && !justItsPicture(msg) {
@@ -641,7 +677,8 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 	if framed {
 		box = widget.Box(row).Pad(12, 16).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
 	}
-	return widget.Pointer(box).Cursor(ggui.CursorShapePointer).OnTap(show)
+	return widget.Within(widget.Pointer(box).Cursor(ggui.CursorShapePointer).OnTap(show)).
+		OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 }
 
 // searchPane is what a search found: how much, the ways to narrow and

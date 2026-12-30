@@ -16,13 +16,16 @@ func TestParseSearch(t *testing.T) {
 	known := []backend.User{{ID: 5, Name: "Ann Lee", Username: "ann"}}
 	channels := []backend.Channel{{ID: 9, Name: "general"}}
 	for text, want := range map[string]backend.SearchQuery{
-		"":                            {},
-		"hello  there":                {Content: "hello there"},
-		`"exact words" x`:             {Content: `"exact words" x`},
-		"from:ann hi":                 {Author: 5, Content: "hi"},
-		`from:"Ann Lee"`:              {Author: 5},
-		"in:#General has:IMAGE":       {Channel: 9, Has: "image"},
-		"mentions:me from:77":         {Mentions: 1, Author: 77},
+		"":                      {},
+		"hello  there":          {Content: "hello there"},
+		`"exact words" x`:       {Content: `"exact words" x`},
+		"from:ann hi":           {Author: 5, Content: "hi"},
+		`from:"Ann Lee"`:        {Author: 5},
+		"in:#General has:IMAGE": {Channel: 9, Has: "image"},
+		"mentions:me from:77":   {Mentions: 1, Author: 77},
+		"from:ann from:77 has:image has:link in:general": {
+			Author: 5, Channel: 9, Has: "image", More: backend.SearchMore{Authors: "77", Has: "link"},
+		},
 		"https://example.com/a from:": {Content: "https://example.com/a from:"},
 	} {
 		got, err := parseSearch(text, 1, known, channels)
