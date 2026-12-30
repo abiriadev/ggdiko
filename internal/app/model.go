@@ -161,6 +161,8 @@ type Model struct {
 	Search      *ggui.StateValue[Search]
 	// searches numbers the searches, to tell the latest.
 	searches int
+	// switcher closes the quick switcher while it is open.
+	switcher func()
 	// heldUnread is the channel that was marked unread by hand, which
 	// being shown does not mark read.
 	heldUnread backend.ID

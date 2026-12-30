@@ -19,6 +19,9 @@ const (
 	pinsMaxHeight = 480.0
 )
 
+// protipColor is the green of the word that begins Discord's tips.
+var protipColor = color.RGBA{0x45, 0xa3, 0x66, 0xff}
+
 // pinsState is what the pins panel has to show.
 type pinsState struct {
 	loading bool
@@ -73,7 +76,7 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 						widget.Text("This channel doesn't have any\npinned messages... yet.").Size(16).Weight(ggui.WeightMedium).Align(0.5),
 					).Gap(20).Align(widget.AlignCenter), 32, 16),
 					widget.Box(widget.Column(
-						widget.Text("Protip:").Size(13).Weight(ggui.WeightSemibold).Color(color.RGBA{0x45, 0xa3, 0x66, 0xff}),
+						widget.Text("Protip:").Size(13).Weight(ggui.WeightSemibold).Color(protipColor),
 						widget.Text("Users with the 'Pin Messages' permission can pin a message from its context menu.").
 							Size(13).Color(theme.MutedFg).Align(0.5),
 					).Gap(2).Align(widget.AlignCenter)).Pad(16).Fill(theme.Bg),

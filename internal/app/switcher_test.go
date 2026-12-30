@@ -1,0 +1,57 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
+)
+
+func TestSwitchPlaces(t *testing.T) {
+	h := ready(t, desktop)
+	names := func(q string) []string {
+		var out []string
+		for _, p := range switchPlaces(h.s, q, fake.DemoGuild) {
+			out = append(out, p.name())
+		}
+		return out
+	}
+	if got := names("gen"); len(got) == 0 || got[0] != "general" {
+		t.Errorf("gen finds %q", got)
+	}
+	for _, p := range switchPlaces(h.s, "@", fake.DemoGuild) {
+		if p.guild.ID != backend.Home {
+			t.Errorf("@ finds %q of a server", p.name())
+		}
+	}
+	for _, p := range switchPlaces(h.s, "*", fake.DemoGuild) {
+		if p.channel.ID.Valid() {
+			t.Errorf("* finds the channel %q", p.name())
+		}
+	}
+	if got := names("no such place anywhere"); len(got) != 0 {
+		t.Errorf("found %q", got)
+	}
+}
+
+func TestQuickSwitcher(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(h.m.OpenSwitcher)
+	h.named("Quick switcher")
+	h.shot("switcher", desktop)
+	h.p.Tap("Quick switcher")
+	h.p.Text("rand")
+	h.see("random")
+	h.shot("switcher-typed", desktop)
+	h.p.Key("enter")
+	h.wait("the channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
+	if _, ok := h.p.Find("Quick switcher"); ok {
+		t.Error("the switcher stayed open")
+	}
+	// A place of another server shows that server.
+	h.p.Do(h.m.OpenSwitcher)
+	h.p.Tap("Quick switcher")
+	h.p.Text("#라운")
+	h.p.Key("enter")
+	h.wait("the other server", func() bool { return h.p.Read(h.m.Guild) != fake.DemoGuild && h.p.Read(h.m.Current).Name == "라운지" })
+}

@@ -95,11 +95,12 @@ func clientView(m *Model) ggui.Widget {
 			widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
 			accountPanel(m),
 		).Stretch()).Width(s.railWidth() + channelsWidth).Fill(theme.Sidebar)
-		return widget.Row(
+		// Ctrl+K, or Cmd+K, opens the quick switcher, as in Discord.
+		return widget.Shortcut(widget.Row(
 			side,
 			ui.Divider().Vertical(),
 			widget.Expanded(chatPane(m)),
-		).Stretch()
+		).Stretch(), ggui.MustChord("cmd+k"), func() { ggui.RunAction(m.OpenSwitcher) })
 	})
 }
 
