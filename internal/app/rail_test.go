@@ -99,3 +99,36 @@ func TestUserMenu(t *testing.T) {
 	h.p.Tap("Mention")
 	h.wait("the mention", func() bool { return h.p.Read(h.m.Draft) == "@marlow_k " })
 }
+
+func TestServerMenu(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.SetMuted(u, fake.DemoGuild, fake.DemoBots, backend.Mute{On: true}) })
+	h.wait("the mute", func() bool {
+		for _, c := range h.p.Read(h.m.Channels) {
+			if c.ID == fake.DemoBots {
+				return c.Muted
+			}
+		}
+		return false
+	})
+	h.p.Tap("Server Menu")
+	h.see("Notification Settings")
+	h.shot("server-dropdown", desktop)
+	h.p.Tap("Hide Muted Channels")
+	h.p.Key("escape")
+	h.wait("the muted channel to go", func() bool { _, ok := h.p.Find("tea-room"); return !ok })
+	// The server is left once that is confirmed.
+	h.p.Tap("Server Menu")
+	h.p.Tap("Leave Server")
+	h.see("Are you sure you want to leave Maple Lodge? You won't be able to rejoin this server unless you are re-invited.")
+	h.shot("leave-server", desktop)
+	h.p.Tap("Leave Server")
+	h.wait("the server to go", func() bool {
+		for _, g := range h.p.Read(h.m.Guilds) {
+			if g.ID == fake.DemoGuild {
+				return false
+			}
+		}
+		return h.p.Read(h.m.Guild) == backend.Home
+	})
+}

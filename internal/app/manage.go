@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,19 +64,62 @@ func serverButton(m *Model) ggui.Widget {
 	shown := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) backend.Guild {
 		for _, g := range gs {
 			if g.ID == id {
-				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May}
+				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May, Notify: g.Notify, Owned: g.Owned}
 			}
 		}
 		return backend.Guild{}
 	})
 	return ggui.View(shown, func(g backend.Guild) ggui.Widget {
-		entries := m.manageEntries(g)
-		if len(entries) == 0 {
+		if !g.ID.Valid() {
 			return ggui.Empty()
+		}
+		// In the order of Discord's menu.
+		entries := append(m.inviteEntries(g.ID), m.manageEntries(g)...)
+		if len(entries) > 0 {
+			entries = append(entries, ui.MenuSeparator())
+		}
+		entries = append(entries,
+			ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...).Leading(lucide.Bell.Icon().Size(16)),
+			ui.MenuCheck("Hide Muted Channels", ggui.Bind(
+				func(r ggui.Read) bool { return r.Get(m.HideMuted)[g.ID] },
+				func(u ggui.UI, on bool) {
+					hidden := maps.Clone(u.Peek(m.HideMuted))
+					if hidden == nil {
+						hidden = map[backend.ID]bool{}
+					}
+					hidden[g.ID] = on
+					u.Set(m.HideMuted, hidden)
+				})),
+		)
+		if !g.Owned {
+			entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
 		}
 		menu := ui.MenuWith(lucide.ChevronDown.Icon().Size(14).Color(strongColor), entries...).Name("Server Menu")
 		menu.Trigger().Ghost().Size(ui.ButtonIconExtraSmall)
 		return ui.Tooltip(menu, "Server Menu")
+	})
+}
+
+// leaveEntry is the entry of a server's menu that leaves it, once that
+// is confirmed.
+func (m *Model) leaveEntry(g backend.Guild) ui.MenuEntry {
+	return ui.MenuItem("Leave Server", func(ggui.UI) {
+		m.port.Post(func(u ggui.UI) {
+			u.Present(ui.AlertDialog("Leave '"+g.Name+"'",
+				"Are you sure you want to leave "+g.Name+"? You won't be able to rejoin this server unless you are re-invited.").
+				Confirm("Leave Server", func(u ggui.UI) { m.LeaveGuild(u, g.ID) }).Destructive())
+		})
+	}).Destructive().Leading(lucide.LogOut.Icon().Size(16))
+}
+
+// LeaveGuild takes the account out of a server.
+func (m *Model) LeaveGuild(_ ggui.UI, guild backend.ID) {
+	m.do("The server was not left", func(ctx context.Context, s backend.Session) error {
+		return s.LeaveGuild(ctx, guild)
+	}, func(u ggui.UI) {
+		if u.Peek(m.Guild) == guild {
+			m.SelectGuild(u, backend.Home)
+		}
 	})
 }
 

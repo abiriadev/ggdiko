@@ -568,9 +568,16 @@ func composerView(m *Model) ggui.Widget {
 		box,
 		// The line is always there, so the composer does not jump when
 		// someone starts typing.
-		widget.Box(
-			widget.Align(widget.TextOf(ggui.Map(m.Typing, typingLine)).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis()).Left(),
-		).Height(20).Pad(0, 8),
+		widget.Box(widget.Row(
+			widget.Expanded(widget.Align(widget.TextOf(ggui.Map(m.Typing, typingLine)).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis()).Left()),
+			// That one must wait between messages, as Discord says it.
+			ggui.If(ggui.Map(m.Current, func(c backend.Channel) bool { return c.Slowmode > 0 }), func() ggui.Widget {
+				return widget.Row(
+					lucide.Timer.Icon().Size(13).Color(theme.MutedFg),
+					widget.Text("Slowmode is enabled.").Size(12).Color(theme.MutedFg).NoWrap(),
+				).Gap(4).Align(widget.AlignCenter)
+			}),
+		).Gap(8).Align(widget.AlignCenter)).Height(20).Pad(0, 8),
 	).Gap(4).Stretch(), 0, 8, 2, 8)
 }
 

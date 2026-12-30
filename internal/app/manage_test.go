@@ -293,7 +293,12 @@ func TestManageOnlyWhereAllowed(t *testing.T) {
 		}
 	}
 	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, fake.DemoLongGuild) })
-	h.gone("Server Menu")
+	h.p.Tap("Server Menu")
+	h.see("Notification Settings")
+	if _, ok := h.p.FindText("Server Settings"); ok {
+		t.Error("the settings of a server are offered to one who may not change them")
+	}
+	h.p.Key("escape")
 	h.gone("Edit Channel")
 	// Nor over one who ranks higher.
 	p := backend.Profile{User: fake.DemoFriend}

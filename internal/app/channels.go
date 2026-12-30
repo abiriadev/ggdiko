@@ -82,10 +82,23 @@ func channelPane(m *Model) ggui.Widget {
 		type shown struct {
 			channels []backend.Channel
 			voices   int
+			// quiet is whether the muted channels are left out.
+			quiet bool
 		}
-		list := ggui.Derived(func(r ggui.Read) shown { return shown{r.Get(m.Channels), r.Get(m.Voices)} }).
-			WithEqual(func(a, b shown) bool { return a.voices == b.voices && slices.Equal(a.channels, b.channels) })
+		list := ggui.Derived(func(r ggui.Read) shown {
+			return shown{r.Get(m.Channels), r.Get(m.Voices), r.Get(m.HideMuted)[r.Get(m.Guild)]}
+		}).WithEqual(func(a, b shown) bool {
+			return a.voices == b.voices && a.quiet == b.quiet && slices.Equal(a.channels, b.channels)
+		})
 		return ggui.View(list, func(s shown) ggui.Widget {
+			if s.quiet {
+				// The shown one stays, and one that mentions the account.
+				var at backend.ID
+				ggui.RunAction(func(u ggui.UI) { at = u.Peek(m.Channel) })
+				s.channels = slices.DeleteFunc(slices.Clone(s.channels), func(c backend.Channel) bool {
+					return c.Muted && c.Mentions == 0 && c.ID != at
+				})
+			}
 			rows := channelRows(m, s.channels, shownKey)
 			if home {
 				heading := widget.Padding(widget.Text("Direct Messages").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap(), 12, 8, 4, 8)
