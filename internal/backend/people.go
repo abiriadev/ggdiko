@@ -58,6 +58,15 @@ type Profile struct {
 	User     User
 	Bio      string
 	Pronouns string
+	// Banner is the address of the picture across the top of the profile,
+	// if it has one, and Accent the color to have there without one, as
+	// 0xRRGGBB plus 1<<24 to tell black from none.
+	Banner string
+	Accent uint32
+	// Status and Activity are whether it is around and what it is doing,
+	// as far as this account hears of it.
+	Status   Status
+	Activity string
 	// Nick is its nickname in the server it is seen from, if any.
 	Nick string
 	// Joined is when it joined the server it is seen from, or zero.
@@ -73,6 +82,8 @@ type Profile struct {
 	// counts the friends they share.
 	Mutual        []string
 	MutualFriends int
+	// Friends are the friends they share, where Discord names them.
+	Friends []User
 	// Note is what this account noted down about it, for itself alone.
 	Note string
 }

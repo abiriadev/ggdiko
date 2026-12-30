@@ -117,8 +117,12 @@ func (s *Session) SetNote(ctx context.Context, user backend.ID, note string) err
 type profileAnswer struct {
 	User        discord.User `json:"user"`
 	UserProfile struct {
-		Bio      string `json:"bio"`
-		Pronouns string `json:"pronouns"`
+		Bio      string       `json:"bio"`
+		Pronouns string       `json:"pronouns"`
+		Banner   discord.Hash `json:"banner"`
+		Accent   *uint32      `json:"accent_color"`
+		// Theme is the two colors of a profile that has a theme.
+		Theme []uint32 `json:"theme_colors"`
 	} `json:"user_profile"`
 	Member *struct {
 		Nick   string            `json:"nick"`
@@ -135,7 +139,8 @@ type profileAnswer struct {
 	MutualGuilds []struct {
 		ID discord.GuildID `json:"id"`
 	} `json:"mutual_guilds"`
-	MutualFriends int `json:"mutual_friends_count"`
+	MutualFriends int            `json:"mutual_friends_count"`
+	Friends       []discord.User `json:"mutual_friends"`
 }
 
 func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.Profile, error) {
@@ -143,7 +148,7 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	query := url.Values{
 		"type":                      {"popout"},
 		"with_mutual_guilds":        {"true"},
-		"with_mutual_friends":       {"false"},
+		"with_mutual_friends":       {"true"},
 		"with_mutual_friends_count": {"true"},
 	}
 	if guild.Valid() {
@@ -157,7 +162,29 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		User:          s.user(ans.User, 0),
 		Bio:           cmp.Or(ans.MemberProfile.Bio, ans.UserProfile.Bio),
 		Pronouns:      cmp.Or(ans.MemberProfile.Pronouns, ans.UserProfile.Pronouns),
-		MutualFriends: ans.MutualFriends,
+		MutualFriends: max(ans.MutualFriends, len(ans.Friends)),
+	}
+	if hash := cmp.Or(ans.UserProfile.Banner, ans.User.Banner); hash != "" {
+		out.Banner = "https://cdn.discordapp.com/banners/" + ans.User.ID.String() + "/" + string(hash) + ".png?size=480"
+	}
+	switch {
+	case len(ans.UserProfile.Theme) > 0:
+		out.Accent = ans.UserProfile.Theme[0]&0xffffff | 1<<24
+	case ans.UserProfile.Accent != nil:
+		out.Accent = *ans.UserProfile.Accent&0xffffff | 1<<24
+	}
+	for _, f := range ans.Friends {
+		out.Friends = append(out.Friends, s.user(f, 0))
+	}
+	out.Status, out.Activity = s.presence(ans.User.ID)
+	if guild.Valid() {
+		if p, err := s.state.PresenceStore.Presence(discord.GuildID(guild), ans.User.ID); err == nil && p != nil {
+			out.Status, out.Activity = statusOf(p.Status), activityLine(p.Activities)
+		}
+	}
+	if user == s.me.ID {
+		// Its own presence is not told to it: it knows what it shows.
+		out.Status = s.Self().Status
 	}
 	if ans.Member != nil {
 		out.User, out.Nick = asMember(out.User, discord.GuildID(guild), ans.Member.Nick, ans.Member.Avatar), ans.Member.Nick

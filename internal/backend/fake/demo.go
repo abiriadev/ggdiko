@@ -187,6 +187,8 @@ func Demo(at time.Time) *Session {
 		User: DemoFriend, Bio: "Writes **toolkits** and drinks tea.\nhttps://example.com", Pronouns: "they/them",
 		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
 		Mutual: []string{"Maple Lodge"}, MutualFriends: 1,
+		Banner: "demo:forest", Status: backend.StatusIdle, Activity: "Playing Go",
+		Friends: []backend.User{{ID: 104, Name: "Rowan", Username: "rowan.w"}},
 	})
 
 	did := func(ago time.Duration, e backend.AuditEntry) backend.AuditEntry {
