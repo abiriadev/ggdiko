@@ -287,6 +287,10 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 			ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(16)),
 			ui.MenuItem("Copy Media Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(16)),
 			ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(16)),
+			ui.MenuItem("Forward", func(ggui.UI) {
+				overlay.Dismiss()
+				m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
+			}).Leading(lucide.Forward.Icon().Size(16)),
 		).Name("More")
 		more.Trigger().Variant(viewerTool).Pad(0).Radius(8)
 		return widget.Box(widget.Row(

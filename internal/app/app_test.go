@@ -1333,3 +1333,20 @@ func TestInbox(t *testing.T) {
 	h.p.Tap("Jump to message")
 	h.wait("the jump", func() bool { return h.p.Read(h.m.Jumped).ID.Valid() })
 }
+
+func TestForward(t *testing.T) {
+	h := ready(t, desktop)
+	msgs := h.p.Read(h.m.Messages)
+	msg := msgs[len(msgs)-1]
+	h.p.Do(func(u ggui.UI) { h.m.forwardDialog(u, msg) })
+	h.see("Select where you want to share this message.")
+	h.p.Tap("Search places")
+	h.p.Text("ran")
+	h.p.Tap("Forward to random")
+	h.shot("forward", desktop)
+	h.p.Tap("Send forward")
+	h.wait("the message to be passed on", func() bool {
+		got, _ := h.s.Messages(context.Background(), fake.DemoRandom, 0, 50)
+		return len(got) > 0 && got[len(got)-1].Forwarded && got[len(got)-1].Content == msg.Content
+	})
+}

@@ -719,6 +719,9 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 		}).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)))
 	}
 	entries = append(entries, ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)))
+	entries = append(entries, ui.MenuItem("Forward", func(ggui.UI) {
+		m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
+	}).Leading(lucide.Forward.Icon().Size(16)))
 	kind := m.kindOf(msg.ChannelID)
 	if !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
 		entries = append(entries, ui.MenuItem("Create Thread", func(u ggui.UI) {
