@@ -178,9 +178,7 @@ func chatPane(m *Model) ggui.Widget {
 	friends := ggui.Map(m.Page, func(p Page) bool { return p == PageFriends })
 	return ggui.If(friends, func() ggui.Widget {
 		return widget.Column(
-			widget.Box(widget.Row(
-				lucide.Users.Icon().Size(20).Color(subtleColor), headerTitle(ggui.Const("Friends")),
-			).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16),
+			widget.Box(friendsHeader(m)).Height(headerHeight).Pad(0, 16),
 			ui.Divider(),
 			widget.Expanded(friendsPage(m)),
 		).Stretch()

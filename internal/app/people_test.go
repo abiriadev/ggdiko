@@ -39,6 +39,10 @@ func TestFriendsPage(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.FriendsTab, 2) })
 	h.named("Accept Hazel")
 	h.shot("friends-pending", desktop)
+	h.p.Tap("Add Friend")
+	h.named("Username")
+	h.shot("friends-add", desktop)
+	h.p.Tap("Pending")
 	h.p.Tap("Accept Hazel")
 	h.wait("the new friend", func() bool { return h.relation(105) == backend.RelationFriend })
 

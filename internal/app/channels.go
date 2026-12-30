@@ -65,6 +65,11 @@ func channelPane(m *Model) ggui.Widget {
 		).Gap(2).Align(widget.AlignCenter),
 	).Height(headerHeight).Pad(0, 8, 0, 16)
 
+	// Over the direct messages is what finds a conversation: the quick
+	// switcher, as in Discord.
+	find := widget.Box(widget.Column(widget.Expanded(ui.ButtonWith(
+		widget.Text("Find or start a conversation").Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(), m.OpenSwitcher,
+	).Secondary().Radius(8).Name("Find or start a conversation"))).Stretch()).Height(headerHeight).Pad(8)
 	// shownKey is the row that is shown: the friends page, or a channel.
 	shownKey := ggui.Derived(func(r ggui.Read) string {
 		if r.Get(m.Page) == PageFriends {
@@ -83,7 +88,8 @@ func channelPane(m *Model) ggui.Widget {
 		return ggui.View(list, func(s shown) ggui.Widget {
 			rows := channelRows(m, s.channels, shownKey)
 			if home {
-				rows = append([]ggui.Widget{friendsRow(m, shownKey), widget.EmptyBox().Height(8)}, rows...)
+				heading := widget.Padding(widget.Text("Direct Messages").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap(), 12, 8, 4, 8)
+				rows = append([]ggui.Widget{friendsRow(m, shownKey), widget.Padding(ui.Divider(), 8, 0, 0, 0), heading}, rows...)
 			}
 			return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 8, 8, 16, 8))
 		})
@@ -92,7 +98,7 @@ func channelPane(m *Model) ggui.Widget {
 	return widget.Row(
 		ui.Divider().Vertical(),
 		widget.Expanded(widget.Column(
-			header,
+			ggui.If(atHome, func() ggui.Widget { return find }).Else(func() ggui.Widget { return header }),
 			ui.Divider(),
 			widget.Expanded(list),
 		).Stretch()),
