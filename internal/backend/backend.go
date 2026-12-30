@@ -731,6 +731,7 @@ var ErrBadToken = errors.New("discord refused the token")
 // goroutine; the ones taking a context may block on the network.
 type Session interface {
 	Manager
+	Admin
 	Caller
 	// Me is the account signed in.
 	Me() User

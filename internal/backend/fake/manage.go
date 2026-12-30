@@ -18,6 +18,7 @@ type server struct {
 	bans       []backend.Ban
 	audit      []backend.AuditEntry // the latest first
 	nick       string
+	admin      admin
 }
 
 // server is a guild's. The lock is held.

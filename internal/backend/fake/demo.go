@@ -236,6 +236,7 @@ func Demo(at time.Time) *Session {
 		backend.Contact{User: backend.User{ID: 105, Name: "Hazel", Username: "hazel_b", AvatarURL: "demo:forest"}, Relation: backend.RelationIncoming},
 		backend.Contact{User: backend.User{ID: 106, Name: "Spam Bot", Username: "spam"}, Relation: backend.RelationBlocked},
 	)
+	s.demoAdmin(at)
 	s.SetProfile(backend.Profile{
 		User: DemoFriend, Bio: "Writes **toolkits** and drinks tea.\nhttps://example.com", Pronouns: "they/them",
 		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
