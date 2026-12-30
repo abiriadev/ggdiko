@@ -58,6 +58,9 @@ func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.Se
 	set("author_id", q.Author.String(), q.Author.Valid())
 	set("mentions", q.Mentions.String(), q.Mentions.Valid())
 	set("offset", strconv.Itoa(q.Offset), q.Offset > 0)
+	set("sort_by", "relevance", q.Order == backend.SearchRelevant)
+	set("sort_by", "timestamp", q.Order == backend.SearchOldest)
+	set("sort_order", "asc", q.Order == backend.SearchOldest)
 	path := api.EndpointGuilds + q.Guild.String()
 	if q.Guild == backend.Home {
 		path = api.EndpointChannels + q.Channel.String()

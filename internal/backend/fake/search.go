@@ -29,7 +29,12 @@ func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.Se
 			}
 		}
 	}
-	slices.SortFunc(found, func(a, b backend.Message) int { return cmp.Compare(b.ID, a.ID) })
+	slices.SortFunc(found, func(a, b backend.Message) int {
+		if q.Order == backend.SearchOldest {
+			return cmp.Compare(a.ID, b.ID)
+		}
+		return cmp.Compare(b.ID, a.ID)
+	})
 	from := min(q.Offset, len(found))
 	return backend.SearchPage{
 		Messages: found[from:min(from+backend.SearchPageSize, len(found))],

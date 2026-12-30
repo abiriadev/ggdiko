@@ -462,9 +462,21 @@ type SearchQuery struct {
 	Mentions ID
 	// Has asks for messages with something: "image", "link", "file"...
 	Has string
+	// Order is which results come first.
+	Order SearchOrder
 	// Offset is how many results to skip.
 	Offset int
 }
+
+// SearchOrder is how what a search found is ordered.
+type SearchOrder int
+
+const (
+	SearchNewest SearchOrder = iota
+	SearchOldest
+	// SearchRelevant puts first what matches the words best.
+	SearchRelevant
+)
 
 // SearchPage is one page of what a search found, the latest first.
 type SearchPage struct {
