@@ -577,6 +577,16 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 	return s.message(*msg), nil
 }
 
+func (s *Session) Forward(ctx context.Context, to backend.ID, msg backend.Message) error {
+	ref := map[string]any{"type": 1, "channel_id": msg.ChannelID.String(), "message_id": msg.ID.String()}
+	if c, err := s.state.Cabinet.Channel(discord.ChannelID(msg.ChannelID)); err == nil && c.GuildID.IsValid() {
+		ref["guild_id"] = c.GuildID.String()
+	}
+	body := map[string]any{"content": "", "message_reference": ref, "flags": 0, "tts": false}
+	var sent discord.Message
+	return s.state.Client.WithContext(ctx).RequestJSON(&sent, "POST", api.EndpointChannels+to.String()+"/messages", httputil.WithJSONBody(body))
+}
+
 func (s *Session) Edit(ctx context.Context, channel, message backend.ID, content string) (backend.Message, error) {
 	msg, err := s.state.Client.WithContext(ctx).EditText(discord.ChannelID(channel), discord.MessageID(message), content)
 	if err != nil {

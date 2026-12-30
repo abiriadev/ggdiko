@@ -629,6 +629,8 @@ type Session interface {
 	// it back. The change also arrives as a MessageUpdated.
 	React(ctx context.Context, channel, message ID, emoji Emoji) error
 	Unreact(ctx context.Context, channel, message ID, emoji Emoji) error
+	// Forward passes a message on to another channel, as it is.
+	Forward(ctx context.Context, to ID, msg Message) error
 	// Reactors are those who reacted to a message with an emoji.
 	Reactors(ctx context.Context, channel, message ID, emoji Emoji) ([]User, error)
 	// Pins are the pinned messages of a channel, the latest pinned first.

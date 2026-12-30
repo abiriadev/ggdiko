@@ -466,6 +466,25 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 	return m, nil
 }
 
+func (s *Session) Forward(ctx context.Context, to backend.ID, msg backend.Message) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	m := s.stamp(to, backend.Message{
+		Author: s.me, Forwarded: true, Content: msg.Content, Attachments: msg.Attachments, Embeds: msg.Embeds,
+	})
+	s.messages[to] = append(s.messages[to], m)
+	s.read[to] = m.ID
+	s.mu.Unlock()
+	s.emit(s.created(m))
+	return nil
+}
+
 func (s *Session) Edit(ctx context.Context, channel, id backend.ID, content string) (backend.Message, error) {
 	if err := s.wait(ctx); err != nil {
 		return backend.Message{}, err
