@@ -15,6 +15,7 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -180,7 +181,7 @@ func callBar(m *Model) ggui.Widget {
 		if c.State == backend.CallNone {
 			return ggui.Empty()
 		}
-		state, tone := "Voice connected", statusOnline
+		state, tone := "Voice Connected", statusOnline
 		if c.State == backend.CallJoining {
 			state, tone = "Connecting...", statusIdle
 		}
@@ -192,38 +193,52 @@ func callBar(m *Model) ggui.Widget {
 			).Gap(4).Align(widget.AlignCenter)
 		}
 		lines := []ggui.Widget{
-			widget.Row(
-				lucide.Signal.Icon().Size(14).Color(tone),
-				widget.Text(state).Size(13).Weight(ggui.WeightBold).Color(tone).NoWrap(),
-			).Gap(6).Align(widget.AlignCenter),
+			widget.Text(state).Size(14).Weight(ggui.WeightSemibold).Color(tone).NoWrap().Ellipsis(),
 			where,
 		}
 		if c.Problem != "" {
 			lines = append(lines, widget.Text(c.Problem).Size(12).Color(theme.Destructive))
 		}
-		toggle := func(name string, on bool, yes, no ggui.Widget, do func(ggui.UI)) ggui.Widget {
-			b := callToggle(name, on, yes, no, do).Ghost().Size(ui.ButtonIconSmall)
+		share := shareToggle(m, c, 16).Secondary().Size(ui.ButtonSmall)
+		return widget.Column(
+			widget.Box(widget.Column(
+				widget.Row(
+					widget.Box(widget.Center(lucide.Signal.Icon().Size(16).Color(tone))).Size(32, 32).Radius(8).Border(1, theme.Border),
+					widget.Expanded(widget.Column(lines...).Stretch()),
+					ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(18).Color(theme.MutedFg), m.LeaveCall).
+						Ghost().Size(ui.ButtonIconSmall).Name("Leave call"), "Disconnect"),
+				).Gap(8).Align(widget.AlignCenter),
+				// Discord has a row of wide buttons here: the screen is
+				// the one this client has.
+				widget.Row(widget.Expanded(ui.Tooltip(share, shareLabel(c)))).Gap(6),
+			).Gap(8).Stretch()).Pad(8, 10),
+			ui.Divider(),
+		).Stretch()
+	})
+}
+
+// soundToggles are the microphone and the headphones beside the account's
+// name, as Discord has them: they mute and deafen in calls.
+func soundToggles(m *Model) ggui.Widget {
+	type sound struct{ muted, deafened bool }
+	now := ggui.Map(m.Call, func(c backend.Call) sound { return sound{c.Muted, c.Deafened} })
+	return ggui.View(now, func(s sound) ggui.Widget {
+		toggle := func(name string, on bool, yes, no *icons.Glyph, do func(ggui.UI)) ggui.Widget {
+			var icon ggui.Widget = no.Icon().Size(18).Color(theme.MutedFg)
+			if on {
+				icon = yes.Icon().Size(18).Color(theme.Destructive)
+			}
+			b := callToggle(name, on, icon, icon, do).Ghost().Size(ui.ButtonIconSmall)
 			label := name
 			if on {
 				label = "Un" + strings.ToLower(name)
 			}
 			return ui.Tooltip(b, label)
 		}
-		return widget.Column(
-			widget.Box(widget.Column(
-				widget.Row(
-					widget.Expanded(widget.Column(lines...).Gap(2).Stretch()),
-					ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(16), m.LeaveCall).
-						Variant(ui.ButtonDestructive).Size(ui.ButtonIconSmall).Name("Leave call"), "Leave call"),
-				).Gap(8).Align(widget.AlignCenter),
-				widget.Row(
-					toggle("Mute", c.Muted, lucide.MicOff.Icon().Size(16), lucide.Mic.Icon().Size(16), m.ToggleMute),
-					toggle("Deafen", c.Deafened, lucide.HeadphoneOff.Icon().Size(16), lucide.Headphones.Icon().Size(16), m.ToggleDeafen),
-					ui.Tooltip(shareToggle(m, c, 16).Ghost().Size(ui.ButtonIconSmall), shareLabel(c)),
-				).Gap(4),
-			).Gap(6).Stretch()).Pad(8, 10),
-			ui.Divider(),
-		).Stretch()
+		return widget.Row(
+			toggle("Mute", s.muted, lucide.MicOff, lucide.Mic, m.ToggleMute),
+			toggle("Deafen", s.deafened, lucide.HeadphoneOff, lucide.Headphones, m.ToggleDeafen),
+		).Gap(2)
 	})
 }
 
@@ -328,8 +343,11 @@ func voiceStage(m *Model) ggui.Widget {
 		channel backend.ID
 		voices  int
 		call    backend.Call
+		invites bool
 	}
-	src := ggui.Derived(func(r ggui.Read) shown { return shown{r.Get(m.Channel), r.Get(m.Voices), r.Get(m.Call)} })
+	src := ggui.Derived(func(r ggui.Read) shown {
+		return shown{r.Get(m.Channel), r.Get(m.Voices), r.Get(m.Call), r.Get(m.Current).CanInvite}
+	})
 	return ggui.View(src, func(s shown) ggui.Widget {
 		if m.session == nil {
 			return ggui.Empty()
@@ -343,8 +361,13 @@ func voiceStage(m *Model) ggui.Widget {
 				screens = append(screens, widget.Expanded(screenView(m, t.User, video, t.User.ID == me)))
 			}
 		}
-		// Beside screens, those in the call are small.
-		width, height := float64(tileWidth), float64(tileHeight)
+		// Beside screens, those in the call are small; alone or a few,
+		// they are large, as Discord lays them out.
+		width, height := tileSize(len(talkers))
+		if !in {
+			// From outside they are small, over the way in.
+			width, height = tileWidth, tileHeight
+		}
 		if len(screens) > 0 {
 			width, height = tileWidth/2, tileHeight/2+16
 		}
@@ -354,8 +377,19 @@ func voiceStage(m *Model) ggui.Widget {
 				tiles = append(tiles, screenTile(m, t.User, width, height))
 			}
 		}
+		var invite ggui.Action
+		if s.invites {
+			invite = func(u ggui.UI) { m.inviteDialog(u, u.Peek(m.Current)) }
+		}
+		if in && len(talkers) == 1 && len(screens) == 0 && invite != nil {
+			// Alone, the tile beside one's own offers company.
+			tiles = append(tiles, widget.Box(widget.Center(ui.ButtonWith(widget.Row(
+				lucide.UserPlus.Icon().Size(16), widget.Text("Invite to Voice").Weight(ggui.WeightMedium),
+			).Gap(8).Align(widget.AlignCenter), invite).Variant(stageQuiet).Name("Invite to Voice"))).
+				Size(width, height).Radius(8).Gradient(inviteGradient))
+		}
 		var middle ggui.Widget = widget.Wrap(tiles...).Gap(8).RunGap(8).Align(widget.AlignCenter)
-		var foot ggui.Widget = widget.EmptyBox()
+		var foot ggui.Widget = widget.EmptyBox().Height(50)
 		switch {
 		case !in:
 			// From outside, the page says what the channel is and who is in
@@ -370,34 +404,96 @@ func voiceStage(m *Model) ggui.Widget {
 					func(u ggui.UI) { m.JoinCall(u, s.channel) }).Variant(stageButton).Name("Join Voice"),
 			).Gap(8).Align(widget.AlignCenter)
 		case s.call.State == backend.CallJoining:
-			foot = ui.Caption("Connecting...")
+			foot = widget.Box(widget.Center(widget.Text("Connecting...").Size(13).Color(stageInk))).Height(50)
 		default:
+			// Discord's controls: the sound, then what is shown, then the
+			// way out.
+			group := func(buttons ...ggui.Widget) ggui.Widget {
+				return widget.Box(widget.Row(buttons...).Gap(4).Align(widget.AlignCenter)).Pad(4).Radius(12).Fill(stageGroup).Border(1, stageEdge)
+			}
+			control := func(b *ui.ButtonWidget, tip string) ggui.Widget {
+				return ui.Tooltip(b.Variant(stageQuiet).Size(ui.ButtonIcon), tip)
+			}
+			mute, deafen := "Mute", "Deafen"
+			if s.call.Muted {
+				mute = "Unmute"
+			}
+			if s.call.Deafened {
+				deafen = "Undeafen"
+			}
+			left := ggui.Widget(widget.EmptyBox().Width(40))
+			if invite != nil {
+				left = ui.Tooltip(ui.ButtonWith(lucide.UserPlus.Icon().Size(20).Color(stageInk), invite).
+					Variant(stageQuiet).Size(ui.ButtonIcon).Name("Invite"), "Invite")
+			}
 			foot = widget.Row(
-				callToggle("Mute", s.call.Muted, lucide.MicOff.Icon().Size(18), lucide.Mic.Icon().Size(18), m.ToggleMute).Outline().Size(ui.ButtonIcon),
-				callToggle("Deafen", s.call.Deafened, lucide.HeadphoneOff.Icon().Size(18), lucide.Headphones.Icon().Size(18), m.ToggleDeafen).Outline().Size(ui.ButtonIcon),
-				shareToggle(m, s.call, 18).Outline().Size(ui.ButtonIcon),
-				ui.ButtonWith(lucide.PhoneOff.Icon().Size(18), m.LeaveCall).Variant(ui.ButtonDestructive).Size(ui.ButtonIcon).Name("Leave the voice channel"),
-			).Gap(8)
+				left,
+				widget.Spacer(),
+				group(
+					control(callToggle("Mute", s.call.Muted, lucide.MicOff.Icon().Size(20).Color(theme.Destructive), lucide.Mic.Icon().Size(20).Color(color.White), m.ToggleMute), mute),
+					control(callToggle("Deafen", s.call.Deafened, lucide.HeadphoneOff.Icon().Size(20).Color(theme.Destructive), lucide.Headphones.Icon().Size(20).Color(color.White), m.ToggleDeafen), deafen),
+				),
+				group(control(shareToggle(m, s.call, 20), shareLabel(s.call))),
+				ui.Tooltip(ui.ButtonWith(widget.Box(widget.Center(lucide.PhoneOff.Icon().Size(20).Color(color.White))).Size(66, 50), m.LeaveCall).
+					Variant(stageLeave).Pad(0).Radius(12).Name("Leave the voice channel"), "Disconnect"),
+				widget.Spacer(),
+				widget.EmptyBox().Width(40),
+			).Gap(8).Align(widget.AlignCenter)
 		}
-		rows := []ggui.Widget{widget.Expanded(widget.Scroll(widget.Padding(widget.Center(middle), 16)))}
+		// Over the tiles, at the right: what is written in the channel,
+		// shown or hidden.
+		chat := ggui.View(m.VoiceChat, func(on bool) ggui.Widget {
+			name, icon := "Show Chat", lucide.MessageCircle
+			if on {
+				name, icon = "Hide Chat", lucide.MessageCircleOff
+			}
+			return ui.Tooltip(ui.ButtonWith(icon.Icon().Size(20).Color(stageInk), ggui.SetTo(m.VoiceChat, !on)).
+				Variant(stageQuiet).Size(ui.ButtonIconSmall).Name(name), name)
+		})
+		rows := []ggui.Widget{
+			widget.Padding(widget.Row(widget.Spacer(), chat), 8, 12, 0, 12),
+			widget.Expanded(widget.Scroll(widget.Padding(widget.Center(middle), 16))),
+		}
 		if len(screens) > 0 {
 			// The screens take the room, and those in the call a row
 			// under them.
 			rows = []ggui.Widget{
-				widget.Expanded(widget.Padding(widget.Column(screens...).Gap(12).Stretch(), 12, 12, 0, 12)),
+				widget.Padding(widget.Row(widget.Spacer(), chat), 8, 12, 0, 12),
+				widget.Expanded(widget.Padding(widget.Column(screens...).Gap(12).Stretch(), 4, 12, 0, 12)),
 				widget.Box(widget.Scroll(widget.Padding(widget.Row(tiles...).Gap(8), 12)).Horizontal()).Height(height + 24),
 			}
 		}
-		rows = append(rows, widget.Padding(widget.Center(foot), 12))
-		return widget.Box(widget.Column(rows...).Stretch()).Gradient(stageGradient)
+		rows = append(rows, widget.Padding(foot, 8, 16, 16, 16))
+		return widget.Box(widget.Column(rows...).Stretch()).Fill(color.Black)
 	})
 }
 
-// The page of a voice channel is dark at its top and violet at its foot,
-// whatever the theme, as Discord's is.
+// tileSize is how large the tiles of so many in a call are: 16 to 9,
+// and smaller the more there are.
+func tileSize(n int) (width, height float64) {
+	switch {
+	case n <= 2:
+		return 440, 248
+	case n <= 6:
+		return 320, 180
+	}
+	return tileWidth, tileHeight
+}
+
+// The page of a voice channel is black, whatever the theme, as Discord's
+// is.
 var (
-	stageGradient = ggui.LinearGradient(math.Pi/2, ggui.Stops(
-		color.RGBA{0x07, 0x07, 0x1a, 0xff}, color.RGBA{0x1b, 0x18, 0x57, 0xff}, color.RGBA{0x5a, 0x3a, 0xa8, 0xff})...)
+	stageGroup     = color.RGBA{0x1a, 0x1a, 0x1e, 0xff}
+	stageEdge      = color.RGBA{0x2c, 0x2c, 0x32, 0xff}
+	inviteGradient = ggui.LinearGradient(math.Pi/2, ggui.Stops(color.RGBA{0x2a, 0x12, 0x3a, 0xff}, color.RGBA{0x10, 0x10, 0x14, 0xff})...)
+	// stageLeave is the way out of a call: red, as Discord's is.
+	stageLeave = ui.NewVariant("stage-leave", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: color.RGBA{0xd2, 0x2d, 0x39, 0xff}, Hover: color.RGBA{0xb4, 0x24, 0x2f, 0xff}, Label: color.White}
+	})
+	// stageQuiet is a button on the black of the stage.
+	stageQuiet = ui.NewVariant("stage-quiet", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: color.RGBA{0x1a, 0x1a, 0x1e, 0xff}, Hover: color.RGBA{0x30, 0x30, 0x38, 0xff}, Label: color.White}
+	})
 	stageInk    = color.RGBA{0xe3, 0xe3, 0xf0, 0xff}
 	stageButton = ui.NewVariant("stage", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: color.White, Hover: color.RGBA{0xe6, 0xe6, 0xea, 0xff}, Label: color.Black}
@@ -494,26 +590,34 @@ func callToggle(name string, on bool, yes, no ggui.Widget, do func(ggui.UI)) *ui
 // talkerTile is one account on the page of a voice channel.
 func talkerTile(m *Model, t backend.Talker, width, height float64) ggui.Widget {
 	fill := tileColors[uint64(t.User.ID)%uint64(len(tileColors))]
-	var ring color.Color = fill
+	var ring color.Color = color.Black
 	if t.Speaking {
 		ring = statusOnline
 	}
-	face := float64(72)
+	size := float64(72)
 	if width < tileWidth {
-		face = 32
+		size = 32
 	}
-	name := []ggui.Widget{widget.Text(t.User.Name).Size(13).Color(color.White).NoWrap().Ellipsis()}
+	if width >= 320 {
+		size = 80
+	}
+	// The name is in a dark pill at the tile's foot, and whether the
+	// account is muted in the other corner, as in Discord.
+	pill := func(w ggui.Widget) ggui.Widget {
+		return widget.Box(w).Pad(4, 8).Radius(8).Fill(color.RGBA{0, 0, 0, 0x99})
+	}
+	foot := []ggui.Widget{pill(widget.Text(t.User.Name).Size(13).Color(color.White).NoWrap().Ellipsis()), widget.Spacer()}
 	switch {
 	case t.Deafened:
-		name = append(name, lucide.HeadphoneOff.Icon().Size(14).Color(stageInk))
+		foot = append(foot, pill(lucide.HeadphoneOff.Icon().Size(14).Color(color.White)))
 	case t.Muted:
-		name = append(name, lucide.MicOff.Icon().Size(14).Color(stageInk))
+		foot = append(foot, pill(lucide.MicOff.Icon().Size(14).Color(color.White)))
 	}
-	return widget.Box(widget.Box(widget.Column(
-		widget.Expanded(widget.Center(picture(t.User.AvatarURL, t.User.Name, face, face/2))),
-		widget.Row(name...).Gap(6).Align(widget.AlignCenter),
-	).Gap(6).Align(widget.AlignCenter)).Pad(8).Radius(10).Fill(fill).Size(width-4, height-4)).
-		Pad(2).Radius(12).Fill(ring)
+	return widget.Box(widget.Box(widget.Stack(
+		widget.Center(face(t.User, size)),
+	).Over(widget.Align(widget.Row(foot...).Gap(6).Align(widget.AlignCenter)).Bottom(), ggui.EdgeInsets{Left: 8, Right: 8, Bottom: 8})).
+		Radius(8).Fill(fill).Size(width-4, height-4)).
+		Pad(2).Radius(10).Fill(ring)
 }
 
 // The size of a tile on the page of a voice channel: 16 to 9.

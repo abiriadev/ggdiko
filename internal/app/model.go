@@ -139,6 +139,9 @@ type Model struct {
 	// SendAt, when not zero, is when the next message is to be sent: it
 	// is scheduled then, not sent now.
 	SendAt *ggui.StateValue[time.Time]
+	// VoiceChat is whether a voice channel shows what is written in it
+	// beside the talk.
+	VoiceChat *ggui.StateValue[bool]
 	// chanOver is where a channel being dragged is over the list.
 	chanOver *ggui.StateValue[channelHover]
 	// accepted maps the completions put into drafts to Discord's tokens.
@@ -256,6 +259,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	})
 	m.SendAt = ggui.State(time.Time{})
 	m.chanOver = ggui.State(channelHover{})
+	m.VoiceChat = ggui.State(false)
 	m.Pending = ggui.State([]backend.Upload(nil)).WithEqual(func(a, b []backend.Upload) bool {
 		return slices.EqualFunc(a, b, func(x, y backend.Upload) bool {
 			return x.Name == y.Name && len(x.Data) == len(y.Data) && (len(x.Data) == 0 || &x.Data[0] == &y.Data[0])

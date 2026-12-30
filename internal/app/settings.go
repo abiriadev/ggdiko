@@ -149,9 +149,10 @@ func accountBar(m *Model) ggui.Widget {
 	})
 	return widget.Box(widget.Row(
 		widget.Expanded(menu),
+		soundToggles(m),
 		ui.Tooltip(
 			ui.ButtonWith(lucide.Settings.Icon().Size(18).Color(theme.MutedFg), m.openSettings).Ghost().Size(ui.ButtonIcon).Name("Settings"),
 			"Settings",
 		),
-	).Gap(4).Align(widget.AlignCenter)).Pad(8)
+	).Gap(2).Align(widget.AlignCenter)).Pad(8)
 }

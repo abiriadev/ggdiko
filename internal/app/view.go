@@ -311,9 +311,13 @@ func channelPage(m *Model) ggui.Widget {
 					// show over what is written there.
 					return widget.Column(callScreens(m), widget.Expanded(chat)).Stretch()
 				}
+				// The talk fills the page; what is written shows beside
+				// it once asked for, as in Discord.
 				return widget.Row(
 					widget.Expanded(voiceStage(m)),
-					widget.Box(chat).Width(voiceChatWidth),
+					ggui.If(m.VoiceChat, func() ggui.Widget {
+						return widget.Row(ui.Divider().Vertical(), widget.Box(chat).Width(voiceChatWidth)).Stretch()
+					}),
 				).Stretch()
 			})
 		})

@@ -43,12 +43,15 @@ func TestVoiceChannel(t *testing.T) {
 	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != fake.DemoVoice {
 		t.Fatalf("in the call of %v, showing %v", got.Channel, h.p.Read(h.m.Channel))
 	}
-	h.wait("the page", func() bool { return h.has("Leave the voice channel") && h.has("Welcome to #General") })
+	h.wait("the page", func() bool { return h.has("Leave the voice channel") && !h.has("Welcome to #General") })
 	h.shot("voice-page", desktop)
+	// What is written there shows once asked for.
+	h.p.Tap("Show Chat")
+	h.wait("the chat", func() bool { return h.has("Welcome to #General") && h.has("Hide Chat") })
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, "can you hear me?") })
 	h.p.Do(h.m.Send)
 	h.wait("the message", func() bool { return h.has("can you hear me?") })
-	h.wait("the call bar", func() bool { return h.has("Voice connected") && h.has("General / Maple Lodge") && h.has("June") })
+	h.wait("the call bar", func() bool { return h.has("Voice Connected") && h.has("General / Maple Lodge") && h.has("June") })
 	h.shot("voice", desktop)
 
 	// Mute, and deafen, which mutes too; to unmute is to hear again.
@@ -92,7 +95,7 @@ func TestVoiceChannel(t *testing.T) {
 	h.wait("no screen", func() bool { return !h.has("Watch the screen of Marlow") })
 
 	h.p.Tap("Leave call")
-	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone && !h.has("Voice connected") })
+	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone && !h.has("Voice Connected") })
 	// The page stays, with the way back in.
 	h.p.Tap("Join Voice")
 	h.wait("the call", func() bool { return h.s.Call().State == backend.CallOn && !h.has("Join Voice") })
@@ -108,7 +111,7 @@ func TestVoiceChannel(t *testing.T) {
 	h.p.Tap("Join Voice")
 	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
 	h.s.EndCall(errors.New("connection lost"))
-	h.wait("the end", func() bool { return h.has("The call ended") && !h.has("Voice connected") })
+	h.wait("the end", func() bool { return h.has("The call ended") && !h.has("Voice Connected") })
 }
 
 func TestCallInDirectMessage(t *testing.T) {
@@ -125,7 +128,7 @@ func TestCallInDirectMessage(t *testing.T) {
 	h.wait("the ringing", func() bool { return h.has("Incoming call") })
 	h.p.Tap("Answer the call of Marlow")
 	h.wait("the call", func() bool {
-		return h.s.Call().Channel == fake.DemoDMFriend && !h.has("Incoming call") && h.has("Voice connected")
+		return h.s.Call().Channel == fake.DemoDMFriend && !h.has("Incoming call") && h.has("Voice Connected")
 	})
 	h.p.Tap("Leave call")
 	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone })
