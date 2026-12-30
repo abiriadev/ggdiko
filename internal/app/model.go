@@ -109,6 +109,12 @@ type Model struct {
 	History    *ggui.StateValue[History]
 	Draft      *ggui.StateValue[string]
 	SendErr    *ggui.StateValue[string]
+	// Call is the voice channel or call the account is in, Rings the
+	// calls that ask for it, and Voices counts the changes of who is in
+	// the voice channels of the shown server.
+	Call   *ggui.StateValue[backend.Call]
+	Rings  *ggui.StateValue[[]backend.Ring]
+	Voices *ggui.StateValue[int]
 	// Members is the shown channel's member list, and ShowMembers
 	// whether its pane is open.
 	Members     *ggui.StateValue[backend.MemberList]
@@ -206,6 +212,9 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		SendErr:     ggui.State(""),
 		Members:     ggui.State(backend.MemberList{}).WithEqual(backend.MemberList.Equal),
 		ShowMembers: ggui.State(true),
+		Call:        ggui.State(backend.Call{}),
+		Rings:       ggui.State([]backend.Ring(nil)).WithEqual(equalRings),
+		Voices:      ggui.State(0),
 		Typing:      ggui.State([]string(nil)).WithEqual(slices.Equal[[]string]),
 		Replying:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 		Editing:     ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
@@ -322,6 +331,8 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)
 	m.refreshGuilds(u)
+	u.Set(m.Call, s.Call())
+	u.Set(m.Rings, s.Rings())
 }
 
 // Close ends the session, keeping the token: for when the window closes.
@@ -419,6 +430,12 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		}
 	case backend.FormOpened:
 		m.openForm(u, ev.Form)
+	case backend.VoiceChanged:
+		if ev.GuildID == u.Peek(m.Guild) {
+			u.Set(m.Voices, u.Peek(m.Voices)+1)
+		}
+	case backend.CallChanged:
+		m.callChanged(u, ev)
 	case backend.SelfChanged:
 		u.Set(m.Self, m.session.Self())
 	case backend.RelationsChanged:

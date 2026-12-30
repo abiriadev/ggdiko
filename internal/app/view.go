@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -169,15 +170,34 @@ func channelPane(m *Model) ggui.Widget {
 				m.OpenFriends(u)
 				return
 			}
-			if id, err := strconv.ParseUint(key, 10, 64); err == nil {
-				m.SelectChannel(u, backend.ID(id))
+			if strings.HasPrefix(key, talkerKey) {
+				m.openTalker(u, key)
+				return
 			}
+			id, err := strconv.ParseUint(key, 10, 64)
+			if err != nil {
+				return
+			}
+			// A voice channel is joined, not shown.
+			if slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == backend.ID(id) && speaks(c.Kind) }) {
+				if call := u.Peek(m.Call); call.Channel != backend.ID(id) || call.State == backend.CallNone {
+					m.JoinCall(u, backend.ID(id))
+				}
+				return
+			}
+			m.SelectChannel(u, backend.ID(id))
 		},
 	)
 	atHome := ggui.Map(m.Guild, func(id backend.ID) bool { return id == backend.Home })
 	list := ggui.View(atHome, func(home bool) ggui.Widget {
-		return ggui.View(m.Channels, func(channels []backend.Channel) ggui.Widget {
-			entries := channelEntries(m, channels)
+		type shown struct {
+			channels []backend.Channel
+			voices   int
+		}
+		list := ggui.Derived(func(r ggui.Read) shown { return shown{r.Get(m.Channels), r.Get(m.Voices)} }).
+			WithEqual(func(a, b shown) bool { return a.voices == b.voices && slices.Equal(a.channels, b.channels) })
+		return ggui.View(list, func(s shown) ggui.Widget {
+			entries := channelEntries(m, s.channels)
 			if home {
 				entries = append([]ui.SidebarEntry{friendsEntry(m)}, entries...)
 			}
@@ -190,6 +210,8 @@ func channelPane(m *Model) ggui.Widget {
 		ui.Divider(),
 		widget.Expanded(list),
 		ui.Divider(),
+		ringCards(m),
+		callBar(m),
 		accountBar(m),
 	).Stretch()).Width(channelsWidth).Fill(theme.Card)
 }
@@ -235,7 +257,7 @@ func channelEntries(m *Model, channels []backend.Channel) []ui.SidebarEntry {
 		} else {
 			entry = entry.Leading(channelIcon(c.Kind).Size(16))
 		}
-		if !c.Kind.Opens() {
+		if !c.Kind.Opens() && !speaks(c.Kind) {
 			entry = entry.Disabled(true)
 		}
 		switch {
@@ -248,6 +270,9 @@ func channelEntries(m *Model, channels []backend.Channel) []ui.SidebarEntry {
 				Ghost().Size(ui.ButtonIconExtraSmall).Name("Edit " + c.Name)).ActionOnHover()
 		}
 		entries = append(entries, entry)
+		if speaks(c.Kind) {
+			entries = append(entries, talkerEntries(m, c)...)
+		}
 	}
 	return entries
 }
@@ -305,6 +330,7 @@ func channelPage(m *Model) ggui.Widget {
 		widget.Box(ui.HeadingOf(name).NoWrap().Ellipsis()).MaxWidth(360),
 		widget.Expanded(ui.CaptionOf(topic).NoWrap().Ellipsis()),
 		connBadge(m),
+		callButton(m),
 		threadsButton(m),
 		muteButton(m),
 		editChannelButton(m),

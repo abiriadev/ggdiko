@@ -46,6 +46,10 @@ type mockDiscord struct {
 	wanted    [][]string     // the members asked for, by request
 	conn      *websocket.Conn
 	seq       int
+	// voiceStates are what the client said of its voice channel, and
+	// noVoiceServer has no voice server named for it.
+	voiceStates   []map[string]any
+	noVoiceServer bool
 }
 
 const (
@@ -330,6 +334,21 @@ func (m *mockDiscord) gateway(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			m.dispatch("READY", ready)
+		case 4: // which voice channel the account is in
+			var state map[string]any
+			json.Unmarshal(frame.D, &state)
+			m.mu.Lock()
+			m.voiceStates = append(m.voiceStates, state)
+			m.mu.Unlock()
+			m.dispatch("VOICE_STATE_UPDATE", map[string]any{
+				"guild_id": state["guild_id"], "channel_id": state["channel_id"], "user_id": meID, "session_id": "session",
+				"self_mute": state["self_mute"], "self_deaf": state["self_deaf"],
+			})
+			if state["channel_id"] != nil && !m.noVoiceServer {
+				m.dispatch("VOICE_SERVER_UPDATE", map[string]any{
+					"guild_id": state["guild_id"], "channel_id": state["channel_id"], "token": "voice-token", "endpoint": "voice.test:443",
+				})
+			}
 		case 8: // ask for members
 			var ask struct {
 				Users []string `json:"user_ids"`

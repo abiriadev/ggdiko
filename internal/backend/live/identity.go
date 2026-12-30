@@ -34,7 +34,9 @@ func newState(token string) *ningen.State {
 	//     then dropped, and nothing is muted until that changes. (The same
 	//     for VersionedReadStates is fine: ningen looks for the object.)
 	id.Capabilities = gateway.LazyUserNotes | gateway.VersionedReadStates |
-		gateway.MultipleGuildExperimentPopulations | gateway.NonChannelReadStates
+		gateway.MultipleGuildExperimentPopulations | gateway.NonChannelReadStates |
+		// Calls that began before the session are told of without asking.
+		gateway.AutoCallConnect
 
 	codec := ws.NewCodec(gateway.OpUnmarshalers)
 	codec.Headers.Set("User-Agent", browserUserAgent())

@@ -58,6 +58,7 @@ type Session struct {
 	unsent  map[discord.GuildID][]discord.UserID
 	subs    map[int]func(backend.Event)
 	nextSub int
+	calls   calls
 }
 
 var _ backend.Session = (*Session)(nil)
@@ -112,6 +113,7 @@ func isAuthFailure(err error) bool {
 }
 
 func (s *Session) handle(ev any) {
+	s.noteCall(ev)
 	switch ev := ev.(type) {
 	case *gateway.ReadyEvent:
 		s.mu.Lock()
@@ -824,6 +826,7 @@ func (s *Session) Subscribe(fn func(backend.Event)) func() {
 }
 
 func (s *Session) Close() error {
+	s.LeaveCall(context.Background())
 	s.mu.Lock()
 	s.unsent = nil
 	s.subs = map[int]func(backend.Event){}

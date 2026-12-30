@@ -1,0 +1,100 @@
+package app
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/ironpark/ggui"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
+)
+
+func (h *harness) sees(role ggui.Role, name string) bool {
+	_, ok := h.p.FindSemantics(role, name)
+	return ok
+}
+
+// has reports whether a text, or a widget of a name, is there.
+func (h *harness) has(what string) bool {
+	if _, ok := h.p.FindText(what); ok {
+		return true
+	}
+	_, ok := h.p.Find(what)
+	return ok
+}
+
+func TestVoiceChannel(t *testing.T) {
+	h := ready(t, desktop)
+	shown := h.p.Read(h.m.Channel)
+	// Who is in the voice channel is listed under it.
+	h.wait("those in the voice channel", func() bool { return h.has("Marlow") && h.has("Rowan") })
+	if h.has("Leave call") {
+		t.Fatal("a call is shown before any was joined")
+	}
+
+	// A voice channel is joined, not shown: the conversation stays.
+	h.p.Tap("General")
+	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
+	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != shown {
+		t.Fatalf("in the call of %v, showing %v", got.Channel, h.p.Read(h.m.Channel))
+	}
+	h.wait("the call bar", func() bool { return h.has("Voice connected") && h.has("General / Maple Lodge") && h.has("June") })
+	h.shot("voice", desktop)
+
+	// Mute, and deafen, which mutes too; to unmute is to hear again.
+	h.p.Tap("Mute")
+	h.wait("muted", func() bool { return h.s.Call().Muted && h.has("Unmute") })
+	h.p.Tap("Deafen")
+	h.wait("deafened", func() bool { c := h.s.Call(); return c.Muted && c.Deafened && h.has("Undeafen") })
+	h.p.Tap("Unmute")
+	h.wait("hearing again", func() bool { c := h.s.Call(); return !c.Muted && !c.Deafened && h.has("Mute") && h.has("Deafen") })
+
+	// Somebody comes, and somebody speaks.
+	h.s.SetTalkers(fake.DemoVoice, append(h.s.Talkers(fake.DemoVoice), backend.Talker{User: backend.User{ID: 105, Name: "Hazel"}})...)
+	h.wait("the newcomer", func() bool { return h.has("Hazel") })
+
+	h.p.Tap("Leave call")
+	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone && !h.has("Voice connected") })
+
+	// One that cannot be joined says why, and one that ends by itself too.
+	h.s.SetJoinErr(errors.New("the channel is full"))
+	h.p.Tap("General")
+	h.wait("why not", func() bool { return h.has("The call could not be joined") })
+	h.s.SetJoinErr(nil)
+	h.p.Tap("General")
+	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
+	h.s.EndCall(errors.New("connection lost"))
+	h.wait("the end", func() bool { return h.has("The call ended") && !h.has("Voice connected") })
+}
+
+func TestCallInDirectMessage(t *testing.T) {
+	h := ready(t, desktop)
+	// A call rings whatever is shown.
+	h.s.SetTalkers(fake.DemoDMFriend, backend.Talker{User: fake.DemoFriend})
+	h.s.Ring(fake.DemoDMFriend, true)
+	h.wait("the ringing", func() bool { return h.has("Incoming call") })
+	h.shot("ring", desktop)
+	h.p.Tap("Decline the call of Marlow")
+	h.wait("no ringing", func() bool { return !h.has("Incoming call") && len(h.s.Rings()) == 0 })
+
+	h.s.Ring(fake.DemoDMFriend, true)
+	h.wait("the ringing", func() bool { return h.has("Incoming call") })
+	h.p.Tap("Answer the call of Marlow")
+	h.wait("the call", func() bool {
+		return h.s.Call().Channel == fake.DemoDMFriend && !h.has("Incoming call") && h.has("Voice connected")
+	})
+	h.p.Tap("Leave call")
+	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone })
+
+	// The conversation has a button to call, which becomes the one to leave.
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, backend.Home) })
+	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoDMFriend) })
+	h.wait("the button", func() bool { return h.sees(ggui.RoleButton, "Call") })
+	h.p.Tap("Call")
+	h.wait("the call", func() bool { return h.s.Call().Channel == fake.DemoDMFriend && h.has("Marlow") })
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, fake.DemoGuild) })
+	if h.sees(ggui.RoleButton, "Call") {
+		t.Error("a channel of a server has a button to call")
+	}
+}

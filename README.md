@@ -27,6 +27,9 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers. GIFs, animated emoji and every kind of sticker play, the Lottie ones drawn by [gglottie](https://github.com/ggstaxx/gglottie).
 - **Threads and forums**: browse, open, start, join and leave.
 - **Search** with filters, and jumping to a message.
+- **Voice channels and calls**: join a voice channel or call a friend, with noise reduction, mute and deafen, and
+  who is speaking. The sound is encrypted from end to end (DAVE), and played and recorded by
+  [ggau](https://github.com/ggstaxx/ggau).
 - **Invites**: make a link to a server, with the expiry and number of uses you choose.
 - **Server management**: channels, roles and their order, permissions, invites, nicknames, the icon, emoji,
   time-outs, kicks and bans, and the audit log.
@@ -36,7 +39,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Notifications** on the desktop, by your settings on Discord; a click opens the channel.
 - **Several accounts**, with a menu to switch between them.
 
-Not there yet: voice and video, and signing in with email and password. The client is a prototype; expect rough edges.
+Not there yet: video and screen sharing, and signing in with email and password. The client is a prototype; expect rough edges.
 
 ## Try it
 

@@ -44,6 +44,7 @@ type Session struct {
 	nextID       backend.ID
 	now          func() time.Time
 	closed       bool
+	voices       voices
 
 	// TypingCalls counts the calls of Typing.
 	TypingCalls int
