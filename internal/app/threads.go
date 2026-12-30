@@ -378,7 +378,8 @@ func threadCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
 				Size(postThumb, postThumb).Radius(8).Clip(),
 		).Gap(12).Align(widget.AlignCenter)
 	}
-	return ui.ButtonWith(card, open).Secondary().Start().Pad(12, 12).Name("Open " + t.Channel.Name)
+	// A card has a line around it, as Discord's has.
+	return ui.ButtonWith(card, open).Outline().Start().Pad(12, 12).Radius(8).Name("Open " + t.Channel.Name)
 }
 
 // postThumb is the side of the picture at the corner of a post's card.
