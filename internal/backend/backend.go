@@ -214,6 +214,8 @@ type Channel struct {
 	// Slowmode, when not zero, is how long one must wait between
 	// messages there.
 	Slowmode time.Duration
+	// Peer is the other account of a direct message.
+	Peer User
 	// CanInvite is whether the account may make invites to the channel.
 	CanInvite bool
 	// CanManage is whether it may change the channel, and CanPermit

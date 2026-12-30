@@ -62,7 +62,7 @@ func Demo(at time.Time) *Session {
 		backend.Talker{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan", AvatarURL: "demo:forest"}, Muted: true},
 	)
 
-	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM})
+	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM, Peer: DemoFriend, IconURL: DemoFriend.AvatarURL})
 	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM})
 
 	t := at.Add(-26 * time.Hour)

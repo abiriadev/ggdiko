@@ -257,7 +257,65 @@ func beginningRow(m *Model) ggui.Widget {
 	}).Else(func() ggui.Widget { return channelBeginning(m) })
 }
 
+// dmBeginning is how a direct message begins, as Discord's does: the
+// other's face and names, large, and what can be done about them.
+func dmBeginning(m *Model, who backend.User) ggui.Widget {
+	set := func(to backend.Relation) ggui.Action { return func(u ggui.UI) { m.SetRelation(u, who.ID, to) } }
+	buttons := ggui.View(ggui.Map(m.Contacts, func(cs []backend.Contact) backend.Relation { return relationIn(cs, who.ID) }),
+		func(r backend.Relation) ggui.Widget {
+			var out []ggui.Widget
+			small := func(label string, do ggui.Action) *ui.ButtonWidget {
+				return ui.Button(label, do).Size(ui.ButtonSmall).Radius(8).Name(label + " " + who.Name)
+			}
+			switch r {
+			case backend.RelationNone:
+				if !who.Bot {
+					out = append(out, small("Add Friend", set(backend.RelationFriend)))
+				}
+			case backend.RelationFriend:
+				out = append(out, small("Remove Friend", func(u ggui.UI) { m.confirmUnfriend(u, who) }).Secondary())
+			case backend.RelationIncoming:
+				out = append(out, small("Accept Friend Request", set(backend.RelationFriend)))
+			case backend.RelationOutgoing:
+				out = append(out, small("Cancel Friend Request", set(backend.RelationNone)).Secondary())
+			}
+			if r == backend.RelationBlocked {
+				out = append(out, small("Unblock", set(backend.RelationNone)).Secondary())
+			} else {
+				out = append(out, small("Block", func(u ggui.UI) { m.confirmBlock(u, who) }).Secondary())
+			}
+			return widget.Row(out...).Gap(8)
+		})
+	return widget.Padding(widget.Column(
+		picture(who.AvatarURL, who.Name, 80, 40),
+		widget.Text(who.Name).Size(32).Weight(ggui.WeightBold).Color(strongColor),
+		widget.Text(who.Username).Size(24).Weight(ggui.WeightMedium).Color(strongColor),
+		widget.EmptyBox().Height(4),
+		widget.RichText(
+			widget.Span("This is the beginning of your direct message history with "),
+			widget.Span(who.Name).Weight(ggui.WeightSemibold),
+			widget.Span("."),
+		).Size(16),
+		buttons,
+	).Gap(8), 24, 16, 12, 16)
+}
+
 func channelBeginning(m *Model) ggui.Widget {
+	peer := ggui.Map(m.Current, func(c backend.Channel) backend.User {
+		if c.Kind != backend.KindDM {
+			return backend.User{}
+		}
+		return c.Peer
+	})
+	return ggui.View(peer, func(who backend.User) ggui.Widget {
+		if who.ID.Valid() {
+			return dmBeginning(m, who)
+		}
+		return otherBeginning(m)
+	})
+}
+
+func otherBeginning(m *Model) ggui.Widget {
 	title := ggui.Map(m.Current, func(c backend.Channel) string {
 		switch c.Kind {
 		case backend.KindDM, backend.KindGroupDM, backend.KindThread:

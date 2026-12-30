@@ -394,6 +394,10 @@ func searchField(m *Model) ggui.Widget {
 				return "Search " + g.Name
 			}
 		}
+		// A direct message is searched by the name of the other.
+		if c := r.Get(m.Current); guild == backend.Home && c.Name != "" {
+			return "Search " + c.Name
+		}
 		return "Search"
 	})
 	field := ggui.View(place, func(place string) ggui.Widget {

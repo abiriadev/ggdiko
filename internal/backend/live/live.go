@@ -430,6 +430,7 @@ func (s *Session) directMessages() []backend.Channel {
 			Name: dmName(c), IconURL: dmIcon(c), Muted: s.state.MutedState.Channel(c.ID),
 		}
 		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
+			ch.Peer = s.user(c.DMRecipients[0], 0)
 			ch.Status, _ = s.presence(c.DMRecipients[0].ID)
 		}
 		ch.Unread, ch.Mentions = s.unread(c)

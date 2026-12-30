@@ -217,7 +217,18 @@ func channelPage(m *Model) ggui.Widget {
 				return backend.KindForum
 			}
 			return c.Kind
-		}), func(k backend.ChannelKind) ggui.Widget { return channelIcon(k).Size(20).Color(subtleColor) }),
+		}), func(k backend.ChannelKind) ggui.Widget {
+			if k == backend.KindDM {
+				// A direct message is headed by the face of the other, as
+				// in Discord.
+				return ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
+					return backend.Channel{Name: c.Name, IconURL: c.IconURL, Status: c.Status}
+				}), func(c backend.Channel) ggui.Widget {
+					return withStatus(picture(c.IconURL, c.Name, 24, 12), c.Status, theme.Bg)
+				})
+			}
+			return channelIcon(k).Size(20).Color(subtleColor)
+		}),
 		ggui.View(parent, func(p string) ggui.Widget {
 			if p == "" {
 				return ggui.Empty()
@@ -322,6 +333,26 @@ func channelPage(m *Model) ggui.Widget {
 // membersPane lists who can see the shown channel, under the headings
 // Discord groups them by.
 func membersPane(m *Model) ggui.Widget {
+	// Beside a direct message is the profile of the other, as in Discord.
+	peer := ggui.Map(m.Current, func(c backend.Channel) backend.User {
+		if c.Kind != backend.KindDM {
+			return backend.User{}
+		}
+		return c.Peer
+	})
+	return ggui.View(peer, func(who backend.User) ggui.Widget {
+		if !who.ID.Valid() {
+			return memberList(m)
+		}
+		return widget.Row(
+			ui.Divider().Vertical(),
+			widget.Box(widget.Scroll(widget.Padding(profilePopout(m, who, func(ggui.UI) {}), 8))).Width(popoutWidth+16),
+		).Stretch()
+	})
+}
+
+// memberList lists who can see the shown channel.
+func memberList(m *Model) ggui.Widget {
 	list := ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
 		if len(l.Rows) == 0 {
 			return widget.Padding(ui.Caption("No members to show yet."), 16)
