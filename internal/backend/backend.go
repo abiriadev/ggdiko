@@ -48,6 +48,13 @@ type User struct {
 	// Tag is the server tag worn beside the name, a few letters, and
 	// TagBadge the address of its little picture. Both may be "".
 	Tag, TagBadge string
+	// Color2 and Color3 are the further colors of a role that is a
+	// gradient of two, or of three, or 0. They go with Color.
+	Color2, Color3 uint32
+	// Decoration is the address of the frame worn around the avatar,
+	// and Nameplate that of the picture behind the name in lists. Both
+	// may be "".
+	Decoration, Nameplate string
 }
 
 // Status is whether an account is around.

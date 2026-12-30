@@ -791,7 +791,7 @@ func (s *Session) dressed(who backend.User, guild discord.GuildID, held []discor
 	if err != nil || len(held) == 0 {
 		return who
 	}
-	who.Color = nameColor(roles, held)
+	who.Color, who.Color2, who.Color3 = nameColors(roles, held)
 	var best *discord.Role
 	for i, r := range roles {
 		if (r.Icon == "" && r.UnicodeEmoji == "") || !slices.Contains(held, r.ID) {
@@ -814,6 +814,41 @@ func (s *Session) dressed(who backend.User, guild discord.GuildID, held []discor
 // nameColor is the color a member's name takes: that of the highest of
 // their roles that has one, as 0xRRGGBB, or 0.
 func nameColor(roles []discord.Role, held []discord.RoleID) uint32 {
+	c, _, _ := nameColors(roles, held)
+	return c
+}
+
+// decorationURL is the address of the frame worn around an avatar.
+func decorationURL(d *discord.AvatarDecoration) string {
+	if d == nil || d.Asset == "" {
+		return ""
+	}
+	return cdn + "avatar-decoration-presets/" + d.Asset + ".png?size=96&passthrough=false"
+}
+
+// nameplateURL is the address of the picture behind a name in lists.
+func nameplateURL(c *discord.Collectibles) string {
+	if c == nil || c.Nameplate == nil || c.Nameplate.Asset == "" {
+		return ""
+	}
+	return cdn + "assets/collectibles/" + c.Nameplate.Asset + "static.png"
+}
+
+// roleColors are a role's further colors, of a gradient, or zeros.
+func roleColors(r discord.Role) (second, third uint32) {
+	if r.Colors == nil || r.Colors.Secondary == nil {
+		return 0, 0
+	}
+	// Black is told from none by a bit over the color.
+	second = uint32(*r.Colors.Secondary)&0xffffff | 1<<24
+	if r.Colors.Tertiary != nil {
+		third = uint32(*r.Colors.Tertiary)&0xffffff | 1<<24
+	}
+	return second, third
+}
+
+// nameColors is nameColor with the further colors of a gradient.
+func nameColors(roles []discord.Role, held []discord.RoleID) (first, second, third uint32) {
 	var best *discord.Role
 	for i, r := range roles {
 		if r.Color == 0 || !slices.Contains(held, r.ID) {
@@ -824,9 +859,10 @@ func nameColor(roles []discord.Role, held []discord.RoleID) uint32 {
 		}
 	}
 	if best == nil {
-		return 0
+		return 0, 0, 0
 	}
-	return uint32(best.Color) & 0xffffff
+	second, third = roleColors(*best)
+	return uint32(best.Color) & 0xffffff, second, third
 }
 
 // groupName names a member list's section: a role's name, or one of the
@@ -1159,7 +1195,10 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 	}
 	if t, ok := s.tags.of(u.ID); ok {
 		out.Tag, out.TagBadge = t.text, t.badgeURL()
+	} else if g := u.PrimaryGuild; g != nil && g.Tag != "" && g.GuildID.IsValid() && (g.Enabled == nil || *g.Enabled) {
+		out.Tag, out.TagBadge = g.Tag, serverTag{guild: g.GuildID, text: g.Tag, badge: string(g.Badge)}.badgeURL()
 	}
+	out.Decoration, out.Nameplate = decorationURL(u.AvatarDecoration), nameplateURL(u.Collectibles)
 	if guild.IsValid() {
 		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {
 			out = s.dressed(asMember(out, guild, m.Nick, m.Avatar), guild, m.RoleIDs)

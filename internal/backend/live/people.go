@@ -142,6 +142,10 @@ type profileAnswer struct {
 		// Theme is the two colors of a profile that has a theme.
 		Theme []uint32 `json:"theme_colors"`
 	} `json:"user_profile"`
+	Badges []struct {
+		Description string `json:"description"`
+		Icon        string `json:"icon"`
+	} `json:"badges"`
 	Member *struct {
 		Nick   string            `json:"nick"`
 		Avatar discord.Hash      `json:"avatar"`
@@ -190,6 +194,12 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		out.Accent = ans.UserProfile.Theme[0]&0xffffff | 1<<24
 	case ans.UserProfile.Accent != nil:
 		out.Accent = *ans.UserProfile.Accent&0xffffff | 1<<24
+	}
+	if t := ans.UserProfile.Theme; len(t) >= 2 {
+		out.Theme = [2]uint32{t[0]&0xffffff | 1<<24, t[1]&0xffffff | 1<<24}
+	}
+	for _, b := range ans.Badges {
+		out.Badges = append(out.Badges, backend.Badge{Name: b.Description, IconURL: cdn + "badge-icons/" + b.Icon + ".png"})
 	}
 	for _, f := range ans.Friends {
 		out.Friends = append(out.Friends, s.user(f, 0))

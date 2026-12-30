@@ -104,11 +104,19 @@ func (s *Session) aboveMember(guild discord.GuildID, user discord.UserID, held [
 }
 
 func (st standing) role(r discord.Role) backend.Role {
-	return backend.Role{
+	out := backend.Role{
 		ID: backend.ID(r.ID), Name: r.Name, Color: uint32(max(r.Color, 0)) & 0xffffff,
 		Permissions: backend.Permissions(r.Permissions), Hoist: r.Hoist, Mentionable: r.Mentionable, Managed: r.Managed,
 		Below: st.above(r),
 	}
+	out.Color2, out.Color3 = roleColors(r)
+	switch {
+	case r.Icon != "":
+		out.Icon = sized(r.IconURL(), 32)
+	default:
+		out.Icon = r.UnicodeEmoji
+	}
+	return out
 }
 
 func (s *Session) Everyone(guild backend.ID) backend.Role {

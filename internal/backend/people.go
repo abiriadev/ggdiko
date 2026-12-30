@@ -51,6 +51,10 @@ type Role struct {
 	Managed bool
 	// Below is whether the account ranks above it, and so may change it.
 	Below bool
+	// Color2 and Color3 are the further colors of a gradient, or 0.
+	Color2, Color3 uint32
+	// Icon is the role's picture: an address, or an emoji, or "".
+	Icon string
 }
 
 // Profile is what an account tells about itself, and what is known of it.
@@ -86,6 +90,16 @@ type Profile struct {
 	Friends []User
 	// Note is what this account noted down about it, for itself alone.
 	Note string
+	// Theme are the two colors of a profile that has a theme, each as
+	// 0xRRGGBB plus 1<<24, or zeros.
+	Theme [2]uint32
+	// Badges are the badges Discord shows on the profile.
+	Badges []Badge
+}
+
+// Badge is a badge of a profile: what it says, and its picture.
+type Badge struct {
+	Name, IconURL string
 }
 
 // RelationsChanged says Contacts differ from before.
