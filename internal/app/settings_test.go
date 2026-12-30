@@ -179,3 +179,19 @@ func TestSendButtonIsChosen(t *testing.T) {
 	})
 	h.named("Send")
 }
+
+// The field over the pages of the settings finds a page by what is on it.
+func TestSettingsAreFound(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Settings")
+	h.named(pageTime)
+	h.p.Tap("Search settings")
+	h.p.Text("density")
+	h.named(pageAccessibility)
+	h.wait("the other pages to go", func() bool {
+		_, ok := h.p.Find(pageTime)
+		return !ok
+	})
+	h.p.Tap(pageAccessibility)
+	h.named("Text size in chat")
+}
