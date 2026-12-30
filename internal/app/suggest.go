@@ -283,32 +283,63 @@ func suggestionsView(m *Model) ggui.Widget {
 		if len(list) == 0 {
 			return ggui.Empty()
 		}
-		rows := make([]ggui.Widget, len(list))
+		// What is offered is headed by what it matches, as in Discord.
+		word := ggui.Map(m.Draft, func(draft string) string {
+			word, _ := lastWord(draft)
+			return word
+		})
+		kind := "Members"
+		switch first := list[0]; {
+		case first.Command != nil:
+			kind = "Commands"
+		case first.Channel:
+			kind = "Channels"
+		case first.Emoji.Name != "":
+			kind = "Emoji"
+		}
+		rows := make([]ggui.Widget, 0, len(list)+1)
+		rows = append(rows, widget.Padding(widget.TextOf(ggui.Map(word, func(w string) string {
+			return kind + " matching " + w
+		})).Size(12).Weight(ggui.WeightSemibold).Color(theme.MutedFg).NoWrap().Ellipsis(), 4, 8, 6, 8))
 		for i, s := range list {
-			var icon ggui.Widget = picture(s.IconURL, strings.TrimPrefix(s.Text, "@"), 20, 10)
+			var icon ggui.Widget = picture(s.IconURL, strings.TrimPrefix(s.Text, "@"), 24, 12)
 			label := s.Text[1:]
 			switch {
 			case s.Command != nil:
-				icon, label = picture(s.IconURL, cmp(s.Command.App, s.Text[1:]), 20, 6), s.Text
+				icon, label = picture(s.IconURL, cmp(s.Command.App, s.Text[1:]), 32, 8), s.Text
 			case s.Channel:
-				icon = lucide.Hash.Icon().Size(16).Color(theme.MutedFg)
+				icon = lucide.Hash.Icon().Size(20).Color(theme.MutedFg)
 			case s.Emoji.Name != "":
-				icon = emojiGlyph(s.Emoji, 16)
+				icon = emojiGlyph(s.Emoji, 20)
 				label = ":" + strings.ReplaceAll(cmp(s.Detail, s.Emoji.Name), " ", "_") + ":"
 				if s.Emoji.ID.Valid() {
 					label = s.Text
 				}
 			}
 			chosen := ggui.Map(m.SuggestAt, func(at int) bool { return at == i })
-			row := widget.Row(
-				icon,
-				widget.Text(label).NoWrap(),
-				widget.Expanded(widget.Text(detailOf(s)).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()),
-			).Gap(8).Align(widget.AlignCenter)
-			rows[i] = ui.ButtonWith(widget.Box(row).Pad(2, 4), func(u ggui.UI) { m.AcceptSuggestion(u, i) }).
-				Ghost().Pad(2).Name("Complete " + s.Text).BindSelected(chosen)
+			var row ggui.Widget
+			if c := s.Command; c != nil {
+				// A command has what it does under it, and whose it is
+				// at the end.
+				row = widget.Row(
+					icon,
+					widget.Expanded(widget.Column(
+						widget.Text(label).Size(15).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+						widget.Text(c.Description).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+					).Gap(1).Stretch()),
+					widget.Text(c.App).Size(12).Color(theme.MutedFg).NoWrap(),
+				).Gap(10).Align(widget.AlignCenter)
+			} else {
+				row = widget.Row(
+					icon,
+					widget.Expanded(widget.Text(label).Size(15).Color(strongColor).NoWrap().Ellipsis()),
+					widget.Text(detailOf(s)).Size(12).Color(theme.MutedFg).NoWrap(),
+				).Gap(10).Align(widget.AlignCenter)
+			}
+			rows = append(rows, ui.ButtonWith(widget.Box(row).Pad(4, 6), func(u ggui.UI) { m.AcceptSuggestion(u, i) }).
+				Ghost().Pad(2).Radius(4).Name("Complete "+s.Text).BindSelected(chosen))
 		}
-		return widget.Box(widget.Column(rows...).Stretch()).Pad(4).Radius(8).
+		return widget.Box(widget.Column(rows...).Stretch()).Pad(8).Radius(8).
 			Fill(theme.Popover).Border(1, theme.Border)
 	})
 }
