@@ -101,6 +101,13 @@ type Folder struct {
 	Color uint32
 }
 
+// RailEntry is one place in the row of servers: a folder with its
+// servers, or with a zero folder one server on its own.
+type RailEntry struct {
+	Folder Folder
+	Guilds []ID
+}
+
 // Mute is a change of whether a server or a channel is muted.
 type Mute struct {
 	On bool
@@ -756,6 +763,9 @@ type Session interface {
 	Saved(ctx context.Context) ([]Saved, error)
 	Save(ctx context.Context, channel, message ID, due time.Time) (Saved, error)
 	Unsave(ctx context.Context, channel, message ID) error
+	// Arrange keeps the order of the account's servers and the folders
+	// they are in. It arrives as a GuildsChanged.
+	Arrange(ctx context.Context, entries []RailEntry) error
 	// Discover lists the servers open to all that fit a query, and says
 	// how many there are in all.
 	Discover(ctx context.Context, q DiscoverQuery) ([]Discovered, int, error)

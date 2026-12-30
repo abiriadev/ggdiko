@@ -989,3 +989,34 @@ func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]back
 	from := min(q.Offset, len(all))
 	return slices.Clone(all[from:min(from+backend.DiscoverPage, len(all))]), len(all), nil
 }
+
+func (s *Session) Arrange(ctx context.Context, entries []backend.RailEntry) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	var placed []backend.Guild
+	for _, e := range entries {
+		for _, id := range e.Guilds {
+			if i := slices.IndexFunc(s.guilds, func(g backend.Guild) bool { return g.ID == id }); i >= 0 {
+				g := s.guilds[i]
+				g.Folder = e.Folder
+				placed = append(placed, g)
+			}
+		}
+	}
+	// One the entries leave out stays, after the others.
+	for _, g := range s.guilds {
+		if !slices.ContainsFunc(placed, func(p backend.Guild) bool { return p.ID == g.ID }) {
+			placed = append(placed, g)
+		}
+	}
+	s.guilds = placed
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	return nil
+}

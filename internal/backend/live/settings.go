@@ -234,3 +234,47 @@ func (s *Session) tellPresence(ctx context.Context) error {
 	}
 	return s.state.SendGateway(ctx, &cmd)
 }
+
+func (s *Session) Arrange(ctx context.Context, entries []backend.RailEntry) error {
+	// Discord keeps a server on its own as a folder of one with no ID.
+	folders := make([]gateway.GuildFolder, 0, len(entries))
+	wire := make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		f := gateway.GuildFolder{ID: gateway.GuildFolderID(e.Folder.ID), Name: e.Folder.Name, Color: discord.Color(e.Folder.Color)}
+		ids := make([]string, len(e.Guilds))
+		for i, id := range e.Guilds {
+			f.GuildIDs = append(f.GuildIDs, discord.GuildID(id))
+			ids[i] = id.String()
+		}
+		folders = append(folders, f)
+		w := map[string]any{"id": nil, "name": nil, "color": nil, "guild_ids": ids}
+		if e.Folder.ID != 0 {
+			w["id"] = e.Folder.ID
+			if e.Folder.Name != "" {
+				w["name"] = e.Folder.Name
+			}
+			if e.Folder.Color != 0 {
+				w["color"] = e.Folder.Color
+			}
+		}
+		wire = append(wire, w)
+	}
+	var order []discord.GuildID
+	for _, f := range folders {
+		order = append(order, f.GuildIDs...)
+	}
+	// Shown at once, and put back if Discord refuses.
+	s.mu.Lock()
+	oldOrder, oldFolders := s.order, s.folders
+	s.order, s.folders = order, folders
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	if err := s.changeSettings(ctx, map[string]any{"guild_folders": wire}); err != nil {
+		s.mu.Lock()
+		s.order, s.folders = oldOrder, oldFolders
+		s.mu.Unlock()
+		s.emit(backend.GuildsChanged{})
+		return err
+	}
+	return nil
+}
