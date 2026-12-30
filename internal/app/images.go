@@ -12,6 +12,7 @@ import (
 	_ "image/jpeg" // the formats Discord's CDN serves on request
 	_ "image/png"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -68,6 +69,9 @@ func fetch(ctx context.Context, url string) (io.ReadCloser, error) {
 // demoPicture draws the picture a demo: address names: a gradient in the
 // colors of its name. The demo's pictures need no network.
 func demoPicture(name string) image.Image {
+	if name == "ring" {
+		return demoRing()
+	}
 	palettes := map[string][2]color.RGBA{
 		"sunset": {{0xff, 0x8a, 0x3d, 0xff}, {0x5b, 0x2a, 0x86, 0xff}},
 		"forest": {{0x9b, 0xd7, 0x70, 0xff}, {0x1d, 0x4d, 0x3a, 0xff}},
@@ -117,4 +121,25 @@ func demoMoving(name string) (image.Image, error) {
 		return nil, err
 	}
 	return widget.DecodeFrames(file.Bytes())
+}
+
+// demoRing draws the demo's avatar decoration: a ring with nothing in
+// its middle, as Discord's frames are.
+func demoRing() image.Image {
+	const size = 192
+	img := image.NewRGBA(image.Rect(0, 0, size, size))
+	mid := float64(size-1) / 2
+	for y := range size {
+		for x := range size {
+			dx, dy := float64(x)-mid, float64(y)-mid
+			d := math.Sqrt(dx*dx + dy*dy)
+			if d < mid*0.82 || d > mid*0.97 {
+				continue
+			}
+			// Gold, turning to pink around the ring.
+			t := (math.Atan2(dy, dx) + math.Pi) / (2 * math.Pi)
+			img.SetRGBA(x, y, color.RGBA{0xff, uint8(0xd0 - 0x70*t), uint8(0x40 + 0x90*t), 0xff})
+		}
+	}
+	return img
 }

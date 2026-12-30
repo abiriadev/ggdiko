@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -452,6 +453,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			widget.Row(
 				widget.Flexible(widget.Text(p.User.Name).Size(24).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
 				authorTag(p.User),
+				profileBadges(p, 22),
 			).Gap(8).Align(widget.AlignCenter),
 			widget.Text(handle).Size(14).NoWrap().Ellipsis(),
 			profileDoing(m, st),
@@ -513,7 +515,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		card := widget.Box(widget.Column(
 			head,
 			widget.Padding(widget.Column(parts...).Gap(24).Stretch(), 4, 24, 32, 32),
-		).Stretch()).Radius(16).Clip().Fill(theme.Card).Border(1, theme.Border)
+		).Stretch()).Radius(16).Clip().Fill(theme.Card).Gradient(profileTheme(p)).Border(1, theme.Border)
 
 		// Beside the card: what the account says of itself, and what it
 		// has in common with this one.
@@ -695,8 +697,13 @@ func profileBanner(p backend.Profile, height float64) ggui.Widget {
 func profileFace(m *Model, st profileState, size, ring, dot float64) ggui.Widget {
 	p := st.profile
 	return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-		pic := widget.Box(picture(backend.MovingFace(p.User.AvatarURL), p.User.Name, size, size/2)).
+		var pic ggui.Widget = widget.Box(picture(backend.MovingFace(p.User.AvatarURL), p.User.Name, size, size/2)).
 			Pad(ring).Radius(size/2 + ring).Fill(theme.Card)
+		if p.User.Decoration != "" {
+			// The frame is around the picture, not around its ring.
+			pic = widget.Stack(pic).Over(adorned(widget.EmptyBox().Size(size, size), p.User, size),
+				ggui.EdgeInsets{Left: ring, Top: ring, Right: ring, Bottom: ring})
+		}
 		status, known := p.Status, !st.loading && st.err == ""
 		if mem, ok := memberNow(l, p.User.ID); ok && !known {
 			status, known = mem.Status, true
@@ -823,6 +830,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			widget.Row(
 				widget.Flexible(opens(widget.Text(p.User.Name).Size(20).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())),
 				authorTag(p.User),
+				profileBadges(p, 18),
 			).Gap(8).Align(widget.AlignCenter),
 			widget.Text(handle).Size(14).NoWrap().Ellipsis(),
 			profileDoing(m, st),
@@ -852,7 +860,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		return widget.Box(widget.Column(
 			head,
 			widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 4, 16, 12, 16),
-		).Stretch()).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border)
+		).Stretch()).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Gradient(profileTheme(p)).Border(1, theme.Border)
 	})
 }
 
@@ -999,4 +1007,32 @@ func (m *Model) newMessageDialog(u ggui.UI) {
 			widget.Expanded(ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary()),
 			widget.Expanded(ui.Button("Create Message", create).BindDisabled(none)),
 		).Gap(8)))
+}
+
+// profileBadges are the badges Discord gives a profile, each a little
+// picture that says what it is under the pointer.
+func profileBadges(p backend.Profile, size float64) ggui.Widget {
+	if len(p.Badges) == 0 {
+		return ggui.Empty()
+	}
+	out := make([]ggui.Widget, len(p.Badges))
+	for i, b := range p.Badges {
+		out[i] = ui.Tooltip(widget.AsyncImage(b.IconURL).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt(b.Name), b.Name)
+	}
+	return widget.Row(out...).Gap(2).Align(widget.AlignCenter)
+}
+
+// profileTheme is the ground of a profile that has a theme: its two
+// colors from top to bottom, dimmed so that what is written stays easy
+// to read. A profile with none has no gradient.
+func profileTheme(p backend.Profile) ggui.Gradient {
+	if p.Theme[0] == 0 {
+		return ggui.Gradient{}
+	}
+	dim := func(c uint32) color.Color {
+		const keep = 0.45
+		part := func(shift uint) uint8 { return uint8(float64(uint8(c>>shift)) * keep) }
+		return color.RGBA{part(16), part(8), part(0), 0xff}
+	}
+	return ggui.LinearGradient(math.Pi/2, ggui.Stops(dim(p.Theme[0]), dim(p.Theme[1]))...)
 }

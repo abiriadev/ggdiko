@@ -414,7 +414,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			parts = append(parts, widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8)), 3, 0, 0, 0))
 		}
 		parts = append(parts,
-			opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap()),
+			opensProfile(m, msg.Author, nameLabel(msg.Author, m.shape.FontSize, ggui.WeightMedium, false, false)),
 			roleIcon(msg.Author),
 			authorTag(msg.Author),
 			opTag(shape),
@@ -429,14 +429,14 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else if shape.head {
 		header := widget.Row(
 			// A long name gives way to the time after it.
-			widget.Flexible(opensProfile(m, msg.Author, widget.Text(msg.Author.Name).Size(m.shape.FontSize).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis())),
+			widget.Flexible(opensProfile(m, msg.Author, nameLabel(msg.Author, m.shape.FontSize, ggui.WeightMedium, true, false))),
 			roleIcon(msg.Author),
 			authorTag(msg.Author),
 			opTag(shape),
 			ui.Caption(m.stamp(msg.Time)).NoWrap(),
 		).Gap(8).Align(widget.AlignBaseline)
 		row = widget.Padding(widget.Row(
-			widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, avatarSize, avatarSize/2)), 2, 0, 0, 0),
+			widget.Padding(opensProfile(m, msg.Author, face(msg.Author, avatarSize)), 2, 0, 0, 0),
 			widget.Expanded(widget.Column(header, body).Stretch()),
 		).Gap(inset-avatarSize).Align(widget.AlignStart), 2, 24, 2, left)
 		if msg.Reply.ID.Valid() {

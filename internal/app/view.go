@@ -384,24 +384,27 @@ func memberList(m *Model) ggui.Widget {
 }
 
 func memberRow(m *Model, mem backend.Member) ggui.Widget {
-	name := widget.Text(mem.User.Name).Size(textSize).NoWrap().Ellipsis()
-	switch {
+	var name ggui.Widget
+	switch who := mem.User; {
 	case mem.Status == backend.StatusOffline:
 		// Those away are dim, as Discord has them.
-		name = name.Color(theme.MutedFg.Alpha(.5))
-	case mem.Color != 0 && !m.shape.PlainNames:
-		name = name.Color(rgb(mem.Color))
+		name = widget.Text(who.Name).Size(textSize).NoWrap().Ellipsis().Color(theme.MutedFg.Alpha(.5))
+	default:
+		if mem.Color != 0 {
+			who.Color = mem.Color
+		}
+		name = nameLabel(who, textSize, ggui.WeightRegular, true, m.shape.PlainNames || who.Color == 0)
 	}
 	text := []ggui.Widget{name}
 	if mem.Activity != "" {
 		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
 	}
 	return profilePopup(m, mem.User, widget.PopupLeft, func(open ggui.Action) ggui.Widget {
-		return ui.ButtonWith(widget.Row(
-			withStatus(picture(mem.User.AvatarURL, mem.User.Name, 32, 16), mem.Status, theme.Bg),
+		return nameplated(ui.ButtonWith(widget.Row(
+			withStatus(face(mem.User, 32), mem.Status, theme.Bg),
 			widget.Expanded(widget.Column(text...).Stretch()),
 		).Gap(12).Align(widget.AlignCenter), open).
-			Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of " + mem.User.Name)
+			Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
 	})
 }
 
