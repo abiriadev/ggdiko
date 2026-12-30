@@ -49,7 +49,7 @@ func (m *Model) eventsDialog(u ggui.UI, guild backend.ID) {
 		head := ggui.View(state, func(st fetched[backend.GuildEvent]) ggui.Widget {
 			parts := []ggui.Widget{
 				lucide.CalendarDays.Icon().Size(20).Color(theme.MutedFg),
-				widget.Text(countOf(len(st.list), "Event")).Size(16).Weight(ggui.WeightSemibold),
+				widget.Text(eventCount(st)).Size(16).Weight(ggui.WeightSemibold),
 				widget.Spacer(),
 			}
 			if plans {
@@ -220,4 +220,12 @@ func (m *Model) newEventDialog(u ggui.UI, guild backend.ID, after ggui.Action) {
 		},
 		after: after,
 	})
+}
+
+// eventCount heads the list: how many events, once that is known.
+func eventCount(st fetched[backend.GuildEvent]) string {
+	if st.loading || st.err != "" {
+		return "Events"
+	}
+	return countOf(len(st.list), "Event")
 }
