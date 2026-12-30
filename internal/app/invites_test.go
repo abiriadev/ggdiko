@@ -40,6 +40,9 @@ func TestInvite(t *testing.T) {
 	h.see("https://discord.gg/not-a-real-invite-1")
 	h.see("This link expires after 1 day, and any number of people can use it.")
 	h.shot("invite", desktop)
+	// A friend is sent the link in a direct message.
+	h.p.Tap("Invite Marlow")
+	h.see("Sent")
 	h.p.Tap("Copy link")
 	h.named("Copied link")
 	h.shot("invite-copied", desktop)

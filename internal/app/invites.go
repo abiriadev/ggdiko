@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"maps"
+	"strings"
 	"time"
 
 	"github.com/ironpark/ggui"
@@ -179,15 +181,88 @@ func (m *Model) inviteDialog(u ggui.UI, to backend.Channel) {
 		st := r.Get(state)
 		return st.loading || st.err == "" && st.options == backend.InviteOptions{MaxAge: r.Get(age), MaxUses: r.Get(uses)}
 	})
-	u.Present(ui.Dialog("Invite People to "+server, widget.Column(
-		ui.Caption("Anyone with the link can join. They arrive in "+to.Title()+"."),
+	// As Discord's: the friends, each with a button that sends the link
+	// to them, over the link itself.
+	query := ggui.State("")
+	sent := ggui.State(map[backend.ID]bool(nil)).WithEqual(func(a, b map[backend.ID]bool) bool { return false })
+	send := func(who backend.User) ggui.Action {
+		return func(u ggui.UI) {
+			link := u.Peek(state).link
+			if link == "" {
+				return
+			}
+			m.do("The invite was not sent", func(ctx context.Context, s backend.Session) error {
+				dm, err := s.OpenDM(ctx, who.ID)
+				if err != nil {
+					return err
+				}
+				_, err = s.Send(ctx, dm, backend.Outgoing{Content: link})
+				return err
+			}, func(u ggui.UI) {
+				done := maps.Clone(u.Peek(sent))
+				if done == nil {
+					done = map[backend.ID]bool{}
+				}
+				done[who.ID] = true
+				u.Set(sent, done)
+			})
+		}
+	}
+	var friends []backend.User
+	for _, c := range u.Peek(m.Contacts) {
+		if c.Relation == backend.RelationFriend {
+			friends = append(friends, c.User)
+		}
+	}
+	type shown struct {
+		query string
+		ready bool
+	}
+	people := ggui.View(ggui.Derived(func(r ggui.Read) shown {
+		return shown{strings.ToLower(strings.TrimSpace(r.Get(query))), r.Get(state).link != ""}
+	}), func(v shown) ggui.Widget {
+		var rows []ggui.Widget
+		for _, who := range friends {
+			if v.query != "" && !strings.Contains(strings.ToLower(who.Name), v.query) && !strings.Contains(strings.ToLower(who.Username), v.query) {
+				continue
+			}
+			button := ggui.View(ggui.Map(sent, func(done map[backend.ID]bool) bool { return done[who.ID] }), func(done bool) ggui.Widget {
+				if done {
+					return ui.Button("Sent", nil).Outline().Size(ui.ButtonSmall).Disabled(true)
+				}
+				return ui.Button("Invite", send(who)).Outline().Size(ui.ButtonSmall).Disabled(!v.ready).Name("Invite " + who.Name)
+			})
+			rows = append(rows, widget.Row(
+				picture(who.AvatarURL, who.Name, 32, 16),
+				widget.Expanded(widget.Column(
+					widget.Text(who.Name).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
+					widget.Text(who.Username).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+				).Gap(0).Stretch()),
+				button,
+			).Gap(12).Align(widget.AlignCenter))
+		}
+		if len(rows) == 0 {
+			return widget.Padding(ui.Caption("No friends to invite here."), 8, 0)
+		}
+		return widget.Box(widget.Scroll(widget.Column(rows...).Gap(12).Stretch())).MaxHeight(200)
+	})
+	find := widget.Box(widget.Row(
+		lucide.Search.Icon().Size(16).Color(theme.MutedFg),
+		widget.Expanded(widget.TextInput(query).Name("Search for friends").Placeholder("Search for friends").Style(ggui.TextStyle{Size: 16})),
+	).Gap(8).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+	u.Present(ui.Dialog("Invite friends to "+server, widget.Column(
+		widget.Text("Recipients will land in "+to.Title()).Size(14).Color(theme.MutedFg),
+		find,
+		people,
+		ui.Divider(),
+		widget.Text("Or, send a server invite link to a friend").Size(14).Weight(ggui.WeightMedium),
 		link,
 		ui.CaptionOf(about),
 		widget.Row(
 			widget.Expanded(ui.Field("Expires after", ui.Select(age).Options(inviteAges).Format(ageLabel).Name("Expires after"))),
 			widget.Expanded(ui.Field("Can be used", ui.Select(uses).Options(inviteUses).Format(usesLabel).Name("Can be used"))),
 		).Gap(12),
-	).Gap(12).Stretch()).Width(480).
+	).Gap(12).Stretch()).Width(480).Name("Invite friends").
 		Footer(ui.Button("Make New Link", create).Outline().BindDisabled(same)))
 	create(u)
 }
