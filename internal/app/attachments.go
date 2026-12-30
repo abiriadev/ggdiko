@@ -19,8 +19,8 @@ import (
 
 const (
 	// mediaMaxWidth and mediaMaxHeight bound a picture shown in a message.
-	mediaMaxWidth  = 400
-	mediaMaxHeight = 300
+	mediaMaxWidth  = 550
+	mediaMaxHeight = 350
 	// embedWidth is how wide an embed's card is.
 	embedWidth = 432
 	// thumbnailSize bounds the small picture at an embed's corner.

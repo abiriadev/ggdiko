@@ -687,10 +687,10 @@ func TestFitWithin(t *testing.T) {
 		w, h         int
 		wantW, wantH float64
 	}{
-		{1600, 900, 400, 225},
-		{800, 800, 300, 300},
+		{1600, 800, 550, 275},
+		{800, 800, 350, 350},
 		{100, 50, 100, 50},
-		{0, 0, 400, 300},
+		{0, 0, 550, 350},
 	} {
 		if w, h := fitWithin(tc.w, tc.h, mediaMaxWidth, mediaMaxHeight); w != tc.wantW || h != tc.wantH {
 			t.Errorf("fitWithin(%d, %d) = %v, %v; want %v, %v", tc.w, tc.h, w, h, tc.wantW, tc.wantH)

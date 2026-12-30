@@ -388,11 +388,11 @@ func formatTimestamp(t time.Time, format string, now time.Time, clock string) st
 	case "D":
 		return t.Format("January 2, 2006")
 	case "F":
-		return t.Format("Monday, January 2, 2006 " + clock)
+		return t.Format("Monday, January 2, 2006 at " + clock)
 	case "R":
 		return relativeTime(t, now)
 	}
-	return t.Format("January 2, 2006 " + clock)
+	return t.Format("January 2, 2006 at " + clock)
 }
 
 // relativeTime says how far t is from now: "5 minutes ago", "in 2 days".
