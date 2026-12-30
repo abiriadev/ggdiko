@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image/color"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -184,6 +185,14 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.Text:
 			out = append(out, b.styled(n.Text, style, revealed))
 		case markup.Bold, markup.Italic, markup.Underline, markup.Strike, markup.Spoiler, markup.Link:
+			if n.Kind == markup.Link {
+				// The address of a message or a channel of Discord's is a way
+				// there, said by the channel's name as Discord says it.
+				if guild, channel, message, ok := discordLink(n.URL); ok && markup.Plain(n.Children, func(markup.Inline) string { return "" }) == n.URL {
+					out = append(out, b.place(guild, channel, message, style, revealed))
+					continue
+				}
+			}
 			inner := style
 			switch n.Kind {
 			case markup.Bold:
@@ -211,7 +220,11 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.RoleMention:
 			out = append(out, b.mention(n, backend.MentionRole, "@", "unknown-role", style, revealed))
 		case markup.ChannelMention:
-			out = append(out, b.mention(n, backend.MentionChannel, "#", "unknown", style, revealed))
+			sp := b.mention(n, backend.MentionChannel, "#", "unknown", style, revealed)
+			if _, known := b.msg.MentionName(backend.MentionChannel, backend.ID(n.ID)); known {
+				sp = b.goes(sp, 0, backend.ID(n.ID), 0)
+			}
+			out = append(out, sp)
 		case markup.CommandMention:
 			out = append(out, mentionChip(b.styled("/"+n.Text, style, revealed), style, revealed))
 		case markup.Everyone:
@@ -273,6 +286,48 @@ func (b *bodyBuilder) mention(n markup.Inline, kind backend.MentionKind, sigil, 
 		name = unknown
 	}
 	return mentionChip(b.styled(sigil+name, style, revealed), style, revealed)
+}
+
+var discordLinkPattern = regexp.MustCompile(`^https://(?:ptb\.|canary\.)?discord(?:app)?\.com/channels/(\d{1,20})/(\d{1,20})(?:/(\d{1,20}))?/?$`)
+
+// discordLink reads the address of a channel of a server, or of a message
+// in one.
+func discordLink(url string) (guild, channel, message backend.ID, ok bool) {
+	m := discordLinkPattern.FindStringSubmatch(url)
+	if m == nil {
+		return 0, 0, 0, false
+	}
+	id := func(s string) backend.ID {
+		n, _ := strconv.ParseUint(s, 10, 64)
+		return backend.ID(n)
+	}
+	return id(m[1]), id(m[2]), id(m[3]), true
+}
+
+// place is the chip that stands for the address of a channel or of a
+// message in one, and goes there.
+func (b *bodyBuilder) place(guild, channel, message backend.ID, style inlineStyle, revealed bool) widget.TextSpan {
+	name := "#" + b.m.channelName(channel)
+	if message.Valid() {
+		name += " \u203a message"
+	}
+	return b.goes(mentionChip(b.styled(name, style, revealed), style, revealed), guild, channel, message)
+}
+
+// goes makes a tap on a span show a channel, and a message in it if one
+// is named. guild is the channel's server, or 0 for the shown one.
+func (b *bodyBuilder) goes(sp widget.TextSpan, guild, channel, message backend.ID) widget.TextSpan {
+	m := b.m
+	return sp.OnTap(func() {
+		m.port.Post(func(u ggui.UI) {
+			if guild.Valid() && u.Peek(m.Guild) != guild {
+				m.SelectGuild(u, guild)
+				m.port.Post(func(u ggui.UI) { m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel}) })
+				return
+			}
+			m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel})
+		})
+	})
 }
 
 func mentionChip(sp widget.TextSpan, style inlineStyle, revealed bool) widget.TextSpan {

@@ -192,7 +192,9 @@ func channelPage(m *Model) ggui.Widget {
 		if c.Kind == backend.KindThread {
 			return "Thread in #" + m.channelName(c.ParentID)
 		}
-		return c.Topic
+		// The header has room for a line: the topic's first, without its
+		// markup.
+		return previewText(m, c.Topic)
 	})
 	forum := ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
 		if c.Kind != backend.KindForum {

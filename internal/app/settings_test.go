@@ -195,3 +195,22 @@ func TestSettingsAreFound(t *testing.T) {
 	h.p.Tap(pageAccessibility)
 	h.named("Text size in chat")
 }
+
+func TestDiscordLink(t *testing.T) {
+	for url, want := range map[string][3]backend.ID{
+		"https://discord.com/channels/1/2/3":           {1, 2, 3},
+		"https://discord.com/channels/1/2":             {1, 2, 0},
+		"https://canary.discord.com/channels/10/20/30": {10, 20, 30},
+		"https://discordapp.com/channels/1/2/":         {1, 2, 0},
+	} {
+		g, c, m, ok := discordLink(url)
+		if got := [3]backend.ID{g, c, m}; !ok || got != want {
+			t.Errorf("%s = %v, %v; want %v", url, got, ok, want)
+		}
+	}
+	for _, url := range []string{"https://discord.com/channels/@me/2", "https://example.com/channels/1/2", "https://discord.com/channels/1/2/3/4", "https://discord.com/invite/abc"} {
+		if _, _, _, ok := discordLink(url); ok {
+			t.Errorf("%s was read as a place", url)
+		}
+	}
+}
