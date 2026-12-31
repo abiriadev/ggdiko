@@ -1036,7 +1036,8 @@ func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Disc
 	for _, g := range s.guilds {
 		if g.ID == guild {
 			return backend.Discovered{ID: g.ID, Name: g.Name, IconURL: g.IconURL, BannerURL: g.BannerURL,
-				Description: "A quiet place by the lake.", Online: 3, Members: 5, Tag: "TEA", TagBadge: "demo:sunset"}, nil
+				Description: "A quiet place by the lake.", Online: 3, Members: 5, Tag: "TEA", TagBadge: "demo:sunset", Discoverable: true,
+				Traits: []backend.Trait{{Emoji: "\U0001F375", Label: "Tea"}, {Emoji: "\U0001F91D", Label: "Friendly"}, {Label: "Slow"}}}, nil
 		}
 	}
 	return backend.Discovered{}, errors.New("fake: unknown server")

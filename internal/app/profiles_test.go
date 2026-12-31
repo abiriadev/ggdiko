@@ -190,9 +190,10 @@ func TestTagAndAccountCards(t *testing.T) {
 			break
 		}
 	}
-	h.see("Server Tag")
+	h.see("Maple Lodge")
+	h.see("Friendly")
 	h.see("A quiet place by the lake.")
-	h.named("Go to Server")
+	h.named("Go to Server: Maple Lodge")
 	h.shot("tag-card", desktop)
 	h.p.Key("escape")
 

@@ -18,11 +18,11 @@ import (
 // The sizes of the small card of an account that opens beside its name,
 // as Discord's is measured.
 const (
-	popoutWidth  = 300
-	popoutBanner = 105
-	popoutHeader = 140
-	popoutFace   = 80
-	popoutRing   = 6
+	popoutWidth    = 300
+	popoutBanner   = 105
+	popoutHeader   = 140
+	popoutFace     = 80
+	popoutRing     = 6
 	popoutRoleRows = 2
 )
 

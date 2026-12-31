@@ -10,7 +10,7 @@ import (
 // Users of the demo data.
 var (
 	DemoMe     = backend.User{ID: 100, Name: "June", Username: "juniper", AvatarURL: "demo:sunset", Nameplate: "demo:ocean", PlateColor: [2]uint32{0x0131c2, 0x4278ff}}
-	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean", Color: 0x3ba5d9, Color2: 0xf47fff | 1<<24, RoleIcon: "\U0001F375", Tag: "TEA", TagBadge: "demo:sunset", TagGuild: DemoGuild,
+	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean", Color: 0x3ba5d9, Color2: 0xf47fff | 1<<24, RoleIcon: "\U0001F375", RoleIconName: "tea club", Tag: "TEA", TagBadge: "demo:sunset", TagGuild: DemoGuild,
 		Decoration: "demo:ring", Nameplate: "demo:sunset", PlateColor: [2]uint32{0x900007, 0xe7040f}}
 	demoDoing = backend.Doing{Kind: backend.DoingPlay, Name: "Go", Hint: "Playing Go", More: 1, Emoji: backend.Emoji{Name: "\U0001F375"}}
 	DemoBot   = backend.User{ID: 102, Name: "Clyde", Username: "clyde", Bot: true, AvatarURL: "demo:forest"}

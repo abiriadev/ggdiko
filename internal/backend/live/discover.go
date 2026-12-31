@@ -89,6 +89,14 @@ type guildCard struct {
 	Tag         string          `json:"tag"`
 	Badge       string          `json:"badge_hash"`
 	Features    []string        `json:"features"`
+	Traits      []cardTrait     `json:"traits"`
+}
+
+type cardTrait struct {
+	Emoji    string `json:"emoji_name"`
+	EmojiID  string `json:"emoji_id"`
+	Label    string `json:"label"`
+	Position int    `json:"position"`
 }
 
 func (card guildCard) discovered(guild backend.ID) backend.Discovered {
@@ -97,6 +105,16 @@ func (card guildCard) discovered(guild backend.ID) backend.Discovered {
 		Verified: slices.Contains(card.Features, "VERIFIED"), Partnered: slices.Contains(card.Features, "PARTNERED"),
 		Discoverable: slices.Contains(card.Features, "DISCOVERABLE"),
 		Tag:          card.Tag, TagBadge: serverTag{guild: discord.GuildID(guild), text: card.Tag, badge: card.Badge}.badgeURL(),
+	}
+	slices.SortStableFunc(card.Traits, func(a, b cardTrait) int { return a.Position - b.Position })
+	for _, t := range card.Traits {
+		if t.Label == "" {
+			continue
+		}
+		if t.EmojiID != "" {
+			t.Emoji = "" // one of the server's own, which the card does not picture
+		}
+		out.Traits = append(out.Traits, backend.Trait{Emoji: t.Emoji, Label: t.Label})
 	}
 	if card.Icon != "" {
 		out.IconURL = cdn + "icons/" + guild.String() + "/" + card.Icon + ".png?size=128"

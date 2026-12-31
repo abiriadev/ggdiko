@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/ironpark/ggui"
-	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
@@ -289,7 +289,6 @@ func mixed(a, b color.RGBA, by float64) color.RGBA {
 // tagCard is what opens at a tap on a server tag: Discord's small card of
 // the server whose tag it is.
 func tagCard(m *Model, guild backend.ID, tag, badge string, shut ggui.Action) ggui.Widget {
-	const width = 300
 	state := ggui.State(loaded[backend.Discovered]{loading: true}).WithEqual(func(a, b loaded[backend.Discovered]) bool { return false })
 	var got backend.Discovered
 	m.attempt(func(ctx context.Context, s backend.Session) (err error) {
@@ -303,53 +302,19 @@ func tagCard(m *Model, guild backend.ID, tag, badge string, shut ggui.Action) gg
 		u.Set(state, next)
 	})
 	return ggui.View(state, func(st loaded[backend.Discovered]) ggui.Widget {
-		d := st.got
-		// What is known before Discord answers: the tag, and the server
-		// if the account is in it.
-		if g := m.guildNow(guild); g.ID.Valid() && d.Name == "" {
-			d.Name, d.IconURL = g.Name, g.IconURL
-		}
-		head := widget.Row(
-			picture(d.IconURL, cmpOr(d.Name, tag), 48, 14),
-			widget.Expanded(widget.Column(
-				widget.Text(cmpOr(d.Name, "Server")).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
-				widget.Row(tagChip(nil, tag, badge, 0), ui.Caption("Server Tag")).Gap(6).Align(widget.AlignCenter),
-			).Gap(4).Stretch()),
-		).Gap(12).Align(widget.AlignCenter)
-		parts := []ggui.Widget{head}
+		const width = 300
 		switch {
 		case st.loading:
-			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading server"), ui.Caption("Loading...")).Gap(8))
+			return widget.Box(widget.Center(ui.Spinner().Size(32).Name("Loading server"))).Size(width+34, 66).Radius(16).Fill(theme.Card).Border(1, cardLine)
 		case st.err != "":
-			parts = append(parts, ui.Caption(st.err))
-		default:
-			dot := func(c color.Color) ggui.Widget { return widget.EmptyBox().Size(8, 8).Radius(4).Fill(c) }
-			parts = append(parts, widget.Row(
-				dot(statusOnline), ui.Caption(grouped(d.Online)+" Online").NoWrap(),
-				widget.EmptyBox().Width(6),
-				dot(theme.MutedFg), ui.Caption(countOf(d.Members, "Member")).NoWrap(),
-			).Gap(4).Align(widget.AlignCenter))
-			if d.Description != "" {
-				parts = append(parts, widget.Text(d.Description).Size(14).MaxLines(6))
-			}
-			parts = append(parts, widget.Row(
-				lucide.CalendarDays.Icon().Size(14).Color(theme.MutedFg),
-				ui.Caption("Est. "+guild.Time().Local().Format("Jan 2006")),
-			).Gap(6).Align(widget.AlignCenter))
+			return widget.Box(widget.Row(tagChip(nil, tag, badge, 0), widget.Expanded(smallLine(st.err))).
+				Gap(8).Align(widget.AlignCenter)).Width(width).Pad(16).Radius(16).Fill(theme.Card).Border(1, cardLine)
 		}
-		if m.guildNow(guild).ID.Valid() {
-			parts = append(parts, ui.Button("Go to Server", func(u ggui.UI) {
-				shut(u)
-				m.port.Post(func(u ggui.UI) { m.SelectGuild(u, guild) })
-			}).Secondary().Name("Go to Server"))
-		}
-		var body ggui.Widget = widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 16)
-		if d.BannerURL != "" {
-			body = widget.Column(
-				widget.AsyncImage(d.BannerURL).Loader(loadImage).Height(96).Fit(ggui.FitCover).Alt("Server banner"),
-				body,
-			).Stretch()
-		}
-		return widget.Box(body).Width(width).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border)
+		d := st.got
+		d.Tag, d.TagBadge = cmpOr(d.Tag, tag), cmpOr(d.TagBadge, badge)
+		return serverCard(m, d, width, 120, func(u ggui.UI) {
+			shut(u)
+			_ = platform.OpenURL("https://discord.com/channels/" + guild.String())
+		}, shut)
 	})
 }

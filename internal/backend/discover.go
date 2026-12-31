@@ -15,7 +15,13 @@ type Discovered struct {
 	// Tag is the server's tag, if it has one, and TagBadge the address of
 	// the tag's little picture.
 	Tag, TagBadge string
+	// Traits are the few words the server says of itself, at most five.
+	Traits []Trait
 }
+
+// Trait is a word a server says of itself, with an emoji of Unicode before
+// it, if any.
+type Trait struct{ Emoji, Label string }
 
 // DiscoverCategory is one of the kinds Discover sorts servers into: its
 // number at Discord, zero for all of them.

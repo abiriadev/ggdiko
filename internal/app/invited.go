@@ -148,16 +148,27 @@ func goneInvite(own bool, why string) ggui.Widget {
 	).Gap(12).Stretch()).Width(goneInviteWidth).Pad(15).Radius(8).Fill(theme.Card).Border(1, cardLine)
 }
 
-// inviteCard is the server an invite leads to: its banner with its icon
-// over the edge, how many are in it, and the way there.
+// inviteCard is the server an invite leads to.
 func inviteCard(m *Model, code string, d backend.Discovered) ggui.Widget {
+	d.Traits = nil
+	return serverCard(m, d, inviteCardWidth, inviteBanner, func(ggui.UI) { _ = platform.OpenURL("https://discord.gg/" + code) }, nil)
+}
+
+// serverCard is a server as Discord shows it in small: its banner with its
+// icon over the edge, how many are in it, what it says of itself, and the
+// way there: join, unless the account is in it. then is done after that.
+func serverCard(m *Model, d backend.Discovered, width, bannerHeight float64, join, then ggui.Action) ggui.Widget {
 	name := []ggui.Widget{widget.Flexible(widget.Text(d.Name).Size(16).LineHeight(20.0 / 16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
 	if d.Discoverable {
 		name = append(name, ui.Tooltip(widget.Stack(glyph("seal", 18).Color(strongColor)).
 			Over(widget.Center(lucide.Globe.Icon().Size(10).Color(theme.Card))), "Discoverable Server"))
 	}
 	if d.Tag != "" {
-		name = append(name, tagChip(m, d.Tag, d.TagBadge, d.ID))
+		tapped := m
+		if then != nil {
+			tapped = nil // it is this card that its tag opens
+		}
+		name = append(name, tagChip(tapped, d.Tag, d.TagBadge, d.ID))
 	}
 	count := func(c color.Color, text string) ggui.Widget {
 		return widget.Row(widget.EmptyBox().Size(8, 8).Radius(4).Fill(c), smallLine(text).NoWrap()).Gap(4).Align(widget.AlignCenter)
@@ -172,23 +183,43 @@ func inviteCard(m *Model, code string, d backend.Discovered) ggui.Widget {
 	if d.Description != "" {
 		parts = append(parts, widget.Padding(smallLine(d.Description).MaxLines(3), 8, 0, 0, 0))
 	}
-	label, press := "Join", ggui.Action(func(ggui.UI) { _ = platform.OpenURL("https://discord.gg/" + code) })
+	if len(d.Traits) > 0 {
+		chips := make([]ggui.Widget, len(d.Traits))
+		for i, t := range d.Traits {
+			var chip ggui.Widget = widget.Text(t.Label).Size(14).LineHeight(18.0 / 14).NoWrap().Ellipsis()
+			if t.Emoji != "" {
+				chip = widget.Hug(widget.Row(glyphPicture(t.Emoji, 16), widget.Flexible(chip)).Gap(4).Align(widget.AlignCenter))
+			}
+			chips[i] = widget.Box(chip).Pad(4, 8).Radius(16).Border(1, cardLine)
+		}
+		parts = append(parts, widget.Padding(widget.Wrap(chips...).Gap(4).RunGap(4), 16, 0, 0, 0))
+	}
+	label, press := "Join", join
 	if m.guildNow(d.ID).ID.Valid() {
-		label, press = "Go to Server", func(u ggui.UI) { m.SelectGuild(u, d.ID) }
+		label, press = "Go to Server", func(u ggui.UI) {
+			if then != nil {
+				then(u)
+			}
+			m.port.Post(func(u ggui.UI) { m.SelectGuild(u, d.ID) })
+		}
+	}
+	gap := 10.0
+	if then != nil {
+		gap = 16
 	}
 	parts = append(parts, widget.Padding(ui.ButtonWith(widget.Center(widget.Text(label).Size(14).Weight(ggui.WeightMedium)), press).
-		Name(label+": "+d.Name).Size(componentSize).Variant(successButton), 10, 0, 0, 0))
+		Name(label+": "+d.Name).Size(componentSize).Variant(successButton), gap, 0, 0, 0))
 	var banner ggui.Widget = widget.EmptyBox().Gradient(ggui.LinearGradient(math.Pi/2, ggui.Stops(blurple, rgb(0x3c45a5))...))
 	if d.BannerURL != "" {
-		banner = widget.AsyncImage(d.BannerURL).Loader(loadImage).Size(inviteCardWidth, inviteBanner).Fit(ggui.FitCover).Alt("Server banner")
+		banner = widget.AsyncImage(d.BannerURL).Loader(loadImage).Size(width, bannerHeight).Fit(ggui.FitCover).Alt("Server banner")
 	}
 	icon := widget.Box(picture(d.IconURL, d.Name, inviteIcon, 16)).Pad(3).Radius(19).Fill(theme.Card)
 	const over = 34
 	return widget.Box(widget.Stack(
 		widget.Column(
-			widget.Box(banner).Height(inviteBanner),
+			widget.Box(banner).Height(bannerHeight),
 			widget.Padding(widget.Column(parts...).Stretch(), inviteIcon+6-over+8, 16, 16, 16),
 		).Stretch(),
-	).Over(widget.Align(icon).Left().Top(), ggui.EdgeInsets{Left: 16, Top: inviteBanner - over})).
-		Width(inviteCardWidth).Radius(16).Clip().Fill(theme.Card).Border(1, cardLine)
+	).Over(widget.Align(icon).Left().Top(), ggui.EdgeInsets{Left: 16, Top: bannerHeight - over})).
+		Width(width).Radius(16).Clip().Fill(theme.Card).Border(1, cardLine)
 }

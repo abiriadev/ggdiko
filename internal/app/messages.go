@@ -955,14 +955,20 @@ func nameInk(u backend.User) color.Color {
 // roleIcon is the picture of an author's highest role that has one.
 func roleIcon(u backend.User) ggui.Widget {
 	const size = 20
+	var icon ggui.Widget
 	switch {
 	case u.RoleIcon == "":
 		return ggui.Empty()
 	case strings.HasPrefix(u.RoleIcon, "https://"):
-		return widget.AsyncImage(u.RoleIcon).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).
+		icon = widget.AsyncImage(u.RoleIcon).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).
 			Placeholder(widget.EmptyBox().Size(size, size)).Alt("role icon")
+	default:
+		icon = glyphPicture(u.RoleIcon, size)
 	}
-	return glyphPicture(u.RoleIcon, size)
+	if u.RoleIconName == "" {
+		return icon
+	}
+	return ui.Tooltip(icon, u.RoleIconName)
 }
 
 // stampText is a time in the size and color of a message's.

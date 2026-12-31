@@ -907,6 +907,9 @@ func (s *Session) dressed(who backend.User, guild discord.GuildID, held []discor
 			best = &roles[i]
 		}
 	}
+	if best != nil {
+		who.RoleIconName = best.Name
+	}
 	switch {
 	case best == nil:
 	case best.Icon != "":
