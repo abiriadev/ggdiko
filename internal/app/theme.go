@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"math"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/layout"
@@ -32,22 +33,23 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t.OverlayShadow, t.OverlayContact = floatShadow, ggui.ShadowStyle{}
 		t.TooltipDelay = 0
 		t.Primary, t.PrimaryFg, t.PrimaryHover = blurple, badgeText, blurpleHover
-		t.Secondary, t.SecondaryFg = p.button, p.text
+		t.Secondary, t.SecondaryFg = veil(p.subtleVeil), p.strong
 		t.Muted, t.MutedFg = p.field, p.muted
-		t.Accent, t.AccentFg = p.hover, p.strong
-		t.Destructive, t.DestructiveFg = p.danger, badgeText
-		t.Border, t.InputBorder = p.line, p.inputBorder
+		t.Accent, t.AccentFg = veil(p.subtleVeil), p.strong
+		t.Destructive, t.DestructiveFg = p.dangerText, badgeText
+		t.Border, t.InputBorder = veil(p.border), veil(p.inputBorder)
+		t.Input = p.input
 		t.Ring = p.link
 		t.Sidebar, t.SidebarFg = p.sidebar, p.muted
 		t.SidebarPrimary, t.SidebarPrimaryFg = blurple, badgeText
-		t.SidebarAccent, t.SidebarAccentFg = p.selected, p.strong
-		t.SidebarBorder, t.SidebarRing = p.line, p.link
+		t.SidebarAccent, t.SidebarAccentFg = veil(p.strongVeil), p.strong
+		t.SidebarBorder, t.SidebarRing = veil(p.border), p.link
 		t.Radius = layout.Px(8)
 	})
 	for name, c := range p.own() {
 		t = t.SetColor(theme.Var(name), c)
 	}
-	return p.floats(t).Set(ggui.TextScaleKey, scale)
+	return p.floats(p.buttons(t)).Set(ggui.TextScaleKey, scale)
 }
 
 // line18 is Discord's line of small text: 14 on 18.
@@ -113,21 +115,23 @@ type look struct {
 	chat, sidebar           color.RGBA // the page of messages; the rail and the channels
 	raised, floating, field color.RGBA // cards in the page; menus and dialogs; the composer
 	panel                   color.RGBA // the account's panel, over the channels
-	button, hover, selected color.RGBA // a quiet button; a row under the pointer; the shown row
 	text, strong, muted     color.RGBA // what is read; headings and the shown row; the rest
 	subtle, channel         color.RGBA // icons of the headers; a channel with nothing new
-	// line is the thin line around things and between them, which lets
-	// some of its ground through; inputBorder is that of a field.
-	line                    color.NRGBA
-	inputBorder             color.RGBA
-	link, danger            color.RGBA
-	dangerText              color.RGBA // what is said of a danger, as in a menu
-	spoiler                 color.RGBA // hides a spoiler
-	mention, mentionText    color.RGBA // a mention's chip
-	mentioned, mentionedBar color.RGBA // a message that mentions the account, and the line down its edge
-	marked, rowHover        color.RGBA // the message jumped to; the one under the pointer
-	thumb                   color.RGBA // of a scrollbar
-	code, reactedText       color.RGBA // the ground of code; the count of a reaction the account gave
+	// Discord's grays that are let through, by how much: what is quiet, what
+	// is under the pointer, and what is pressed or shown; then the lines
+	// around a card, around a field, and around a button.
+	subtleVeil, normalVeil, strongVeil float64
+	border, inputBorder, buttonBorder  float64
+	link, danger                       color.RGBA
+	dangerText                         color.RGBA // what is said of a danger, as in a menu
+	brand, good                        color.RGBA // text of the brand color, and of what went well
+	input                              color.RGBA // the ground of a field, let through
+	spoiler                            color.RGBA // hides a spoiler
+	mention, mentionText               color.RGBA // a mention's chip
+	mentioned, mentionedBar            color.RGBA // a message that mentions the account, and the line down its edge
+	marked, rowHover                   color.RGBA // the message jumped to; the one under the pointer
+	code, reactedText                  color.RGBA // the ground of code; the count of a reaction the account gave
+	thumb                              color.RGBA // of a scrollbar
 }
 
 // own are the colors the theme has no token for, by the names the
@@ -137,8 +141,42 @@ func (p look) own() map[string]color.RGBA {
 		"link": p.link, "spoiler": p.spoiler, "mention-text": p.mentionText, "mention": p.mention,
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
+		"stopped": p.danger, "brand": p.brand, "good": p.good,
 		"code": p.code, "thumb": p.thumb, "reacted-text": p.reactedText,
 	}
+}
+
+// veil is Discord's gray over whatever is under it, let through but for a.
+func veil(a float64) color.Color {
+	return color.NRGBA{0x97, 0x97, 0x9f, uint8(math.Round(a * 255))}
+}
+
+// buttons gives the buttons the looks and the sizes of Discord's: 32 tall
+// with text of 14, or in a dialog, where they are ButtonLarge, 40 with text
+// of 16; and a faint line around each.
+func (p look) buttons(t *theme.Theme) *theme.Theme {
+	edge := color.NRGBA{0xff, 0xff, 0xff, 0x14}
+	t = ui.ButtonPrimary.Restyle(t, func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: t.Primary, Hover: t.PrimaryHover, Label: t.PrimaryFg, Border: edge}
+	})
+	t = ui.ButtonDestructive.Restyle(t, func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: badgeFill, Hover: rgb(0xa9232e), Label: badgeText, Border: edge}
+	})
+	quiet := func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: veil(p.subtleVeil), Hover: veil(p.normalVeil), Label: p.strong, Border: veil(p.buttonBorder)}
+	}
+	t = ui.ButtonSecondary.Restyle(t, quiet)
+	t = ui.ButtonOutline.Restyle(t, quiet)
+	t = ui.ButtonGhost.Restyle(t, func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: veil(p.subtleVeil), Label: t.Fg, HoverLabel: p.strong}
+	})
+	t = ui.ButtonLarge.Restyle(t, func(*theme.Theme) ui.ButtonSize {
+		return ui.ButtonSize{Pad: ggui.Insets(8, 16), Height: 40, TextSize: 16, LineHeight: 1.25, Radius: 8, Gap: 4, IconSize: 20, IconPad: 12}
+	})
+	small := func(*theme.Theme) ui.ButtonSize {
+		return ui.ButtonSize{Pad: ggui.Insets(6, 12), Height: 32, TextSize: 14, LineHeight: 18.0 / 14, Radius: 8, Gap: 4, IconSize: 16, IconPad: 8}
+	}
+	return ui.ButtonSmall.Restyle(ui.ButtonDefault.Restyle(t, small), small)
 }
 
 // looks are Discord's design tokens as its web client defines them for each
@@ -148,57 +186,65 @@ var looks = map[ThemeChoice]look{
 	ThemeLight: {
 		chat: rgb(0xfbfbfb), sidebar: rgb(0xf3f3f4), raised: rgb(0xffffff),
 		floating: rgb(0xffffff), field: rgb(0xffffff), panel: rgb(0xfbfbfb),
-		button: rgb(0xeeeeef), hover: rgb(0xe7e7e9), selected: rgb(0xdddddf),
 		text: rgb(0x2e2e34), strong: rgb(0x28282d), muted: rgb(0x6c6d76),
-		subtle: rgb(0x595a63), channel: rgb(0x666770), line: color.NRGBA{0x97, 0x97, 0x9e, 0x47},
-		inputBorder: rgb(0xd5d5d9), link: rgb(0x006dd4), danger: rgb(0xd6363f), dangerText: rgb(0xb92733),
+		subtle: rgb(0x595a63), channel: rgb(0x666770),
+		link: rgb(0x006dd4), danger: rgb(0xd6363f), dangerText: rgb(0xb92733),
 		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
 		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
 		rowHover: rgb(0xeeeeef), thumb: rgb(0x8b8c94), code: rgb(0xf4f5fa), reactedText: rgb(0x273478),
+		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.24,
+		border: 0.28, inputBorder: 0.4, buttonBorder: 0.2,
+		brand: rgb(0x525fe0), good: rgb(0x01713a), input: color.RGBA{A: 5},
 	},
 	ThemeAsh: {
 		chat: rgb(0x323339), sidebar: rgb(0x2c2d32), raised: rgb(0x393a41),
 		floating: rgb(0x3c3d45), field: rgb(0x393a41), panel: rgb(0x36373e),
-		button: rgb(0x3d3e45), hover: rgb(0x38393e), selected: rgb(0x414248),
 		text: rgb(0xf3f3f4), strong: rgb(0xffffff), muted: rgb(0xabacb2),
-		subtle: rgb(0xc5c6ca), channel: rgb(0x999aa1), line: color.NRGBA{0x94, 0x94, 0x9c, 0x1f},
-		inputBorder: rgb(0x4b4c54), link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
+		subtle: rgb(0xc5c6ca), channel: rgb(0x999aa1),
+		link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
 		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
 		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
 		rowHover: rgb(0x3d3e45), thumb: rgb(0x767780), code: rgb(0x353747), reactedText: rgb(0xdfe4ff),
+		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
+		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
+		brand: rgb(0x94a8ff), good: rgb(0x7ecb94), input: color.RGBA{A: 20},
 	},
 	ThemeDark: {
 		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214), raised: rgb(0x242429),
 		floating: rgb(0x28282d), field: rgb(0x222327), panel: rgb(0x202024),
-		button: rgb(0x28282d), hover: rgb(0x212124), selected: rgb(0x2c2c30),
 		text: rgb(0xefeff1), strong: rgb(0xfbfbfb), muted: rgb(0x96979e),
-		subtle: rgb(0xabacb2), channel: rgb(0x81828a), line: color.NRGBA{0x94, 0x94, 0x9c, 0x1f},
-		inputBorder: rgb(0x393a3f), link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
+		subtle: rgb(0xabacb2), channel: rgb(0x81828a),
+		link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
 		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
 		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
 		rowHover: rgb(0x28282d), thumb: rgb(0x5f606a), code: rgb(0x1e1f2e), reactedText: rgb(0xb9c8ff),
+		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
+		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
+		brand: rgb(0x798df9), good: rgb(0x5eb479), input: color.RGBA{A: 31},
 	},
 	ThemeOnyx: {
 		chat: rgb(0x000000), sidebar: rgb(0x000000), raised: rgb(0x0a0a0c),
 		floating: rgb(0x121214), field: rgb(0x101013), panel: rgb(0x000000),
-		button: rgb(0x121213), hover: rgb(0x121213), selected: rgb(0x242426),
 		text: rgb(0xd4d5d8), strong: rgb(0xdcdcdf), muted: rgb(0x81828a),
-		subtle: rgb(0x96979e), channel: rgb(0x7a7b83), line: color.NRGBA{0x96, 0x96, 0xa0, 0x33},
-		inputBorder: rgb(0x303034), link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
+		subtle: rgb(0x96979e), channel: rgb(0x7a7b83),
+		link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
 		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
 		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
 		rowHover: rgb(0x121213), thumb: rgb(0x595a63), code: rgb(0x070813), reactedText: rgb(0x9aadff),
+		subtleVeil: 0.12, normalVeil: 0.2, strongVeil: 0.24,
+		border: 0.2, inputBorder: 0.24, buttonBorder: 0.16,
+		brand: rgb(0x6374f4), good: rgb(0x41a063), input: color.RGBA{A: 31},
 	},
 }
 
 // blurple is Discord's own color, the same in every theme.
 var (
 	blurple      = rgb(0x5865f2)
-	blurpleHover = rgb(0x4654c0)
+	blurpleHover = rgb(0x4452bb)
 )
 
 // stoppedInk is the mark of a microphone or a speaker that is off.
-var stoppedInk = theme.Destructive
+var stoppedInk = theme.Var("stopped")
 
 // provideLook puts child under a theme of Theme's. A theme only keeps the
 // scale of text: what draws text looks for it in the environment.
@@ -222,6 +268,12 @@ var (
 	linkColor = theme.Var("link")
 	// spoilerColor hides a spoiler: its text and its background alike.
 	spoilerColor = theme.Var("spoiler")
+	// brandColor and goodColor are text of the brand's color, and text that
+	// says something went well.
+	brandColor = theme.Var("brand")
+	goodColor  = theme.Var("good")
+	// inputFill is the ground of a field.
+	inputFill = theme.Input
 	// mentionColor and mentionFill draw a mention's chip.
 	mentionColor = theme.Var("mention-text")
 	mentionFill  = theme.Var("mention")

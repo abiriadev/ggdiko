@@ -434,7 +434,7 @@ func searchField(m *Model) ggui.Widget {
 			Ghost().Pad(0).Radius(6).Name("Clear search")).Size(24, 24)
 	})
 	box := widget.Box(widget.Row(widget.Expanded(field), end).Align(widget.AlignCenter)).
-		Size(searchFieldWidth, 32).Pad(0, 4, 0, 0).Radius(8).Border(1, theme.InputBorder).Fill(color.NRGBA{A: 0x1f})
+		Size(searchFieldWidth, 32).Pad(0, 4, 0, 0).Radius(8).Border(1, theme.InputBorder).Fill(inputFill)
 	anchor := widget.Within(box).
 		OnFocus(func(in bool) {
 			if in {
