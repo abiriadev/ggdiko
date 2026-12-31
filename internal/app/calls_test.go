@@ -170,9 +170,15 @@ func TestVoiceRows(t *testing.T) {
 		backend.Talker{User: backend.User{ID: 104, Name: "Rowan"}, Muted: true, Deafened: true},
 		backend.Talker{User: backend.User{ID: 105, Name: "Hazel"}, Muted: true, ServerMuted: true})
 	h.wait("the newcomer", func() bool { return h.has("Hazel") })
-	h.wait("who talks among the members", func() bool { return h.has("In voice") })
+	// Marlow plays something too, so that is what the members say of them,
+	// with the voice in the count.
+	h.wait("who talks among the members", func() bool { return h.has("+2") })
+	if h.has(inVoice) {
+		t.Error("in voice is told before what Marlow plays")
+	}
 	h.p.Do(func(u ggui.UI) { h.m.JoinCall(u, fake.DemoVoice) })
 	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
+	h.wait("the account in voice", func() bool { return h.has(inVoice) })
 	h.shot("voice-rows", ggui.Sz(1100, 1000))
 	if h.p.Read(h.m.callSince).IsZero() {
 		t.Error("when the account came into the call is not kept")

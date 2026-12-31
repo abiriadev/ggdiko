@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/ironpark/ggui"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
@@ -71,12 +73,25 @@ func TestMemberRowHeights(t *testing.T) {
 }
 
 func TestDoingLine(t *testing.T) {
-	if doingLine(backend.Doing{}, true) != nil {
+	if doingLine(backend.Doing{}, true, false) != nil {
 		t.Error("a line of nothing")
+	}
+	// To be in voice is told where nothing else is done, and only by its
+	// icon beside words of one's own.
+	for _, c := range []struct {
+		doing backend.Doing
+		want  bool
+	}{{backend.Doing{}, true}, {backend.Doing{Says: "Brewing"}, false}, {backend.Doing{Kind: backend.DoingPlay, Name: "Go"}, false}} {
+		p := ggui.NewProbe(doingLine(c.doing, true, true), ggui.Sz(200, 16))
+		if _, ok := p.FindText(inVoice); ok != c.want {
+			t.Errorf("%+v: in voice is told: %v", c.doing, ok)
+		}
+		p.Close()
 	}
 	h := ready(t, desktop)
 	h.wait("what Marlow plays", func() bool { return h.has("Go") })
-	for _, want := range []string{"Go", "+1", "\u2022"} {
+	// Marlow does one thing more, and is in voice.
+	for _, want := range []string{"Go", "+2", "\u2022"} {
 		if !h.has(want) {
 			t.Errorf("no %q in the list", want)
 		}

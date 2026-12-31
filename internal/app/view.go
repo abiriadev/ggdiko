@@ -672,12 +672,7 @@ func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.
 	}
 	// The second line lies two higher than its place, as in Discord.
 	words, text := name, widget.Box(widget.Align(name).Left()).Height(20)
-	line := doingLine(mem.Doing, !mem.User.Bot)
-	if talks {
-		line = widget.Row(voiceMark(12), widget.Text(inVoice).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).
-			Color(channelColor).NoWrap()).Gap(4).Align(widget.AlignCenter)
-	}
-	if line != nil {
+	if line := doingLine(mem.Doing, !mem.User.Bot, talks); line != nil {
 		words = widget.Column(name, line)
 		text = widget.Box(widget.Column(text, nudged(line, 0, -2)).Stretch()).Height(34)
 	}

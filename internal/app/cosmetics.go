@@ -214,12 +214,23 @@ func (p *onPlate) Paint(dst *ggui.Canvas, r ggui.Rect) {
 
 // doingLine is what an account is doing as a line under its name: an icon
 // and what it plays or hears, a count of what it does besides, and what it
-// says of itself. With words of its own the icon stands alone.
-func doingLine(d backend.Doing, icons bool) ggui.Widget {
+// says of itself. With words of its own the icon stands alone. To be in
+// voice, where talks is set, is one more thing it does, and is told by
+// itself only where it does nothing else.
+func doingLine(d backend.Doing, icons, talks bool) ggui.Widget {
 	text := func(s string) *widget.TextWidget {
 		return widget.Text(s).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
 	}
 	var parts []ggui.Widget
+	if talks {
+		d.More++
+	}
+	if d.Kind == backend.DoingNothing && talks {
+		parts = append(parts, voiceMark(12))
+		if d.Says == "" {
+			parts = append(parts, text(inVoice).Color(channelColor))
+		}
+	}
 	if d.Kind != backend.DoingNothing {
 		if icon := map[backend.DoingKind]string{backend.DoingPlay: "playing", backend.DoingListen: "music", backend.DoingWatch: "watching"}[d.Kind]; icons && icon != "" {
 			parts = append(parts, ui.Tooltip(widget.SVGFrom(art(icon)).Size(12, 12).Color(doingColor), d.Hint))

@@ -289,7 +289,7 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	names := []ggui.Widget{widget.Flexible(name)}
 	var under ggui.Widget
 	if c.Kind == backend.KindDM {
-		under = doingLine(c.Doing, !c.Peer.Bot)
+		under = doingLine(c.Doing, !c.Peer.Bot, false)
 		face = withStatus(adorned(picture(c.IconURL, c.Name, 32, 16), c.Peer, 32), c.Status, theme.Sidebar)
 		if c.Peer.Tag != "" || c.Peer.Bot {
 			names = append(names, authorTag(m, c.Peer))
@@ -297,7 +297,7 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	} else {
 		shut = "Leave Group"
 		if c.Members > 0 {
-			under = doingLine(backend.Doing{Says: plural(c.Members, "Member", "Members")}, false)
+			under = doingLine(backend.Doing{Says: plural(c.Members, "Member", "Members")}, false, false)
 		}
 	}
 	lines := []ggui.Widget{widget.Row(names...).Gap(4).Align(widget.AlignCenter)}
