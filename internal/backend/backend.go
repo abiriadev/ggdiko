@@ -951,6 +951,9 @@ type Session interface {
 	// GuildCard is what Discord tells anyone of a server that shows
 	// itself: the one behind a tag, say.
 	GuildCard(ctx context.Context, guild ID) (Discovered, error)
+	// Invited is the server an invite leads to, without going there; the
+	// zero value if it leads nowhere, or no longer.
+	Invited(ctx context.Context, code string) (Discovered, error)
 	// CreateGuild makes a server of the account's own from one of
 	// Discord's templates, and answers with its ID. It arrives as a
 	// GuildsChanged.

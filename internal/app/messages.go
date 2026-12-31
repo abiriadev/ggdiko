@@ -62,6 +62,8 @@ type rowShape struct {
 	// fresh is true for the first message that was not read when the
 	// channel was opened.
 	fresh bool
+	// invites is how many of the invites in it are known of.
+	invites int
 }
 
 // shapeOf says how msg is drawn after prev, the message before it, if any.
@@ -114,6 +116,7 @@ func messageList(m *Model) ggui.Widget {
 			contacts := r.Get(m.Contacts)
 			shown := r.Get(m.Current)
 			read := r.Get(m.Fresh)
+			r.Get(m.InvitesSeen)
 			out := make([]chat.MessageEntry, 0, len(msgs)+1)
 			if atStart {
 				if now := openingOf(shown, msgs); first == nil || now != opened {
@@ -134,6 +137,7 @@ func messageList(m *Model) ggui.Widget {
 				}
 				shape := shapeOf(prev, msg)
 				shape.hidden = relationIn(contacts, msg.Author.ID) == backend.RelationBlocked
+				shape.invites = m.invitesKnown(msg.Content)
 				shape.op = shown.Post && shown.OwnerID.Valid() && msg.Author.ID == shown.OwnerID
 				shape.fresh = read.Valid() && msg.ID > read && prev != nil && prev.ID <= read
 				row, ok := rows[msg.ID]
@@ -557,7 +561,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			return text
 		})
 	}
-	extras, after := messageExtras(m, msg), []ggui.Widget(nil)
+	extras, after := append(inviteViews(m, msg), messageExtras(m, msg)...), []ggui.Widget(nil)
 	worded := msg.Content != "" && !justItsPicture(msg)
 	if !worded && !msg.Edited.IsZero() && len(extras) > 0 {
 		extras = append(extras, editedLine())
@@ -779,6 +783,11 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		})),
 	).Gap(left).Align(widget.AlignStart)
 	row = widget.Padding(row, 4, 24, 4, left)
+	if msg.Thread.ID == msg.ID && msg.ID.Valid() {
+		// One that began with the notice, and not with a message, has its
+		// card here.
+		row = widget.Column(row, widget.Padding(threadChip(m, msg.Thread), 0, 24, 4, left+m.shape.messageInset())).Stretch()
+	}
 	hover := ggui.State(false)
 	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))
 	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })

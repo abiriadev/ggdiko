@@ -10,6 +10,8 @@ type Discovered struct {
 	Online, Members int
 	// Verified and Partnered are the marks Discord gives a server.
 	Verified, Partnered bool
+	// Discoverable is whether Discover lists it.
+	Discoverable bool
 	// Tag is the server's tag, if it has one, and TagBadge the address of
 	// the tag's little picture.
 	Tag, TagBadge string

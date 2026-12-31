@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,7 +68,7 @@ func messageFoot(m *Model, msg backend.Message) []ggui.Widget {
 		out = append(out, reactionsView(m, msg))
 	}
 	if msg.Thread.ID.Valid() {
-		out = append(out, threadChip(m, msg.Thread))
+		out = append(out, widget.Padding(threadChip(m, msg.Thread), 8, 0, 0, 0))
 	}
 	return out
 }
@@ -461,8 +462,13 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 // preview it is may be, and whether the card is no wider than that.
 func embedPictureFits(e backend.Embed) (w, h float64, bounds bool) {
 	if e.VideoWidth > 0 && e.VideoHeight > 0 {
-		// A video has its own shape, whatever that of its preview.
-		w, h = fitWithin(e.VideoWidth, e.VideoHeight, embedPictureWidth, embedVideoHeight)
+		// A video has its own shape, whatever that of its preview, and
+		// more room if it is upright.
+		most := float64(embedPictureHeight)
+		if e.VideoHeight > e.VideoWidth {
+			most = embedVideoHeight
+		}
+		w, h = fitWithin(e.VideoWidth, e.VideoHeight, embedPictureWidth, most)
 		return w, h, true
 	}
 	if e.Image.URL == "" {
@@ -505,7 +511,7 @@ const (
 	embedPictureWidth  = 400
 	embedPictureHeight = 300
 	// embedPictureSmall is how wide a picture is at most that does not
-	// bound its card, and embedVideoHeight how tall a video gets.
+	// bound its card, and embedVideoHeight how tall an upright video gets.
 	embedPictureSmall = 256
 	embedVideoHeight  = 450
 )
@@ -517,23 +523,38 @@ func embedFields(b *bodyBuilder, e backend.Embed) ggui.Widget {
 	if e.Thumbnail.URL != "" && e.Image.URL == "" {
 		most = 2
 	}
-	var rows []ggui.Widget
+	var rows [][]gridCell
 	for at := 0; at < len(e.Fields); {
 		n := 1
 		for e.Fields[at].Inline && n < most && at+n < len(e.Fields) && e.Fields[at+n].Inline {
 			n++
 		}
-		cells := make([]ggui.Widget, n)
+		cells := make([]gridCell, n)
 		for i, f := range e.Fields[at : at+n] {
-			cells[i] = widget.Expanded(widget.Column(
-				b.text(markup.ParseInline(f.Name), inlineStyle{weight: ggui.WeightSemibold, color: strongColor}, false),
-				markupBlocks(b, f.Value),
-			).Gap(2).Stretch())
+			cells[i] = gridCell{
+				span: gridColumns / n,
+				body: widget.Column(
+					b.text(markup.ParseInline(f.Name), inlineStyle{weight: ggui.WeightSemibold, color: strongColor}, false),
+					markupBlocks(b, f.Value),
+				).Gap(2).Stretch(),
+				words: b.longWords(f.Value),
+			}
 		}
-		rows = append(rows, widget.Row(cells...).Gap(8).Align(widget.AlignStart))
+		rows = append(rows, cells)
 		at += n
 	}
-	return widget.Column(rows...).Gap(8).Stretch()
+	return cssGrid(rows, 8)
+}
+
+// longWords are the longest words of text, one under the other.
+func (b *bodyBuilder) longWords(text string) ggui.Widget {
+	list := strings.FieldsFunc(text, func(r rune) bool { return r <= ' ' || r >= 0x2e80 && r < 0x1f000 })
+	slices.SortStableFunc(list, func(a, b string) int { return len(b) - len(a) })
+	var out []ggui.Widget
+	for _, word := range list[:min(3, len(list))] {
+		out = append(out, b.text(markup.ParseInline(word), inlineStyle{}, false))
+	}
+	return widget.Column(out...)
 }
 
 // cmp is a, or b when a is empty.

@@ -709,8 +709,8 @@ func threadChip(m *Model, ref backend.ThreadRef) ggui.Widget {
 		).Gap(8),
 		small(last).Ellipsis(),
 	).Gap(2)).Width(threadCardWidth).Height(threadCardHeight).Pad(7).Radius(4).Fill(theme.Card).Border(1, cardLine)
-	return widget.Padding(widget.Row(ui.ButtonWith(card, func(u ggui.UI) { m.OpenThread(u, ref.ID) }).
-		Ghost().Pad(0).Radius(4).Name("Open thread "+ref.Name)), 8, 0, 0, 0)
+	return widget.Row(ui.ButtonWith(card, func(u ggui.UI) { m.OpenThread(u, ref.ID) }).
+		Ghost().Pad(0).Radius(4).Name("Open thread " + ref.Name))
 }
 
 // newThreadDialog asks for the name of a thread started from a message.

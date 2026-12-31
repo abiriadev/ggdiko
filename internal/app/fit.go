@@ -34,3 +34,151 @@ func (n *fitNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
 
 // Paint implements ggui.CustomNode.
 func (n *fitNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
+
+// gridCell is a cell of a cssGrid: how many of its twelve columns it
+// spans, what is in it, and the widest things in that which cannot be
+// broken to a new line.
+type gridCell struct {
+	span        int
+	body, words ggui.Widget
+}
+
+// gridColumns is how many columns a cssGrid has.
+const gridColumns = 12
+
+// cssGrid lays rows of cells out as a grid of twelve columns with gap
+// between them does in CSS where each column is as wide as what is in it
+// asks for ("auto"). The columns are the same in all rows.
+func cssGrid(rows [][]gridCell, gap float64) ggui.Widget {
+	return ggui.Custom(func(m *ggui.Mount) *gridNode {
+		n := &gridNode{gap: gap}
+		for _, row := range rows {
+			slots := make([]gridSlot, len(row))
+			for i, c := range row {
+				slots[i] = gridSlot{c.span, m.Slot(c.body), m.Slot(c.words)}
+			}
+			n.rows = append(n.rows, slots)
+		}
+		return n
+	})
+}
+
+type gridSlot struct {
+	span        int
+	body, words ggui.ChildSlot
+}
+
+type gridNode struct {
+	rows [][]gridSlot
+	gap  float64
+}
+
+// Layout implements ggui.CustomNode.
+func (n *gridNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	const unbroken = 1 << 14
+	free := ggui.Constraints{MaxW: unbroken, MaxH: c.MaxH}.Hugging(ggui.AxisX)
+	var asks []gridAsk
+	for _, row := range n.rows {
+		at := 0
+		for _, cell := range row {
+			most := math.Ceil(lc.Measure(cell.body, free).W)
+			asks = append(asks, gridAsk{at, cell.span, min(most, math.Ceil(lc.Measure(cell.words, free).W)), most})
+			at += cell.span
+		}
+	}
+	widths := gridWidths(asks, n.gap, c.MinW, c.MaxW)
+	whole := n.gap * (gridColumns - 1)
+	for _, w := range widths {
+		whole += w
+	}
+	y := 0.0
+	for r, row := range n.rows {
+		if r > 0 {
+			y += n.gap
+		}
+		x, h, at := 0.0, 0.0, 0
+		for _, cell := range row {
+			w := spanned(widths, at, cell.span, n.gap)
+			h = max(h, lc.Measure(cell.body, ggui.Constraints{MinW: w, MaxW: w, MaxH: c.MaxH}).H)
+			lc.Place(cell.body, ggui.Pt(x, y))
+			x, at = x+w+n.gap, at+cell.span
+		}
+		y += h
+	}
+	return c.Constrain(ggui.Sz(whole, y))
+}
+
+// Paint implements ggui.CustomNode.
+func (n *gridNode) Paint(pc *ggui.Paint) {
+	for _, row := range n.rows {
+		for _, cell := range row {
+			pc.Child(cell.body)
+		}
+	}
+}
+
+// gridAsk is what a cell asks of the columns from at on: room for its
+// longest word, and at most what it takes with nothing in it broken.
+type gridAsk struct {
+	at, span    int
+	least, most float64
+}
+
+func spanned(widths [gridColumns]float64, at, span int, gap float64) float64 {
+	sum := gap * float64(span-1)
+	for _, w := range widths[at : at+span] {
+		sum += w
+	}
+	return sum
+}
+
+// gridWidths are the widths of the columns of a cssGrid: first what the
+// longest words need, then evenly more until each has what it asks for,
+// and what is left of least evenly to all.
+func gridWidths(asks []gridAsk, gap, least, most float64) [gridColumns]float64 {
+	// Those that span fewer columns are asked first; the others then add
+	// evenly to theirs what they still lack.
+	meet := func(want func(gridAsk) float64) (widths [gridColumns]float64) {
+		for span := 1; span <= gridColumns; span++ {
+			next := widths
+			for _, a := range asks {
+				if a.span != span {
+					continue
+				}
+				lack := (want(a) - spanned(widths, a.at, span, gap)) / float64(span)
+				for i := a.at; i < a.at+span; i++ {
+					next[i] = max(next[i], widths[i]+lack)
+				}
+			}
+			widths = next
+		}
+		return widths
+	}
+	widths := meet(func(a gridAsk) float64 { return a.least })
+	limits := meet(func(a gridAsk) float64 { return a.most })
+	room := max(least, min(most, spanned(limits, 0, gridColumns, gap))) - spanned(widths, 0, gridColumns, gap)
+	for room > 0.01 {
+		growing := 0
+		step := room
+		for i := range widths {
+			if lack := limits[i] - widths[i]; lack > 0.01 {
+				growing++
+				step = min(step, lack)
+			}
+		}
+		if growing == 0 {
+			for i := range widths {
+				widths[i] += room / gridColumns
+			}
+			break
+		}
+		step = min(step, room/float64(growing))
+		for i := range widths {
+			if limits[i]-widths[i] > 0.01 {
+				widths[i] += step
+			}
+		}
+		room -= step * float64(growing)
+	}
+	return widths
+}

@@ -1,0 +1,194 @@
+package app
+
+import (
+	"context"
+	"image/color"
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/platform"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/markup"
+)
+
+const (
+	inviteCardWidth = 302
+	inviteBanner    = 72
+	inviteIcon      = 64
+	// goneInviteWidth is the card of an invite that leads nowhere, and of
+	// one while Discord is asked about it.
+	goneInviteWidth = 432
+	// inviteCards is how many invites of one message have a card.
+	inviteCards = 10
+)
+
+var inviteLink = regexp.MustCompile(`^https?://(?:(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com/invite|discord\.gg)/([A-Za-z0-9-]+)/?(?:[?#].*)?$`)
+
+// inviteCodes are the invites that content links to, each once. One behind
+// a spoiler or behind other words is not shown.
+func inviteCodes(content string) []string {
+	if !strings.Contains(content, "discord.gg/") && !strings.Contains(content, "/invite/") {
+		return nil
+	}
+	var codes []string
+	var inline func([]markup.Inline)
+	inline = func(parts []markup.Inline) {
+		for _, p := range parts {
+			switch p.Kind {
+			case markup.Spoiler:
+			case markup.Link:
+				if len(p.Children) != 1 || p.Children[0].Text != p.URL {
+					continue
+				}
+				if at := inviteLink.FindStringSubmatch(p.URL); at != nil && !slices.Contains(codes, at[1]) && len(codes) < inviteCards {
+					codes = append(codes, at[1])
+				}
+			default:
+				inline(p.Children)
+			}
+		}
+	}
+	var blocks func([]markup.Block)
+	blocks = func(list []markup.Block) {
+		for _, b := range list {
+			inline(b.Inlines)
+			blocks(b.Children)
+		}
+	}
+	blocks(markup.Parse(content))
+	return codes
+}
+
+// invitesKnown is how many of the invites in content Discord has told of:
+// a row with their cards is built again when it is more.
+func (m *Model) invitesKnown(content string) int {
+	n := 0
+	for _, code := range inviteCodes(content) {
+		if at, ok := m.invited[code]; ok && !at.loading {
+			n++
+		}
+	}
+	return n
+}
+
+// inviteViews are the cards of the servers a message invites to.
+func inviteViews(m *Model, msg backend.Message) []ggui.Widget {
+	var out []ggui.Widget
+	for _, code := range inviteCodes(msg.Content) {
+		at, ok := m.invited[code]
+		if !ok {
+			at.loading = true
+			m.invited[code] = at
+			m.attempt(func(ctx context.Context, s backend.Session) (err error) {
+				at.got, err = s.Invited(ctx, code)
+				return err
+			}, func(u ggui.UI, err error) {
+				at.loading = false
+				if err != nil {
+					at.err = sentence(err)
+				}
+				m.invited[code] = at
+				u.Set(m.InvitesSeen, u.Peek(m.InvitesSeen)+1)
+			})
+		}
+		var card ggui.Widget
+		switch {
+		case at.loading:
+			card = askedInvite()
+		case !at.got.ID.Valid():
+			card = goneInvite(msg.Author.ID == m.self, at.err)
+		default:
+			card = inviteCard(m, code, at.got)
+		}
+		out = append(out, widget.Align(card).Left())
+	}
+	return out
+}
+
+func smallLine(text string) *widget.TextWidget {
+	return widget.Text(text).Size(14).LineHeight(18.0 / 14).Color(theme.MutedFg)
+}
+
+// askedInvite has the place of a card while Discord is asked.
+func askedInvite() ggui.Widget {
+	return widget.Box(widget.Column(
+		smallLine("Resolving Invite").Weight(ggui.WeightMedium),
+		widget.EmptyBox().Size(48, 48).Radius(12).Fill(cardLine),
+	).Gap(12)).Width(goneInviteWidth).Pad(15).Radius(8).Fill(theme.Card).Border(1, cardLine)
+}
+
+// goneInvite is the card of an invite that leads nowhere, or that could not
+// be asked about, for the reason why.
+func goneInvite(own bool, why string) ggui.Widget {
+	title, advice := "You've been invited, but", "Ask for a new invite"
+	if own {
+		title, advice = "You sent an invite, but", "Try sending a new invite"
+	}
+	name := "Invalid Invite"
+	if why != "" {
+		name, advice = "Unknown Invite", why
+	}
+	red := theme.Destructive
+	icon := widget.Box(widget.Center(lucide.Mail.Icon().Size(26).Color(red))).Size(48, 48).Radius(12).
+		Fill(thin(0xd22d39, 0x1f)).Border(1, thin(0xd22d39, 0x1f))
+	return widget.Box(widget.Column(
+		smallLine(title).Weight(ggui.WeightMedium),
+		widget.Row(icon, widget.Expanded(widget.Column(
+			widget.Text(name).Size(16).LineHeight(20.0/16).Weight(ggui.WeightMedium).Color(red),
+			widget.Text(advice).Size(14).LineHeight(16.0/14).Color(theme.MutedFg).NoWrap().Ellipsis(),
+		).Gap(4))).Gap(16).Align(widget.AlignCenter),
+	).Gap(12).Stretch()).Width(goneInviteWidth).Pad(15).Radius(8).Fill(theme.Card).Border(1, cardLine)
+}
+
+// inviteCard is the server an invite leads to: its banner with its icon
+// over the edge, how many are in it, and the way there.
+func inviteCard(m *Model, code string, d backend.Discovered) ggui.Widget {
+	name := []ggui.Widget{widget.Flexible(widget.Text(d.Name).Size(16).LineHeight(20.0 / 16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
+	if d.Discoverable {
+		name = append(name, ui.Tooltip(widget.Stack(glyph("seal", 18).Color(strongColor)).
+			Over(widget.Center(lucide.Globe.Icon().Size(10).Color(theme.Card))), "Discoverable Server"))
+	}
+	if d.Tag != "" {
+		name = append(name, tagChip(m, d.Tag, d.TagBadge, d.ID))
+	}
+	count := func(c color.Color, text string) ggui.Widget {
+		return widget.Row(widget.EmptyBox().Size(8, 8).Radius(4).Fill(c), smallLine(text).NoWrap()).Gap(4).Align(widget.AlignCenter)
+	}
+	parts := []ggui.Widget{
+		widget.Column(
+			widget.Row(name...).Gap(4).Align(widget.AlignCenter),
+			widget.Row(count(statusOnline, grouped(d.Online)+" Online"), count(rgb(0x9d9ea5), grouped(d.Members)+" Members")).Gap(8),
+			smallLine("Est. "+d.ID.Time().Local().Format("Jan 2006")),
+		),
+	}
+	if d.Description != "" {
+		parts = append(parts, widget.Padding(smallLine(d.Description).MaxLines(3), 8, 0, 0, 0))
+	}
+	label, press := "Join", ggui.Action(func(ggui.UI) { _ = platform.OpenURL("https://discord.gg/" + code) })
+	if m.guildNow(d.ID).ID.Valid() {
+		label, press = "Go to Server", func(u ggui.UI) { m.SelectGuild(u, d.ID) }
+	}
+	parts = append(parts, widget.Padding(ui.ButtonWith(widget.Center(widget.Text(label).Size(14).Weight(ggui.WeightMedium)), press).
+		Name(label+": "+d.Name).Size(componentSize).Variant(successButton), 10, 0, 0, 0))
+	var banner ggui.Widget = widget.EmptyBox().Gradient(ggui.LinearGradient(math.Pi/2, ggui.Stops(blurple, rgb(0x3c45a5))...))
+	if d.BannerURL != "" {
+		banner = widget.AsyncImage(d.BannerURL).Loader(loadImage).Size(inviteCardWidth, inviteBanner).Fit(ggui.FitCover).Alt("Server banner")
+	}
+	icon := widget.Box(picture(d.IconURL, d.Name, inviteIcon, 16)).Pad(3).Radius(19).Fill(theme.Card)
+	const over = 34
+	return widget.Box(widget.Stack(
+		widget.Column(
+			widget.Box(banner).Height(inviteBanner),
+			widget.Padding(widget.Column(parts...).Stretch(), inviteIcon+6-over+8, 16, 16, 16),
+		).Stretch(),
+	).Over(widget.Align(icon).Left().Top(), ggui.EdgeInsets{Left: 16, Top: inviteBanner - over})).
+		Width(inviteCardWidth).Radius(16).Clip().Fill(theme.Card).Border(1, cardLine)
+}

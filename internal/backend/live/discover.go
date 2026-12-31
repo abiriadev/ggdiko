@@ -2,12 +2,14 @@ package live
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"slices"
 	"strconv"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -75,25 +77,26 @@ func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]back
 	return out, max(ans.Total, ans.Found), nil
 }
 
-func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Discovered, error) {
-	var card struct {
-		Name        string   `json:"name"`
-		Description string   `json:"description"`
-		Icon        string   `json:"icon_hash"`
-		Banner      string   `json:"custom_banner_hash"`
-		Members     int      `json:"member_count"`
-		Online      int      `json:"online_count"`
-		Tag         string   `json:"tag"`
-		Badge       string   `json:"badge_hash"`
-		Features    []string `json:"features"`
-	}
-	if err := s.ask(ctx, &card, "GET", guildPath(guild)+"/profile", nil); err != nil {
-		return backend.Discovered{}, err
-	}
+// guildCard is what Discord tells of a server to those outside.
+type guildCard struct {
+	ID          discord.GuildID `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Icon        string          `json:"icon_hash"`
+	Banner      string          `json:"custom_banner_hash"`
+	Members     int             `json:"member_count"`
+	Online      int             `json:"online_count"`
+	Tag         string          `json:"tag"`
+	Badge       string          `json:"badge_hash"`
+	Features    []string        `json:"features"`
+}
+
+func (card guildCard) discovered(guild backend.ID) backend.Discovered {
 	out := backend.Discovered{
 		ID: guild, Name: card.Name, Description: card.Description, Online: card.Online, Members: card.Members,
 		Verified: slices.Contains(card.Features, "VERIFIED"), Partnered: slices.Contains(card.Features, "PARTNERED"),
-		Tag: card.Tag, TagBadge: serverTag{guild: discord.GuildID(guild), text: card.Tag, badge: card.Badge}.badgeURL(),
+		Discoverable: slices.Contains(card.Features, "DISCOVERABLE"),
+		Tag:          card.Tag, TagBadge: serverTag{guild: discord.GuildID(guild), text: card.Tag, badge: card.Badge}.badgeURL(),
 	}
 	if card.Icon != "" {
 		out.IconURL = cdn + "icons/" + guild.String() + "/" + card.Icon + ".png?size=128"
@@ -101,5 +104,37 @@ func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Disc
 	if card.Banner != "" {
 		out.BannerURL = cdn + "discovery-splashes/" + guild.String() + "/" + card.Banner + ".jpg?size=600"
 	}
+	return out
+}
+
+func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Discovered, error) {
+	var card guildCard
+	if err := s.ask(ctx, &card, "GET", guildPath(guild)+"/profile", nil); err != nil {
+		return backend.Discovered{}, err
+	}
+	return card.discovered(guild), nil
+}
+
+func (s *Session) Invited(ctx context.Context, code string) (backend.Discovered, error) {
+	var in struct {
+		Guild   discoverable `json:"guild"`
+		Profile guildCard    `json:"profile"`
+		Members int          `json:"approximate_member_count"`
+		Online  int          `json:"approximate_presence_count"`
+	}
+	err := s.ask(ctx, &in, "GET", api.EndpointInvites+url.PathEscape(code)+"?with_counts=true&with_expiration=true", nil)
+	if err != nil {
+		var status *httputil.HTTPError
+		if errors.As(err, &status) && status.Status == 404 {
+			err = nil
+		}
+		return backend.Discovered{}, err
+	}
+	out := in.Guild.discovered()
+	if in.Profile.ID.IsValid() {
+		out = in.Profile.discovered(backend.ID(in.Profile.ID))
+	}
+	out.Discoverable = slices.Contains(in.Guild.Features, "DISCOVERABLE")
+	out.Members, out.Online = max(out.Members, in.Members), max(out.Online, in.Online)
 	return out, nil
 }

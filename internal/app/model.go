@@ -247,6 +247,10 @@ type Model struct {
 	Page *ggui.StateValue[Page]
 	// Contacts are the account's friends, requests and blocks.
 	Contacts *ggui.StateValue[[]backend.Contact]
+	// invited are the servers behind invites in messages, by their codes,
+	// and InvitesSeen counts the answers about them.
+	invited     map[string]loaded[backend.Discovered]
+	InvitesSeen *ggui.StateValue[int]
 	// Saved are the messages kept for later: bookmarks and reminders.
 	Saved *ggui.StateValue[[]backend.Saved]
 	// Changes counts the changes of the servers, for what shows more of
@@ -383,6 +387,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
+	m.invited, m.InvitesSeen = map[string]loaded[backend.Discovered]{}, ggui.State(0)
 	m.Saved = ggui.State([]backend.Saved(nil)).WithEqual(func(a, b []backend.Saved) bool { return false })
 	m.Changes = ggui.State(0)
 	m.FriendDraft = ggui.State("")
@@ -590,6 +595,7 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.ShowSearch, false)
 	u.Set(m.Page, PageChat)
 	u.Set(m.Contacts, nil)
+	clear(m.invited)
 	u.Set(m.FriendDraft, "")
 	u.Set(m.FriendsTab, 0)
 	u.Set(m.FriendNote, "")

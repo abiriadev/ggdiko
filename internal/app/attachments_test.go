@@ -90,6 +90,7 @@ func TestEmbedPictures(t *testing.T) {
 		"wide":     {backend.Embed{Description: long, Image: pic(1200, 600)}, 432},
 		"portrait": {backend.Embed{Description: long, Image: pic(1080, 1255)}, 258.2 + 32},
 		"small":    {backend.Embed{Description: long, Image: pic(200, 300)}, embedMaxWidth},
+		"film":     {backend.Embed{Title: long, Video: true, VideoWidth: 1552, VideoHeight: 1200, Image: pic(1280, 720)}, 388 + 32},
 		"short":    {backend.Embed{Title: long, Video: true, VideoWidth: 405, VideoHeight: 720, Image: pic(1280, 720)}, 253.1 + 32},
 	} {
 		if got := embedWidth(tc.embed); math.Abs(got-tc.want) > 0.2 {
@@ -114,5 +115,32 @@ func TestLongCodeWraps(t *testing.T) {
 	}
 	if one, long := high("tea"), high(strings.Repeat("tea ", 40)); long < one+36 {
 		t.Errorf("a long line is %v high, a short one %v", long, one)
+	}
+}
+
+// Fields have the room they ask for, and share what is too little or left.
+func TestGridWidths(t *testing.T) {
+	three := func(cells ...[2]float64) (asks []gridAsk) {
+		for i, c := range cells {
+			asks = append(asks, gridAsk{i * 4, 4, c[0], c[1]})
+		}
+		return asks
+	}
+	for _, tc := range []struct {
+		name string
+		asks []gridAsk
+		most float64
+		want []float64
+	}{
+		{"all fits", three([2]float64{120, 262}, [2]float64{142, 142}, [2]float64{40, 68}), 488, []float64{262, 142, 68}},
+		{"the longest is broken", three([2]float64{120, 400}, [2]float64{142, 142}, [2]float64{40, 68}), 488, []float64{262, 142, 68}},
+		{"a wide one under them", append(three([2]float64{40, 100}, [2]float64{40, 100}, [2]float64{40, 100}), gridAsk{0, 12, 50, 376}), 488, []float64{120, 120, 120}},
+	} {
+		widths := gridWidths(tc.asks, 8, 0, tc.most)
+		for i, want := range tc.want {
+			if got := spanned(widths, i*4, 4, 8); math.Abs(got-want) > 0.1 {
+				t.Errorf("%s: cell %d is %.1f wide, want %.1f", tc.name, i, got, want)
+			}
+		}
 	}
 }

@@ -999,6 +999,22 @@ func (s *Session) SetDiscover(c backend.DiscoverCategory, list ...backend.Discov
 	s.discover[c] = list
 }
 
+// Invited tells of the first server for each invite but "gone".
+func (s *Session) Invited(ctx context.Context, code string) (backend.Discovered, error) {
+	if code == "gone" {
+		return backend.Discovered{}, s.wait(ctx)
+	}
+	s.mu.Lock()
+	var guild backend.ID
+	if len(s.guilds) > 0 {
+		guild = s.guilds[0].ID
+	}
+	s.mu.Unlock()
+	d, err := s.GuildCard(ctx, guild)
+	d.Discoverable = true
+	return d, err
+}
+
 // GuildCard tells of a server the account is in, or of one that Discover
 // lists.
 func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Discovered, error) {
