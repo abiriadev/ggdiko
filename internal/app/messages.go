@@ -182,6 +182,7 @@ func messageList(m *Model) ggui.Widget {
 				}
 			})
 		m.toPresent = scroller.ScrollToEnd
+		m.transcript = scroller
 		// The scroller stops following the end at any click or key in it. In
 		// a chat whoever is at the end stays there, and what
 		// they send is shown wherever they are.
@@ -261,7 +262,8 @@ func freshBar(m *Model, above ggui.Source[bool]) ggui.Widget {
 	}
 	src := ggui.Derived(func(r ggui.Read) news {
 		read := r.Get(m.Fresh)
-		if !read.Valid() || !r.Get(above) {
+		// Of a channel marked unread by hand it tells in any case.
+		if over := r.Get(above); !read.Valid() || !over && m.heldUnread != r.Get(m.Channel) {
 			return news{}
 		}
 		msgs := r.Get(m.Messages)
@@ -290,8 +292,8 @@ func freshBar(m *Model, above ggui.Source[bool]) ggui.Widget {
 				said("Mark As Read", ggui.WeightSemibold),
 				lucide.MessageCircleCheck.Icon().Size(16).Color(color.White),
 			).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
-				u.Set(m.Fresh, 0)
-				m.markRead(u)
+				// Also of one that was marked unread by hand.
+				m.MarkAllRead(u, u.Peek(m.Channel))
 			}).Variant(freshButton).Pad(4, 8).Radius(8).Name("Mark As Read"),
 		).Align(widget.AlignCenter)).Height(34).Pad(0, 17).Corners(ggui.Corners{BottomLeft: 8, BottomRight: 8}).Fill(blurple)
 	})

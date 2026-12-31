@@ -718,6 +718,9 @@ func typeIntoComposer(m *Model, ev ggui.KeyEvent) bool {
 	if ev.Mods.Ctrl || ev.Mods.Alt || ev.Mods.Meta || ev.IMEInputSource {
 		return false
 	}
+	if m.turnPage(ev) {
+		return true
+	}
 	if ev.Key == ggui.KeyEscape && !ev.Mods.Shift {
 		caught := false
 		ggui.RunAction(func(u ggui.UI) { caught = m.CatchUp(u) })

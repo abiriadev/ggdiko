@@ -190,6 +190,8 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 			}
 			return m.CatchUp(u)
 		})
+	case m.turnPage(ev):
+		return true
 	case ev.Key == ggui.KeyArrowUp:
 		// Up in an empty composer edits the last message sent.
 		return run(func(u ggui.UI) bool { return u.Peek(m.Draft) == "" && !m.Composing(u) && m.EditLast(u) })
@@ -198,6 +200,20 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// turnPage scrolls the messages for Page Up and Page Down, which are
+// theirs wherever in the client the keys go, as in Discord.
+func (m *Model) turnPage(ev ggui.KeyEvent) bool {
+	if ev.Key != ggui.KeyPageUp && ev.Key != ggui.KeyPageDown || ev.Mods != (ggui.Mods{}) || m.transcript == nil {
+		return false
+	}
+	shown := false
+	ggui.RunAction(func(u ggui.UI) { shown = u.Peek(m.Page) == PageChat && u.Peek(m.Current).Kind != backend.KindForum })
+	if shown {
+		m.transcript.HandleKey(ev)
+	}
+	return shown
 }
 
 // focusDraft gives the message field the keys, with the caret after what

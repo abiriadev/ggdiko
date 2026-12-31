@@ -284,3 +284,54 @@ func TestMessageSkeleton(t *testing.T) {
 		t.Error("the shapes stay with the messages there")
 	}
 }
+
+// TestPageKeys has Page Up and Page Down turn the messages from the message
+// field, and Home leave them where they are.
+func TestPageKeys(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, fake.DemoLongGuild) })
+	h.wait("the long channel", func() bool { return len(h.p.Read(h.m.Messages)) == pageSize })
+	h.p.Frame()
+	h.p.Do(func(u ggui.UI) { h.m.focusDraft(u) })
+	h.wait("the end", func() bool { return h.m.transcript.Position() > 0 && !h.m.transcript.Visibility().CanScrollEnd })
+	end := h.m.transcript.Position()
+	h.p.Key("PageUp")
+	h.p.Frame()
+	up := h.m.transcript.Position()
+	if up >= end {
+		t.Fatalf("Page Up went from %v to %v", end, up)
+	}
+	h.p.Key("Home")
+	h.p.Frame()
+	if now := h.m.transcript.Position(); now != up {
+		t.Errorf("Home went from %v to %v", up, now)
+	}
+	h.p.Key("PageDown")
+	h.p.Frame()
+	if now := h.m.transcript.Position(); now <= up {
+		t.Errorf("Page Down went from %v to %v", up, now)
+	}
+}
+
+// TestEscapeReads has Escape, and the bar's button, be done with what was
+// marked unread by hand.
+func TestEscapeReads(t *testing.T) {
+	h := ready(t, desktop)
+	unread := func() bool { return h.p.Read(h.m.Current).Unread }
+	for _, by := range []struct {
+		name string
+		do   func()
+	}{
+		{"Escape", func() { h.p.Key("Escape") }},
+		{"the button", func() { h.p.Tap("Mark As Read") }},
+	} {
+		h.p.Do(func(u ggui.UI) { h.m.MarkUnread(u, u.Peek(h.m.Messages)[2]) })
+		h.wait("the channel unread", func() bool { return unread() && h.p.Read(h.m.Fresh).Valid() })
+		h.p.Do(func(u ggui.UI) { h.m.focusDraft(u) })
+		if by.name == "the button" {
+			h.wait("the bar", func() bool { return h.has("Mark As Read") })
+		}
+		by.do()
+		h.wait("the channel read by "+by.name, func() bool { return !unread() && !h.p.Read(h.m.Fresh).Valid() })
+	}
+}

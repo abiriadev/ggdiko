@@ -17,6 +17,7 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/platform"
+	"github.com/ironpark/ggui/ui/chat"
 	"github.com/ironpark/ggui/widget"
 	"github.com/ironpark/ggwd"
 
@@ -130,6 +131,8 @@ type Model struct {
 	Call   *ggui.StateValue[backend.Call]
 	Rings  *ggui.StateValue[[]backend.Ring]
 	Voices *ggui.StateValue[int]
+	// transcript is the shown channel's list of messages.
+	transcript *chat.MessageScrollerWidget
 	// callSince is when the account came into its call.
 	callSince *ggui.StateValue[time.Time]
 	// Members is the shown channel's member list, and ShowMembers
@@ -803,6 +806,7 @@ func (m *Model) CatchUp(u ggui.UI) bool {
 	m.heldUnread = 0
 	u.Set(m.Fresh, 0)
 	m.markRead(u)
+	m.focusDraft(u)
 	return true
 }
 
