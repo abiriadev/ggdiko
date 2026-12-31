@@ -20,6 +20,7 @@ import (
 const (
 	pageAccount       = "Account"
 	pageNotifications = "Notifications"
+	pageVoice         = "Voice & Video"
 	pageAppearance    = "Appearance"
 	pageAccessibility = "Accessibility"
 	pageTime          = "Language & Time"
@@ -55,6 +56,7 @@ func (m *Model) userPages() []settingsPage {
 		{pageProfiles, "", lucide.IdCard.Icon, "profiles display name pronouns avatar banner about me bio nickname decoration nameplate theme nitro",
 			func(ggui.Action) ggui.Widget { return m.profilesPage() }},
 		{pageNotifications, "", lucide.Bell.Icon, "notifications desktop sounds", sections(m.notificationsPage)},
+		{pageVoice, "", lucide.Mic.Icon, "voice video screen share sound audio", sections(m.voicePage)},
 		{pageAppearance, "Experience", lucide.Palette.Icon, "appearance theme light ash dark onyx device messages avatars chat box send message button",
 			sections(m.appearancePage)},
 		{pageAccessibility, "Experience", lucide.Accessibility.Icon,
@@ -112,7 +114,7 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 	shut := func(ggui.UI) { shown.Dismiss() }
 
 	row := func(p settingsPage) ggui.Widget {
-		on := ggui.Map(page, func(now string) bool { return now == p.name })
+		on := ggui.Equal(page, p.name)
 		return listRow(p.name, on, false, widget.Row(
 			p.icon().Size(20),
 			widget.Expanded(widget.Text(p.name).Size(16).NoWrap().Ellipsis()),
@@ -315,7 +317,7 @@ func themeSwatch(m *Model, c ThemeChoice) ggui.Widget {
 	} else {
 		face = widget.EmptyBox().Size(size, size).Radius(radius).Fill(looks[c].chat).Border(1, theme.Border)
 	}
-	chosen := ggui.Map(m.ThemeMode, func(now ThemeChoice) bool { return now == c })
+	chosen := ggui.Equal(m.ThemeMode, c)
 	ring := ggui.Map(chosen, func(on bool) color.Color {
 		if on {
 			return blurple
@@ -368,6 +370,16 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 		section("Color & Contrast",
 			setting("Role Colors", "Choose how you would like role colors to be displayed.",
 				ui.Radios(plain).Options([]bool{false, true}).Format(roles).Gap(16).Name("Role Colors")),
+		),
+	}
+}
+
+func (m *Model) voicePage() []ggui.Widget {
+	return []ggui.Widget{
+		section("Screen Share",
+			switchSetting("Share sound with your screen",
+				"Sends everything this computer plays along with the picture, the voices of the call included: "+
+					"those who watch may hear themselves. Works on Windows, and on Linux with PipeWire or PulseAudio.", m.ShareSound),
 		),
 	}
 }

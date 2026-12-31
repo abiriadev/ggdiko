@@ -202,3 +202,12 @@ func (c *Call) Close() error {
 	c.once.Do(func() { close(c.stop) })
 	return c.session.Close()
 }
+
+// Loopback records what the computer plays, in stereo, and gives it to
+// send as Opus frames: the sound of a shared screen. It is all the
+// speaker plays, the voices of a call included. Where the system cannot
+// record that, the error is ggau.ErrUnsupported.
+func Loopback(ctx context.Context, engine *ggau.Engine, send func(timestamp uint32, opus []byte)) (*ggau.Recorder, error) {
+	sender := voice.NewSender(voice.SenderConfig{Channels: 2}, func(p voice.Packet) { send(p.Timestamp, p.Payload) })
+	return engine.Record(ctx, sender, ggau.RecordConfig{Source: ggau.Playback, Format: ggau.Format{SampleRate: 48000, Channels: 2}})
+}

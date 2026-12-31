@@ -1,13 +1,16 @@
 package live
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -474,7 +477,7 @@ func TestScreens(t *testing.T) {
 	if err := s.WatchScreen(ctx, 101); err == nil {
 		t.Error("a screen was watched from outside its call")
 	}
-	if err := s.ShareScreen(ctx); err == nil {
+	if err := s.ShareScreen(ctx, false); err == nil {
 		t.Error("a screen was shared with no call")
 	}
 	if err := s.JoinCall(ctx, channel); err != nil {
@@ -538,7 +541,7 @@ func TestScreens(t *testing.T) {
 	// Sharing: nothing is said when the user chooses nothing.
 	chosen = screen.ErrCancelled
 	before := len(m.saidOfStreams())
-	if err := s.ShareScreen(ctx); !errors.Is(err, backend.ErrNothingChosen) || len(m.saidOfStreams()) != before {
+	if err := s.ShareScreen(ctx, false); !errors.Is(err, backend.ErrNothingChosen) || len(m.saidOfStreams()) != before {
 		t.Errorf("choosing nothing: %v", err)
 	}
 	chosen = nil
@@ -547,7 +550,16 @@ func TestScreens(t *testing.T) {
 	} else {
 		enc.Close()
 	}
-	if err := s.ShareScreen(ctx); err != nil {
+	// With sound: what the computer plays is sent over the screen's own
+	// connection, and its recording ends with the sharing.
+	loop := &loopback{}
+	wasLoop := openLoopback
+	t.Cleanup(func() { openLoopback = wasLoop })
+	openLoopback = func(_ context.Context, send func(uint32, []byte)) (io.Closer, error) {
+		send(960, []byte{1, 2, 3})
+		return loop, nil
+	}
+	if err := s.ShareScreen(ctx, true); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "Discord told", func() bool {
@@ -570,8 +582,19 @@ func TestScreens(t *testing.T) {
 		if f.fakeVoice.closed != 1 {
 			t.Errorf("the connection of the screen closed %d times", f.fakeVoice.closed)
 		}
+		if len(f.fakeVoice.sent) != 1 || !bytes.Equal(f.fakeVoice.sent[0], []byte{1, 2, 3}) {
+			t.Errorf("sound sent over the screen's connection: %v", f.fakeVoice.sent)
+		}
 	})
+	if !loop.closed.Load() {
+		t.Error("the sound of the screen is still recorded")
+	}
 }
+
+// loopback stands for the recording of what the computer plays.
+type loopback struct{ closed atomic.Bool }
+
+func (l *loopback) Close() error { l.closed.Store(true); return nil }
 
 // lateViewer is a viewer that is known only when first used.
 type lateViewer struct{ of func() screenViewer }

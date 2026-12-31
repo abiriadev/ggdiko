@@ -96,8 +96,10 @@ type Caller interface {
 
 	// ShareScreen shares a screen or a window with the call the account
 	// is in: which, the system asks the user where it can.
-	// ErrNothingChosen is the user choosing none.
-	ShareScreen(ctx context.Context) error
+	// ErrNothingChosen is the user choosing none. With sound, what the
+	// computer plays goes with the picture, where the system can record
+	// that; where it cannot, the screen is shared without.
+	ShareScreen(ctx context.Context, sound bool) error
 	// StopSharing ends it.
 	StopSharing(ctx context.Context) error
 	// WatchScreen begins to watch the screen an account shares in the

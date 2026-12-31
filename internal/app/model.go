@@ -93,6 +93,9 @@ type Model struct {
 	// NotifySound whether they make a sound.
 	Notify      *ggui.StateValue[bool]
 	NotifySound *ggui.StateValue[bool]
+	// ShareSound is whether a shared screen goes with what the computer
+	// plays.
+	ShareSound *ggui.StateValue[bool]
 	// Focused is whether the window has the keyboard focus.
 	Focused *ggui.StateValue[bool]
 
@@ -287,6 +290,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.shape = defaultShape
 	m.Notify = ggui.State(true)
 	m.NotifySound = ggui.State(true)
+	m.ShareSound = ggui.State(false)
 	m.Focused = ggui.State(true)
 	m.Self = ggui.State(backend.Self{})
 	m.Accounts = ggui.State([]Account(nil))

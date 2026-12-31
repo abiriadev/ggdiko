@@ -34,6 +34,8 @@ type Prefs struct {
 	// their sound.
 	NoNotifications    bool `json:"no_notifications,omitempty"`
 	QuietNotifications bool `json:"quiet_notifications,omitempty"`
+	// ShareSound sends what the computer plays with a shared screen.
+	ShareSound bool `json:"share_sound,omitempty"`
 }
 
 // textScales are the sizes of text offered.
@@ -61,7 +63,7 @@ func (p *Prefs) setShape(s Shape) {
 
 func (p Prefs) equal(o Prefs) bool {
 	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers &&
-		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded)
+		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded)
 }
 
 // fixed puts Discord's own value in place of an odd one.

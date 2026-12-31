@@ -20,7 +20,7 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 		p := Prefs{
 			Theme: r.Get(m.ThemeMode), TextScale: r.Get(m.TextScale),
 			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers),
-			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound),
+			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound), ShareSound: r.Get(m.ShareSound),
 		}
 		for id, on := range r.Get(m.HideMuted) {
 			if on {
@@ -48,6 +48,7 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.ShowMembers, !p.HideMembers)
 	u.Set(m.Notify, !p.NoNotifications)
 	u.Set(m.NotifySound, !p.QuietNotifications)
+	u.Set(m.ShareSound, p.ShareSound)
 	hidden := map[backend.ID]bool{}
 	for _, id := range p.HideMuted {
 		hidden[backend.ID(id)] = true

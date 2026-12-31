@@ -61,9 +61,10 @@ func (m *Model) ToggleShare(u ggui.UI) {
 		m.do("The screen is still shared", func(ctx context.Context, s backend.Session) error { return s.StopSharing(ctx) }, nil)
 		return
 	}
+	withSound := u.Peek(m.ShareSound)
 	m.do("The screen could not be shared", func(ctx context.Context, s backend.Session) error {
 		// The dialog of the system waits for the user, however long.
-		err := s.ShareScreen(context.WithoutCancel(ctx))
+		err := s.ShareScreen(context.WithoutCancel(ctx), withSound)
 		if errors.Is(err, backend.ErrNothingChosen) {
 			return nil
 		}

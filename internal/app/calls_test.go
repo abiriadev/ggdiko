@@ -144,3 +144,19 @@ func TestCallInDirectMessage(t *testing.T) {
 		t.Error("a channel of a server has a button to call")
 	}
 }
+
+// The setting sends what the computer plays with a shared screen.
+func TestShareSound(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Settings")
+	h.page(pageVoice)
+	h.named("Share sound with your screen")
+	h.p.Tap("Share sound with your screen")
+	h.wait("the setting", func() bool { return h.p.Read(h.m.ShareSound) && h.p.Read(h.m.Prefs()).ShareSound })
+	h.shot("settings-voice", desktop)
+	h.p.Key("escape")
+	h.p.Do(func(u ggui.UI) { h.m.openChannel(u, h.channelNamed("General")) })
+	h.wait("the call", func() bool { return h.s.Call().State == backend.CallOn })
+	h.p.Do(h.m.ToggleShare)
+	h.wait("the screen with its sound", func() bool { return h.s.Call().Sharing && h.s.SharedSound() })
+}

@@ -25,6 +25,8 @@ type voices struct {
 	screens map[backend.ID]*videoview.Video
 	// shareErr, when set, is what ShareScreen returns.
 	shareErr error
+	// shareSound is whether the screen was last shared with sound.
+	shareSound bool
 }
 
 // SetTalkers puts accounts into a voice channel, or the call of a direct
@@ -249,11 +251,12 @@ func (s *Session) show(user backend.ID) {
 	s.voices.screens[user] = testScreen(len(s.voices.screens) * 40)
 }
 
-func (s *Session) ShareScreen(ctx context.Context) error {
+func (s *Session) ShareScreen(ctx context.Context, sound bool) error {
 	if err := s.wait(ctx); err != nil {
 		return err
 	}
 	s.mu.Lock()
+	s.voices.shareSound = sound
 	call, err := s.voices.call, s.voices.shareErr
 	if err == nil && call.State != backend.CallOn {
 		err = errors.New("fake: in no call")
@@ -312,4 +315,11 @@ func (s *Session) Screen(user backend.ID) *videoview.Video {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.voices.screens[user]
+}
+
+// SharedSound reports whether the screen was last shared with sound.
+func (s *Session) SharedSound() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.voices.shareSound
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/screen"
+	"github.com/abiriadev/ggdiko/internal/sound"
 	"github.com/abiriadev/ggdiko/internal/voice"
 )
 
@@ -117,7 +119,11 @@ var (
 		return conn, nil
 	}
 	pickScreen = screen.Pick
-	newViewer  = func(ask func()) (screenViewer, *videoview.Video, error) {
+	// openLoopback records what the computer plays.
+	openLoopback = func(ctx context.Context, send func(uint32, []byte)) (io.Closer, error) {
+		return sound.Loopback(ctx, engine(), send)
+	}
+	newViewer = func(ask func()) (screenViewer, *videoview.Video, error) {
 		v, err := screen.NewViewer(ask)
 		if err != nil {
 			return nil, nil, err
@@ -140,6 +146,7 @@ type stream struct {
 	video  *videoview.Video
 	viewer screenViewer  // of one that is watched
 	share  *screen.Share // of the account's own
+	sound  io.Closer     // what the computer plays, sent with the account's own
 }
 
 // streamSound tells the sound of a shared screen from the voice of the
@@ -318,6 +325,9 @@ func (s *Session) closeStream(st *stream, out callSound) {
 	if st.share != nil {
 		st.share.Close()
 	}
+	if st.sound != nil {
+		st.sound.Close()
+	}
 	if st.conn != nil {
 		st.conn.Close()
 	}
@@ -329,7 +339,7 @@ func (s *Session) closeStream(st *stream, out callSound) {
 	}
 }
 
-func (s *Session) ShareScreen(ctx context.Context) error {
+func (s *Session) ShareScreen(ctx context.Context, withSound bool) error {
 	s.mu.Lock()
 	now, me := s.calls.now, discord.UserID(s.me.ID)
 	s.mu.Unlock()
@@ -388,6 +398,23 @@ func (s *Session) ShareScreen(ctx context.Context) error {
 	}
 	st.share = share
 	s.mu.Unlock()
+	if withSound {
+		// What the computer plays goes over the stream's own connection.
+		// A screen is still worth sharing where that cannot be recorded.
+		loop, err := openLoopback(ctx, func(timestamp uint32, opus []byte) { _ = conn.Send(timestamp, opus) })
+		if err != nil {
+			slog.Warn("sharing the screen without its sound", "err", err)
+		} else {
+			s.mu.Lock()
+			if s.calls.streams[key] == st {
+				st.sound, loop = loop, nil
+			}
+			s.mu.Unlock()
+			if loop != nil { // the sharing ended meanwhile
+				loop.Close()
+			}
+		}
+	}
 	go func() {
 		// What is shared may end by itself: its window was closed.
 		<-share.Done()
