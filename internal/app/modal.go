@@ -28,6 +28,9 @@ type modal struct {
 	width   float64
 	// quiet leaves out the button that closes.
 	quiet bool
+	// near has the body right under the heading, as a text that goes with
+	// it is.
+	near bool
 	// line draws a line over the buttons, for a body that scrolls.
 	line bool
 }
@@ -45,7 +48,12 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	}
 	parts := []ggui.Widget{widget.Padding(widget.Column(head...).Gap(8).Stretch(), 24, right, 0, 24)}
 	if d.body != nil {
-		parts = append(parts, widget.Padding(d.body, 16, 24, 0, 24))
+		over := 24.0
+		if d.near {
+			over = 16
+		}
+		// It scrolls where the window has no room for the whole.
+		parts = append(parts, widget.Flexible(widget.Scroll(widget.Padding(d.body, over, 24, 0, 24))))
 	}
 	if d.more != nil {
 		parts = append(parts, d.more)
@@ -68,7 +76,7 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	if width == 0 {
 		width = modalWidth
 	}
-	var box ggui.Widget = widget.Box(widget.Column(parts...).Stretch()).Width(width).Radius(12).Fill(theme.Card).
+	var box ggui.Widget = widget.Box(widget.HugY(widget.Column(parts...).Stretch())).Width(width).Radius(12).Fill(theme.Card).
 		Border(1, theme.Border).Shadow(dialogShadow)
 	if !d.quiet {
 		shut := ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).
@@ -93,7 +101,7 @@ var dialogShadow = ggui.ShadowStyle{Offset: ggui.Pt(0, 12), Blur: 24, Color: col
 func (m *Model) confirm(u ggui.UI, title string, text []widget.TextSpan, button string, act ggui.Action) {
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: title, body: widget.RichText(text...).Size(16).LineHeight(1.25),
+		title: title, near: true, body: widget.RichText(text...).Size(16).LineHeight(1.25),
 		buttons: []*ui.ButtonWidget{
 			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
 			ui.Button(button, func(u ggui.UI) {

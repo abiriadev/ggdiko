@@ -471,8 +471,8 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 	entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
 		entries = append(entries, ui.MenuSeparator(),
-			ui.MenuItem("Edit Category", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) }) }),
-			ui.MenuItem("Create Channel", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.newChannelDialog(u, c.GuildID, c.ID) }) }))
+			m.posted("Edit Category", func(u ggui.UI) { m.editChannelDialog(u, c) }),
+			m.posted("Delete Category", func(u ggui.UI) { m.confirmDeleteChannel(u, c, nil) }).Destructive())
 	}
 	return m.withID(entries, "Copy Category ID", c.ID)
 }
@@ -496,7 +496,7 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 			Variant(bareLook).Pad(0).Name("Fold " + c.Name)).Left()),
 	}
 	if c.CanManage {
-		parts = append(parts, categoryMenu(m, c))
+		parts = append(parts, categoryAdd(m, c))
 	}
 	gap := m.shape.categoryGap()
 	// A channel dropped on the heading goes into the category.
@@ -654,15 +654,18 @@ func (m *Model) titleEntries(c backend.Channel) []ui.MenuEntry {
 		return m.channelEntries(c)
 	}
 	entries := muteEntries("Channel", c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })
-	entries = append(entries,
-		told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()),
-		ui.MenuSeparator())
+	entries = append(entries, ui.MenuSeparator(),
+		told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
+	if c.CanManage {
+		entries = append(entries, m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
+	}
+	entries = append(entries, ui.MenuSeparator())
 	if c.CanInvite {
 		entries = append(entries, m.posted("Invite to Channel", func(u ggui.UI) { m.inviteDialog(u, c) }))
 	}
 	entries = append(entries, ui.MenuItem("Copy Link", func(ggui.UI) { ggui.CurrentClipboard().Write(channelLink(guild, c.ID)) }))
 	if c.CanManage {
-		entries = append(entries, ui.MenuSeparator(), m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
+		entries = append(entries, m.ownerEntries(c, true)...)
 	}
 	return m.withID(entries, "Copy Channel ID", c.ID)
 }
@@ -708,8 +711,10 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 			entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
 		}
 	}
-	if c.CanManage && !direct {
-		entries = append(entries, ui.MenuSeparator(), m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
+	if c.CanManage && !direct && c.Kind != backend.KindThread {
+		entries = append(entries, ui.MenuSeparator(), m.moveEntry(c), ui.MenuSeparator(),
+			m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
+		entries = append(entries, m.ownerEntries(c, false)...)
 	}
 	return m.withID(entries, "Copy Channel ID", c.ID)
 }

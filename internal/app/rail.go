@@ -265,8 +265,11 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 				}).Disabled(!g.Unread),
 				ui.MenuSeparator(),
 			}
-			for _, e := range m.inviteEntries(g.ID) {
-				entries = append(entries, e)
+			if invites := m.inviteEntries(g.ID); len(invites) > 0 {
+				for _, e := range invites {
+					entries = append(entries, e)
+				}
+				entries = append(entries, ui.MenuSeparator())
 			}
 			entries = append(entries,
 				muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
@@ -277,10 +280,16 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 			entries = append(entries,
 				told(ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...), now.String()),
 				m.hideMuted(g.ID), ui.MenuSeparator())
-			for _, e := range m.manageEntries(g) {
-				entries = append(entries, e.entry)
+			if g.May&managed != 0 {
+				entries = append(entries, m.posted("Server Settings", func(u ggui.UI) { m.serverSettings(u, g.ID) }))
 			}
 			entries = append(entries, m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }))
+			if makes := m.makeEntries(g); len(makes) > 0 {
+				entries = append(entries, ui.MenuSeparator())
+				for _, e := range makes {
+					entries = append(entries, e.entry)
+				}
+			}
 			if !g.Owned {
 				entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
 			}

@@ -712,6 +712,9 @@ const (
 	TemplateFriends    GuildTemplate = "hgM48av5Q69A"
 	TemplateStudyGroup GuildTemplate = "FbwUwRp4j8Es"
 	TemplateSchoolClub GuildTemplate = "Ctg7PUHcQmZu"
+	TemplateGaming     GuildTemplate = "hvtBQMfw6uSJ"
+	TemplateLocal      GuildTemplate = "64UDvRNCC52Y"
+	TemplateCreators   GuildTemplate = "6exdzMgjZgah"
 )
 
 // MaxGuildName is how long Discord lets a server's name be.

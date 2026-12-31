@@ -192,24 +192,11 @@ func threadsButton(m *Model) ggui.Widget {
 			// As Discord's: its name, a field to find a thread by its
 			// name, and what starts one.
 			query, filter := ggui.State(""), ggui.State(postFilter{})
-			writing := ggui.State(false)
-			edge := ggui.Map(writing, func(on bool) color.Color {
-				if on {
-					return blurple
-				}
-				return theme.InputBorder
-			})
-			// The frame is under the field, which is not to be made anew,
-			// and lose the focus, as its line changes.
-			frame := ggui.View(edge, func(line color.Color) ggui.Widget {
-				return widget.EmptyBox().Size(230, 32).Radius(8).Fill(inputFill).Border(1, line)
-			})
-			find := widget.Stack(frame).Over(widget.Within(widget.Box(widget.Row(
+			find := widget.Box(litField(32, widget.Padding(widget.Row(
 				lucide.Search.Icon().Size(16).Color(subtleColor),
 				widget.Expanded(hinted(hintColor, widget.TextInput(query).Lines(1).Name("Search threads").Placeholder("Search for Thread Name").
 					Style(ggui.TextStyle{Size: 14}).OnChange(func(q string) { ggui.RunAction(ggui.SetTo(filter, postFilter{query: q})) }))),
-			).Gap(7).Align(widget.AlignCenter)).Size(230, 32).Pad(0, 12, 0, 8)).
-				OnFocus(func(in bool) { ggui.RunAction(ggui.SetTo(writing, in)) }), ggui.EdgeInsets{})
+			).Gap(7).Align(widget.AlignCenter), 0, 12, 0, 8))).Width(230)
 			head := widget.Box(widget.Row(
 				glyph("thread", 24).Color(subtleColor),
 				widget.Padding(widget.Text("Threads").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap(), 0, 16, 0, 8),

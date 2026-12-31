@@ -44,11 +44,23 @@ func (m *Model) manageEntries(g backend.Guild) []serverEntry {
 	if g.May&managed != 0 {
 		out = append(out, serverEntry{"gear", m.posted("Server Settings", func(u ggui.UI) { m.serverSettings(u, g.ID) })})
 	}
+	return append(out, m.makeEntries(g)...)
+}
+
+// makeEntries are what a server's menu offers to make in it.
+func (m *Model) makeEntries(g backend.Guild) []serverEntry {
+	var out []serverEntry
 	if g.May.Has(backend.MayManageChannels) {
 		out = append(out,
 			serverEntry{"add", m.posted("Create Channel", func(u ggui.UI) { m.newChannelDialog(u, g.ID, 0) })},
-			serverEntry{"folder-add", m.posted("Create Category", func(u ggui.UI) { m.newCategoryDialog(u, g.ID) })},
-			serverEntry{"reorder", m.posted("Reorder Channels", func(u ggui.UI) { m.reorderChannelsDialog(u, g.ID) })})
+			serverEntry{"folder-add", m.posted("Create Category", func(u ggui.UI) { m.newCategoryDialog(u, g.ID) })})
+	}
+	if g.May.Has(backend.MayManageEvents) {
+		out = append(out, serverEntry{"calendar-new", m.posted("Create Event", func(u ggui.UI) { m.newEventDialog(u, g.ID, nil) })})
+	}
+	// Discord has no such entry: there they are only dragged.
+	if g.May.Has(backend.MayManageChannels) {
+		out = append(out, serverEntry{"reorder", m.posted("Reorder Channels", func(u ggui.UI) { m.reorderChannelsDialog(u, g.ID) })})
 	}
 	return out
 }
@@ -192,33 +204,10 @@ func (m *Model) LeaveGuild(_ ggui.UI, guild backend.ID) {
 	})
 }
 
-// categoryMenu is what can be done about a category, beside its name.
-func categoryMenu(m *Model, c backend.Channel) ggui.Widget {
-	menu := ui.MenuWith(lucide.Plus.Icon().Size(16),
-		ui.MenuItem("Create Channel", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.newChannelDialog(u, c.GuildID, c.ID) })
-		}).Leading(lucide.CirclePlus.Icon().Size(16)),
-		ui.MenuItem("Edit Category", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) })
-		}).Leading(lucide.Pencil.Icon().Size(16)),
-	).Name("Category " + c.Name)
-	menu.Trigger().Variant(bareLook).Size(tool24)
-	return menu
-}
-
-// newKinds are the kinds of channel offered for a new one. The others need
-// the server to be a community.
-var newKinds = []backend.Choice{
-	{Label: "Text", Value: "text"},
-	{Label: "Voice", Value: "voice"},
-	{Label: "Announcement (community servers only)", Value: "news"},
-	{Label: "Forum (community servers only)", Value: "forum"},
-	{Label: "Stage (community servers only)", Value: "stage"},
-}
-
-var kindNamed = map[string]backend.ChannelKind{
-	"text": backend.KindText, "voice": backend.KindVoice, "news": backend.KindAnnouncement,
-	"forum": backend.KindForum, "stage": backend.KindStage,
+// categoryAdd makes a channel in a category, beside whose name it is.
+func categoryAdd(m *Model, c backend.Channel) ggui.Widget {
+	return ui.Tooltip(ui.ButtonWith(lucide.Plus.Icon().Size(16), func(u ggui.UI) { m.newChannelDialog(u, c.GuildID, c.ID) }).
+		Variant(bareLook).Size(tool24).Name("Create Channel in "+c.Name), "Create Channel")
 }
 
 // slowModes are the waits between messages Discord's own client offers.
@@ -293,17 +282,6 @@ func nameField(value string) backend.Field {
 	return backend.Field{ID: "name", Label: "Name", Kind: backend.FieldText, Required: true, MaxLength: 100, Values: []string{value}}
 }
 
-// privacyFields ask who can see a new channel.
-func (m *Model) privacyFields(guild backend.ID) []backend.Field {
-	fields := []backend.Field{{ID: "private", Label: "Private", Description: "Only you, administrators and the roles you choose can see it.",
-		Kind: backend.FieldBool, Required: true, Values: []string{"false"}}}
-	if roles := roleChoices(m.session.Roles(guild)); len(roles) > 0 {
-		fields = append(fields, backend.Field{ID: "for", Label: "Roles that see it", Description: "For a private one.",
-			Kind: backend.FieldChoice, Max: len(roles) + 1, Choices: roles})
-	}
-	return fields
-}
-
 // categoryField asks for one of a guild's categories. It is nothing for a
 // guild that has none.
 func (m *Model) categoryField(guild, now backend.ID) []backend.Field {
@@ -317,52 +295,6 @@ func (m *Model) categoryField(guild, now backend.ID) []backend.Field {
 		return nil
 	}
 	return []backend.Field{{ID: "parent", Label: "Category", Kind: backend.FieldChoice, Required: true, Choices: choices, Values: []string{now.String()}}}
-}
-
-// newChannelDialog makes a channel, in a category or in none.
-func (m *Model) newChannelDialog(u ggui.UI, guild, parent backend.ID) {
-	if m.session == nil {
-		return
-	}
-	fields := []backend.Field{
-		nameField(""),
-		{ID: "kind", Label: "Kind", Kind: backend.FieldChoice, Required: true, Choices: newKinds, Values: []string{"text"}},
-	}
-	fields = append(fields, m.categoryField(guild, parent)...)
-	fields = append(fields, m.privacyFields(guild)...)
-	var made backend.ID
-	m.present(u, sheet{
-		title: "Create Channel", button: "Create", fields: fields,
-		submit: func(ctx context.Context, s backend.Session, a backend.Answers) (err error) {
-			made, err = s.CreateChannel(ctx, guild, backend.ChannelEdit{
-				Name: answered(a, "name"), Kind: kindNamed[answered(a, "kind")], Parent: firstID(a, "parent"),
-				Private: answered(a, "private") == "true", For: idsIn(a["for"]),
-			})
-			return err
-		},
-		after: func(u ggui.UI) {
-			if u.Peek(m.Guild) != guild {
-				return
-			}
-			u.Set(m.Channels, m.session.Channels(guild))
-			m.SelectChannel(u, made)
-		},
-	})
-}
-
-func (m *Model) newCategoryDialog(u ggui.UI, guild backend.ID) {
-	if m.session == nil {
-		return
-	}
-	m.present(u, sheet{
-		title: "Create Category", button: "Create", fields: append([]backend.Field{nameField("")}, m.privacyFields(guild)...),
-		submit: func(ctx context.Context, s backend.Session, a backend.Answers) error {
-			_, err := s.CreateChannel(ctx, guild, backend.ChannelEdit{
-				Name: answered(a, "name"), Kind: backend.KindCategory, Private: answered(a, "private") == "true", For: idsIn(a["for"]),
-			})
-			return err
-		},
-	})
 }
 
 // editChannelDialog changes a channel or a category.
@@ -411,25 +343,13 @@ func (m *Model) editChannelDialog(u ggui.UI, c backend.Channel) {
 			return s.EditChannel(ctx, c.ID, next)
 		},
 		extra: func(dismiss func()) []ggui.Widget {
-			out := []ggui.Widget{ui.Button("Delete "+what, func(u ggui.UI) { m.confirmDeleteChannel(u, c, now, dismiss) }).Destructive()}
+			out := []ggui.Widget{ui.Button("Delete "+what, func(u ggui.UI) { m.confirmDeleteChannel(u, c, ggui.Do(dismiss)) }).Destructive()}
 			if c.CanPermit {
 				out = append(out, ui.Button("Permissions", func(u ggui.UI) { m.permissionsDialog(u, c.ID, now) }).Outline())
 			}
 			return out
 		},
 	})
-}
-
-func (m *Model) confirmDeleteChannel(u ggui.UI, c backend.Channel, now backend.ChannelEdit, dismiss func()) {
-	text := "Its messages go with it. This cannot be undone."
-	if now.Kind == backend.KindCategory {
-		text = "Its channels stay, outside any category. This cannot be undone."
-	}
-	u.Present(ui.AlertDialog("Delete "+now.Name+"?", text).
-		Confirm("Delete", func(ggui.UI) {
-			m.do("It was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteChannel(ctx, c.ID) },
-				ggui.Do(dismiss))
-		}).Destructive())
 }
 
 // say is what a channel says about one permission of a role.

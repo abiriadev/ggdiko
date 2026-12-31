@@ -35,26 +35,64 @@ func (h *harness) channelNamed(name string) backend.Channel {
 	return backend.Channel{}
 }
 
-func TestCreateChannel(t *testing.T) {
+func (h *harness) channelIn(u ggui.UI, id backend.ID) backend.Channel {
+	for _, c := range u.Peek(h.m.Channels) {
+		if c.ID == id {
+			return c
+		}
+	}
+	return backend.Channel{}
+}
+
+// TestCopyChannel makes a channel with the settings of another.
+func TestCopyChannel(t *testing.T) {
 	h := ready(t, desktop)
-	h.shot("manage-sidebar", desktop)
-	h.p.Tap("Category Development")
+	h.p.Do(func(u ggui.UI) { h.m.copyChannelDialog(u, u.Peek(h.m.Current)) })
+	h.see("in Text Channels")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("manage-copy-channel", desktop)
+	h.p.Tap("Channel Name")
+	h.p.Text("general 2")
 	h.p.Tap("Create Channel")
-	h.named("Name")
-	if _, ok := h.p.Find("Create"); ok {
+	h.wait("the copy", func() bool { return h.p.Read(h.m.Current).Name == "general-2" })
+	if c := h.channelNamed("general-2"); c.ParentID != 1001 || c.Kind != backend.KindText {
+		t.Errorf("made %+v", c)
+	}
+}
+
+func TestCreateChannel(t *testing.T) {
+	// Tall, or the dialog scrolls.
+	tall := ggui.Sz(1100, 860)
+	h := ready(t, tall)
+	h.shot("manage-sidebar", tall)
+	h.p.Tap("Create Channel in Development")
+	h.see("in Development")
+	if _, ok := h.p.Find("Go on to create it"); ok {
 		t.Error("a channel with no name can be made")
 	}
-	h.p.Tap("Name")
-	h.p.Text("greenhouse")
-	h.p.Tap("Private")
-	h.p.Tap("Yes")
-	h.p.Tap("Roles that see it")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("manage-new-channel-empty", tall)
+	// A channel to write in has neither capitals nor spaces in its name.
+	h.p.Tap("Channel Name")
+	h.p.Text("Green House")
+	h.p.Tap("Private Channel")
+	h.shot("manage-new-channel", tall)
+	// Who sees it is asked next, and back again nothing is lost.
+	h.p.Tap("Go on to create it")
+	h.see("Add members or roles")
+	h.p.Settle(300 * time.Millisecond)
+	h.p.Tap("Back")
+	h.see("green-house")
+	h.p.Settle(300 * time.Millisecond)
+	h.p.Tap("Go on to create it")
+	h.named("Create it")
+	h.p.Settle(300 * time.Millisecond)
 	h.p.Tap("tea club")
-	h.p.Key("Escape")
-	h.shot("manage-new-channel", desktop)
-	h.p.Tap("Create")
-	h.wait("the channel", func() bool { return h.p.Read(h.m.Current).Name == "greenhouse" })
-	c := h.channelNamed("greenhouse")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("manage-new-channel-roles", tall)
+	h.p.Tap("Create it")
+	h.wait("the channel", func() bool { return h.p.Read(h.m.Current).Name == "green-house" })
+	c := h.channelNamed("green-house")
 	if c.ParentID != 1004 || c.Kind != backend.KindText {
 		t.Errorf("made %+v", c)
 	}
@@ -68,9 +106,10 @@ func TestCreateCategory(t *testing.T) {
 	h.p.Tap("Server Menu")
 	h.shot("manage-menu", desktop)
 	h.p.Tap("Create Category")
-	h.p.Tap("Name")
+	h.p.Tap("Category Name")
 	h.p.Text("Garden")
-	h.p.Tap("Create")
+	h.shot("manage-new-category", desktop)
+	h.p.Tap("Go on to create it")
 	h.wait("the category", func() bool { return h.channelNamed("Garden").Kind == backend.KindCategory })
 }
 
@@ -99,12 +138,13 @@ func TestEditChannel(t *testing.T) {
 	// Deleting asks first, and closes what showed the channel.
 	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, u.Peek(h.m.Current)) })
 	h.p.Tap("Delete Channel")
-	h.see("Its messages go with it. This cannot be undone.")
+	h.named("Delete it")
+	h.p.Settle(300 * time.Millisecond)
 	h.shot("manage-delete-channel", desktop)
 	if !h.channelNamed("lobby").ID.Valid() {
 		t.Error("deleted before it was confirmed")
 	}
-	h.p.Tap("Delete")
+	h.p.Tap("Delete it")
 	h.wait("the channel to go", func() bool { return !h.channelNamed("lobby").ID.Valid() })
 	h.gone("Topic")
 	if got := h.p.Read(h.m.Channel); got != fake.DemoRandom {
@@ -114,8 +154,7 @@ func TestEditChannel(t *testing.T) {
 
 func TestEditCategory(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("Category Development")
-	h.p.Tap("Edit Category")
+	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, h.channelIn(u, 1004)) })
 	h.named("Name")
 	if _, ok := h.p.Find("Topic"); ok {
 		t.Error("a category has a topic")
@@ -294,7 +333,7 @@ func TestModerate(t *testing.T) {
 
 func TestManageOnlyWhereAllowed(t *testing.T) {
 	h := ready(t, desktop)
-	for may, want := range map[backend.Permissions]int{0: 0, backend.MayKick: 0, backend.MayManageChannels: 3, backend.MayBan: 1, backend.MaySeeAuditLog: 1, backend.MayAll: 4} {
+	for may, want := range map[backend.Permissions]int{0: 0, backend.MayKick: 0, backend.MayManageChannels: 3, backend.MayBan: 1, backend.MaySeeAuditLog: 1, backend.MayManageEvents: 1, backend.MayAll: 5} {
 		if got := len(h.m.manageEntries(backend.Guild{May: may})); got != want {
 			t.Errorf("with %b: %d entries, want %d", may, got, want)
 		}
