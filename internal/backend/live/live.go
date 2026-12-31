@@ -71,6 +71,8 @@ type Session struct {
 	calls   calls
 	// offered are the tags the account's servers have for their members.
 	offered map[discord.GuildID]serverTag
+	// threadSet is what the account chose for the threads it is in.
+	threadSet map[discord.ChannelID]threadSetting
 	// games and effects are those looked up, which do not change.
 	games   map[backend.ID]backend.Game
 	effects map[backend.ID]backend.ProfileEffect
@@ -144,6 +146,7 @@ func (s *Session) handle(ev any) {
 			s.options = optionsOf(*ev.UserSettings, ev.RawEventBody)
 		}
 		s.mu.Unlock()
+		s.noteThreads(ev.RawEventBody)
 		if ev.UserSettings != nil {
 			s.noteSettings(*ev.UserSettings)
 		}
@@ -245,6 +248,8 @@ func (s *Session) handle(ev any) {
 		for _, id := range ev.IDs {
 			s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(id)})
 		}
+	case *threadMemberEvent:
+		s.noteThreadMember(ev)
 	case *stickersEvent:
 		s.noteStickers(ev)
 	case *gateway.GuildCreateEvent, *gateway.GuildUpdateEvent, *gateway.GuildDeleteEvent,
@@ -320,6 +325,7 @@ func (s *Session) Guilds() []backend.Guild {
 			Community: slices.Contains(g.Features, "COMMUNITY"), Guided: slices.Contains(g.Features, "GUILD_SERVER_GUIDE"),
 			Discoverable: slices.Contains(g.Features, "DISCOVERABLE")}
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
+		out[i].MutedUntil = mutedUntil(s.state.MutedState.GuildSettings(g.ID).MuteConfig)
 		out[i].Notify, out[i].Owned = s.guildNotify(g), g.OwnerID == s.state.Ready().User.ID
 		// A guild is as unread as the channels the client lists.
 		all, _ := s.state.Cabinet.Channels(g.ID)
@@ -427,13 +433,14 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
 			Muted: s.state.MutedState.Channel(c.ID), CanInvite: canInvite(c, may),
-			Notify:    s.channelNotify(c.ID),
-			Slowmode:  c.UserRateLimit.Duration(),
-			UserLimit: int(c.VoiceUserLimit),
-			CanManage: may.Has(discord.PermissionManageChannels),
-			CanPermit: may.Has(discord.PermissionManageRoles),
-			CanPin:    may.Has(permissionPin),
-			CanClear:  may.Has(discord.PermissionManageMessages), NoReactions: known && !may.Has(discord.PermissionAddReactions),
+			MutedUntil: mutedUntil(s.state.MutedState.ChannelOverrides(c.ID).MuteConfig),
+			Notify:     s.channelNotify(c.ID),
+			Slowmode:   c.UserRateLimit.Duration(),
+			UserLimit:  int(c.VoiceUserLimit),
+			CanManage:  may.Has(discord.PermissionManageChannels),
+			CanPermit:  may.Has(discord.PermissionManageRoles),
+			CanPin:     may.Has(permissionPin),
+			CanClear:   may.Has(discord.PermissionManageMessages), NoReactions: known && !may.Has(discord.PermissionAddReactions),
 			ReadOnly: known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
 		}
 		if out[i].Kind.Readable() {
@@ -469,6 +476,7 @@ func (s *Session) directMessages() []backend.Channel {
 		ch := backend.Channel{
 			ID: backend.ID(c.ID), Kind: kind,
 			Name: dmName(c), IconURL: dmIcon(c), Muted: s.state.MutedState.Channel(c.ID),
+			MutedUntil: mutedUntil(s.state.MutedState.ChannelOverrides(c.ID).MuteConfig),
 		}
 		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
 			ch.Peer = s.user(c.DMRecipients[0], 0)

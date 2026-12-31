@@ -73,6 +73,9 @@ func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m bac
 		}
 		setting["mute_config"] = config
 	}
+	if s.isThread(channel) {
+		return s.setThread(ctx, channel, setting)
+	}
 	if channel.Valid() {
 		setting = map[string]any{"channel_overrides": map[string]any{channel.String(): setting}}
 	}
@@ -118,6 +121,12 @@ func (s *Session) guildNotify(g discord.Guild) backend.Notify {
 }
 
 func (s *Session) SetNotify(ctx context.Context, guild, channel backend.ID, n backend.Notify) error {
+	if s.isThread(channel) {
+		flags := map[backend.Notify]discord.ThreadMemberFlags{
+			backend.NotifyAll: threadAll, backend.NotifyMentions: threadMentions, backend.NotifyNothing: threadNothing,
+		}[n]
+		return s.setThread(ctx, channel, map[string]any{"flags": flags})
+	}
 	level := map[backend.Notify]gateway.UserNotification{
 		backend.NotifyDefault: gateway.GuildDefaults, backend.NotifyAll: gateway.AllNotifications,
 		backend.NotifyMentions: gateway.OnlyMentions, backend.NotifyNothing: gateway.NoNotifications,

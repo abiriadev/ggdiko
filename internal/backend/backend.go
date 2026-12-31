@@ -195,8 +195,10 @@ type Guild struct {
 	// Folder is the one it is kept in. The servers of a folder follow one
 	// another.
 	Folder Folder
-	// Muted is true while the account has muted the server.
-	Muted bool
+	// Muted is true while the account has muted the server, until
+	// MutedUntil when that is not zero.
+	Muted      bool
+	MutedUntil time.Time
 	// Notify is which messages of the server the account is told of:
 	// never NotifyDefault.
 	Notify Notify
@@ -266,6 +268,8 @@ type Channel struct {
 	Status Status
 	// Muted is true while the account has muted the channel itself.
 	Muted bool
+	// MutedUntil is when that ends, or zero when it was muted for good.
+	MutedUntil time.Time
 	// Notify is which of its messages the account is told of.
 	Notify Notify
 	// Slowmode, when not zero, is how long one must wait between

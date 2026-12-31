@@ -2,6 +2,7 @@ package fake
 
 import (
 	"context"
+	"time"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -20,7 +21,33 @@ func (s *Session) SetFolder(f backend.Folder, guilds ...backend.ID) {
 	s.emit(backend.GuildsChanged{})
 }
 
+// choose sets what the account chose for a thread, which it joins for it.
+func (s *Session) choose(ctx context.Context, thread backend.ID, change func(*backend.Channel)) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	if err := s.setThread(thread, func(c *backend.Channel) { c.Joined = true; change(c) }); err != nil {
+		return err
+	}
+	s.emit(backend.GuildsChanged{})
+	return nil
+}
+
+func (s *Session) isThread(id backend.ID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.threads[id]
+	return ok
+}
+
 func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m backend.Mute) error {
+	until := time.Time{}
+	if m.On && m.For > 0 {
+		until = time.Now().Add(m.For)
+	}
+	if s.isThread(channel) {
+		return s.choose(ctx, channel, func(c *backend.Channel) { c.Muted, c.MutedUntil = m.On, until })
+	}
 	if err := s.wait(ctx); err != nil {
 		return err
 	}
@@ -31,13 +58,13 @@ func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m bac
 	}
 	for i := range s.guilds {
 		if s.guilds[i].ID == guild && !channel.Valid() {
-			s.guilds[i].Muted = m.On
+			s.guilds[i].Muted, s.guilds[i].MutedUntil = m.On, until
 		}
 	}
 	chs := s.channels[guild]
 	for i := range chs {
 		if chs[i].ID == channel {
-			chs[i].Muted = m.On
+			chs[i].Muted, chs[i].MutedUntil = m.On, until
 		}
 	}
 	s.mu.Unlock()
@@ -46,6 +73,9 @@ func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m bac
 }
 
 func (s *Session) SetNotify(ctx context.Context, guild, channel backend.ID, n backend.Notify) error {
+	if s.isThread(channel) {
+		return s.choose(ctx, channel, func(c *backend.Channel) { c.Notify = n })
+	}
 	if err := s.wait(ctx); err != nil {
 		return err
 	}

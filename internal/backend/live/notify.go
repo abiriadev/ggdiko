@@ -53,12 +53,19 @@ func (s *Session) notifies(msg *discord.Message) bool {
 	}
 	muted := s.state.MutedState
 	mentioned := s.mentionsMe(msg)
-	// A thread goes by the settings of the channel it is in.
+	// A thread goes by the settings of the channel it is in, but for what
+	// was chosen for itself.
 	id := msg.ChannelID
+	chosen := backend.NotifyDefault
 	if ch, err := s.state.Cabinet.Channel(id); err == nil && kindOf(ch.Type) == backend.KindThread {
-		if muted.Channel(id) || ch.ThreadMember == nil && !mentioned {
+		if ch.ThreadMember == nil && !mentioned {
 			return false
 		}
+		set := s.threadSettingOf(id)
+		if quiet, _ := set.muted(); quiet {
+			return false
+		}
+		chosen = set.notify()
 		id = ch.ParentID
 	}
 	if muted.Channel(id) || muted.Category(id) {
@@ -78,6 +85,14 @@ func (s *Session) notifies(msg *discord.Message) bool {
 				level = gateway.OnlyMentions
 			}
 		}
+	}
+	switch chosen {
+	case backend.NotifyAll:
+		return true
+	case backend.NotifyMentions:
+		return mentioned
+	case backend.NotifyNothing:
+		return false
 	}
 	switch level {
 	case gateway.NoNotifications:

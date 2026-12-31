@@ -424,7 +424,7 @@ func unreadCard(m *Model, p unreadPlace, show func(u ggui.UI, guild, channel, me
 			what = "Conversation"
 		}
 		bell := ui.MenuWith(glyph("bell", 16), append(append(
-			muteEntries(what, p.channel.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, p.guild.ID, p.channel.ID, mute) }),
+			m.muteEntries(what, p.channel.Muted, p.channel.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, p.guild.ID, p.channel.ID, mute) }),
 			ui.MenuSeparator()), notifyEntries(m, p.guild.ID, p.channel.ID, p.channel.Notify)...)...).Name("Notification Settings of " + name)
 		bell.Trigger().Secondary().Size(tool32)
 		mark := ui.Tooltip(inboxTool(lucide.Check.Icon().Size(16), func(u ggui.UI) {

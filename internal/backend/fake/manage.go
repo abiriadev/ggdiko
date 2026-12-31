@@ -105,6 +105,9 @@ func (s *Session) ChannelSettings(channel backend.ID) backend.ChannelEdit {
 	}
 	e := s.server(c.GuildID).settings[channel]
 	e.Name, e.Topic, e.Kind, e.Parent = c.Name, c.Topic, c.Kind, c.ParentID
+	if e.Kind == backend.KindThread && e.HideAfter == 0 {
+		e.HideAfter = 3 * 24 * time.Hour
+	}
 	return e
 }
 
@@ -169,6 +172,10 @@ func (s *Session) EditChannel(ctx context.Context, channel backend.ID, e backend
 			return err
 		}
 		c.Name, c.Topic, c.ParentID = e.Name, e.Topic, e.Parent
+		if t, ok := s.threads[channel]; ok {
+			t.Channel.Name = e.Name
+			s.threads[channel] = t
+		}
 		s.server(c.GuildID).settings[channel] = e
 		s.place(c.GuildID)
 		return nil

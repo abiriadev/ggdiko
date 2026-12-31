@@ -2,7 +2,9 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -211,4 +213,56 @@ func TestThreadMenu(t *testing.T) {
 	h.named("Unlock Thread")
 	h.p.Tap("Close Thread")
 	h.wait("the thread to go", func() bool { return !h.listed(fake.DemoThread) })
+}
+
+func TestThreadSettings(t *testing.T) {
+	h := ready(t, desktop)
+	now := func() backend.Channel { h.p.Frame(); return h.p.Read(h.m.Current) }
+	h.open(fake.DemoThread)
+	h.wait("the thread", func() bool { return now().ID == fake.DemoThread })
+
+	// The bell has the levels and what mutes, for a while or for good.
+	h.p.Tap("Notification Settings")
+	h.shot("thread-bell", desktop)
+	h.p.Tap("Only @mentions")
+	h.wait("mentions alone", func() bool { return now().Notify == backend.NotifyMentions })
+	h.p.Key("Escape")
+	h.p.Tap("More")
+	h.p.Tap("Mute Thread")
+	h.p.Tap("For 1 Hour")
+	h.wait("the thread muted", func() bool {
+		left := time.Until(now().MutedUntil)
+		return now().Muted && left > 59*time.Minute && left <= time.Hour
+	})
+	h.p.Tap("More")
+	h.named("Unmute Thread")
+	h.shot("thread-muted", desktop)
+	h.p.Tap("Unmute Thread")
+	h.wait("the thread heard", func() bool { return !now().Muted })
+
+	// Its settings are a name, how often one may write and how long it
+	// stays in the list.
+	h.p.Tap("More")
+	h.p.Tap("Edit Thread")
+	h.named("Hide After Inactivity")
+	h.shot("thread-edit", desktop)
+	h.p.Tap("Thread Name")
+	h.p.Text(" two")
+	h.p.Tap("Save")
+	h.wait("the new name", func() bool { return strings.HasSuffix(now().Name, " two") })
+
+	// One who is not in it is told of nothing and has nothing to mute.
+	h.p.Tap("More")
+	h.p.Tap("Leave Thread")
+	h.open(fake.DemoDev)
+	h.p.Tap("Threads")
+	h.p.Tap("Open Old plans")
+	h.wait("the old thread", func() bool { return now().Name == "Old plans" })
+	if got := h.m.threadTold(now()); got != backend.NotifyNothing {
+		t.Errorf("told of %v", got)
+	}
+	h.p.Tap("Notification Settings")
+	h.shot("thread-bell-out", desktop)
+	h.p.Tap("All Messages")
+	h.wait("in it, and told of all", func() bool { return now().Joined && now().Notify == backend.NotifyAll })
 }

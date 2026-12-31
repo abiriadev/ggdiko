@@ -66,9 +66,13 @@ func (m *Model) SetMuted(_ ggui.UI, guild, channel backend.ID, mute backend.Mute
 }
 
 // muteEntries are what a menu offers to mute something, or to end that.
-func muteEntries(what string, muted bool, set func(ggui.UI, backend.Mute)) []ui.MenuEntry {
+func (m *Model) muteEntries(what string, muted bool, until time.Time, set func(ggui.UI, backend.Mute)) []ui.MenuEntry {
 	if muted {
-		return []ui.MenuEntry{ui.MenuItem("Unmute "+what, func(u ggui.UI) { set(u, backend.Mute{}) })}
+		off := ui.MenuItem("Unmute "+what, func(u ggui.UI) { set(u, backend.Mute{}) })
+		if !until.IsZero() {
+			off = off.Description("Muted until " + until.Local().Format("1/2, "+m.shape.clock()))
+		}
+		return []ui.MenuEntry{off}
 	}
 	var times []ui.MenuEntry
 	for _, t := range []struct {
@@ -138,15 +142,16 @@ func muteButton(m *Model) ggui.Widget {
 	type state struct {
 		id, guild backend.ID
 		muted     bool
+		until     time.Time
 		notify    backend.Notify
 	}
 	cur := ggui.Map(m.Current, func(c backend.Channel) state {
 		if c.Kind == backend.KindThread || c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
-			// A thread is muted another way, which the client lacks, and a
-			// direct message from its menu.
+			// A thread has a bell of its own, and a direct message is muted
+			// from its menu.
 			return state{}
 		}
-		return state{c.ID, c.GuildID, c.Muted, c.Notify}
+		return state{c.ID, c.GuildID, c.Muted, c.MutedUntil, c.Notify}
 	})
 	return ggui.View(cur, func(s state) ggui.Widget {
 		if !s.id.Valid() {
@@ -156,7 +161,7 @@ func muteButton(m *Model) ggui.Widget {
 		if s.muted {
 			icon = "bell-off"
 		}
-		entries := muteEntries("Channel", s.muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })
+		entries := m.muteEntries("Channel", s.muted, s.until, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })
 		entries = append(entries, ui.MenuSeparator())
 		entries = append(entries, notifyEntries(m, s.guild, s.id, s.notify)...)
 		menu := ui.MenuWith(glyph(icon, 20), entries...).Name("Notification Settings")
@@ -286,7 +291,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 				entries = append(entries, ui.MenuSeparator())
 			}
 			entries = append(entries,
-				muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
+				m.muteEntries("Server", g.Muted, g.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
 			now := g.Notify
 			if now == backend.NotifyDefault {
 				now = backend.NotifyAll

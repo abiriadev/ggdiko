@@ -138,6 +138,9 @@ type ChannelEdit struct {
 	Slow time.Duration
 	// Adult keeps the channel for those of age.
 	Adult bool
+	// HideAfter, for a thread alone, is how long it stays in the list with
+	// nothing said in it.
+	HideAfter time.Duration
 	// Private, for a new channel, hides it from all but the roles in For.
 	Private bool
 	For     []ID

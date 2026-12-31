@@ -548,7 +548,7 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 		ui.MenuItem("Collapse All Categories", func(u ggui.UI) { m.FoldAll(u) }),
 		ui.MenuSeparator(),
 	}
-	entries = append(entries, muteEntries("Category", c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, c.GuildID, c.ID, mute) })...)
+	entries = append(entries, m.muteEntries("Category", c.Muted, c.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, c.GuildID, c.ID, mute) })...)
 	entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
 		entries = append(entries, ui.MenuSeparator(),
@@ -745,8 +745,9 @@ func (m *Model) toldOf(c backend.Channel) backend.Notify {
 	}
 	if c.ParentID.Valid() {
 		for _, in := range m.session.Channels(c.GuildID) {
-			if in.ID == c.ParentID && in.Notify != backend.NotifyDefault {
-				return in.Notify
+			// A thread goes by its channel, and that by its category.
+			if in.ID == c.ParentID {
+				return m.toldOf(in)
 			}
 		}
 	}
@@ -763,7 +764,7 @@ func (m *Model) titleEntries(c backend.Channel) []ui.MenuEntry {
 	if !c.ID.Valid() || !guild.Valid() || guild == backend.Home || c.Kind == backend.KindThread {
 		return m.channelEntries(c)
 	}
-	entries := muteEntries("Channel", c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })
+	entries := m.muteEntries("Channel", c.Muted, c.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })
 	entries = append(entries, ui.MenuSeparator(),
 		told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
@@ -819,18 +820,17 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 			entries = append(entries, ui.MenuSeparator())
 		}
 	}
-	if c.Kind != backend.KindThread {
-		what := "Channel"
-		if direct {
-			what = "Conversation"
-		}
-		entries = append(entries, muteEntries(what, c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })...)
-		if !direct && !c.Kind.Speaks() {
-			entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
-		}
-	}
 	if c.Kind == backend.KindThread {
-		return m.withID(append(entries, m.threadEntries(c)...), "Copy Thread ID", c.ID)
+		return m.withID(menuGroups([]ui.MenuEntry{entries[0]}, m.threadActs(c, true), m.threadHears(c),
+			m.threadDelete(c), m.threadJoin(c, false)), "Copy Thread ID", c.ID)
+	}
+	what := "Channel"
+	if direct {
+		what = "Conversation"
+	}
+	entries = append(entries, m.muteEntries(what, c.Muted, c.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })...)
+	if !direct && !c.Kind.Speaks() {
+		entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
 	}
 	if c.CanManage && !direct {
 		entries = append(entries, ui.MenuSeparator(), m.moveEntry(c), ui.MenuSeparator(),

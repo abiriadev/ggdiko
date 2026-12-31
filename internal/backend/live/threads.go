@@ -61,6 +61,9 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 	out.Locked = c.ThreadMetadata != nil && c.ThreadMetadata.Locked
 	me, err := s.state.Cabinet.Me()
 	out.CanClose = out.CanManage || !out.Locked && err == nil && c.OwnerID == me.ID
+	set := s.threadSettingOf(c.ID)
+	out.Muted, out.MutedUntil = set.muted()
+	out.Notify = set.notify()
 	out.Unread, out.Mentions = s.unreadIn(c)
 	return out
 }

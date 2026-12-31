@@ -156,7 +156,16 @@ func (s *Session) ChannelSettings(channel backend.ID) backend.ChannelEdit {
 	return backend.ChannelEdit{
 		Name: c.Name, Kind: kindOf(c.Type), Parent: idOf(c.ParentID), Topic: c.Topic,
 		Slow: time.Duration(c.UserRateLimit) * time.Second, Adult: c.NSFW,
+		HideAfter: hideAfter(*c),
 	}
+}
+
+// hideAfter is how long a thread stays in the list without a message.
+func hideAfter(c discord.Channel) time.Duration {
+	if c.ThreadMetadata == nil {
+		return 0
+	}
+	return c.ThreadMetadata.AutoArchiveDuration.Duration()
 }
 
 // channelFields is an edit as Discord takes it.
@@ -166,6 +175,9 @@ func channelFields(e backend.ChannelEdit) map[string]any {
 	}
 	if e.Parent.Valid() {
 		out["parent_id"] = e.Parent.String()
+	}
+	if e.HideAfter > 0 {
+		out["auto_archive_duration"] = int(e.HideAfter / time.Minute)
 	}
 	return out
 }

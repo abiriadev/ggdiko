@@ -3,9 +3,13 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -90,5 +94,74 @@ func TestStartThread(t *testing.T) {
 	}
 	if got := names(s); !slices.Contains(got, "from a message") || !slices.Contains(got, "post") {
 		t.Errorf("channels = %q", got)
+	}
+}
+
+func TestThreadSettings(t *testing.T) {
+	m, s := connectMock(t)
+	var asked []string
+	note := func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		asked = append(asked, strings.TrimSpace(r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/v9")+" "+string(body)))
+		w.WriteHeader(http.StatusNoContent)
+	}
+	m.handle("PATCH /api/v9/channels/{id}/thread-members/@me/settings", note)
+	m.handle("PUT /api/v9/channels/{id}/thread-members/@me", note)
+	m.handle("PATCH /api/v9/channels/{id}", note)
+	heard[backend.GuildsChanged](t, s, func() { m.dispatch("THREAD_CREATE", threadJSON("6002", "notes")) })
+	s.ShowThread(6002)
+	of := func() backend.Channel {
+		for _, c := range s.Channels(1000) {
+			if c.ID == 6002 {
+				return c
+			}
+		}
+		t.Fatal("no thread")
+		return backend.Channel{}
+	}
+	ctx := context.Background()
+
+	// One who is not in it joins to be told of it.
+	if err := s.SetNotify(ctx, 1000, 6002, backend.NotifyMentions); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 2 || !strings.HasPrefix(asked[0], "PUT /channels/6002/thread-members/@me") ||
+		asked[1] != `PATCH /channels/6002/thread-members/@me/settings {"flags":4}` {
+		t.Errorf("asked %q", asked)
+	}
+
+	// What was chosen here or in another client comes by an event, which
+	// says too that the account is in the thread.
+	member := func(more map[string]any) {
+		ev := map[string]any{"id": "6002", "user_id": meID, "guild_id": guildID, "join_timestamp": "2026-12-27T12:00:00Z", "flags": 4}
+		maps.Copy(ev, more)
+		heard[backend.GuildsChanged](t, s, func() { m.dispatch("THREAD_MEMBER_UPDATE", ev) })
+	}
+	member(map[string]any{"muted": true, "mute_config": map[string]any{"selected_time_window": 3600, "end_time": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}})
+	if c := of(); !c.Joined || !c.Muted || c.MutedUntil.IsZero() || c.Notify != backend.NotifyMentions {
+		t.Errorf("thread = %+v", c)
+	}
+	member(map[string]any{"muted": true, "mute_config": map[string]any{"selected_time_window": 3600, "end_time": "2026-12-01T12:00:00Z"}})
+	if c := of(); c.Muted {
+		t.Error("muted past its time")
+	}
+
+	// Once in it there is no more joining, and a thread is not muted by the
+	// settings of its server.
+	asked = nil
+	if err := s.SetMuted(ctx, 1000, 6002, backend.Mute{}); err != nil {
+		t.Fatal(err)
+	}
+	next := s.(*Session).ChannelSettings(6002)
+	if next.HideAfter != 3*24*time.Hour {
+		t.Errorf("hides after %v", next.HideAfter)
+	}
+	next.HideAfter = time.Hour
+	if err := s.(*Session).EditChannel(ctx, 6002, next); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`PATCH /channels/6002/thread-members/@me/settings {"muted":false}`, `PATCH /channels/6002 {"auto_archive_duration":60}`}
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked %q", asked)
 	}
 }
