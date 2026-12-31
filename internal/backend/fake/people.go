@@ -83,6 +83,17 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	return backend.Profile{User: who}, nil
 }
 
+func (s *Session) Glimpse(guild, user backend.ID) backend.Profile {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.profiles[user]
+	if !ok || guild == backend.Home {
+		return backend.Profile{}
+	}
+	// What a member list and its roles tell, and no more.
+	return backend.Profile{User: p.User, Nick: p.Nick, Joined: p.Joined, Roles: p.Roles, Status: p.Status, Activity: p.Activity}
+}
+
 func (s *Session) SetNote(ctx context.Context, user backend.ID, note string) error {
 	p, err := s.Profile(ctx, 0, user)
 	if err != nil {

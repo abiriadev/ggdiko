@@ -3,7 +3,11 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"image"
+	"image/color"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -184,5 +188,59 @@ func TestProfileIsKept(t *testing.T) {
 	}
 	if _, ok := h.p.FindText("The rest of the profile could not be loaded."); ok {
 		t.Error("a kept profile says it could not be loaded")
+	}
+}
+
+// A card opens at once with what the session knows already, the roles
+// among it, and is filled in when Discord's answer is here.
+func TestPopoutShowsWhatIsKnown(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoDev)
+	h.s.Delay = 400 * time.Millisecond
+	h.p.Tap("Profile of Marlow")
+	h.named("Message @Marlow")
+	h.p.Frame()
+	if _, ok := h.p.FindText("maintainers"); !ok {
+		t.Error("the roles are not shown before the profile is here")
+	}
+	if _, ok := h.p.FindText("1 Mutual Server"); ok {
+		t.Fatal("the profile was here already: the test proves nothing")
+	}
+	h.see("1 Mutual Server")
+}
+
+// The roles of a card go on two rows, with a count that shows the rest.
+func TestPopoutRoles(t *testing.T) {
+	var roles []backend.Role
+	for i := range 12 {
+		roles = append(roles, backend.Role{ID: backend.ID(i + 1), Name: fmt.Sprintf("a role of some length %d", i)})
+	}
+	if got := hidden(roles, 268, 4, 36); got != 10 {
+		t.Errorf("%d roles are left out of two rows, want 10", got)
+	}
+	if got := hidden(roles[:2], 268, 4, 36); got != 0 {
+		t.Errorf("%d of two roles are left out", got)
+	}
+}
+
+// A banner without a picture or a color is of the color the account's
+// picture is mostly of.
+func TestMostly(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 40, 40))
+	for y := range 40 {
+		for x := range 40 {
+			c := color.RGBA{200, 30, 30, 255}
+			if y < 12 {
+				c = color.RGBA{20, 20, 220, 255}
+			}
+			img.Set(x, y, c)
+		}
+	}
+	if got := mostly(img); got != (color.RGBA{200, 30, 30, 255}) {
+		t.Errorf("mostly = %v, want the red", got)
+	}
+	// What is seen through counts as black.
+	if got := mostly(image.NewRGBA(image.Rect(0, 0, 8, 8))); got != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("mostly of nothing = %v, want black", got)
 	}
 }

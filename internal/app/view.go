@@ -412,29 +412,48 @@ func membersPane(m *Model) ggui.Widget {
 
 // memberList lists who can see the shown channel.
 func memberList(m *Model) ggui.Widget {
-	list := ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-		if len(l.Rows) == 0 {
-			return widget.Padding(ui.Caption("No members to show yet."), 16)
-		}
-		rows := make([]ggui.Widget, len(l.Rows))
-		for i, row := range l.Rows {
-			if row.Section != "" {
-				rows[i] = widget.Padding(
-					widget.Text(row.Section+" \u2014 "+strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
-						Color(theme.MutedFg).NoWrap().Ellipsis(), 20, 4, 4, 8)
-				continue
+	// Each row lives as long as its member is listed: what the list hears
+	// of others, and of this one, leaves an open card of it open.
+	rows := widget.EachKeyed(ggui.Map(m.Members, func(l backend.MemberList) []backend.MemberRow { return l.Rows }),
+		func(r backend.MemberRow) string {
+			if r.Section != "" {
+				return "section/" + r.Section
 			}
-			rows[i] = memberRow(m, row.Member)
-		}
-		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(1).Stretch(), 0, 8, 12, 8))
-	})
+			return r.Member.User.ID.String()
+		},
+		func(_ ggui.Build, key string, item ggui.Source[backend.MemberRow]) ggui.Widget {
+			if strings.HasPrefix(key, "section/") {
+				return ggui.View(item, func(row backend.MemberRow) ggui.Widget {
+					return widget.Padding(
+						widget.Text(row.Section+" \u2014 "+strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
+							Color(theme.MutedFg).NoWrap().Ellipsis(), 20, 4, 4, 8)
+				})
+			}
+			open := ggui.State(false)
+			now := func() (row backend.MemberRow) {
+				ggui.RunAction(func(u ggui.UI) { row = u.Peek(item) })
+				return row
+			}
+			face := ggui.View(item, func(row backend.MemberRow) ggui.Widget {
+				return memberRow(m, row.Member, ggui.SetTo(open, true))
+			})
+			card := ggui.If(open, func() ggui.Widget { return profilePopout(m, now().Member.User, ggui.SetTo(open, false)) })
+			popup := widget.Popup(face, card).BindOpen(open).Side(widget.PopupLeft).Gap(8)
+			return ui.ContextMenuFunc(popup, func() []ui.MenuEntry {
+				return m.userEntries(now().Member.User)
+			})
+		}).Gap(1).Else(func() ggui.Widget { return widget.Padding(ui.Caption("No members to show yet."), 16) })
+	list := widget.Scroll(widget.Padding(rows, 0, 8, 12, 8))
 	return widget.Row(
 		ui.Divider().Vertical(),
 		widget.Box(list).Width(m.shape.membersWidth()),
 	).Stretch()
 }
 
-func memberRow(m *Model, mem backend.Member) ggui.Widget {
+// memberRow is a member in the list of them: its picture with whether it
+// is around, its name in its role's color, and what it is doing. open
+// shows its card.
+func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 	var name ggui.Widget
 	switch who := mem.User; {
 	case mem.Status == backend.StatusOffline:
@@ -454,13 +473,11 @@ func memberRow(m *Model, mem backend.Member) ggui.Widget {
 	if mem.Activity != "" {
 		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
 	}
-	return profilePopup(m, mem.User, widget.PopupLeft, func(open ggui.Action) ggui.Widget {
-		return nameplated(ui.ButtonWith(widget.Row(
-			withStatus(face(mem.User, 32), mem.Status, theme.Bg),
-			widget.Expanded(widget.Column(text...).Stretch()),
-		).Gap(12).Align(widget.AlignCenter), open).
-			Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
-	})
+	return nameplated(ui.ButtonWith(widget.Row(
+		withStatus(face(mem.User, 32), mem.Status, theme.Bg),
+		widget.Expanded(widget.Column(text...).Stretch()),
+	).Gap(12).Align(widget.AlignCenter), open).
+		Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
 }
 
 // withStatus puts a status dot on the corner of an account's picture,

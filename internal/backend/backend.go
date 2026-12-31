@@ -923,6 +923,11 @@ type Session interface {
 	// Profile asks for an account's profile, as the guild knows it, or
 	// with Home as anyone does.
 	Profile(ctx context.Context, guild, user ID) (Profile, error)
+	// Glimpse is what the session already knows of an account as the
+	// guild has it, without asking: its roles, when it joined, whether it
+	// is around. A profile is shown with it until Discord's answer is
+	// here. Its User is the zero one where the session knows none.
+	Glimpse(guild, user ID) Profile
 	// SetNote replaces the account's private note about another.
 	SetNote(ctx context.Context, user ID, note string) error
 	// Befriend asks the account with a username to be a friend.

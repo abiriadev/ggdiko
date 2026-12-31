@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
+	"image"
 	"image/color"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ironpark/ggui"
@@ -417,6 +419,13 @@ func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.Use
 			if !force && m.Now().Sub(kept.at) < profileFresh {
 				return
 			}
+		} else if g := s.Glimpse(guild, who.ID); g.User.ID.Valid() || len(g.Roles) > 0 || g.Activity != "" {
+			// What is known already is shown while Discord is asked: who it
+			// is here, its roles, what it is doing.
+			if !g.User.ID.Valid() {
+				g.User = who
+			}
+			u.Set(state, profileState{loading: true, profile: g})
 		}
 		u.Async(who.ID, func(ctx context.Context, id backend.ID) (backend.Profile, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -789,17 +798,90 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 }
 
 // profileBanner is what is across the top of a profile: its banner, else
-// its color, else the color of the stock avatar Discord gives it.
+// its color, else as Discord has it the color its picture is mostly of.
 func profileBanner(p backend.Profile, height float64) ggui.Widget {
-	fill := bannerColor(p.User.ID)
-	if p.Accent != 0 {
-		fill = rgb(p.Accent & 0xffffff)
+	if p.Banner != "" || p.Accent != 0 {
+		fill := bannerColor(p.User.ID)
+		if p.Accent != 0 {
+			fill = rgb(p.Accent & 0xffffff)
+		}
+		ground := widget.EmptyBox().Height(height).Fill(fill)
+		if p.Banner == "" {
+			return ground
+		}
+		return widget.Stack(ground).Over(widget.AsyncImage(p.Banner).Loader(loadImage).Fit(ggui.FitCover).Alt("Banner of " + p.User.Name))
 	}
-	ground := widget.EmptyBox().Height(height).Fill(fill)
-	if p.Banner == "" {
-		return ground
+	url := p.User.AvatarURL
+	if c, ok := pictureTints.Load(url); ok {
+		return widget.EmptyBox().Height(height).Fill(c.(color.RGBA))
 	}
-	return widget.Stack(ground).Over(widget.AsyncImage(p.Banner).Loader(loadImage).Fit(ggui.FitCover).Alt("Banner of " + p.User.Name))
+	// Until the picture is read the banner is of the card's own ground.
+	tint := ggui.State(color.RGBA{})
+	ggui.RunAction(func(u ggui.UI) {
+		u.Async(url, func(ctx context.Context, url string) (color.RGBA, error) {
+			img, err := loadImage(ctx, url)
+			if err != nil {
+				return color.RGBA{}, err
+			}
+			return mostly(img), nil
+		}, func(u ggui.UI, c color.RGBA, err error) {
+			if err != nil {
+				c = bannerColor(p.User.ID).(color.RGBA)
+			}
+			pictureTints.Store(url, c)
+			u.Set(tint, c)
+		})
+	})
+	return ggui.View(tint, func(c color.RGBA) ggui.Widget {
+		if c.A == 0 {
+			return widget.EmptyBox().Height(height).Fill(theme.Secondary)
+		}
+		return widget.EmptyBox().Height(height).Fill(c)
+	})
+}
+
+// pictureTints are the colors pictures are mostly of, by their addresses.
+var pictureTints sync.Map
+
+// mostly is the color a picture is mostly of: the middle of the largest
+// group of its pixels that are near each other in color.
+func mostly(img image.Image) color.RGBA {
+	type group struct{ n, r, g, b int }
+	groups := map[[3]uint8]*group{}
+	bounds := img.Bounds()
+	step := max(1, max(bounds.Dx(), bounds.Dy())/48)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y += step {
+		for x := bounds.Min.X; x < bounds.Max.X; x += step {
+			r, g, b, a := img.At(x, y).RGBA()
+			// What is seen through counts as black, as it does for Discord,
+			// which reads the picture off a canvas; the rest without the
+			// alpha it was multiplied by.
+			if a < 0x8000 {
+				r, g, b = 0, 0, 0
+			} else {
+				r, g, b = r*0xffff/a>>8, g*0xffff/a>>8, b*0xffff/a>>8
+			}
+			key := [3]uint8{uint8(r >> 5), uint8(g >> 5), uint8(b >> 5)}
+			at := groups[key]
+			if at == nil {
+				at = &group{}
+				groups[key] = at
+			}
+			at.n, at.r, at.g, at.b = at.n+1, at.r+int(r), at.g+int(g), at.b+int(b)
+		}
+	}
+	var best *group
+	var first [3]uint8
+	for key, at := range groups {
+		// Of two as large, always the same one.
+		if best == nil || at.n > best.n || at.n == best.n && slices.Compare(key[:], first[:]) < 0 {
+			best, first = at, key
+		}
+	}
+	if best == nil {
+		return color.RGBA{0x75, 0x7e, 0x8a, 0xff}
+	}
+	return color.RGBA{uint8(best.r / best.n), uint8(best.g / best.n), uint8(best.b / best.n), 0xff}
 }
 
 // profileFace is a profile's picture, ringed in the card's ground, with
@@ -823,33 +905,10 @@ func profileFace(m *Model, st profileState, size, ring, dot float64) ggui.Widget
 			return pic
 		}
 		mark := widget.Box(widget.EmptyBox().Size(dot, dot).Radius(dot / 2).Fill(statusColor(status))).
-			Pad(ring * 2 / 3).Radius(dot).Fill(theme.Card)
+			Pad(ring).Radius(dot/2 + ring).Fill(theme.Card)
 		return widget.Stack(pic).Over(widget.Align(widget.Padding(mark, 0, ring*2/3, ring*2/3, 0)).Right().Bottom())
 	})
 }
-
-// profileDoing is what a profile's account is doing, as one line.
-func profileDoing(m *Model, st profileState) ggui.Widget {
-	return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-		doing := st.profile.Activity
-		if mem, ok := memberNow(l, st.profile.User.ID); ok && doing == "" {
-			doing = mem.Activity
-		}
-		if doing == "" {
-			return ggui.Empty()
-		}
-		return widget.Padding(widget.Text(doing).Size(14).Color(theme.MutedFg), 6, 0, 0, 0)
-	})
-}
-
-// The sizes of the small card of an account that opens beside its name,
-// as Discord's is measured.
-const (
-	popoutWidth  = 300
-	popoutBanner = 105
-	popoutFace   = 80
-	popoutRing   = 6
-)
 
 // profilePopup makes anchor open the small card of an account beside it.
 // anchor is given what opens the card.
@@ -908,74 +967,6 @@ func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 		ui.MenuItem("Copy User ID", func(ggui.UI) { ggui.CurrentClipboard().Write(who.ID.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
 }
 
-// profilePopout is the small card of an account: who it is, its roles,
-// and a field to write to it. Its picture and its name open the whole
-// profile.
-func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
-	state := ggui.State(profileState{loading: true, profile: backend.Profile{User: who}}).
-		WithEqual(func(a, b profileState) bool { return false })
-	note, draft := ggui.State(""), ggui.State("")
-	if s := m.session; s != nil {
-		m.port.Post(func(u ggui.UI) { m.loadProfile(s, u.Peek(m.Guild), who, state, note, false) })
-	}
-	whole := func(u ggui.UI) {
-		shut(u)
-		m.port.Post(func(u ggui.UI) { m.ShowProfile(u, who) })
-	}
-	opens := func(w ggui.Widget) ggui.Widget {
-		return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(whole)
-	}
-	return ggui.View(state, func(st profileState) ggui.Widget {
-		p := st.profile
-		head := widget.Stack(widget.Column(
-			profileBanner(p, popoutBanner),
-			widget.EmptyBox().Height(36),
-		).Stretch()).Over(widget.Align(widget.Padding(
-			opens(profileFace(m, st, popoutFace, popoutRing, 14)), 61-popoutRing, 0, 0, 16-popoutRing,
-		)).Left().Top())
-		handle := p.User.Username
-		if p.Pronouns != "" {
-			handle += "  \u2022  " + p.Pronouns
-		}
-		parts := []ggui.Widget{widget.Column(
-			widget.Row(
-				widget.Flexible(opens(widget.Text(p.User.Name).Size(20).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())),
-				authorTag(m, p.User),
-				profileBadges(p, 18),
-			).Gap(8).Align(widget.AlignCenter),
-			widget.Text(handle).Size(14).NoWrap().Ellipsis(),
-			profileDoing(m, st),
-		).Stretch()}
-		if st.loading {
-			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
-		}
-		if len(p.Roles) > 0 {
-			chips := make([]ggui.Widget, len(p.Roles))
-			for i, r := range p.Roles {
-				chips[i] = roleChip(r)
-			}
-			parts = append(parts, widget.Wrap(chips...).Gap(4))
-		}
-		if p.User.ID != m.self && !p.User.Bot {
-			parts = append(parts, ui.TextField(draft).Name("Message @"+p.User.Name).Placeholder("Message @"+p.User.Name).
-				OnSubmit(func(text string) {
-					if text = strings.TrimSpace(text); text == "" {
-						return
-					}
-					m.port.Post(func(u ggui.UI) {
-						shut(u)
-						m.sendTo(p.User.ID, text)
-					})
-				}))
-		}
-		look := m.profileLook(p)
-		return look.over(widget.Box(widget.Column(
-			head,
-			widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 4, 16, 12, 16),
-		).Stretch()).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Gradient(look.down(look.card)).Border(1, theme.Border))
-	})
-}
-
 // sendTo writes to an account in its direct messages, and shows them.
 func (m *Model) sendTo(who backend.ID, text string) {
 	var channel backend.ID
@@ -1003,14 +994,7 @@ func roleDot(c uint32) ggui.Widget {
 	return widget.EmptyBox().Size(10, 10).Radius(5).Fill(dot)
 }
 
-func roleChip(r backend.Role) ggui.Widget {
-	// The icon comes after the name, as Discord has it.
-	parts := []ggui.Widget{roleMark(r), widget.Text(r.Name).Size(12).Weight(ggui.WeightMedium).NoWrap()}
-	if r.Icon != "" {
-		parts = append(parts, roleIcon(backend.User{RoleIcon: r.Icon}))
-	}
-	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Pad(3, 6).Radius(4).Fill(theme.Muted).Border(1, theme.Border)
-}
+func roleChip(r backend.Role) ggui.Widget { return rolePill(r, 0) }
 
 // roleMark is a role's dot: of its color, or for a gradient role of its
 // colors from one side to the other.

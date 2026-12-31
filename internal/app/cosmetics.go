@@ -132,7 +132,10 @@ type profileLook struct {
 	// ground are the colors down the window of the profile, and card
 	// those down its card.
 	ground, card [2]color.RGBA
-	look         *theme.Theme
+	// frame are the two colors themselves, as the thin frame around the
+	// small card has them.
+	frame [2]color.RGBA
+	look  *theme.Theme
 }
 
 // mixed is a on its way to b: by 0 it is a, by 1 it is b.
@@ -191,14 +194,17 @@ func (m *Model) profileLook(p backend.Profile) profileLook {
 	scale := 1.0
 	ggui.RunAction(func(u ggui.UI) { scale = u.Peek(m.TextScale) })
 	white, black := rgb(0xffffff), rgb(0)
-	bright := (0.2126*float64(top.R)+0.7152*float64(top.G)+0.0722*float64(top.B))/255 > 0.6
-	l := profileLook{themed: true}
+	// Discord writes in dark on a first color of more than half its
+	// brightness, and veils the colors with white by six parts in ten, or
+	// with black on a darker one.
+	bright := (0.2126*float64(top.R)+0.7152*float64(top.G)+0.0722*float64(top.B))/255 > 0.5
+	l := profileLook{themed: true, frame: [2]color.RGBA{top, bottom}}
 	var field, border, button color.RGBA
 	choice := ThemeDark
 	if bright {
 		choice = ThemeLight
 		l.ground = [2]color.RGBA{top, bottom}
-		l.card = [2]color.RGBA{mixed(top, white, 0.45), mixed(bottom, white, 0.3)}
+		l.card = [2]color.RGBA{mixed(top, white, 0.6), mixed(bottom, white, 0.6)}
 		mid := mixed(l.card[0], l.card[1], 0.5)
 		field, border, button = mixed(mid, white, 0.55), mixed(mid, black, 0.1), vivid(bottom, 0.36)
 	} else {

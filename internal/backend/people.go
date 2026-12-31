@@ -96,6 +96,11 @@ type Profile struct {
 	Theme [2]uint32
 	// Badges are the badges Discord shows on the profile.
 	Badges []Badge
+	// Private is whether the account keeps its profile to its friends,
+	// so that some of it is left out here.
+	Private bool
+	// Discrim is the four digits after a bot's name, or "".
+	Discrim string
 }
 
 // MutualGuild is a server two accounts are both in.

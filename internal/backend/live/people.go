@@ -166,6 +166,33 @@ type profileAnswer struct {
 	} `json:"mutual_guilds"`
 	MutualFriends int            `json:"mutual_friends_count"`
 	Friends       []discord.User `json:"mutual_friends"`
+	Private       bool           `json:"private"`
+}
+
+func (s *Session) Glimpse(guild, user backend.ID) backend.Profile {
+	var out backend.Profile
+	id := discord.UserID(user)
+	out.Status, out.Activity = s.presence(id)
+	if user == s.me.ID {
+		out.Status = s.Self().Status
+	}
+	if !guild.Valid() {
+		return out
+	}
+	g := discord.GuildID(guild)
+	if p, err := s.state.PresenceStore.Presence(g, id); err == nil && p != nil && user != s.me.ID {
+		out.Status, out.Activity = statusOf(p.Status), activityLine(p.Activities)
+	}
+	// From what is kept alone: asking would be the wait this spares.
+	mem, err := s.state.Cabinet.Member(g, id)
+	if err != nil || mem == nil {
+		return out
+	}
+	out.User, out.Nick = s.user(mem.User, g), mem.Nick
+	out.Joined = mem.Joined.Time()
+	out.Roles = s.heldRoles(g, mem.RoleIDs)
+	out.Below = s.aboveMember(g, id, mem.RoleIDs)
+	return out
 }
 
 func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.Profile, error) {
@@ -179,6 +206,17 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	if guild.Valid() {
 		query.Set("guild_id", guild.String())
 	}
+	// The note is asked for beside the profile, as Discord's client does:
+	// one after the other they took twice the time.
+	noted := make(chan string, 1)
+	go func() {
+		var note string
+		if user != s.me.ID {
+			// Discord answers "not found" when there is no note.
+			note, _ = client.Note(discord.UserID(user))
+		}
+		noted <- note
+	}()
 	var ans profileAnswer
 	if err := client.RequestJSON(&ans, "GET", api.EndpointUsers+user.String()+"/profile?"+query.Encode()); err != nil {
 		return backend.Profile{}, err
@@ -242,9 +280,13 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	slices.SortFunc(out.Mutual, func(a, b backend.MutualGuild) int {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
-	// Discord answers "not found" when there is no note.
-	if user != s.me.ID {
-		out.Note, _ = client.Note(discord.UserID(user))
+	out.Private = ans.Private
+	if d := ans.User.Discriminator; ans.User.Bot && d != "" && d != "0" {
+		out.Discrim = d
+	}
+	select {
+	case out.Note = <-noted:
+	case <-ctx.Done():
 	}
 	return out, nil
 }
