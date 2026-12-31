@@ -1741,3 +1741,22 @@ func TestServerLooks(t *testing.T) {
 	h.p.Tap("Open thread Release checklist")
 	h.wait("the thread", func() bool { return h.p.Read(h.m.Channel) == fake.DemoThread })
 }
+
+// TestTopic is the topic in the header: a line of it, drawn with its
+// marks, that opens the whole in a dialog.
+func TestTopic(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoDev)
+	h.see("Discoverable")
+	h.named("Open Channel Topic")
+	h.shot("topic-line", desktop)
+	h.p.Tap("Open Channel Topic")
+	h.named("Channel Topic")
+	h.shot("topic-dialog", desktop)
+	h.p.Key("escape")
+	h.wait("the dialog to close", func() bool { _, ok := h.p.Find("Channel Topic"); return !ok })
+
+	// A channel without a topic has no line to press.
+	h.open(fake.DemoRandom)
+	h.wait("no topic", func() bool { _, ok := h.p.Find("Open Channel Topic"); return !ok })
+}

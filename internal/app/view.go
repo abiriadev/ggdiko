@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
 // Sizes of the window's fixed parts, in logical pixels.
@@ -234,6 +236,33 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 	return lucide.Hash.Icon()
 }
 
+// topicLine is a channel's topic on one line, with what it marks drawn as
+// in a message.
+func topicLine(m *Model, topic string) ggui.Widget {
+	b := &bodyBuilder{m: m}
+	spans := b.spans(nil, markup.ParseInline(strings.Join(strings.Fields(topic), " ")), inlineStyle{}, true)
+	return widget.RichText(spans...).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
+}
+
+// topicDialog shows the whole topic of a channel, as Discord does when
+// its line in the header is pressed.
+func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
+	under := widget.Row(
+		channelMark(c.Kind, 18),
+		widget.Flexible(widget.Text(c.Name).Size(16).Color(theme.MutedFg).NoWrap().Ellipsis()),
+	).Gap(4).Align(widget.AlignCenter)
+	body := widget.Styled(messageBody(m, backend.Message{Content: c.Topic})).Size(16).LineHeight(1.375)
+	// Discord's heading: the words at 20, the channel right under them.
+	head := widget.Column(
+		widget.Text("Channel Topic").Size(20).Weight(ggui.WeightSemibold).Color(theme.Fg),
+		under,
+	).Gap(8)
+	u.Present(ui.Dialog("", widget.Column(
+		head,
+		widget.Box(widget.Scroll(body)).MaxHeight(480),
+	).Gap(16).Stretch()).Name("Channel Topic").Width(480))
+}
+
 // chatPane is the shown channel: its header, its messages and the
 // composer.
 func chatPane(m *Model) ggui.Widget {
@@ -265,15 +294,25 @@ func channelPage(m *Model) ggui.Widget {
 		}
 		return m.channelName(c.ParentID)
 	})
-	topic := ggui.Map(m.Current, func(c backend.Channel) string {
+	// topical is what the header says of a channel after its name.
+	type topical struct {
+		channel backend.Channel
+		// found is whether what is said in it may be shown on the web.
+		found bool
+	}
+	topic := ggui.Derived(func(r ggui.Read) topical {
+		c := r.Get(m.Current)
+		var t topical
+		if c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement {
+			guild := r.Get(m.Guild)
+			t.found = slices.ContainsFunc(r.Get(m.Guilds), func(g backend.Guild) bool { return g.ID == guild && g.Discoverable })
+		}
 		// A thread has no topic, and a forum's is its guidelines, which
 		// are not for one line.
-		if c.Kind == backend.KindThread || c.Kind == backend.KindForum {
-			return ""
+		if c.Kind != backend.KindThread && c.Kind != backend.KindForum && strings.TrimSpace(c.Topic) != "" {
+			t.channel = backend.Channel{ID: c.ID, Name: c.Name, Topic: c.Topic, Kind: c.Kind}
 		}
-		// The header has room for a line: the topic's first, without its
-		// markup.
-		return previewText(m, c.Topic)
+		return t
 	})
 	forum := ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
 		if c.Kind != backend.KindForum {
@@ -321,11 +360,26 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return ui.Button("Follow", func(u ggui.UI) { m.followDialog(u, c) }).Outline().Size(ui.ButtonSmall).Name("Follow #" + c.Name)
 		}),
-		// A dot sets the topic off from the name.
-		ggui.If(ggui.NotEqual(topic, ""), func() ggui.Widget {
-			return widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Border)
-		}),
-		widget.Expanded(widget.TextOf(topic).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis()),
+		widget.Expanded(ggui.View(topic, func(t topical) ggui.Widget {
+			var parts []ggui.Widget
+			if t.found {
+				// As Discord has it: a dot, and the word for a channel of a
+				// server that can be found.
+				parts = append(parts,
+					widget.Padding(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Border), 0, 4, 0, 0),
+					ui.Tooltip(widget.Text("Discoverable").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap(),
+						"Messages in this channel may be shown on web pages."))
+			}
+			if t.channel.ID.Valid() {
+				// A line sets the topic off: one line of it, which opens
+				// the whole.
+				parts = append(parts,
+					widget.EmptyBox().Size(1, 16).Fill(theme.Border),
+					widget.Flexible(ui.ButtonWith(topicLine(m, t.channel.Topic), func(u ggui.UI) { m.topicDialog(u, t.channel) }).
+						Ghost().Pad(0).Radius(4).Name("Open Channel Topic")))
+			}
+			return widget.Row(parts...).Gap(8).Align(widget.AlignCenter)
+		})),
 		connBadge(m),
 		callButton(m),
 		threadsButton(m),
