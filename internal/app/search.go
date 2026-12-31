@@ -668,7 +668,7 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 	if msg.Content != "" && !justItsPicture(msg) {
 		parts = append(parts, messageBody(m, msg, marks...))
 	}
-	parts = append(parts, messageExtras(m, msg)...)
+	parts = append(append(parts, messageExtras(m, msg)...), messageFoot(m, msg)...)
 	row := widget.Row(
 		face(msg.Author, 40),
 		widget.Expanded(widget.Column(parts...).Gap(4).Stretch()),

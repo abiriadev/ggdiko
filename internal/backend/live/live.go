@@ -1168,6 +1168,9 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	switch th := msg.Thread; {
 	case th != nil:
 		out.Thread = backend.ThreadRef{ID: backend.ID(th.ID), Name: th.Name, Messages: th.MessageCount}
+		if th.LastMessageID.IsValid() {
+			out.Thread.Last = th.LastMessageID.Time()
+		}
 	case msg.Type == discord.ThreadCreatedMessage && msg.Reference != nil:
 		out.Thread = backend.ThreadRef{ID: backend.ID(msg.Reference.ChannelID), Name: msg.Content}
 	}

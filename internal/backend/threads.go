@@ -45,6 +45,7 @@ type ThreadRef struct {
 	ID       ID // zero for none
 	Name     string
 	Messages int
+	Last     time.Time // when something was last said in it, if known
 }
 
 // NewThread is a thread to start.

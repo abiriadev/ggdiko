@@ -369,10 +369,10 @@ var (
 	pollWinner = thin(0x3ca05f, 0x33)
 	// tagFill is the ground of a server's tag.
 	tagFill = thin(0x97979f, 0x3d)
-	// dayLine is the line where a day begins, freshColor that where what
+	// dayLine is the line where a day begins, freshLine that where what
 	// is new does.
-	dayLine    = thin(0x9696a0, 0x33)
-	freshColor = rgb(0xda3e44)
+	dayLine   = thin(0x9696a0, 0x33)
+	freshLine = rgb(0xd22d39)
 	// dayInk is the date on that line.
 	dayInk = theme.Var("day-ink")
 	// noticeColor is what a notice says; joinedColor and leftColor mark

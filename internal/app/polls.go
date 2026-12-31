@@ -161,8 +161,8 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 }
 
 // answerButton is an answer of a poll to pick.
-var answerButton = ui.NewVariant("answer", func(*theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Fill: answerFill, Hover: hoveredFill, Label: theme.Fg, Border: barLine}
+var answerButton = ui.NewVariant("answer", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: answerFill, Hover: hoveredFill.In(t), Label: theme.Fg, Border: barLine.In(t)}
 })
 
 // edgeOr is c, or other where c is not to be seen.

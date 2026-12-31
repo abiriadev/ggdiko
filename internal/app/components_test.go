@@ -20,7 +20,8 @@ func TestBotButtons(t *testing.T) {
 	h := ready(t, desktop)
 	h.open(fake.DemoBots)
 	h.named("Join")
-	h.see("used /event")
+	h.see("used")
+	h.see("event")
 	h.shot("bot", desktop)
 	if _, ok := h.p.Find("Full"); ok {
 		t.Error("a disabled button can be pressed")

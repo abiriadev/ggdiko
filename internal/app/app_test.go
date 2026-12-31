@@ -1366,7 +1366,7 @@ func TestNewMessagesBar(t *testing.T) {
 	h.p.Tap("ggui")
 	h.wait("another channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDev })
 	// More arrives in a channel than is in view at once.
-	for i := range 12 {
+	for i := range 30 {
 		h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: fmt.Sprintf("news %d", i)})
 	}
 	h.p.Tap("general")

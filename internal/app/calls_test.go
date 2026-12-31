@@ -43,11 +43,11 @@ func TestVoiceChannel(t *testing.T) {
 	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != fake.DemoVoice {
 		t.Fatalf("in the call of %v, showing %v", got.Channel, h.p.Read(h.m.Channel))
 	}
-	h.wait("the page", func() bool { return h.has("Leave the voice channel") && !h.has("Welcome to #General") })
+	h.wait("the page", func() bool { return h.has("Leave the voice channel") && !h.has("Welcome to #General!") })
 	h.shot("voice-page", desktop)
 	// What is written there shows once asked for.
 	h.p.Tap("Show Chat")
-	h.wait("the chat", func() bool { return h.has("Welcome to #General") && h.has("Hide Chat") })
+	h.wait("the chat", func() bool { return h.has("Welcome to #General!") && h.has("Hide Chat") })
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, "can you hear me?") })
 	h.p.Do(h.m.Send)
 	h.wait("the message", func() bool { return h.has("can you hear me?") })

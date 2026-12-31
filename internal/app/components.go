@@ -213,14 +213,24 @@ func (c *componentRow) menu(item backend.Component) ggui.Widget {
 	}).Outline().Name(f.Placeholder).BindDisabled(busy)
 }
 
-// usedLine says above a bot's message who asked for it.
-func usedLine(use backend.CommandUse) ggui.Widget {
-	return widget.Padding(widget.Row(
-		lucide.CornerUpRight.Icon().Size(14).Color(theme.MutedFg),
+// usedLine says above a bot's message who asked for it, and with what, on
+// the line that goes up from the bot's picture as from an answer's.
+func usedLine(m *Model, msg backend.Message, left float64) ggui.Widget {
+	use := msg.Used
+	small := func(text string) *widget.TextWidget {
+		return widget.Text(text).Size(14).LineHeight(18.0 / 14).NoWrap()
+	}
+	spine := widget.Padding(widget.SVGFrom(art("reply-spine")).Size(33, 13).Color(replySpine), 9, 4, 0, left+avatarSize/2-1)
+	command := widget.Box(widget.Row(
+		lucide.Shapes.Icon().Size(10).Color(linkColor),
+		widget.Flexible(small(use.Command).Weight(ggui.WeightMedium).Color(linkColor).Ellipsis()),
+	).Gap(3).Align(widget.AlignCenter)).Pad(0, 2).Radius(3).Fill(mentionFill)
+	who := widget.Row(
 		picture(use.User.AvatarURL, use.User.Name, 16, 8),
-		widget.Text(use.User.Name).Size(13).Weight(ggui.WeightMedium).NoWrap(),
-		widget.Expanded(widget.Text("used /"+use.Command).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis()),
-	).Gap(6).Align(widget.AlignCenter), 14, 16, 0, 16+avatarSize/2-7)
+		widget.Opacity(small(use.User.Name).Weight(ggui.WeightMedium).Color(nameInk(use.User)), 0.64),
+	).Gap(4).Align(widget.AlignCenter)
+	line := widget.Row(opensProfile(m, use.User, who), small("used"), widget.Flexible(command)).Gap(4).Align(widget.AlignCenter)
+	return widget.Row(spine, widget.Expanded(widget.Padding(widget.Box(line).Height(18), 4, 24, 2, 0))).Align(widget.AlignStart)
 }
 
 // privateLine is under a message that no one else sees.

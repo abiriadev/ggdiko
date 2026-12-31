@@ -28,8 +28,8 @@ const (
 	thumbnailSize = 80
 )
 
-// messageExtras are the widgets under a message's text: its attachments
-// and its embeds.
+// messageExtras are the widgets under a message's text: its attachments,
+// its embeds and what else is part of it.
 func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	var out []ggui.Widget
 	if len(msg.Attachments) > 0 {
@@ -56,6 +56,13 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	if msg.Private {
 		out = append(out, privateLine(m, msg))
 	}
+	return out
+}
+
+// messageFoot is what is under all a message says: what was thought of it,
+// and the thread started from it.
+func messageFoot(m *Model, msg backend.Message) []ggui.Widget {
+	var out []ggui.Widget
 	if len(msg.Reactions) > 0 && (m == nil || m.shape.opts.Reactions) {
 		out = append(out, reactionsView(m, msg))
 	}
@@ -548,8 +555,8 @@ const reactionHeight = 30
 // moreReactions and moreReactionsSize are how the button after the
 // reactions looks, which adds one.
 var (
-	moreReactions = ui.NewVariant("more-reactions", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Fill: pollTile, Hover: hoveredFill, Label: subtleColor, HoverLabel: strongColor}
+	moreReactions = ui.NewVariant("more-reactions", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: pollTile, Hover: hoveredFill.In(t), Label: subtleColor, HoverLabel: strongColor}
 	})
 	moreReactionsSize = ui.NewVariant("more-reactions", func(*theme.Theme) ui.ButtonSize {
 		return ui.ButtonSize{Height: reactionHeight, Pad: ggui.Insets(0, 8), Radius: 8, IconSize: 18}
