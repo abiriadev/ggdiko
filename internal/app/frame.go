@@ -21,19 +21,36 @@ var (
 		return ui.ButtonStyle{Label: t.MutedFg, HoverLabel: subtleColor}
 	})
 	toolOn = ui.NewVariant("tool-on", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Label: strongColor}
+		return ui.ButtonStyle{Label: strongColor, HoverLabel: subtleColor}
 	})
 	titleTool = ui.NewVariant("title-tool", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: t.MutedFg, HoverLabel: strongColor}
 	})
 	panelTool = ui.NewVariant("panel-tool", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: heldTint, Label: subtleColor, HoverLabel: subtleColor}
+		return ui.ButtonStyle{Hover: hoveredFill, Label: subtleColor, HoverLabel: strongColor}
+	})
+	// The microphone and the speaker, with what opens their devices, are
+	// a little brighter under the pointer than the way to the settings.
+	soundTool = ui.NewVariant("sound-tool", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: t.SidebarAccent, Label: subtleColor, HoverLabel: strongColor}
 	})
 	panelStopped = ui.NewVariant("panel-stopped", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: stoppedTint, Hover: stoppedHover, Label: stoppedInk, HoverLabel: stoppedInk}
 	})
+	// railLook is an entry of the rail that is not a picture: it takes
+	// Discord's own color under the pointer, as it does while it is shown.
+	railLook = ui.NewVariant("rail", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: rowTint, Hover: blurple, Label: theme.Fg, HoverLabel: badgeText}
+	})
+	railShown = ui.NewVariant("rail-shown", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: blurple, Hover: blurple, Label: badgeText, HoverLabel: badgeText}
+	})
 	nameLook = ui.NewVariant("name", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
+	})
+	// nameHeld is nameLook while what it opens is open.
+	nameHeld = ui.NewVariant("name-held", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: rowTint, Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
 	})
 	rowTool = ui.NewVariant("row-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
@@ -239,4 +256,48 @@ func litWhile(open ggui.Source[bool], look *ui.ButtonVariant) ggui.Source[*ui.Bu
 		}
 		return look
 	})
+}
+
+// hinted draws what the fields in w say while they are empty in ink.
+func hinted(ink color.Color, w ggui.Widget) ggui.Widget {
+	return ggui.WithEnv(func(env ggui.Env) ggui.Env {
+		style := env.EditorStyle()
+		style.Muted = ggui.ResolveColor(ink, env)
+		return env.With(ggui.EditorStyleKey, style)
+	}, w)
+}
+
+// sideHandle is the right edge of the channels, which is dragged to make
+// them wider or narrower, or moved with the arrows, Home and End.
+func sideHandle(m *Model) ggui.Widget {
+	over, held := ggui.State(false), ggui.State(false)
+	to := func(w float64) { ggui.RunAction(ggui.SetTo(m.SideWidth, min(max(w, sideMin), sideMax))) }
+	fill := ggui.Map(ggui.Combine(over, held, func(a, b bool) bool { return a || b }), func(on bool) color.Color {
+		if on {
+			return theme.SidebarAccent
+		}
+		return color.Transparent
+	})
+	bar := widget.AnimatedBox(widget.EmptyBox()).Width(4).BindFill(fill).Duration(200 * time.Millisecond)
+	from, start := 0.0, 0.0
+	grip := widget.Pointer(widget.Column(widget.Expanded(bar))).Cursor(ggui.CursorShapeEWResize).
+		OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) }).
+		OnDown(func(ev ggui.PointerEvent) {
+			ggui.RunAction(func(u ggui.UI) { from, start = u.Peek(m.SideWidth), ev.Pos.X; u.Set(held, true) })
+		}).
+		OnDrag(func(ev ggui.PointerEvent) { to(from + ev.Pos.X - start) }).
+		OnUp(func(ggui.PointerEvent) { ggui.RunAction(ggui.SetTo(held, false)) })
+	step := func(by float64) { ggui.RunAction(func(u ggui.UI) { by += u.Peek(m.SideWidth) }); to(by) }
+	return widget.Semantics(widget.Focus(grip).OnKey(func(key ggui.KeyboardKey) {
+		switch key {
+		case ggui.KeyArrowLeft:
+			step(-10)
+		case ggui.KeyArrowRight:
+			step(10)
+		case ggui.KeyHome:
+			to(sideMin)
+		case ggui.KeyEnd:
+			to(sideMax)
+		}
+	}), ggui.RoleSeparator, "Resize Sidebar")
 }

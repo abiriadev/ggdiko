@@ -30,8 +30,8 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 			t.Scrim = color.NRGBA{A: 0x85}
 		}
 		t.PanelPad = ggui.Insets(8)
-		t.PanelShadow, t.PanelContact = floatShadow, ggui.ShadowStyle{}
-		t.OverlayShadow, t.OverlayContact = floatShadow, ggui.ShadowStyle{}
+		t.PanelShadow, t.PanelContact = p.shadow(), ggui.ShadowStyle{}
+		t.OverlayShadow, t.OverlayContact = p.shadow(), ggui.ShadowStyle{}
 		t.TooltipDelay = 0
 		t.Primary, t.PrimaryFg, t.PrimaryHover = blurple, badgeText, blurpleHover
 		t.Secondary, t.SecondaryFg = veil(p.subtleVeil), p.strong
@@ -63,17 +63,21 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 // line18 is Discord's line of small text: 14 on 18.
 var line18 = ggui.TextStyle{Size: 14, LineHeight: 18.0 / 14, Weight: ggui.WeightMedium}
 
-// floatShadow is the shadow of menus, tooltips and cards.
-var floatShadow = ggui.ShadowStyle{Offset: ggui.Pt(0, 12), Blur: 24, Color: color.NRGBA{A: 0x3d}}
+// shadow is the shadow of menus, tooltips and cards: wider and fainter in
+// the light.
+func (p look) shadow() ggui.ShadowStyle {
+	if p.sidebar == looks[ThemeLight].sidebar {
+		return ggui.ShadowStyle{Offset: ggui.Pt(0, 12), Blur: 36, Color: color.NRGBA{A: 0x1f}}
+	}
+	return ggui.ShadowStyle{Offset: ggui.Pt(0, 12), Blur: 24, Color: color.NRGBA{A: 0x3d}}
+}
 
-// The tints Discord lays over any ground: rowTint under the pointer, and
-// heldTint under it where the ground is tinted already. The stopped ones
-// are of the microphone and the speaker while they are off.
+// The tints Discord lays over any ground: rowTint under the pointer. The
+// stopped ones are of the microphone and the speaker while they are off.
 var (
 	rowTint      = color.NRGBA{0x94, 0x94, 0x9c, 0x1f}
-	heldTint     = color.NRGBA{0x95, 0x95, 0xa2, 0x29}
 	stoppedTint  = color.NRGBA{0xd2, 0x2d, 0x39, 0x1f}
-	stoppedHover = color.NRGBA{0xd2, 0x2d, 0x39, 0x33}
+	stoppedHover = color.NRGBA{0xd2, 0x2d, 0x39, 0x3d}
 )
 
 // ThemeChoice is which of Discord's themes the client is drawn in.
@@ -140,6 +144,7 @@ type look struct {
 	marked, rowHover                   color.RGBA // the message jumped to; the one under the pointer
 	reactedText                        color.RGBA // the count of a reaction the account gave
 	thumb                              color.RGBA // of a scrollbar
+	hint                               color.RGBA // what a search field says while it is empty
 	crown                              color.RGBA // the mark of a server's owner
 	notice                             color.RGBA // what a notice in a channel says
 	dayInk                             color.RGBA // the date where a day begins
@@ -201,7 +206,7 @@ func (p look) own() map[string]color.RGBA {
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
-		"thumb": p.thumb, "crown": p.crown, "placeholder": placeholder,
+		"thumb": p.thumb, "crown": p.crown, "placeholder": placeholder, "hint": p.hint,
 		"reacted-text": p.reactedText, "stamp": p.stamp, "day-ink": p.dayInk, "notice": p.notice, "quote-bar": p.quoteBar, "overlay": p.overlay,
 	}
 }
@@ -248,10 +253,10 @@ var looks = map[ThemeChoice]look{
 		floating: rgb(0xffffff), field: rgb(0xffffff), panel: rgb(0xfbfbfb),
 		text: rgb(0x2e2e34), strong: rgb(0x28282d), muted: rgb(0x6c6d76),
 		subtle: rgb(0x595a63), channel: rgb(0x666770),
-		link: rgb(0x006dd4), danger: rgb(0xd6363f), dangerText: rgb(0xb92733),
+		link: rgb(0x006dd4), danger: rgb(0xd22d39), dangerText: rgb(0xb92733),
 		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
 		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
-		rowHover: rgb(0xeeeeef), crown: rgb(0x945300), thumb: rgb(0x8b8c94), reactedText: rgb(0x273478),
+		rowHover: rgb(0xeeeeef), crown: rgb(0x945300), hint: rgb(0x696a73), thumb: rgb(0x8b8c94), reactedText: rgb(0x273478),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.24,
 		border: 0.28, inputBorder: 0.4, buttonBorder: 0.2,
 		brand: rgb(0x525fe0), good: rgb(0x01713a), input: color.RGBA{A: 5},
@@ -265,7 +270,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
 		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
 		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
-		rowHover: rgb(0x3d3e45), crown: rgb(0xfcb529), thumb: rgb(0x767780), reactedText: rgb(0xdfe4ff),
+		rowHover: rgb(0x3d3e45), crown: rgb(0xfcb529), hint: rgb(0xa4a5ab), thumb: rgb(0x767780), reactedText: rgb(0xdfe4ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x94a8ff), good: rgb(0x7ecb94), input: color.RGBA{A: 20},
@@ -279,7 +284,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
 		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
 		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
-		rowHover: rgb(0x28282d), crown: rgb(0xea9800), thumb: rgb(0x5f606a), reactedText: rgb(0xb9c8ff),
+		rowHover: rgb(0x28282d), crown: rgb(0xea9800), hint: rgb(0x8f9097), thumb: rgb(0x5f606a), reactedText: rgb(0xb9c8ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x798df9), good: rgb(0x5eb479), input: color.RGBA{A: 31},
@@ -293,7 +298,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
 		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
 		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
-		rowHover: rgb(0x121213), crown: rgb(0xce8100), thumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
+		rowHover: rgb(0x121213), crown: rgb(0xce8100), hint: rgb(0x7d7e87), thumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
 		subtleVeil: 0.12, normalVeil: 0.2, strongVeil: 0.24,
 		border: 0.2, inputBorder: 0.24, buttonBorder: 0.16,
 		brand: rgb(0x6374f4), good: rgb(0x41a063), input: color.RGBA{A: 31},
@@ -405,6 +410,8 @@ var (
 	subtleColor = theme.Var("subtle")
 	// crownColor is the mark of a server's owner.
 	crownColor = theme.Var("crown")
+	// hintColor is what a search field says while it is empty.
+	hintColor = theme.Var("hint")
 	// channelColor is the name of a channel with nothing new in it.
 	channelColor = theme.Var("channel")
 	// codeFill is the ground of code, and codeLine the line around it.

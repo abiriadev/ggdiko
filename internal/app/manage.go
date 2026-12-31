@@ -92,6 +92,9 @@ func (m *Model) listEntries(guild backend.ID) []ui.MenuEntry {
 	return entries
 }
 
+// serverMenuWidth is how wide the menu of the shown server is.
+const serverMenuWidth = 220
+
 // serverButton opens the shown server's menu, where there is anything in
 // it.
 func serverButton(m *Model, ink color.Color) ggui.Widget {
@@ -103,6 +106,7 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 		}
 		return backend.Guild{}
 	})
+	open := ggui.State(false)
 	return ggui.View(shown, func(g backend.Guild) ggui.Widget {
 		if !g.ID.Valid() {
 			return ggui.Empty()
@@ -131,7 +135,13 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 		entries = m.withID(entries, "Copy Server ID", g.ID)
 		face := []ggui.Widget{
 			widget.Flexible(widget.Text(g.Name).Size(16).Weight(ggui.WeightSemibold).Color(ink).NoWrap().Ellipsis()),
-			widget.Padding(lucide.ChevronDown.Icon().Size(16).Color(ink), 0, 0, 0, 2),
+			// The arrow turns over while the menu is open.
+			widget.Padding(ggui.View(open, func(open bool) ggui.Widget {
+				if open {
+					return lucide.ChevronUp.Icon().Size(16).Color(ink)
+				}
+				return lucide.ChevronDown.Icon().Size(16).Color(ink)
+			}), 0, 0, 0, 2),
 		}
 		if g.Community {
 			// A server that may be found wears a badge before its name.
@@ -142,9 +152,20 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 			badge := widget.Stack(glyph("seal", 20).Color(ink)).Over(widget.Center(lucide.Globe.Icon().Size(11).Color(badgeInk)))
 			face = append([]ggui.Widget{widget.Padding(badge, 0, 8, 0, 0)}, face...)
 		}
-		menu := ui.MenuWith(widget.Row(face...).Align(widget.AlignCenter), entries...).Name("Server Menu")
-		menu.Trigger().Variant(nameLook).Pad(6, 8).Radius(8)
-		return menu
+		menu := ui.MenuWith(widget.HugX(widget.Row(face...).Align(widget.AlignCenter)), entries...).Name("Server Menu")
+		menu.Trigger().BindVariant(ggui.Map(open, func(open bool) *ui.ButtonVariant {
+			if open {
+				return nameHeld
+			}
+			return nameLook
+		})).Pad(6, 8).Radius(8)
+		// The menu is in the middle of the channels, not of the name.
+		menu.Width(serverMenuWidth).Popup().BindOpen(open).Side(widget.PopupBottom).Align(widget.PopupStart).Gap(13)
+		return ggui.View(m.SideWidth, func(w float64) ggui.Widget {
+			rail := m.shape.railWidth()
+			menu.Popup().AlignOffset((w-rail-serverMenuWidth)/2 - 8)
+			return menu
+		})
 	})
 }
 

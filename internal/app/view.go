@@ -22,8 +22,11 @@ import (
 // Sizes of the window's fixed parts, in logical pixels.
 const (
 	// sideWidth is the rail and the channels together, whatever the
-	// density makes of the rail.
+	// density makes of the rail, until it is dragged to another between
+	// sideMin and sideMax.
 	sideWidth     = 375
+	sideMin       = 264
+	sideMax       = 432
 	headerHeight  = 48
 	titleHeight   = 32
 	guildIconSize = 40
@@ -94,12 +97,16 @@ func clientView(m *Model) ggui.Widget {
 		side := widget.Box(widget.Column(
 			widget.Expanded(widget.Row(guildRail(m), widget.Expanded(framed(channelPane(m)))).Stretch()),
 			accountPanel(m),
-		).Stretch()).Width(sideWidth).Fill(theme.Sidebar)
+		).Stretch()).BindWidth(m.SideWidth).Fill(theme.Sidebar)
+		page := widget.Column(ui.Divider(), widget.Expanded(chatPane(m))).Stretch()
+		// Onyx has the same ground on both sides, and a line between them.
+		ruled := ggui.Map(m.ThemeMode, func(t ThemeChoice) bool { return t == ThemeOnyx })
 		client := withShortcuts(m, widget.Within(widget.Column(
 			titleBar(m),
 			widget.Expanded(widget.Row(
-				side,
-				widget.Expanded(widget.Column(ui.Divider(), widget.Expanded(chatPane(m))).Stretch()),
+				widget.Stack(side).Over(widget.Align(sideHandle(m)).Right()),
+				ggui.If(ruled, func() ggui.Widget { return ui.Divider().Vertical() }),
+				widget.Expanded(page),
 			).Stretch()),
 		).Stretch()).OnKey(func(ev ggui.KeyEvent) bool { return typeIntoComposer(m, ev) }))
 		if s.StillMotion {
@@ -378,7 +385,9 @@ func channelPage(m *Model) ggui.Widget {
 		return backend.Channel{ID: c.ID, Name: c.Name, Topic: c.Topic, Kind: c.Kind}
 	})
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
-	header := widget.Box(widget.Row(
+	room := ggui.State(ggui.Size{W: 1000})
+	// What is shown gives way to the tools, and is cut where it has no room.
+	about := widget.Box(widget.Row(
 		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind {
 			if c.Post {
 				return backend.KindForum
@@ -444,6 +453,9 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return widget.Row(parts...).Gap(8).Align(widget.AlignCenter)
 		})),
+	).Gap(8).Align(widget.AlignCenter)).Clip()
+	header := widget.Box(widget.Row(
+		widget.Expanded(about),
 		connBadge(m),
 		callButton(m),
 		threadsButton(m),
@@ -466,7 +478,10 @@ func channelPage(m *Model) ggui.Widget {
 			)
 		}),
 		threadMore(m),
-		searchField(m),
+		searchField(m, ggui.Map(room, func(s ggui.Size) float64 {
+			// It gives way in a narrow window, down to its glass.
+			return min(max(64, s.W-344), searchFieldWidth)
+		})),
 	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, m.shape.pad())
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
@@ -518,7 +533,7 @@ func channelPage(m *Model) ggui.Widget {
 		return r.Get(m.ShowMembers) && r.Get(hasChannel) && !r.Get(searching) && !r.Get(kind).Speaks()
 	})
 	return widget.Column(
-		header,
+		widget.Measured(header, room),
 		ui.Divider(),
 		widget.Expanded(widget.Row(
 			widget.Expanded(body),

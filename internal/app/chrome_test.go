@@ -205,3 +205,68 @@ func TestTitleMenu(t *testing.T) {
 	}
 	h.shot("title-menu", desktop)
 }
+
+// TestSideWidth drags the edge of the channels, and moves it with the keys,
+// between the bounds Discord has.
+func TestSideWidth(t *testing.T) {
+	h := ready(t, desktop)
+	drag := func(by, want float64) {
+		t.Helper()
+		if _, ok := h.p.FindSemantics(ggui.RoleSeparator, "Resize Sidebar"); !ok {
+			t.Fatal("no edge to drag")
+		}
+		from := ggui.Pt(h.p.Read(h.m.SideWidth)-2, 300)
+		h.p.Move(from)
+		h.p.Press(from)
+		h.p.Move(from.Add(ggui.Pt(by, 0)))
+		h.p.Release(from.Add(ggui.Pt(by, 0)))
+		h.p.Frame()
+		if got := h.p.Read(h.m.SideWidth); got != want {
+			t.Errorf("dragged by %v: %v wide, want %v", by, got, want)
+		}
+	}
+	drag(20, 395)
+	drag(300, sideMax)
+	h.shot("side-wide", desktop)
+	drag(-400, sideMin)
+	h.shot("side-narrow", desktop)
+	h.p.Key("right")
+	if got := h.p.Read(h.m.SideWidth); got != sideMin+10 {
+		t.Errorf("the right arrow makes it %v wide", got)
+	}
+	if got := h.p.Read(h.m.Prefs()).SideWidth; got != sideMin+10 {
+		t.Errorf("%v is kept as the width", got)
+	}
+}
+
+// TestNarrowWindow makes the window narrow, where the search field gives way.
+func TestNarrowWindow(t *testing.T) {
+	h := ready(t, desktop)
+	for _, c := range []struct{ window, field float64 }{{1600, 244}, {1000, 244}, {900, 181}, {760, 64}, {640, 64}} {
+		size := ggui.Sz(c.window, 700)
+		h.p.Resize(size)
+		h.p.Frame()
+		h.p.Frame()
+		h.shot("window-"+strconv.Itoa(int(c.window)), size)
+		at, ok := h.p.Find("Search")
+		if !ok {
+			t.Fatal("no search field")
+		}
+		// The field leaves room for its glass and its line.
+		if w := at.Rect.Size.W; w > c.field || w < c.field-32 {
+			t.Errorf("in a window of %v the field is %v wide, want about %v", c.window, w, c.field)
+		}
+	}
+}
+
+// TestServerMenuOpens opens the menu of the shown server, which lies under
+// the middle of the channels.
+func TestServerMenuOpens(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Server Menu")
+	h.see("Edit Per-server Profile")
+	h.p.Advance(time.Second)
+	h.shot("server-menu-open", desktop)
+	h.p.Key("escape")
+	h.gone("Edit Per-server Profile")
+}

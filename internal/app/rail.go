@@ -12,7 +12,6 @@ import (
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/icons"
-	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -186,9 +185,9 @@ func guildRail(m *Model) ggui.Widget {
 		).BindVariant(ggui.Map(homeSelected, func(on bool) *ui.ButtonVariant {
 			// The shown one is in Discord's own color.
 			if on {
-				return ui.ButtonPrimary
+				return railShown
 			}
-			return ui.ButtonSecondary
+			return railLook
 		})).Pad(0).Radius(guildIconRadius).Name("Direct Messages").BindSelected(homeSelected),
 		"Direct Messages",
 	).Side(widget.PopupRight)
@@ -201,7 +200,7 @@ func guildRail(m *Model) ggui.Widget {
 		return railRow(m, ggui.Const(false), ggui.Const(false),
 			ui.Tooltip(ui.ButtonWith(
 				widget.Box(widget.Center(icon.Icon().Size(20))).Size(guildIconSize, guildIconSize), act,
-			).Secondary().Pad(0).Radius(guildIconRadius).Name(name), name).Side(widget.PopupRight),
+			).Variant(railLook).Pad(0).Radius(guildIconRadius).Name(name), name).Side(widget.PopupRight),
 		)
 	}
 	add := action("Add a Server", lucide.Plus, func(ggui.UI) { m.port.Post(m.newServerDialog) })
@@ -211,9 +210,9 @@ func guildRail(m *Model) ggui.Widget {
 			widget.Box(widget.Center(lucide.Compass.Icon().Size(20))).Size(guildIconSize, guildIconSize), m.OpenDiscover,
 		).BindVariant(ggui.Map(discovering, func(on bool) *ui.ButtonVariant {
 			if on {
-				return ui.ButtonPrimary
+				return railShown
 			}
-			return ui.ButtonSecondary
+			return railLook
 		})).Pad(0).Radius(guildIconRadius).Name("Discover").BindSelected(discovering), "Discover").Side(widget.PopupRight),
 	)
 	return widget.Box(
@@ -227,26 +226,21 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 	selected := m.guildShown(g.ID)
 	icon := picture(g.IconURL, g.Name, guildIconSize, guildIconRadius)
 	if g.IconURL == "" {
-		// A server with no icon is its initials, on Discord's own color
-		// while it is the one shown.
-		fill := ggui.Map(selected, func(on bool) color.Color {
-			if on {
-				return blurple
-			}
-			return theme.Secondary
-		})
-		ink := ggui.Map(selected, func(on bool) color.Color {
-			if on {
-				return badgeText
-			}
-			return theme.Fg
-		})
+		// A server with no icon is its initials.
 		icon = widget.Box(widget.Center(
-			widget.Text(initials(g.Name)).Size(15).Weight(ggui.WeightMedium).BindColor(ink).NoWrap(),
-		)).Size(guildIconSize, guildIconSize).Radius(guildIconRadius).Clip().BindFill(fill)
+			widget.Text(initials(g.Name)).Size(15).Weight(ggui.WeightMedium).NoWrap(),
+		)).Size(guildIconSize, guildIconSize)
 	}
 	button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, g.ID) }).
-		Ghost().Pad(0).Radius(guildIconRadius).Name(g.Name).BindSelected(selected)
+		BindVariant(ggui.Map(selected, func(on bool) *ui.ButtonVariant {
+			switch {
+			case g.IconURL != "":
+				return ui.ButtonGhost
+			case on:
+				return railShown
+			}
+			return railLook
+		})).Pad(0).Radius(guildIconRadius).Name(g.Name).BindSelected(selected)
 	tip := g.Name
 	if g.Muted {
 		tip += " (muted)"

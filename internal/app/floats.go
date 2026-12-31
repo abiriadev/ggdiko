@@ -33,7 +33,7 @@ func (p look) tooltips() ui.TooltipStyle {
 	text := line18
 	text.Color = p.text
 	return ui.TooltipStyle{
-		Fill: p.floating, Text: text, Border: veil(p.border), Shadow: floatShadow,
+		Fill: p.raised, Text: text, Border: veil(p.border), Shadow: p.shadow(),
 		Pad: ggui.Insets(8, 12), Radius: layout.Px(8), Gap: layout.Px(11), Arrow: layout.Px(8),
 	}
 }

@@ -224,7 +224,7 @@ func soundToggles(m *Model) ggui.Widget {
 	now := ggui.Map(m.Call, func(c backend.Call) sound { return sound{c.Muted, c.Deafened} })
 	return ggui.View(now, func(s sound) ggui.Widget {
 		toggle := func(name string, on bool, yes, no string, do func(ggui.UI)) ggui.Widget {
-			icon, look := no, panelTool
+			icon, look := no, soundTool
 			if on {
 				icon, look = yes, panelStopped
 			}

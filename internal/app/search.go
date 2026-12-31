@@ -404,7 +404,7 @@ func searchHints(text string, home bool, known []backend.User, channels []backen
 
 // searchField is the field of the header to search with. What can be
 // typed in it opens under it.
-func searchField(m *Model) ggui.Widget {
+func searchField(m *Model, width ggui.Source[float64]) ggui.Widget {
 	open := ggui.SetTo(m.SearchHints, true)
 	place := ggui.Derived(func(r ggui.Read) string {
 		guild := r.Get(m.Guild)
@@ -420,21 +420,21 @@ func searchField(m *Model) ggui.Widget {
 		return "Search"
 	})
 	field := ggui.View(place, func(place string) ggui.Widget {
-		return m.searchAt.Attach(ui.TextField(m.SearchDraft).Ghost().Name("Search").Key("search").Placeholder(place).
+		return hinted(hintColor, m.searchAt.Attach(ui.TextField(m.SearchDraft).Ghost().Name("Search").Key("search").Placeholder(place).
 			Style(ggui.TextStyle{Size: 14, Weight: ggui.WeightMedium}).
 			OnChange(func(string) { ggui.RunAction(open) }).
-			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) }))
+			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })))
 	})
 	// The glass gives way to what clears the field once there is something.
 	end := ggui.View(ggui.NotEqual(m.SearchDraft, ""), func(typed bool) ggui.Widget {
 		if !typed {
-			return widget.Padding(lucide.Search.Icon().Size(16).Color(theme.MutedFg), 0, 4)
+			return widget.Padding(lucide.Search.Icon().Size(16).Color(subtleColor), 0, 4)
 		}
 		return widget.Box(ui.ButtonWith(lucide.X.Icon().Size(16).Color(theme.MutedFg), m.CloseSearch).
 			Ghost().Pad(0).Radius(6).Name("Clear search")).Size(24, 24)
 	})
 	box := widget.Box(widget.Row(widget.Expanded(field), end).Align(widget.AlignCenter)).
-		Size(searchFieldWidth, 32).Pad(0, 4, 0, 0).Radius(8).Border(1, theme.InputBorder).Fill(inputFill)
+		BindWidth(width).Height(32).Pad(0, 4, 0, 0).Radius(8).Border(1, theme.InputBorder).Fill(inputFill)
 	anchor := widget.Within(box).
 		OnFocus(func(in bool) {
 			if in {

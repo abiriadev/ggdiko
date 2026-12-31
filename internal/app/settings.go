@@ -21,7 +21,7 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 	return ggui.Derived(func(r ggui.Read) Prefs {
 		p := Prefs{
 			Theme: r.Get(m.ThemeMode), TextScale: r.Get(m.TextScale),
-			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers),
+			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers), SideWidth: r.Get(m.SideWidth),
 			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound), ShareSound: r.Get(m.ShareSound),
 			NoBadge: !r.Get(m.Badge), Sound: r.Get(m.Sound),
 			SkinTone: r.Get(m.SkinTone), EmojiUses: r.Get(m.EmojiUses),
@@ -59,6 +59,7 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	m.tellSound(u)
 	u.Set(m.OpenFolders, p.OpenFolders)
 	u.Set(m.ShowMembers, !p.HideMembers)
+	u.Set(m.SideWidth, p.SideWidth)
 	u.Set(m.Notify, !p.NoNotifications)
 	u.Set(m.NotifySound, !p.QuietNotifications)
 	u.Set(m.ShareSound, p.ShareSound)
@@ -185,7 +186,7 @@ func accountPanel(m *Model) ggui.Widget {
 		ggui.View(ggui.Map(m.Me, func(u backend.User) string { return u.Nameplate }), func(plate string) ggui.Widget {
 			return nameplated(accountBar(m), backend.User{Nameplate: plate}, 0)
 		}),
-	).Stretch()).Radius(8).Clip().Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
+	).Stretch()).Radius(8).Clip().Fill(panelFill).Border(1, barLine), 0, 8, 8, 8)
 }
 
 // accountBar is the signed-in account: its menu and the way to the

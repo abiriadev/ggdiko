@@ -134,6 +134,8 @@ type Model struct {
 	// whether its pane is open.
 	Members     *ggui.StateValue[backend.MemberList]
 	ShowMembers *ggui.StateValue[bool]
+	// SideWidth is how wide the servers and the channels are together.
+	SideWidth *ggui.StateValue[float64]
 	// Suggestions completes the word the draft ends with, and SuggestAt
 	// is the one chosen among them.
 	Suggestions *ggui.DerivedValue[[]Suggestion]
@@ -308,6 +310,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		SendErr:     ggui.State(""),
 		Members:     ggui.State(backend.MemberList{}).WithEqual(backend.MemberList.Equal),
 		ShowMembers: ggui.State(true),
+		SideWidth:   ggui.State[float64](sideWidth),
 		Call:        ggui.State(backend.Call{}),
 		Rings:       ggui.State([]backend.Ring(nil)).WithEqual(equalRings),
 		Voices:      ggui.State(0),

@@ -32,6 +32,8 @@ type Prefs struct {
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders []int64 `json:"open_folders,omitempty"`
 	HideMembers bool    `json:"hide_members,omitempty"`
+	// SideWidth is how wide the servers and the channels are together.
+	SideWidth float64 `json:"side_width,omitempty"`
 	// HideMuted are the servers whose muted channels are not listed.
 	HideMuted []uint64 `json:"hide_muted,omitempty"`
 	// Folded are the categories whose channels are put away.
@@ -68,7 +70,7 @@ var textScales = []float64{0.8, 0.9, 1, 1.1, 1.25, 1.5}
 
 // DefaultPrefs are the choices of one who has made none: Discord's own.
 func DefaultPrefs() Prefs {
-	p := Prefs{Theme: ThemeDark, TextScale: 1}
+	p := Prefs{Theme: ThemeDark, TextScale: 1, SideWidth: sideWidth}
 	p.setShape(defaultShape)
 	return p
 }
@@ -91,7 +93,7 @@ func (p *Prefs) setShape(s Shape) {
 }
 
 func (p Prefs) equal(o Prefs) bool {
-	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers &&
+	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers && p.SideWidth == o.SideWidth &&
 		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded) &&
 		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses)
 }
@@ -115,6 +117,9 @@ func (p Prefs) fixed() Prefs {
 		p.GroupGap = d.GroupGap
 	}
 	p.SkinTone = min(max(p.SkinTone, 0), 5)
+	if p.SideWidth < sideMin || p.SideWidth > sideMax {
+		p.SideWidth = d.SideWidth
+	}
 	return p
 }
 
