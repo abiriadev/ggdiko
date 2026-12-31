@@ -21,7 +21,7 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 	return ggui.Derived(func(r ggui.Read) Prefs {
 		p := Prefs{
 			Theme: r.Get(m.ThemeMode), TextScale: r.Get(m.TextScale),
-			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers), SideWidth: r.Get(m.SideWidth),
+			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers), SideWidth: r.Get(m.SideWidth), ChatWidth: r.Get(m.ChatWide),
 			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound), ShareSound: r.Get(m.ShareSound),
 			NoBadge: !r.Get(m.Badge), Sound: r.Get(m.Sound),
 			SkinTone: r.Get(m.SkinTone), EmojiUses: r.Get(m.EmojiUses), Trusted: r.Get(m.Trusted),
@@ -72,6 +72,7 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.OpenFolders, p.OpenFolders)
 	u.Set(m.ShowMembers, !p.HideMembers)
 	u.Set(m.SideWidth, p.SideWidth)
+	u.Set(m.ChatWide, p.ChatWidth)
 	u.Set(m.Notify, !p.NoNotifications)
 	u.Set(m.NotifySound, !p.QuietNotifications)
 	u.Set(m.ShareSound, p.ShareSound)
@@ -119,7 +120,7 @@ func (m *Model) tellSound(u ggui.UI) {
 		return
 	}
 	p := u.Peek(m.Sound)
-	choice := backend.SoundChoice{Mic: p.Mic, Speaker: p.Speaker, Volume: p.Volume, KeepEcho: p.KeepEcho}
+	choice := backend.SoundChoice{Mic: p.Mic, Speaker: p.Speaker, Volume: p.Volume, KeepEcho: p.KeepEcho, KeepNoise: p.KeepNoise}
 	if choice.Volume <= 0 {
 		choice.Volume = 1
 	}
@@ -212,10 +213,9 @@ func cutTo(text string, n int) string {
 }
 
 // accountPanel floats across the foot of the rail and the channels: the
-// calls that ask for the account, the call it is in, and the account.
+// call the account is in, and the account.
 func accountPanel(m *Model) ggui.Widget {
 	return widget.Padding(widget.Box(widget.Column(
-		ringCards(m),
 		callBar(m),
 		// The account's nameplate lies behind its bar, as in Discord. The
 		// bar is made again only when the plate is another.
@@ -248,7 +248,7 @@ func accountBar(m *Model) ggui.Widget {
 	avatar := func() ggui.Widget {
 		return ggui.View(m.Me, func(u backend.User) ggui.Widget {
 			return ggui.View(m.Self, func(s backend.Self) ggui.Widget {
-				return withStatus(face(u, 32), s.Status, panelFill)
+				return speakingRing(m, withStatus(face(u, 32), s.Status, panelFill))
 			})
 		})
 	}
@@ -278,6 +278,20 @@ func accountBar(m *Model) ggui.Widget {
 			"User Settings",
 		), m.settingsEntries),
 	).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 12, 0, 8)
+}
+
+// speakingRing is around the account's own picture while it speaks in a
+// call.
+func speakingRing(m *Model, face ggui.Widget) ggui.Widget {
+	speaks := ggui.Derived(func(r ggui.Read) bool {
+		r.Get(m.Voices)
+		c := r.Get(m.Call)
+		return m.session != nil && c.State == backend.CallOn &&
+			slices.ContainsFunc(m.session.Talkers(c.Channel), func(t backend.Talker) bool { return t.User.ID == m.self && t.Speaking })
+	})
+	return widget.Stack(face).Over(widget.Align(ggui.If(speaks, func() ggui.Widget {
+		return widget.EmptyBox().Size(32, 32).Radius(16).Border(2, statusOnline)
+	})).Left().Top())
 }
 
 // settingsEntries is the menu of the way to the settings: their pages, as

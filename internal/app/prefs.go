@@ -35,6 +35,8 @@ type Prefs struct {
 	HideMembers bool    `json:"hide_members,omitempty"`
 	// SideWidth is how wide the servers and the channels are together.
 	SideWidth float64 `json:"side_width,omitempty"`
+	// ChatWidth is how wide what is written beside a call is.
+	ChatWidth float64 `json:"chat_width,omitempty"`
 	// HideMuted are the servers whose muted channels are not listed.
 	HideMuted []uint64 `json:"hide_muted,omitempty"`
 	// Folded are the categories whose channels are put away.
@@ -71,6 +73,8 @@ type SoundPrefs struct {
 	Speaker  string  `json:"speaker,omitempty"`
 	Volume   float64 `json:"volume,omitempty"`
 	KeepEcho bool    `json:"keep_echo,omitempty"`
+	// KeepNoise leaves the noise around the microphone in its sound.
+	KeepNoise bool `json:"keep_noise,omitempty"`
 }
 
 // textScales are the sizes of text offered.
@@ -78,7 +82,7 @@ var textScales = []float64{0.8, 0.9, 1, 1.1, 1.25, 1.5}
 
 // DefaultPrefs are the choices of one who has made none: Discord's own.
 func DefaultPrefs() Prefs {
-	p := Prefs{Theme: ThemeDark, TextScale: 1, SideWidth: sideWidth}
+	p := Prefs{Theme: ThemeDark, TextScale: 1, SideWidth: sideWidth, ChatWidth: chatWidth}
 	p.setShape(defaultShape)
 	return p
 }
@@ -101,7 +105,7 @@ func (p *Prefs) setShape(s Shape) {
 }
 
 func (p Prefs) equal(o Prefs) bool {
-	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers && p.SideWidth == o.SideWidth &&
+	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers && p.SideWidth == o.SideWidth && p.ChatWidth == o.ChatWidth &&
 		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded) &&
 		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses) && slices.Equal(p.Trusted, o.Trusted) &&
 		maps.Equal(p.Heard, o.Heard) && slices.Equal(p.NoNews, o.NoNews)
@@ -128,6 +132,9 @@ func (p Prefs) fixed() Prefs {
 	p.SkinTone = min(max(p.SkinTone, 0), 5)
 	if p.SideWidth < sideMin || p.SideWidth > sideMax {
 		p.SideWidth = d.SideWidth
+	}
+	if p.ChatWidth < chatLeast {
+		p.ChatWidth = d.ChatWidth
 	}
 	return p
 }

@@ -122,6 +122,9 @@ func (m *Model) talkerEntries(channel backend.ID, t backend.Talker, tile bool) [
 		entries = append(entries, ui.MenuSeparator(),
 			ui.MenuItem("Mute", m.ToggleMute).Checked(call.Muted),
 			ui.MenuItem("Deafen", m.ToggleDeafen).Checked(call.Deafened))
+		if guild := m.guildOfTalk(channel); guild.Valid() && guild != backend.Home {
+			entries = append(entries, m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, guild) }))
+		}
 		if tile {
 			entries = append(entries, ui.MenuSeparator(), m.silentEntry())
 		}
@@ -134,7 +137,7 @@ func (m *Model) talkerEntries(channel backend.ID, t backend.Talker, tile bool) [
 		entries = append(entries, ui.MenuItem("Start a Call", func(u ggui.UI) { m.callUser(who.ID) }))
 	}
 	entries = append(entries,
-		m.posted("Add Note", func(u ggui.UI) { m.ShowProfile(u, who) }),
+		m.posted("Add Note", func(u ggui.UI) { m.ShowProfile(u, who) }).Description("Only visible to you"),
 		ui.MenuSeparator(),
 		sliderEntry("User Volume", how.volume),
 		ui.MenuSeparator(),
@@ -143,7 +146,11 @@ func (m *Model) talkerEntries(channel backend.ID, t backend.Talker, tile bool) [
 	if t.Below && guild.May.Has(backend.MayRenameOthers) {
 		entries = append(entries, m.posted("Change Nickname", func(u ggui.UI) { m.nicknameDialog(u, guild, who, "", nil) }))
 	}
-	entries = append(append(entries, ui.MenuSeparator()), m.relationEntries(who)...)
+	entries = append(entries, ui.MenuSeparator())
+	if to := m.inviteOver(who, guild.ID); to != nil {
+		entries = append(entries, to)
+	}
+	entries = append(entries, m.relationEntries(who)...)
 	if tile {
 		entries = append(entries, ui.MenuSeparator(), m.silentEntry())
 	}
@@ -151,6 +158,44 @@ func (m *Model) talkerEntries(channel backend.ID, t backend.Talker, tile bool) [
 		entries = append(append(entries, ui.MenuSeparator()), more...)
 	}
 	return m.withID(entries, "Copy User ID", who.ID)
+}
+
+// inviteOver is the choice of another server to invite an account to, or
+// nil where there is none. Whether they are in it already is not known.
+func (m *Model) inviteOver(who backend.User, but backend.ID) ui.MenuEntry {
+	if m.session == nil || who.Bot {
+		return nil
+	}
+	var to []ui.MenuEntry
+	for _, g := range m.guilds {
+		at := inviteTarget(m.session.Channels(g.ID), 0)
+		if g.ID == but || !at.ID.Valid() {
+			continue
+		}
+		to = append(to, ui.MenuItem(g.Name, func(ggui.UI) {
+			m.do("The invite was not sent", func(ctx context.Context, s backend.Session) error {
+				link, err := s.CreateInvite(ctx, at.ID, backend.DefaultInvite)
+				if err != nil {
+					return err
+				}
+				return sendTo(ctx, s, who.ID, link)
+			}, nil)
+		}))
+	}
+	if len(to) == 0 {
+		return nil
+	}
+	return ui.Submenu("Invite to Server", to...)
+}
+
+// sendTo writes something to an account in its direct messages.
+func sendTo(ctx context.Context, s backend.Session, who backend.ID, text string) error {
+	dm, err := s.OpenDM(ctx, who)
+	if err != nil {
+		return err
+	}
+	_, err = s.Send(ctx, dm, backend.Outgoing{Content: text})
+	return err
 }
 
 // guildOfTalk is the server of a voice channel, or Home.
@@ -242,20 +287,24 @@ func (m *Model) screenEntries(t stageTile) []ui.MenuEntry {
 	who := t.talker.User
 	switch {
 	case t.own:
-		return []ui.MenuEntry{
-			ui.MenuItem("Stop Streaming", m.ToggleShare).Destructive(),
-			ui.MenuItem("Change Stream", m.changeShare),
-			ui.MenuSeparator(), m.silentEntry(),
-		}
+		return append(m.sharingEntries(), ui.MenuSeparator(), m.silentEntry())
 	case !t.watched:
 		return []ui.MenuEntry{ui.MenuItem("Watch Stream", func(u ggui.UI) { m.WatchScreen(u, who.ID) })}
 	}
 	how := m.heardAs(heardKey{who.ID, true})
 	return []ui.MenuEntry{
-		ui.MenuItem("Stop Watching", func(u ggui.UI) { m.StopWatching(u, who.ID) }),
+		ui.MenuItem("Stop Watching", func(u ggui.UI) { m.StopWatching(u, who.ID) }).Leading(glyph("screen-stop", 20)),
 		ui.MenuSeparator(),
 		ui.MenuCheck("Mute", how.muted),
 		sliderEntry("Stream Volume", how.volume),
+	}
+}
+
+// sharingEntries are what can be done with the screen the account shares.
+func (m *Model) sharingEntries() []ui.MenuEntry {
+	return []ui.MenuEntry{
+		ui.MenuItem("Stop Streaming", m.ToggleShare).Leading(glyph("screen-stop", 20)).Destructive(),
+		ui.MenuItem("Change Stream", m.changeShare).Leading(glyph("screen-share", 20)),
 	}
 }
 
@@ -271,7 +320,7 @@ func (m *Model) stageEntries(plan ggui.Source[stagePlan]) []ui.MenuEntry {
 	var at backend.Channel
 	ggui.RunAction(func(u ggui.UI) { at = u.Peek(m.Current) })
 	if at.CanInvite {
-		entries = append(entries, m.posted("Invite to Voice", m.inviteToCall), ui.MenuSeparator())
+		entries = append(entries, m.posted("Invite to Voice", m.inviteToCall).Leading(glyph("invite", 20)), ui.MenuSeparator())
 	}
 	return append(entries,
 		ui.MenuCheck("Grid View", ggui.Bind(func(r ggui.Read) bool { return !r.Get(plan).focused }, func(u ggui.UI, on bool) {
@@ -294,7 +343,7 @@ func (m *Model) stageEntries(plan ggui.Source[stagePlan]) []ui.MenuEntry {
 			u.Set(m.NoNews, off)
 		})),
 		ui.MenuSeparator(),
-		m.posted("Voice & Video Settings", m.openVoice))
+		m.posted("Voice & Video Settings", m.openVoice).Leading(glyph("gear", 20)))
 }
 
 // showVoiceChat shows what is written in the voice channel beside the

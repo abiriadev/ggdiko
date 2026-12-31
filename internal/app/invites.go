@@ -194,12 +194,7 @@ func (m *Model) inviteDialog(u ggui.UI, to backend.Channel) {
 				return
 			}
 			m.do("The invite was not sent", func(ctx context.Context, s backend.Session) error {
-				dm, err := s.OpenDM(ctx, who.ID)
-				if err != nil {
-					return err
-				}
-				_, err = s.Send(ctx, dm, backend.Outgoing{Content: link})
-				return err
+				return sendTo(ctx, s, who.ID, link)
 			}, func(u ggui.UI) {
 				done := maps.Clone(u.Peek(sent))
 				if done == nil {

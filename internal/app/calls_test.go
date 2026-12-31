@@ -47,15 +47,17 @@ func TestVoiceChannel(t *testing.T) {
 	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != fake.DemoVoice {
 		t.Fatalf("in the call of %v, showing %v", got.Channel, h.p.Read(h.m.Channel))
 	}
-	h.wait("the page", func() bool { return h.has("Leave the voice channel") && !h.has("Welcome to #General!") })
+	h.wait("the page", func() bool { return h.has("Leave the voice channel") && !h.has("Welcome to General!") })
 	h.shot("voice-page", desktop)
 	// What is written there shows once asked for.
 	h.p.Tap("Show Chat")
-	h.wait("the chat", func() bool { return h.has("Welcome to #General!") && h.has("Hide Chat") })
+	h.wait("the chat", func() bool { return h.has("Welcome to General!") && h.has("Hide Chat") })
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, "can you hear me?") })
 	h.p.Do(h.m.Send)
 	h.wait("the message", func() bool { return h.has("can you hear me?") })
-	h.wait("the call bar", func() bool { return h.has("Voice Connected") && h.has("General / Maple Lodge") && h.has("June") })
+	h.wait("the call bar", func() bool {
+		return h.has("Voice Connected") && h.m.callPlace(h.s.Call()) == "General / Maple Lodge" && h.has("June")
+	})
 	h.shot("voice", desktop)
 
 	// Mute, and deafen, which mutes too; to unmute is to hear again.
@@ -72,7 +74,7 @@ func TestVoiceChannel(t *testing.T) {
 
 	// What is written lies over a call this narrow: it is put away.
 	h.p.Tap("Close Chat")
-	h.wait("no chat", func() bool { return h.has("Show Chat") && !h.has("Welcome to #General!") })
+	h.wait("no chat", func() bool { return h.has("Show Chat") && !h.has("Welcome to General!") })
 
 	// One there shares a screen: it is watched, and no longer.
 	h.wait("a screen to watch", func() bool { return h.has("Watch the screen of Marlow") })
@@ -140,16 +142,16 @@ func TestCallInDirectMessage(t *testing.T) {
 	// A call rings whatever is shown.
 	h.s.SetTalkers(fake.DemoDMFriend, backend.Talker{User: fake.DemoFriend})
 	h.s.Ring(fake.DemoDMFriend, true)
-	h.wait("the ringing", func() bool { return h.has("Incoming call") })
+	h.wait("the ringing", func() bool { return h.has("Incoming Call...") })
 	h.shot("ring", desktop)
 	h.p.Tap("Decline the call of Marlow")
-	h.wait("no ringing", func() bool { return !h.has("Incoming call") && len(h.s.Rings()) == 0 })
+	h.wait("no ringing", func() bool { return !h.has("Incoming Call...") && len(h.s.Rings()) == 0 })
 
 	h.s.Ring(fake.DemoDMFriend, true)
-	h.wait("the ringing", func() bool { return h.has("Incoming call") })
+	h.wait("the ringing", func() bool { return h.has("Incoming Call...") })
 	h.p.Tap("Answer the call of Marlow")
 	h.wait("the call", func() bool {
-		return h.s.Call().Channel == fake.DemoDMFriend && !h.has("Incoming call") && h.has("Voice Connected")
+		return h.s.Call().Channel == fake.DemoDMFriend && !h.has("Incoming Call...") && h.has("Voice Connected")
 	})
 	h.p.Tap("Leave call")
 	h.wait("the call left", func() bool { return h.s.Call().State == backend.CallNone })
@@ -157,6 +159,7 @@ func TestCallInDirectMessage(t *testing.T) {
 	// The conversation has a button to call, which becomes the one to leave.
 	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, backend.Home) })
 	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoDMFriend) })
+	h.shot("dm-call", desktop)
 	h.wait("the button", func() bool { return h.sees(ggui.RoleButton, "Start Voice Call") })
 	h.p.Tap("Start Voice Call")
 	h.wait("the call", func() bool { return h.s.Call().Channel == fake.DemoDMFriend && h.has("Marlow") })

@@ -164,7 +164,7 @@ func (i *hoverInk) Resolve(env ggui.Env) color.Color {
 
 // soundMenu is the arrow beside the account's microphone, or beside its
 // speaker: which device it is, how loud, and the way to the rest.
-func soundMenu(m *Model, mic bool, look *ui.ButtonVariant) ggui.Widget {
+func soundMenu(m *Model, mic bool, look *ui.ButtonVariant, size *ui.ButtonSizeVariant) ggui.Widget {
 	name, device, chosen := "Output Options", "Output Device", m.speakerChoice()
 	if mic {
 		name, device, chosen = "Input Options", "Input Device", m.micChoice()
@@ -217,7 +217,7 @@ func soundMenu(m *Model, mic bool, look *ui.ButtonVariant) ggui.Widget {
 		return lucide.ChevronDown.Icon().Size(16)
 	})
 	popover := ui.PopoverWith(arrow, card).BindOpen(open).Name(name).Side(widget.PopupTop).Align(widget.PopupStart).Width(222).Pad(8)
-	popover.Trigger().Variant(look).Size(chevron16)
+	popover.Trigger().Variant(look).Size(size)
 	return ui.Tooltip(popover, name)
 }
 

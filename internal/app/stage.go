@@ -28,6 +28,7 @@ var (
 	stageInk   = color.RGBA{0xdc, 0xdc, 0xdf, 0xff}
 	stageQuiet = color.RGBA{0x96, 0x97, 0x9e, 0xff}
 	stageFaint = color.RGBA{0x7a, 0x7b, 0x83, 0xff}
+	stageRed   = color.RGBA{0xda, 0x3e, 0x44, 0xff}
 	// stageVeil is the ground of what is written over a tile, and
 	// screenFill that of a screen with no picture.
 	stageVeil  = color.NRGBA{A: 0x8f}
@@ -38,13 +39,13 @@ var (
 	// stageTool is a button of the bar, stageBare one with no ground, and
 	// stageStopped the microphone while it is off.
 	stageTool = ui.NewVariant("stage-tool", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: color.NRGBA{0x97, 0x97, 0x9f, 0x33}, Label: stageInk, HoverLabel: color.White}
+		return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x1a}, Label: color.White, HoverLabel: color.White}
 	})
 	stageBare = ui.NewVariant("stage-bare", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: stageQuiet, HoverLabel: stageInk}
 	})
 	stageStopped = ui.NewVariant("stage-stopped", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Fill: color.RGBA{0x2e, 0x10, 0x14, 0xff}, Hover: color.RGBA{0x3c, 0x14, 0x19, 0xff}, Label: color.RGBA{0xf1, 0x6b, 0x72, 0xff}, HoverLabel: color.RGBA{0xf1, 0x6b, 0x72, 0xff}}
+		return ui.ButtonStyle{Fill: color.NRGBA{0xd6, 0x29, 0x3a, 0x1f}, Hover: color.NRGBA{0xd6, 0x29, 0x3a, 0x33}, Label: stageRed, HoverLabel: stageRed}
 	})
 	// stageSharing is the button that shares while a screen is shared.
 	stageSharing = ui.NewVariant("stage-sharing", func(*theme.Theme) ui.ButtonStyle {
@@ -52,7 +53,11 @@ var (
 	})
 	// stageLeave is the way out of a call.
 	stageLeave = ui.NewVariant("stage-leave", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Fill: badgeFill, Hover: color.RGBA{0xb4, 0x24, 0x2f, 0xff}, Label: color.White, HoverLabel: color.White}
+		return ui.ButtonStyle{Fill: badgeFill, Hover: color.RGBA{0xa9, 0x23, 0x2e, 0xff}, Label: color.White, HoverLabel: color.White}
+	})
+	// stageAnswer takes a call that rings, or goes into one.
+	stageAnswer = ui.NewVariant("stage-answer", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: statusOnline, Hover: color.RGBA{0x33, 0x85, 0x50, 0xff}, Label: color.White, HoverLabel: color.White}
 	})
 	// overTile is a button over a tile.
 	overTile = ui.NewVariant("tile-button", func(*theme.Theme) ui.ButtonStyle {
@@ -67,7 +72,10 @@ var (
 	})
 	stageSmall = ui.NewVariant("stage-small", func(*theme.Theme) ui.ButtonSize { return square(32, 8) })
 	stageLarge = ui.NewVariant("stage-large", func(*theme.Theme) ui.ButtonSize { return square(40, 8) })
-	stageIcon  = ui.NewVariant("stage-icon", func(*theme.Theme) ui.ButtonSize { return square(24, 4) })
+	stageArrow = ui.NewVariant("stage-arrow", func(*theme.Theme) ui.ButtonSize {
+		return ui.ButtonSize{Height: 40, Pad: ggui.Insets(0, 2), Radius: 8}
+	})
+	stageIcon = ui.NewVariant("stage-icon", func(*theme.Theme) ui.ButtonSize { return square(24, 4) })
 )
 
 // stageIdle is how long the pointer rests before the controls of a call go
@@ -553,12 +561,12 @@ func screenFace(m *Model, t stageTile, awake ggui.Source[bool]) ggui.Widget {
 		return tilePill(glyph("watching", 16).Color(color.White), widget.Flexible(tileLabel(t)))
 	})
 	var corner ggui.Widget
-	if !t.large && (video != nil || !t.strip) {
+	if !t.large && video != nil {
 		corner = liveBadge()
 		if !t.strip && video != nil {
 			corner = ggui.View(awake, func(on bool) ggui.Widget {
 				if on {
-					return ggui.View(m.Voices, func(int) ggui.Widget { return qualityPill(m.screenInfo(who.ID)) })
+					return ggui.View(m.Voices, func(int) ggui.Widget { return qualityPill(m.screenInfo(who.ID), true) })
 				}
 				return liveBadge()
 			})
@@ -576,7 +584,11 @@ func (m *Model) screenInfo(user backend.ID) backend.ScreenInfo {
 
 // screenPreview is the still picture of a screen that is not watched,
 // faint behind the way to watch it.
-func screenPreview(m *Model, who backend.User) ggui.Widget {
+func screenPreview(m *Model, who backend.User) ggui.Widget { return screenStill(m, who, .15) }
+
+// screenStill is the still picture of a screen, or nothing where there is
+// none.
+func screenStill(m *Model, who backend.User, much float64) ggui.Widget {
 	s := m.session
 	if s == nil {
 		return widget.EmptyBox()
@@ -587,6 +599,12 @@ func screenPreview(m *Model, who backend.User) ggui.Widget {
 		b.OnCleanup(cancel)
 		port := b.Port()
 		go func() {
+			// Not for a pointer that only passes over.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(150 * time.Millisecond):
+			}
 			// Without one, or without a way to it, the tile stays gray.
 			if at, err := s.ScreenPreview(ctx, who.ID); err == nil && at != "" {
 				port.Post(func(u ggui.UI) { u.Set(url, at) })
@@ -596,7 +614,7 @@ func screenPreview(m *Model, who backend.User) ggui.Widget {
 			if at == "" {
 				return widget.EmptyBox()
 			}
-			return widget.Opacity(widget.AsyncImage(at).Loader(loadImage).Fit(ggui.FitCover).Alt("Preview of the screen of "+who.Name), .15)
+			return widget.Opacity(wholly(widget.AsyncImage(at).Loader(loadImage).Fit(ggui.FitCover).Alt("Preview of the screen of "+who.Name)), much)
 		})
 	})
 }
@@ -605,7 +623,7 @@ func screenPreview(m *Model, who backend.User) ggui.Widget {
 func inviteTile(m *Model) ggui.Widget {
 	return widget.Box(widget.Center(ui.ButtonWith(widget.Row(
 		glyph("invite", 20), widget.Text("Invite to Voice").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap(),
-	).Gap(8).Align(widget.AlignCenter), m.inviteToCall).Variant(overTile).Pad(9, 16).Radius(8).Name("Invite to Voice"))).
+	).Gap(8).Align(widget.AlignCenter), m.inviteToCall).Variant(overTile).Pad(10, 16).Radius(8).Name("Invite to Voice"))).
 		Radius(8).Gradient(inviteGradient)
 }
 
@@ -617,8 +635,9 @@ func liveBadge() ggui.Widget {
 		Height(16).Pad(0, 8).Radius(8).Fill(badgeFill)
 }
 
-// qualityPill says how a screen is sent, before that it is live.
-func qualityPill(i backend.ScreenInfo) ggui.Widget {
+// qualityPill says how a screen is sent, before that it is live. On a tile
+// it is in capitals, and over the call not.
+func qualityPill(i backend.ScreenInfo, tile bool) ggui.Widget {
 	if i.Height == 0 {
 		return liveBadge()
 	}
@@ -626,12 +645,16 @@ func qualityPill(i backend.ScreenInfo) ggui.Widget {
 	if i.Rate > 0 {
 		about += fmt.Sprintf(" %dFPS", i.Rate)
 	}
+	shown := about
+	if tile {
+		shown = strings.ToUpper(about)
+	}
 	part := func(text string, ink, fill color.Color, k ggui.Corners, pad ...float64) ggui.Widget {
 		return widget.Box(widget.Text(text).Size(14).LineHeight(15.0 / 14).Weight(ggui.WeightSemibold).Color(ink).NoWrap()).
 			Height(16).Pad(pad...).Corners(k).Fill(fill)
 	}
 	return ui.Tooltip(widget.Semantics(widget.Row(
-		part(strings.ToUpper(about), color.RGBA{0xc9, 0xca, 0xce, 0xff}, color.RGBA{0x4f, 0x50, 0x5a, 0xff}, ggui.Corners{TopLeft: 8, BottomLeft: 8}, 0, 6, 0, 6),
+		part(shown, color.RGBA{0xc9, 0xca, 0xce, 0xff}, color.RGBA{0x4f, 0x50, 0x5a, 0xff}, ggui.Corners{TopLeft: 8, BottomLeft: 8}, 0, 6, 0, 6),
 		part("LIVE", color.White, badgeFill, ggui.Corners{TopRight: 8, BottomRight: 8}, 0, 6, 0, 6),
 	), ggui.RoleText, "Streaming quality "+about), "Streaming quality")
 }
@@ -663,7 +686,7 @@ func stageHeader(m *Model, plan ggui.Source[stagePlan]) ggui.Widget {
 	})
 	left := ggui.View(head, func(h heading) ggui.Widget {
 		return widget.Row(
-			channelMark(backend.KindVoice, 20),
+			glyph("voice", 20).Color(stageFaint),
 			widget.Flexible(widget.Text(h.name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(stageInk).NoWrap().Ellipsis()),
 			ggui.View(seen, func(who backend.User) ggui.Widget {
 				if !who.ID.Valid() {
@@ -683,7 +706,7 @@ func stageHeader(m *Model, plan ggui.Source[stagePlan]) ggui.Widget {
 		}
 		return ggui.View(m.Voices, func(int) ggui.Widget {
 			info := m.screenInfo(who.ID)
-			return widget.Row(spectators(info.Viewers), qualityPill(info)).Gap(16).Align(widget.AlignCenter)
+			return widget.Row(spectators(info.Viewers), qualityPill(info, false)).Gap(16).Align(widget.AlignCenter)
 		})
 	})
 	line := widget.Box(widget.Row(widget.Expanded(left), right, chatToggle(m)).Gap(16).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16)
@@ -747,6 +770,13 @@ func chatToggle(m *Model) ggui.Widget {
 	})
 }
 
+// The least widths of a call with room at its foot for all its buttons, and
+// for the one that invites.
+const (
+	barWhole  = 584.0
+	barInvite = 684.0
+)
+
 // stageControls are at the foot of a call.
 func stageControls(m *Model, plan ggui.Source[stagePlan]) ggui.Widget {
 	type state struct {
@@ -757,21 +787,26 @@ func stageControls(m *Model, plan ggui.Source[stagePlan]) ggui.Widget {
 		// watched is the screen that is large, when it is another's.
 		watched backend.ID
 		focused bool
+		// whole and asks are whether there is room for all the buttons,
+		// and for the one that invites.
+		whole, asks bool
 	}
+	room := ggui.State(ggui.Size{})
 	now := ggui.Derived(func(r ggui.Read) state {
-		c, p := r.Get(m.Call), r.Get(plan)
-		s := state{call: c.State, muted: c.Muted, sharing: c.Sharing, invites: r.Get(m.Current).CanInvite, focused: p.focused}
+		c, p, w := r.Get(m.Call), r.Get(plan), r.Get(room).W
+		s := state{call: c.State, muted: c.Muted, sharing: c.Sharing, invites: r.Get(m.Current).CanInvite, focused: p.focused,
+			whole: w == 0 || w >= barWhole, asks: w == 0 || w >= barInvite}
 		if p.focused && p.tiles[0].screen && !p.tiles[0].own {
 			s.watched = p.tiles[0].user
 		}
 		return s
 	})
-	return ggui.View(now, func(s state) ggui.Widget {
+	return widget.Measured(ggui.View(now, func(s state) ggui.Widget {
 		if s.call == backend.CallJoining {
 			return widget.Box(widget.Center(widget.Text("Connecting...").Size(14).Color(stageInk))).Height(50)
 		}
 		var start, end []ggui.Widget
-		if s.invites {
+		if s.invites && s.asks {
 			tip := "Invite"
 			if s.watched.Valid() || s.sharing {
 				tip = "Invite to Stream"
@@ -790,7 +825,7 @@ func stageControls(m *Model, plan ggui.Source[stagePlan]) ggui.Widget {
 				Variant(stageBare).Size(stageIcon).Pad(0).Name(name), name)
 		}))
 		group := func(buttons ...ggui.Widget) ggui.Widget {
-			return widget.Box(widget.Row(buttons...).Gap(4).Align(widget.AlignCenter)).Height(50).Pad(4).Radius(12).Fill(stageGroup).Border(1, stageEdge)
+			return widget.Box(widget.Row(buttons...).Gap(8).Align(widget.AlignCenter)).Height(50).Pad(4).Radius(12).Fill(stageGroup).Border(1, stageEdge)
 		}
 		look, icon, tip := stageTool, "mic", "Mute"
 		if s.muted {
@@ -798,26 +833,36 @@ func stageControls(m *Model, plan ggui.Source[stagePlan]) ggui.Widget {
 		}
 		mute := widget.Row(
 			ui.Tooltip(callToggle("Mute", s.muted, glyph(icon, 20), glyph(icon, 20), m.ToggleMute).Variant(look).Size(stageLarge), tip),
-			widget.Box(soundMenu(m, true, look)).Height(40),
-		).Align(widget.AlignCenter)
-		share := ui.Tooltip(widget.Box(shareToggle(m, s.sharing, s.call, 20).Radius(8)).Size(40, 40), shareLabel(s.sharing))
+			soundMenu(m, true, look, stageArrow),
+		).Gap(1).Align(widget.AlignCenter)
+		share := ggui.Widget(ui.Tooltip(widget.Box(shareToggle(m, s.sharing, s.call, 20).Radius(8)).Size(40, 40), shareLabel(s.sharing)))
+		if s.sharing {
+			// What else can be done with one's screen is beside it.
+			other := ui.MenuWith(lucide.ChevronDown.Icon().Size(16), m.sharingEntries()...).Name("Stream Options")
+			other.Popup().Side(widget.PopupTop)
+			other.Trigger().Variant(stageSharing).Size(stageArrow)
+			share = widget.Row(share, other).Gap(1).Align(widget.AlignCenter)
+		}
 		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(20), m.stageEntries(plan)...).Name("More Options")
 		more.Popup().Side(widget.PopupTop)
 		more.Trigger().Variant(stageTool).Size(stageLarge).Pad(0)
-		leaves, way, does := "Disconnect", ggui.Widget(lucide.PhoneOff.Icon().Size(24)), ggui.Action(m.LeaveCall)
+		leaves, way, does := "Disconnect", ggui.Widget(glyph("hang-up", 20)), ggui.Action(m.LeaveCall)
 		name := "Leave the voice channel"
 		if s.watched.Valid() {
-			leaves, way = "Stop Watching", glyph("screen-stop", 24)
+			leaves, way = "Stop Watching", glyph("screen-stop", 20)
 			name, does = leaves, func(u ggui.UI) { m.StopWatching(u, s.watched) }
+		}
+		middle := ggui.Empty()
+		if s.whole {
+			middle = widget.Padding(group(share, ui.Tooltip(widget.Box(more).Size(40, 40), "More Options")), 0, 0, 0, 12)
 		}
 		return widget.Box(widget.Row(
 			widget.Expanded(widget.Align(widget.Row(start...)).Left()),
-			group(mute),
-			group(share, ui.Tooltip(widget.Box(more).Size(40, 40), "More Options")),
+			widget.Row(group(mute), middle),
 			ui.Tooltip(widget.Box(ui.ButtonWith(way, does).Variant(stageLeave).Pad(0).Radius(12).Name(name)).Size(66, 50), leaves),
 			widget.Expanded(widget.Align(widget.Row(end...).Gap(20).Align(widget.AlignCenter)).Right()),
 		).Gap(12).Align(widget.AlignCenter)).Height(50)
-	})
+	}), room)
 }
 
 // screenVolume is how loud the screen that is large is.
@@ -835,10 +880,17 @@ func screenVolume(m *Model, user backend.ID) ggui.Widget {
 		}
 		return lucide.Volume2.Icon().Size(24)
 	})
-	card := widget.Box(ui.Slider(how.volume, 0, 200).Step(1).LargeStep(10).Name("Stream Volume")).Width(160).Height(24)
-	pop := ui.PopoverWith(icon, card).Name("Control volume").Side(widget.PopupTop).Pad(12)
-	pop.Trigger().Variant(stageBare).Size(stageIcon).Pad(0)
-	return ui.Tooltip(pop, "Control volume")
+	// The loudness opens over the button, which itself mutes.
+	name := ggui.Map(how.muted, func(off bool) string {
+		if off {
+			return "Unmute the stream"
+		}
+		return "Mute the stream"
+	})
+	button := ui.ButtonWith(icon, func(u ggui.UI) { u.Set(how.muted, !u.Peek(how.muted)) }).
+		BindName(name).Variant(stageBare).Size(stageIcon).Pad(0)
+	card := widget.Box(widget.Align(ui.Slider(how.volume, 0, 200).Step(1).LargeStep(10).Name("Stream Volume").Vertical())).Height(88)
+	return ui.HoverCard(button, card).Delay(0).CloseDelay(150 * time.Millisecond).Side(widget.PopupTop).Width(48).Name("Volume")
 }
 
 // outsideStage is a voice channel the account is not in: who is, under the
@@ -910,24 +962,74 @@ func whoTalks(talkers []backend.Talker) string {
 	}
 }
 
-// callScreens is the talk of the shown channel when the account is in its
-// call and a screen is shared there, and nothing otherwise.
+// callScreens is the call of the shown direct message, over what is
+// written there: the faces of those in it, or the talk with its screens
+// once one is shared.
 func callScreens(m *Model) ggui.Widget {
-	any := ggui.Derived(func(r ggui.Read) bool {
-		call := r.Get(m.Call)
+	type state struct{ goes, in, screens, rings bool }
+	now := ggui.Derived(func(r ggui.Read) (s state) {
+		call, channel := r.Get(m.Call), r.Get(m.Channel)
 		r.Get(m.Voices)
-		if m.session == nil || call.State != backend.CallOn || call.Channel != r.Get(m.Channel) {
-			return false
+		if k := r.Get(m.Current).Kind; m.session == nil || k != backend.KindDM && k != backend.KindGroupDM {
+			return s
 		}
-		return slices.ContainsFunc(m.session.Talkers(call.Channel), func(t backend.Talker) bool { return t.Sharing })
+		talkers := m.session.Talkers(channel)
+		s.in = call.State != backend.CallNone && call.Channel == channel
+		s.goes = s.in || len(talkers) > 0
+		s.screens = call.State == backend.CallOn && s.in && slices.ContainsFunc(talkers, func(t backend.Talker) bool { return t.Sharing })
+		s.rings = slices.ContainsFunc(r.Get(m.Rings), func(c backend.Ring) bool { return c.Channel == channel })
+		return s
 	})
-	return ggui.View(any, func(on bool) ggui.Widget {
-		if !on {
+	return ggui.View(now, func(s state) ggui.Widget {
+		switch {
+		case !s.goes:
 			return ggui.Empty()
+		case s.screens:
+			return widget.Box(voiceStage(m, false)).Height(callScreensHeight)
 		}
-		return widget.Box(voiceStage(m, false)).Height(callScreensHeight)
+		foot := stageControls(m, m.planned())
+		if !s.in {
+			foot = callWays(m, s.rings)
+		}
+		return widget.Box(widget.Column(widget.Expanded(widget.Center(callFaces(m))), foot).Stretch()).
+			Height(callFacesHeight).Pad(16).Fill(color.Black)
 	})
 }
+
+// callFaces are those in the call of a direct message, side by side.
+func callFaces(m *Model) ggui.Widget {
+	return ggui.View(ggui.Combine(m.Voices, m.Channel, func(_ int, c backend.ID) backend.ID { return c }).WithEqual(func(a, b backend.ID) bool { return false }),
+		func(channel backend.ID) ggui.Widget {
+			var faces []ggui.Widget
+			for _, t := range m.session.Talkers(channel) {
+				pic := ggui.Widget(face(t.User, 80))
+				if t.Speaking {
+					pic = widget.Stack(pic).Over(widget.EmptyBox().Size(80, 80).Radius(40).Border(3, statusOnline))
+				}
+				faces = append(faces, ui.ContextMenuFunc(ui.Tooltip(widget.Semantics(pic, ggui.RoleImage, t.User.Name+" in the call"), t.User.Name),
+					func() []ui.MenuEntry { return m.talkerEntries(channel, t, false) }))
+			}
+			return widget.Row(faces...).Gap(16)
+		})
+}
+
+// callWays are the ways into a call the account is not in, and out of its
+// ringing.
+func callWays(m *Model, rings bool) ggui.Widget {
+	button := func(icon ggui.Widget, look *ui.ButtonVariant, name string, do func(ggui.UI, backend.ID)) ggui.Widget {
+		return ui.Tooltip(widget.Box(ui.ButtonWith(icon, func(u ggui.UI) { do(u, u.Peek(m.Channel)) }).
+			Variant(look).Pad(0).Radius(12).Name(name)).Size(66, 50), name)
+	}
+	ways := []ggui.Widget{button(glyph("phone", 20), stageAnswer, "Join Call", m.JoinCall)}
+	if rings {
+		ways = append(ways, button(lucide.X.Icon().Size(20), stageLeave, "Dismiss", m.DeclineCall))
+	}
+	return widget.Center(widget.Row(ways...).Gap(12))
+}
+
+// callFacesHeight is how tall a call of a direct message is while nobody
+// shares a screen.
+const callFacesHeight = 192
 
 // callScreensHeight is how tall the screens of a call are over the
 // messages of a direct message.
@@ -942,30 +1044,34 @@ const (
 	callRoom  = 550.0
 )
 
+// chatRoom is how wide what is written beside a call may be in a page,
+// and whether it lies over the call.
+func chatRoom(page, wide float64) (width float64, over bool) {
+	if width = min(max(wide, chatLeast), page-callRoom); width >= chatLeast {
+		return width, false
+	}
+	return min(chatLeast, page), true
+}
+
 // voicePage is a voice channel: its call, and beside it, once asked for,
 // what is written there.
 func voicePage(m *Model, chat ggui.Widget) ggui.Widget {
 	room := ggui.State(ggui.Size{})
-	type side struct {
-		on, over bool
-		width    float64
-	}
-	at := ggui.Derived(func(r ggui.Read) side {
-		w := r.Get(room).W
-		s := side{on: r.Get(m.VoiceChat), width: min(chatWidth, w-callRoom)}
-		if s.width < chatLeast {
-			s.over, s.width = true, min(chatLeast-2, w)
-		}
-		if !s.on {
-			return side{}
-		}
-		return s
+	type side struct{ on, over bool }
+	width := ggui.Derived(func(r ggui.Read) float64 {
+		w, _ := chatRoom(r.Get(room).W, r.Get(m.ChatWide))
+		return w
 	})
-	beside := ggui.Map(at, func(s side) float64 {
-		if !s.on || s.over {
+	at := ggui.Derived(func(r ggui.Read) side {
+		_, over := chatRoom(r.Get(room).W, r.Get(m.ChatWide))
+		on := r.Get(m.VoiceChat)
+		return side{on, on && over}
+	})
+	beside := ggui.Derived(func(r ggui.Read) float64 {
+		if s := r.Get(at); !s.on || s.over {
 			return 0
 		}
-		return s.width + 8
+		return r.Get(width) + 8
 	})
 	pane := ggui.View(at, func(s side) ggui.Widget {
 		if !s.on {
@@ -978,9 +1084,39 @@ func voicePage(m *Model, chat ggui.Widget) ggui.Widget {
 			ui.Tooltip(ui.ButtonWith(lucide.X.Icon().Size(20), func(u ggui.UI) { m.showVoiceChat(u, false) }).
 				Variant(toolLook).Size(tool32).Name("Close Chat"), "Close"),
 		).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, 16)
-		return widget.Box(widget.Column(head, ui.Divider(), widget.Expanded(chat)).Stretch()).Width(s.width).Fill(theme.Bg)
+		round := ggui.Corners{TopLeft: 12}
+		if s.over {
+			round.TopRight = 12
+		}
+		card := widget.Box(widget.Box(widget.Column(head, ui.Divider(), widget.Expanded(chat)).Stretch()).Corners(round).Clip()).
+			BindWidth(width).Corners(round).Fill(theme.Bg).Border(1, theme.Border)
+		if s.over {
+			return card.Shadow(floatShadow)
+		}
+		return widget.Row(chatHandle(m, width, room), card).Stretch()
 	})
-	call := ggui.View(beside, func(w float64) ggui.Widget { return widget.EmptyBox().Width(w) })
+	call := widget.Box(widget.EmptyBox()).BindWidth(beside)
 	return widget.Measured(widget.Stack(widget.Row(widget.Expanded(voiceStage(m, true)), call).Stretch()).
 		Over(widget.Align(pane).Right()), room)
+}
+
+// chatHandle is between a call and what is written beside it, and is
+// dragged to share the page out otherwise.
+func chatHandle(m *Model, width ggui.Source[float64], room ggui.Source[ggui.Size]) ggui.Widget {
+	to := func(u ggui.UI, w float64) {
+		w, _ = chatRoom(u.Peek(room).W, w)
+		u.Set(m.ChatWide, w)
+	}
+	from, start := 0.0, 0.0
+	grip := widget.Pointer(widget.Column(widget.Expanded(widget.EmptyBox().Width(8)))).Cursor(ggui.CursorShapeEWResize).
+		OnDown(func(ev ggui.PointerEvent) {
+			ggui.RunAction(func(u ggui.UI) { from, start = u.Peek(width), ev.Pos.X })
+		}).
+		OnDrag(func(ev ggui.PointerEvent) { ggui.RunAction(func(u ggui.UI) { to(u, from+start-ev.Pos.X) }) })
+	return widget.Semantics(widget.Focus(grip).OnKey(func(key ggui.KeyboardKey) {
+		by := map[ggui.KeyboardKey]float64{ggui.KeyArrowLeft: 10, ggui.KeyArrowRight: -10}[key]
+		if by != 0 {
+			ggui.RunAction(func(u ggui.UI) { to(u, u.Peek(width)+by) })
+		}
+	}), ggui.RoleSeparator, "Resize Chat")
 }

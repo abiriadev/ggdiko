@@ -255,7 +255,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 	// It is dragged to another place, into a folder, or onto a server
 	// on its own to make a folder of the two.
 	spot, drag := railSpot{guild: g.ID}, railDrag{guild: g.ID}
-	badged := voiceBadge(m, g.ID, railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
+	badged := voiceBadge(m, []backend.Guild{g}, railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
 	face := icon
 	if g.IconURL == "" {
 		face = widget.Box(icon).Radius(guildIconRadius).Fill(rowTint)
@@ -442,7 +442,7 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 				}
 				return widget.EmptyBox().Radius(guildIconRadius).Fill(dropTint).Border(1, dropFill)
 			}))
-			return railRowAt(lead, holdsShown, ggui.Const(unread), railBadge(button(face), mentions))
+			return railRowAt(lead, holdsShown, ggui.Const(unread), voiceBadge(m, e.guilds, railBadge(button(face), mentions)))
 		}
 		icon := widget.Box(widget.Center(glyph("folder", 18).Color(tint))).Size(folderSize, folderSize)
 		rows := make([]ggui.Widget, len(e.guilds))

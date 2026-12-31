@@ -402,6 +402,8 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 	}
 	title, note := "Welcome to #"+o.name+"!", "This is the start of the #"+o.name+" channel."
 	switch o.kind {
+	case backend.KindVoice, backend.KindStage:
+		title, note = "Welcome to "+o.name+"!", "This is the start of the "+o.name+" channel."
 	case backend.KindGroupDM:
 		title, note = o.name, "Welcome to the beginning of the "+o.name+" group."
 	case backend.KindDM:
@@ -411,7 +413,10 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 		note += " " + o.topic
 	}
 	var mark ggui.Widget
-	if name := kindGlyph(o.kind); name != "" {
+	if o.kind.Speaks() {
+		// What is written in a voice channel is its chat.
+		mark = glyph("chat", 42).Color(strongColor)
+	} else if name := kindGlyph(o.kind); name != "" {
 		mark = glyph(name, 42).Color(strongColor)
 	} else {
 		mark = channelIcon(o.kind).Size(42).Color(strongColor)

@@ -214,74 +214,56 @@ func talkerRow(m *Model, channel backend.ID, t backend.Talker) ggui.Widget {
 	card := ggui.If(open, func() ggui.Widget { return profilePopout(m, who, ggui.SetTo(open, false)) })
 	row := widget.Popup(ui.ButtonWith(widget.Row(parts...).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).
 		Variant(rowQuiet).Start().Pad(3, 8).Radius(8).Name(who.Name), card).BindOpen(open).Side(widget.PopupRight).Gap(8)
-	return ui.ContextMenuFunc(widget.Padding(widget.Align(widget.Column(widget.Box(row).Height(talkerHeight)).Stretch()).Top(), 0, 0, 0, 28),
+	shown := ggui.Widget(row)
+	if t.Sharing {
+		shown = ui.HoverCard(row, liveCard(m, channel, who)).Delay(0).CloseDelay(150 * time.Millisecond).
+			Side(widget.PopupRight).Align(widget.PopupStart).Width(280).Key("stream of " + who.ID.String()).Name("The stream of " + who.Name)
+	}
+	return ui.ContextMenuFunc(widget.Padding(widget.Align(widget.Column(widget.Box(shown).Height(talkerHeight)).Stretch()).Top(), 0, 0, 0, 28),
 		func() []ui.MenuEntry { return m.talkerEntries(channel, t, false) })
+}
+
+// liveCard is beside the row of one who shares a screen while the pointer
+// is on it: a still picture of the screen, and the way to watch it.
+func liveCard(m *Model, channel backend.ID, who backend.User) ggui.Widget {
+	watch := func(u ggui.UI) { m.watchFrom(u, channel, who.ID) }
+	still := widget.Box(widget.Stack(
+		widget.Center(glyph("watching", 32).Color(stageFaint)),
+	).Expand().Over(screenStill(m, who, 1))).Height(142).Radius(8).Clip().Fill(screenFill)
+	return widget.Column(
+		widget.Row(picture(who.AvatarURL, who.Name, 32, 16),
+			widget.Expanded(callName(who, 14, 18, ggui.WeightMedium, strongColor))).Gap(8).Align(widget.AlignCenter),
+		ui.Divider(),
+		widget.Row(widget.Expanded(widget.Text("Streaming Now").Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap()), liveBadge()).Align(widget.AlignCenter),
+		still,
+		ui.ButtonWith(widget.Center(widget.Row(glyph("watching", 16), widget.Text("Watch Stream").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap()).Gap(8).Align(widget.AlignCenter)), watch).
+			Variant(watchLook).Size(callTall).Name("Watch the stream of "+who.Name),
+	).Gap(8).Stretch()
+}
+
+// watchLook is the green button that watches a screen.
+var watchLook = ui.NewVariant("watch", func(*theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: color.RGBA{0x00, 0x85, 0x45, 0xff}, Hover: color.RGBA{0x00, 0x6e, 0x38, 0xff}, Label: color.White, HoverLabel: color.White}
+})
+
+// watchFrom watches a screen shared in a voice channel of the shown
+// server, which the account joins for it if it is not there.
+func (m *Model) watchFrom(u ggui.UI, channel, user backend.ID) {
+	guild := u.Peek(m.Guild)
+	m.openCall(u, guild, channel)
+	if user == m.self {
+		return
+	}
+	if c := u.Peek(m.Call); c.State == backend.CallOn && c.Channel == channel {
+		m.WatchScreen(u, user)
+		return
+	}
+	m.do("The call could not be joined", func(ctx context.Context, s backend.Session) error { return s.JoinCall(ctx, channel) },
+		func(u ggui.UI) { m.WatchScreen(u, user) })
 }
 
 // talkerHeight is how tall the row of one in voice is.
 const talkerHeight = 30.0
-
-// callTint is behind the mark of a call that is on.
-var callTint = color.NRGBA{0x00, 0x7f, 0x40, 0x14}
-
-var (
-	callTool = ui.NewVariant("call-tool", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Fill: rowTint, Hover: hoveredFill, Border: barLine, Label: strongColor, HoverLabel: strongColor}
-	})
-	callTall = ui.NewVariant("call-tall", func(*theme.Theme) ui.ButtonSize {
-		return ui.ButtonSize{Height: 32, Radius: 8}
-	})
-)
-
-// callBar is the call the account is in, over its name: where it is, and
-// the buttons to mute, to deafen and to leave.
-func callBar(m *Model) ggui.Widget {
-	return ggui.View(m.Call, func(c backend.Call) ggui.Widget {
-		if c.State == backend.CallNone {
-			return ggui.Empty()
-		}
-		var tone color.Color = goodColor
-		state := "Voice Connected"
-		if c.State == backend.CallJoining {
-			state, tone = "Connecting...", statusIdle
-		}
-		place := func() ggui.Widget {
-			return widget.Text(m.callPlace(c)).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()
-		}
-		where := widget.Row(place()).Gap(4).Align(widget.AlignCenter)
-		if c.Encrypted {
-			where = widget.Row(
-				ui.Tooltip(lucide.Lock.Icon().Size(12).Color(theme.MutedFg), "Encrypted from end to end"),
-				widget.Expanded(place()),
-			).Gap(4).Align(widget.AlignCenter)
-		}
-		lines := []ggui.Widget{
-			widget.Text(state).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(tone).NoWrap().Ellipsis(),
-			where,
-		}
-		if c.Problem != "" {
-			lines = append(lines, widget.Text(c.Problem).Size(12).Color(theme.Destructive))
-		}
-		share := shareToggle(m, c.Sharing, c.State, 20).Size(callTall)
-		if !c.Sharing {
-			share = share.Variant(callTool)
-		}
-		return widget.Column(
-			widget.Box(widget.Column(
-				widget.Row(
-					widget.Box(widget.Center(lucide.Rss.Icon().Size(18).Color(tone))).Size(32, 32).Radius(8).Fill(callTint),
-					widget.Expanded(widget.Column(lines...).Stretch()),
-					ui.Tooltip(ui.ButtonWith(glyph("hang-up", 20), m.LeaveCall).
-						Variant(panelTool).Size(tool32).Name("Leave call"), "Disconnect"),
-				).Gap(8).Align(widget.AlignCenter),
-				// Discord has a row of wide buttons here: the screen is
-				// the one this client has.
-				widget.Row(widget.Expanded(ui.Tooltip(widget.Box(widget.Column(widget.Expanded(share)).Stretch()).Height(32), shareLabel(c.Sharing)))).Gap(6),
-			).Gap(10).Stretch()).Pad(8, 12, 12, 12),
-			ui.Divider(),
-		).Stretch()
-	})
-}
 
 // soundToggles are the microphone and the headphones beside the account's
 // name, as Discord has them: they mute and deafen in calls.
@@ -303,7 +285,7 @@ func soundToggles(m *Model) ggui.Widget {
 			// with a line between them.
 			return widget.Row(
 				widget.Box(ui.Tooltip(b, label)).Corners(ggui.Corners{TopLeft: 8, BottomLeft: 8}).Clip(),
-				widget.Box(soundMenu(m, name == "Mute", look)).Corners(ggui.Corners{TopRight: 8, BottomRight: 8}).Clip(),
+				widget.Box(soundMenu(m, name == "Mute", look, chevron16)).Corners(ggui.Corners{TopRight: 8, BottomRight: 8}).Clip(),
 			).Gap(1)
 		}
 		return widget.Row(
@@ -330,30 +312,40 @@ func (m *Model) callPlace(c backend.Call) string {
 	return name
 }
 
-// ringCards are the calls that ask for the account, each with the
-// buttons to take it and to turn it down.
+// ringCards are the calls that ask for the account, each a card in the
+// middle of the window with the buttons to turn it down and to take it.
 func ringCards(m *Model) ggui.Widget {
 	return ggui.View(m.Rings, func(rings []backend.Ring) ggui.Widget {
 		if len(rings) == 0 {
 			return ggui.Empty()
 		}
-		cards := make([]ggui.Widget, 0, len(rings)+1)
-		for _, r := range rings {
-			cards = append(cards, widget.Box(widget.Row(
-				lucide.PhoneIncoming.Icon().Size(18).Color(statusOnline),
-				widget.Expanded(widget.Column(
-					widget.Text("Incoming call").Size(13).Weight(ggui.WeightBold).NoWrap(),
-					ui.Caption(ringNames(m, r)).NoWrap().Ellipsis(),
-				).Stretch()),
-				ui.Tooltip(ui.ButtonWith(lucide.Phone.Icon().Size(16), func(u ggui.UI) { m.JoinCall(u, r.Channel) }).
-					Size(ui.ButtonIconSmall).Name("Answer the call of "+ringNames(m, r)), "Answer"),
-				ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(16), func(u ggui.UI) { m.DeclineCall(u, r.Channel) }).
-					Variant(ui.ButtonDestructive).Size(ui.ButtonIconSmall).Name("Decline the call of "+ringNames(m, r)), "Decline"),
-			).Gap(8).Align(widget.AlignCenter)).Pad(8, 10))
+		stack := widget.Stack(ggui.Empty())
+		for i, r := range rings {
+			// One more lies a little further down.
+			stack = stack.Over(nudged(widget.Center(ringCard(m, r)), float64(10*i), float64(10*i)))
 		}
-		cards = append(cards, ui.Divider())
-		return widget.Column(cards...).Stretch()
+		return stack.Expand()
 	})
+}
+
+func ringCard(m *Model, r backend.Ring) ggui.Widget {
+	name := ringNames(m, r)
+	from := backend.User{Name: name}
+	if len(r.From) > 0 {
+		from = r.From[0]
+	}
+	button := func(icon ggui.Widget, look *ui.ButtonVariant, tip, label string, do ggui.Action) ggui.Widget {
+		return ui.Tooltip(widget.Box(ui.ButtonWith(icon, do).Variant(look).Pad(0).Radius(12).Name(label)).Size(66, 50), tip)
+	}
+	return widget.Box(widget.Column(
+		widget.Padding(face(from, 80), 16, 0),
+		widget.Text(name).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+		widget.Padding(widget.Text("Incoming Call...").Size(16).LineHeight(1.25).Color(theme.Fg).NoWrap(), 2, 0, 24, 0),
+		widget.Row(
+			button(lucide.X.Icon().Size(20), stageLeave, "Dismiss", "Decline the call of "+name, func(u ggui.UI) { m.DeclineCall(u, r.Channel) }),
+			button(glyph("phone", 20), stageAnswer, "Join Call", "Answer the call of "+name, func(u ggui.UI) { m.JoinCall(u, r.Channel) }),
+		).Gap(8),
+	).Align(widget.AlignCenter)).Width(232).Pad(16).Radius(8).Fill(theme.Popover).Border(1, theme.Border).Shadow(floatShadow)
 }
 
 // callButton starts or joins the call of the shown direct message, or

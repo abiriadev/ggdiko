@@ -148,12 +148,43 @@ func soundMarks(t backend.Talker) []ggui.Widget {
 	return out
 }
 
-// voiceBadge marks the server whose call the account is in, on the rail.
-func voiceBadge(m *Model, guild backend.ID, entry ggui.Widget) ggui.Widget {
-	in := ggui.Map(m.Call, func(c backend.Call) bool { return c.State != backend.CallNone && c.Guild == guild })
-	badge := func() ggui.Widget {
-		return widget.Box(widget.Box(widget.Center(glyph("voice", 12).Color(color.White))).Size(16, 16).Radius(8).Fill(statusOnline)).
-			Pad(3).Radius(11).Fill(theme.Sidebar)
+// voiceBadge marks on the rail a server, or a folder of some, whose voice
+// channels somebody talks in: in green the one whose call the account is
+// in, else in the ground's color, and none of a muted one.
+func voiceBadge(m *Model, guilds []backend.Guild, entry ggui.Widget) ggui.Widget {
+	type mark struct {
+		icon string
+		own  bool
 	}
-	return widget.Stack(entry).Over(nudged(widget.Align(ggui.If(in, badge)).Right().Top(), 3, -3))
+	at := ggui.Combine(m.Call, m.Voiced, func(c backend.Call, voiced map[backend.ID]backend.Voiced) mark {
+		most := backend.VoicedNot
+		for _, g := range guilds {
+			if c.State != backend.CallNone && c.Guild == g.ID {
+				if c.Sharing {
+					return mark{"watching", true}
+				}
+				return mark{"voice", true}
+			}
+			if !g.Muted {
+				most = max(most, voiced[g.ID])
+			}
+		}
+		return mark{icon: []string{"", "voice", "watching"}[most]}
+	})
+	badge := ggui.View(at, func(b mark) ggui.Widget {
+		if b.icon == "" {
+			return ggui.Empty()
+		}
+		ink, fill := color.Color(strongColor), color.Color(theme.Sidebar)
+		label := "Somebody is in voice"
+		if b.icon == "watching" {
+			label = "Somebody shares a screen"
+		}
+		if b.own {
+			ink, fill, label = color.White, statusOnline, "In voice here"
+		}
+		return widget.Semantics(widget.Box(widget.Box(widget.Center(glyph(b.icon, 12).Color(ink))).Size(16, 16).Radius(8).Fill(fill)).
+			Pad(3).Radius(11).Fill(theme.Sidebar), ggui.RoleText, label)
+	})
+	return widget.Stack(entry).Over(nudged(widget.Align(badge).Right().Top(), 3, -3))
 }

@@ -803,6 +803,7 @@ func (m *Model) voicePage() []ggui.Widget {
 				widget.Box(widget.Align(widget.TextOf(loud).Size(14).Color(theme.MutedFg).NoWrap()).Right()).Width(48),
 			).Gap(12).Align(widget.AlignCenter)),
 			switchSetting("Echo Cancellation", "", echo),
+			switchSetting("Noise Suppression", "Takes the noise around you out of what your microphone picks up.", m.noiseChoice()),
 		),
 		section("Screen Share",
 			switchSetting("Share sound with your screen",

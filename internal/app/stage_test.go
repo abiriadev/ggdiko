@@ -181,3 +181,21 @@ func TestHeardKey(t *testing.T) {
 		t.Error("a name is taken for an account")
 	}
 }
+
+// TestStageBar has the bar of a narrow call keep only what it must, and
+// that of a call with a shared screen the choices for it.
+func TestStageBar(t *testing.T) {
+	h := inCall(t, desktop)
+	if !h.has("More Options") || !h.has("Share Your Screen") {
+		t.Error("a wide call lacks buttons")
+	}
+	h.p.Do(h.m.ToggleShare)
+	h.wait("the screen", func() bool { return h.has("Stream Options") })
+	h.shot("stage-sharing-bar", desktop)
+	h.p.Tap("Stream Options")
+	h.wait("the choices", func() bool { return h.has("Change Stream") })
+
+	h = inCall(t, ggui.Sz(900, 700))
+	h.wait("the narrow bar", func() bool { return h.has("Leave the voice channel") && !h.has("More Options") })
+	h.shot("stage-narrow", ggui.Sz(900, 700))
+}

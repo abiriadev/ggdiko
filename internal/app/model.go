@@ -134,6 +134,9 @@ type Model struct {
 	Call   *ggui.StateValue[backend.Call]
 	Rings  *ggui.StateValue[[]backend.Ring]
 	Voices *ggui.StateValue[int]
+	// Voiced is what goes on in the voice channels of the servers, of
+	// those where something does.
+	Voiced *ggui.StateValue[map[backend.ID]backend.Voiced]
 	// transcript is the shown channel's list of messages.
 	transcript *chat.MessageScrollerWidget
 	// callSince is when the account came into its call.
@@ -183,7 +186,11 @@ type Model struct {
 	// StageFocus is the tile of the call that is large, if any, StageRow
 	// whether the others show under it, and ShowSilent whether those who
 	// share nothing have a tile beside those who do.
-	StageFocus           *ggui.StateValue[tileOf]
+	StageFocus *ggui.StateValue[tileOf]
+	// FloatAt is where a screen floats while the page of its call does
+	// not show, and ChatWide how wide what is written beside a call is.
+	FloatAt              *ggui.StateValue[floatPlace]
+	ChatWide             *ggui.StateValue[float64]
 	StageRow, ShowSilent *ggui.StateValue[bool]
 	// CallFull is whether the call has the whole screen, on fullCall.
 	CallFull *ggui.StateValue[bool]
@@ -366,6 +373,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Call:        ggui.State(backend.Call{}),
 		Rings:       ggui.State([]backend.Ring(nil)).WithEqual(equalRings),
 		Voices:      ggui.State(0),
+		Voiced:      ggui.State(map[backend.ID]backend.Voiced(nil)).WithEqual(maps.Equal),
 		callSince:   ggui.State(time.Time{}),
 		Typing:      ggui.State([]string(nil)).WithEqual(slices.Equal[[]string]),
 		ReplyPing:   ggui.State(true),
@@ -390,6 +398,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.CallNews = ggui.State([]backend.Message(nil)).WithEqual(equalMessages)
 	m.NoNews = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.StageFocus = ggui.State(tileOf{})
+	m.FloatAt = ggui.State(floatPlace{width: floatLeast})
+	m.ChatWide = ggui.State(chatWidth)
 	m.StageRow, m.ShowSilent, m.CallFull = ggui.State(true), ggui.State(true), ggui.State(false)
 	m.watchAsked = ggui.State(backend.ID(0))
 	m.spoke = map[backend.ID]time.Time{}
@@ -626,6 +636,7 @@ func (m *Model) detach(u ggui.UI) {
 	m.reset()
 	u.Set(m.Phase, PhaseLogin)
 	u.Set(m.Guilds, nil)
+	u.Set(m.Voiced, nil)
 	u.Set(m.Guild, 0)
 	u.Set(m.HomeUnread, 0)
 	u.Set(m.Channels, nil)
@@ -741,6 +752,9 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 					m.spoke[t.User.ID] = time.Now()
 				}
 			}
+		}
+		if now := m.session.Voiced(ev.GuildID); now != u.Peek(m.Voiced)[ev.GuildID] {
+			m.countVoiced(u)
 		}
 		if ev.GuildID == u.Peek(m.Guild) {
 			u.Set(m.Voices, u.Peek(m.Voices)+1)
@@ -947,11 +961,23 @@ func (m *Model) refreshGuilds(u ggui.UI) {
 	m.useGuilds(u, m.session.Guilds())
 }
 
+// countVoiced takes up what goes on in the voice channels of the servers.
+func (m *Model) countVoiced(u ggui.UI) {
+	all := map[backend.ID]backend.Voiced{}
+	for _, g := range m.guilds {
+		if on := m.session.Voiced(g.ID); on != backend.VoicedNot {
+			all[g.ID] = on
+		}
+	}
+	u.Set(m.Voiced, all)
+}
+
 // useGuilds takes up the servers as they were read, and leaves one that is
 // gone.
 func (m *Model) useGuilds(u ggui.UI, guilds []backend.Guild) {
 	m.guilds = guilds
 	u.Set(m.Guilds, guilds)
+	m.countVoiced(u)
 	m.countHome(u)
 	cur := u.Peek(m.Guild)
 	has := func(id backend.ID) bool {
