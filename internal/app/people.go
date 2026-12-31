@@ -696,6 +696,27 @@ func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.Use
 			}
 			u.Set(state, profileState{loading: true, profile: g})
 		}
+		show := func(u ggui.UI, p backend.Profile, err error) {
+			switch {
+			case err == nil:
+				u.Set(note, p.Note)
+				u.Set(state, profileState{profile: p})
+			case !has: // a kept profile stays where a newer one could not be had
+				u.Set(state, profileState{err: "The rest of the profile could not be loaded.", profile: backend.Profile{User: who}})
+			}
+		}
+		// Asked for already, as by the start of a conversation and the
+		// panel beside it, it is not asked for twice.
+		if !force {
+			waiting, asked := m.profileAsks[key]
+			if m.profileAsks == nil {
+				m.profileAsks = map[profileKey][]func(ggui.UI, backend.Profile, error){}
+			}
+			m.profileAsks[key] = append(waiting, show)
+			if asked {
+				return
+			}
+		}
 		u.Async(who.ID, func(ctx context.Context, id backend.ID) (backend.Profile, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
@@ -704,16 +725,17 @@ func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.Use
 			if s != m.session {
 				return // of an account that was left meanwhile
 			}
-			if err != nil {
-				// A kept profile stays where a newer one could not be had.
-				if !has {
-					u.Set(state, profileState{err: "The rest of the profile could not be loaded.", profile: backend.Profile{User: who}})
-				}
+			if err == nil {
+				m.keepProfile(key, p)
+			}
+			if force {
+				show(u, p, err)
 				return
 			}
-			m.keepProfile(key, p)
-			u.Set(note, p.Note)
-			u.Set(state, profileState{profile: p})
+			for _, show := range m.profileAsks[key] {
+				show(u, p, err)
+			}
+			delete(m.profileAsks, key)
 		})
 	})
 }

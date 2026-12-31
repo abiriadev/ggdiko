@@ -264,6 +264,8 @@ type Model struct {
 	stashed string
 	// profiles are the profiles Discord gave, kept to show again at once.
 	profiles map[profileKey]keptProfile
+	// profileAsks are what waits for each profile that was asked for.
+	profileAsks map[profileKey][]func(ggui.UI, backend.Profile, error)
 	// edited is the message being edited, whose mentions name the tokens
 	// in the draft, with the accounts known when the edit began and the
 	// guild it is in.
@@ -483,7 +485,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.TokenDraft, "")
 	u.Set(m.Commands, commandList{})
 	m.self = s.Me().ID
-	m.profiles = nil // another account sees others' profiles its own way
+	m.profiles, m.profileAsks = nil, nil // another account sees others' profiles its own way
 	u.Set(m.Me, s.Me())
 	u.Set(m.Self, s.Self())
 	m.useOptions(u, s.Options())

@@ -447,18 +447,48 @@ func dmBeginning(m *Model, who backend.User) ggui.Widget {
 			}
 			return widget.Row(out...).Gap(8)
 		})
+	state := ggui.State(profileState{profile: backend.Profile{User: who}}).WithEqual(func(a, b profileState) bool { return false })
+	if s := m.session; s != nil {
+		m.loadProfile(s, backend.Home, who, state, ggui.State(""), false)
+	}
 	return widget.Padding(widget.Column(
 		picture(who.AvatarURL, who.Name, 80, 40),
-		widget.Text(who.Name).Size(32).Weight(ggui.WeightBold).Color(strongColor),
-		widget.Text(who.Username).Size(24).Weight(ggui.WeightMedium).Color(strongColor),
-		widget.EmptyBox().Height(4),
-		widget.RichText(
+		widget.Padding(startTitle(widget.Text(who.Name)), 8, 0),
+		widget.Text(who.Username).Size(24).LineHeight(32.0/24).Weight(ggui.WeightMedium).Color(strongColor),
+		widget.Padding(widget.RichText(
 			widget.Span("This is the beginning of your direct message history with "),
 			widget.Span(who.Name).Weight(ggui.WeightSemibold),
 			widget.Span("."),
-		).Size(16),
-		buttons,
-	).Gap(8), 24, 16, 12, 16)
+		).Size(16).LineHeight(1.25), 20, 0, 8, 0),
+		widget.Row(ggui.View(state, func(p profileState) ggui.Widget { return sharedServers(m, p.profile) }), buttons).
+			Gap(8).Align(widget.AlignCenter),
+	), 32, 16, 20, 16)
+}
+
+// startTitle is the large name at the start of a conversation.
+func startTitle(name *widget.TextWidget) ggui.Widget {
+	return name.Size(32).LineHeight(1.25).Weight(ggui.WeightBold).Color(strongColor)
+}
+
+// sharedServers are the servers this account shares with another, which
+// open its profile.
+func sharedServers(m *Model, p backend.Profile) ggui.Widget {
+	n := len(p.Mutual)
+	if n == 0 {
+		return widget.EmptyBox()
+	}
+	faces := make([]ggui.Widget, min(n, 3))
+	for i := range faces {
+		faces[i] = picture(p.Mutual[i].IconURL, p.Mutual[i].Name, 24, 7)
+	}
+	return widget.Row(
+		ui.ButtonWith(widget.Row(
+			widget.Row(faces...).Gap(-4),
+			widget.Text(plural(n, "Mutual Server", "Mutual Servers")).Size(14).LineHeight(18.0/14).Color(subtleColor).NoWrap(),
+		).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, p.User) }).
+			Variant(bareRow).Pad(0).Name(plural(n, "Mutual Server", "Mutual Servers")),
+		widget.Padding(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Secondary), 0, 4),
+	).Gap(8).Align(widget.AlignCenter)
 }
 
 // historyStatus floats over the top of the list while a page of history
