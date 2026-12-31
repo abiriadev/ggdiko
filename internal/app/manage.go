@@ -58,10 +58,6 @@ func (m *Model) makeEntries(g backend.Guild) []serverEntry {
 	if g.May.Has(backend.MayManageEvents) {
 		out = append(out, serverEntry{"calendar-new", m.posted("Create Event", func(u ggui.UI) { m.newEventDialog(u, g.ID, nil) })})
 	}
-	// Discord has no such entry: there they are only dragged.
-	if g.May.Has(backend.MayManageChannels) {
-		out = append(out, serverEntry{"reorder", m.posted("Reorder Channels", func(u ggui.UI) { m.reorderChannelsDialog(u, g.ID) })})
-	}
 	return out
 }
 

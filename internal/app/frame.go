@@ -228,8 +228,6 @@ func menuGlyph(name string) ggui.Widget {
 		return lucide.CirclePlus.Icon().Size(20)
 	case "folder-add":
 		return lucide.FolderPlus.Icon().Size(20)
-	case "reorder":
-		return lucide.ArrowUpDown.Icon().Size(20)
 	case "pencil":
 		return lucide.Pencil.Icon().Size(20)
 	case "hidden":

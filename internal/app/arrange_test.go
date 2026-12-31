@@ -51,8 +51,9 @@ func (h *harness) channelNames() string {
 
 func TestReorderChannels(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("Server Menu")
-	h.p.Tap("Reorder Channels")
+	// No menu leads to it, as Discord has none: there channels are dragged
+	// in their list.
+	h.p.Do(func(u ggui.UI) { h.m.reorderChannelsDialog(u, fake.DemoGuild) })
 	h.named("Move random")
 	if _, ok := h.p.Find("Save Order"); ok {
 		t.Error("the order can be saved as it is")
@@ -69,8 +70,9 @@ func TestReorderChannels(t *testing.T) {
 		t.Errorf("order = %s", got)
 	}
 
-	h.p.Tap("Server Menu")
-	h.p.Tap("Reorder Channels")
+	// No menu leads to it, as Discord has none: there channels are dragged
+	// in their list.
+	h.p.Do(func(u ggui.UI) { h.m.reorderChannelsDialog(u, fake.DemoGuild) })
 	h.p.Tap("Categories")
 	h.drag("Move Voice Channels", "Move Text Channels")
 	h.shot("manage-reorder-categories", desktop)
