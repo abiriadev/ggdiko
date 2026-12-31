@@ -240,8 +240,22 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 // in a message.
 func topicLine(m *Model, topic string) ggui.Widget {
 	b := &bodyBuilder{m: m}
-	spans := b.spans(nil, markup.ParseInline(strings.Join(strings.Fields(topic), " ")), inlineStyle{}, true)
+	spans := b.spans(nil, plainCode(markup.ParseInline(strings.Join(strings.Fields(topic), " "))), inlineStyle{}, true)
 	return widget.RichText(spans...).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
+}
+
+// plainCode gives inline code back as the text it was written as: the
+// header's line shows it so in Discord, backticks and all.
+func plainCode(nodes []markup.Inline) []markup.Inline {
+	out := make([]markup.Inline, len(nodes))
+	for i, n := range nodes {
+		if n.Kind == markup.CodeSpan {
+			n = markup.Inline{Kind: markup.Text, Text: "`" + n.Text + "`"}
+		}
+		n.Children = plainCode(n.Children)
+		out[i] = n
+	}
+	return out
 }
 
 // topicDialog shows the whole topic of a channel, as Discord does when
@@ -262,7 +276,19 @@ func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
 	).Align(widget.AlignStart)
 	shut := ui.ButtonWith(lucide.X.Icon().Size(24).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).
 		Ghost().Pad(0).Radius(8).Name("Close")
-	body := widget.Styled(messageBody(m, backend.Message{Content: c.Topic})).Size(16).LineHeight(1.375)
+	// A topic is marked within its lines only, as in Discord: a heading, a
+	// list or a block of code is the text it was written as.
+	b := &bodyBuilder{m: m}
+	var lines []ggui.Widget
+	for _, line := range strings.Split(strings.TrimSpace(c.Topic), "\n") {
+		if strings.TrimSpace(line) == "" {
+			lines = append(lines, widget.EmptyBox().Height(22))
+			continue
+		}
+		spans := b.spans(nil, plainCode(markup.ParseInline(line)), inlineStyle{}, true)
+		lines = append(lines, widget.RichText(spans...).Size(16).LineHeight(1.375).Color(theme.Fg))
+	}
+	body := widget.Column(lines...).Stretch()
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: color.NRGBA{A: 0xb3},

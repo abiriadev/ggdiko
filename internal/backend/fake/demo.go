@@ -83,7 +83,7 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: DemoBots, ParentID: 1001, Name: "tea-room", Kind: backend.KindText, Slowmode: 10 * time.Second, CanInvite: true, CanManage: true, CanPermit: true},
 		backend.Channel{ID: 1004, Name: "Development", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoDev, ParentID: 1004, Name: "ggui", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true,
-			Topic: "__*New questions go in a new thread!*__ The toolkit under this client.\n\nSay what you tried, and **keep answered questions**: they help the next one who asks."},
+			Topic: "__*New questions go in a new thread!*__ The toolkit under this client.\n\nSay what you tried, and **keep answered questions**: they help the next one who asks.\n# Not a heading here, and `code` stays as written"},
 		backend.Channel{ID: 1006, ParentID: 1004, Name: "announcements", Kind: backend.KindAnnouncement, CanInvite: true, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoReleases, ParentID: 1004, Name: "releases", Kind: backend.KindAnnouncement, ReadOnly: true},
 		backend.Channel{ID: DemoForum, ParentID: 1004, Name: "ideas", Kind: backend.KindForum, CanInvite: true, CanManage: true, CanPermit: true, Topic: "One post for each idea"},
