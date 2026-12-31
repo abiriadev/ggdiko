@@ -140,7 +140,7 @@ func (s *Session) handle(ev any) {
 		s.order, s.sessionID, s.asked = nil, ev.SessionID, nil
 		if ev.UserSettings != nil {
 			s.order, s.folders = guildOrder(*ev.UserSettings), ev.UserSettings.GuildFolders
-			s.options = optionsOf(*ev.UserSettings)
+			s.options = optionsOf(*ev.UserSettings, ev.RawEventBody)
 		}
 		s.mu.Unlock()
 		if ev.UserSettings != nil {

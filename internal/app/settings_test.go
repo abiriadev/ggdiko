@@ -240,6 +240,7 @@ func TestAccountOptions(t *testing.T) {
 		h.named(page)
 		h.shot("options-"+strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(page, " & ", "-"), " ", "-")), desktop)
 	}
+	h.p.Scroll(ggui.Pt(desktop.W*2/3, desktop.H/2), ggui.Pt(0, -10))
 	h.p.Tap("When uploaded directly to Discord")
 	h.wait("the session to be told", func() bool { return !h.s.Options().Uploaded })
 	h.p.Do(func(u ggui.UI) {
@@ -306,4 +307,35 @@ func TestSoundIsChosen(t *testing.T) {
 	}
 	h.p.Tap("Echo Cancellation")
 	h.wait("the echo to be kept", func() bool { return h.s.Sound().KeepEcho })
+}
+
+func TestSettingsSections(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Settings")
+	h.p.Tap(pageAppearance)
+	// The list names the sections of the page, and goes to them.
+	h.named("Section Messages")
+	place := func(text string) float64 {
+		f, ok := h.p.FindText(text)
+		if !ok {
+			return -1
+		}
+		return f.Rect.Origin.Y
+	}
+	before := place("Show images, videos, and lolcats...")
+	h.p.Tap("Section Messages")
+	h.wait("the section", func() bool { at := place("Show images, videos, and lolcats..."); return at > 0 && at < before-100 })
+	h.shot("settings-section", desktop)
+	// A page leads to the one with more of the same.
+	h.p.Tap("Section Theme")
+	h.wait("the top", func() bool { return place("Show images, videos, and lolcats...") == before })
+	h.p.Tap("Go to Accessibility")
+	h.see("Text size in chat")
+
+	// Everyone may ask to be friends only if the others may.
+	h.p.Tap(pageMessaging)
+	h.p.Tap("Server members")
+	h.wait("the choice", func() bool { o := h.s.Options(); return !o.AskMembers && !o.AskAnyone && o.AskFriendsOf })
+	h.p.Tap("Everyone")
+	h.wait("everyone", func() bool { o := h.s.Options(); return o.AskMembers && o.AskAnyone && o.AskFriendsOf })
 }

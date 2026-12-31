@@ -243,7 +243,10 @@ func (m *Model) settingsEntries() []ui.MenuEntry {
 	for _, p := range m.userPages() {
 		if p.group != group {
 			group = p.group
-			entries = append(entries, ui.MenuSeparator(), ui.MenuLabel(group))
+			entries = append(entries, ui.MenuSeparator())
+			if group != noGroup {
+				entries = append(entries, ui.MenuLabel(group))
+			}
 		}
 		entries = append(entries, m.posted(p.name, func(u ggui.UI) {
 			m.openSettings(u)

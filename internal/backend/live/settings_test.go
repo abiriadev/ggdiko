@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/diamondburned/arikawa/v3/gateway"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
@@ -142,6 +144,24 @@ func TestOptionsChange(t *testing.T) {
 	want := map[string]any{"developer_mode": true, "default_guilds_restricted": true, "animate_stickers": 2}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("change = %v, want %v", got, want)
+	}
+	now = old
+	now.AskAnyone, now.AskMembers = false, false
+	want = map[string]any{"friend_source_flags": map[string]bool{"all": false, "mutual_friends": true, "mutual_guilds": false}}
+	if got := optionsChange(old, now); !reflect.DeepEqual(got, want) {
+		t.Errorf("change = %v, want %v", got, want)
+	}
+	for ready, want := range map[string][3]bool{
+		`{"user_settings":{"friend_source_flags":null}}`:                   {true, true, true},
+		`{"user_settings":{}}`:                                             {true, true, true},
+		`{"user_settings":{"friend_source_flags":{"all":true}}}`:           {true, true, true},
+		`{"user_settings":{"friend_source_flags":{"mutual_guilds":true}}}`: {false, false, true},
+		`{"user_settings":{"friend_source_flags":{"all":false}}}`:          {},
+	} {
+		o := optionsOf(gateway.UserSettings{}, []byte(ready))
+		if got := [3]bool{o.AskAnyone, o.AskFriendsOf, o.AskMembers}; got != want {
+			t.Errorf("%s gives %v, want %v", ready, got, want)
+		}
 	}
 	if len(optionsChange(old, old)) != 0 {
 		t.Error("no change is told as one")

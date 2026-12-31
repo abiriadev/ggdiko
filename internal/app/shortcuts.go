@@ -90,7 +90,7 @@ func init() {
 					}
 				}
 			}},
-			{"cmd+slash", "Keyboard shortcuts", func(m *Model) ggui.Action { return m.shortcutsDialog }},
+			{"cmd+slash", "Show Keyboard Shortcuts List", func(m *Model) ggui.Action { return m.shortcutsDialog }},
 		}},
 	}
 }

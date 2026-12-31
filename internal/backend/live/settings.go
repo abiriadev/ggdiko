@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -189,15 +190,33 @@ func (s *Session) noteSettings(settings gateway.UserSettings) {
 	})
 }
 
+// askedBy reads who may send friend requests out of the event Discord
+// starts with. An account that never chose has no word of it there, which
+// means everyone, and which the settings read into a struct do not tell
+// from nobody.
+func askedBy(ready []byte) gateway.FriendSourceFlags {
+	var said struct {
+		Settings struct {
+			From *gateway.FriendSourceFlags `json:"friend_source_flags"`
+		} `json:"user_settings"`
+	}
+	if json.Unmarshal(ready, &said) != nil || said.Settings.From == nil {
+		return gateway.FriendSourceFlags{All: true}
+	}
+	return *said.Settings.From
+}
+
 // optionsOf reads the account's choices out of the settings Discord sends
 // whole, as it does at the start.
-func optionsOf(u gateway.UserSettings) backend.Options {
+func optionsOf(u gateway.UserSettings, ready []byte) backend.Options {
+	from := askedBy(ready)
 	return backend.Options{
 		Known:    true,
 		Uploaded: u.InlineAttachmentMedia, Linked: u.InlineEmbedMedia, Embeds: u.RenderEmbeds, Reactions: u.RenderReactions,
 		GIFs: u.GIFAutoPlay, Emoji: u.AnimateEmoji, Stickers: backend.Animate(min(max(u.AnimateStickers, 0), 2)),
 		Emoticons: u.ConvertEmoticons, Compact: u.MessageDisplayCompact, TTS: u.EnableTTSCommand, Developer: u.DeveloperMode,
 		ServerDMs: !u.DefaultGuildsRestricted, Activity: u.ShowCurrentGame,
+		AskAnyone: from.All, AskFriendsOf: from.All || from.MutualFriends, AskMembers: from.All || from.MutualGuilds,
 	}
 }
 
@@ -222,6 +241,11 @@ func optionsChange(old, now backend.Options) map[string]any {
 	set("developer_mode", old.Developer, now.Developer)
 	set("default_guilds_restricted", !old.ServerDMs, !now.ServerDMs)
 	set("show_current_game", old.Activity, now.Activity)
+	if old.AskAnyone != now.AskAnyone || old.AskFriendsOf != now.AskFriendsOf || old.AskMembers != now.AskMembers {
+		change["friend_source_flags"] = map[string]bool{
+			"all": now.AskAnyone, "mutual_friends": now.AskFriendsOf, "mutual_guilds": now.AskMembers,
+		}
+	}
 	if old.Stickers != now.Stickers {
 		change["animate_stickers"] = int(now.Stickers)
 	}

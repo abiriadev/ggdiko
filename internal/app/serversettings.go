@@ -31,7 +31,7 @@ func (m *Model) serverSettings(u ggui.UI, guild backend.ID) {
 	var pages []settingsPage
 	add := func(may bool, name, group string, icon func() *icons.Widget, finds string, body func() ggui.Widget) {
 		if may {
-			pages = append(pages, settingsPage{name, group, icon, finds, func(ggui.Action) ggui.Widget { return body() }})
+			pages = append(pages, settingsPage{name, group, icon, "", finds, func(ggui.Action) ggui.Widget { return body() }})
 		}
 	}
 	server, emoji := g.May.Has(backend.MayManageServer), g.May.Has(backend.MayManageEmoji)
@@ -976,7 +976,7 @@ func autoModPage(m *Model, guild backend.ID) ggui.Widget {
 							m.do("The rule was not changed", func(ctx context.Context, s backend.Session) error { return s.SaveAutoRule(ctx, guild, next) }, reload)
 						})
 						cards = append(cards, card(r.Name, cmpOr(does(r), "does nothing"),
-							ui.Switch(on, "").Name("Enable "+r.Name),
+							toggle("Enable "+r.Name, on, nil),
 							ui.Button("Edit", func(u ggui.UI) { m.autoRuleDialog(u, guild, r, reload) }).Outline().Size(ui.ButtonSmall).Name("Edit rule "+r.Name),
 							ui.Tooltip(ui.ButtonWith(lucide.Trash.Icon().Size(16), func(u ggui.UI) {
 								u.Present(ui.AlertDialog("Delete "+r.Name+"?", "AutoMod no longer looks for what the rule did.").

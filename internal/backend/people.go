@@ -375,6 +375,10 @@ type Options struct {
 	// ServerDMs lets members of a newly joined server write to the
 	// account directly.
 	ServerDMs bool
+	// AskAnyone, AskFriendsOf and AskMembers are who may send the account
+	// friend requests: everyone, friends of its friends, and those who
+	// share a server with it. The first holds only with the other two.
+	AskAnyone, AskFriendsOf, AskMembers bool
 	// Activity shares what the account plays.
 	Activity bool
 }
@@ -383,7 +387,7 @@ type Options struct {
 func DefaultOptions() Options {
 	return Options{
 		Uploaded: true, Linked: true, Embeds: true, Reactions: true, GIFs: true, Emoji: true, Emoticons: true, TTS: true,
-		ServerDMs: true, Activity: true,
+		ServerDMs: true, Activity: true, AskAnyone: true, AskFriendsOf: true, AskMembers: true,
 	}
 }
 
