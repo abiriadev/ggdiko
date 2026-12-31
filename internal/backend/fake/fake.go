@@ -772,9 +772,9 @@ func (s *Session) Saved(ctx context.Context) ([]backend.Saved, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.SendErr != nil {
-		return nil, s.SendErr
-	}
+	// Not SendErr: the client reads these by itself as it signs in, and a
+	// test that has a message fail would have this fail too, or not, by who
+	// is first. Its notice then lies over the button that sends.
 	out := slices.Clone(s.saved)
 	slices.SortStableFunc(out, func(a, b backend.Saved) int {
 		switch {
