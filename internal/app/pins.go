@@ -4,7 +4,6 @@ import (
 	"image/color"
 
 	"github.com/ironpark/ggui"
-	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
@@ -33,7 +32,7 @@ type pinsState struct {
 // the shown channel. They are asked for each time it opens.
 func pinsButton(m *Model) ggui.Widget {
 	open := ggui.State(false)
-	popover := ui.PopoverWith(lucide.Pin.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
+	popover := ui.PopoverWith(glyph("pin", 20), ggui.If(open, func() ggui.Widget {
 		return pinsPanel(m, func(u ggui.UI, id backend.ID) {
 			u.Set(open, false)
 			// On the client's own port: work begun from the panel's
@@ -41,7 +40,7 @@ func pinsButton(m *Model) ggui.Widget {
 			m.port.Post(func(u ggui.UI) { m.JumpTo(u, id) })
 		})
 	})).BindOpen(open).Name("Pinned Messages").Align(widget.PopupEnd).Width(pinsWidth).Pad(0)
-	popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
+	popover.Trigger().Variant(toolLook).Size(tool32)
 	return ui.Tooltip(popover, "Pinned Messages")
 }
 
@@ -59,7 +58,7 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 			})
 		})
 		head := widget.Box(widget.Row(
-			lucide.Pin.Icon().Size(24).Color(subtleColor),
+			glyph("pin", 24).Color(subtleColor),
 			widget.Text("Pinned Messages").Size(20).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap(),
 		).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 16)
 		body := ggui.View(state, func(s pinsState) ggui.Widget {

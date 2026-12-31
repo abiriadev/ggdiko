@@ -1,0 +1,200 @@
+package app
+
+import (
+	"image/color"
+	"time"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// The looks of the buttons that are an icon alone. Those of a channel's
+// header change their color under the pointer and have no ground; those
+// of the title bar and beside the account have one.
+var (
+	toolLook = ui.NewVariant("tool", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Label: t.MutedFg, HoverLabel: subtleColor}
+	})
+	toolOn = ui.NewVariant("tool-on", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Label: strongColor}
+	})
+	titleTool = ui.NewVariant("title-tool", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: rowTint, Label: t.MutedFg, HoverLabel: strongColor}
+	})
+	panelTool = ui.NewVariant("panel-tool", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: heldTint, Label: subtleColor, HoverLabel: subtleColor}
+	})
+	panelStopped = ui.NewVariant("panel-stopped", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: stoppedTint, Hover: stoppedHover, Label: stoppedInk, HoverLabel: stoppedInk}
+	})
+	nameLook = ui.NewVariant("name", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
+	})
+	rowTool = ui.NewVariant("row-tool", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
+	})
+	bareLook = ui.NewVariant("bare", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Label: channelColor, HoverLabel: theme.Fg}
+	})
+)
+
+// The sizes of those buttons.
+var (
+	tool32    = ui.NewVariant("tool-32", func(*theme.Theme) ui.ButtonSize { return square(32, 8) })
+	chevron16 = ui.NewVariant("chevron-16", func(*theme.Theme) ui.ButtonSize {
+		return ui.ButtonSize{Height: 32, Radius: .5}
+	})
+	tool32Square = ui.NewVariant("tool-32-square", func(*theme.Theme) ui.ButtonSize { return square(32, .5) })
+	tool24       = ui.NewVariant("tool-24", func(*theme.Theme) ui.ButtonSize { return square(24, 6) })
+)
+
+// square is the size of a button that holds an icon.
+func square(side, radius float64) ui.ButtonSize {
+	return ui.ButtonSize{Height: side, Square: true, Radius: radius}
+}
+
+// glyph is one of the client's own filled icons, in the color of what it
+// is in.
+func glyph(name string, size float64) *widget.SVGWidget {
+	return widget.SVGFrom(art(name)).Size(size, size)
+}
+
+// How long the pill beside a server takes from one height to another.
+const pillTime = 200 * time.Millisecond
+
+// railPill is the mark beside an entry of the rail: as tall as the icon
+// beside the shown one, half that under the pointer, and a dot for one
+// with something unread.
+func railPill(selected, unread, over ggui.Source[bool]) ggui.Widget {
+	height := ggui.Derived(func(r ggui.Read) float64 {
+		switch {
+		case r.Get(selected):
+			return 40
+		case r.Get(over):
+			return 20
+		case r.Get(unread):
+			return 8
+		}
+		return 0
+	})
+	// Half of it is past the window's edge, which leaves the other half
+	// round on the one side. One that goes slides out there whole.
+	width := ggui.Map(height, func(h float64) float64 {
+		if h == 0 {
+			return 4
+		}
+		return 8
+	})
+	pill := widget.AnimatedBox().Collapsible().BindHeight(height).BindWidth(width).Radius(4).Fill(strongColor).Duration(pillTime)
+	return nudged(widget.Align(pill).Left(), -4, 0)
+}
+
+// railRow is an entry of the rail with the pill at the window's edge.
+func railRow(m *Model, selected, unread ggui.Source[bool], entry ggui.Widget) ggui.Widget {
+	over := ggui.State(false)
+	return widget.Row(
+		widget.Box(railPill(selected, unread, over)).Width(m.shape.pad()),
+		widget.Within(entry).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) }),
+	)
+}
+
+// edgeMark is the mark of something unread at the edge of the channels.
+func edgeMark(row ggui.Widget) ggui.Widget {
+	mark := widget.EmptyBox().Size(4, 8).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).Fill(strongColor)
+	return widget.Stack(row).Over(nudged(widget.Align(mark).Left(), -8, 0))
+}
+
+// inked is the mark of a kind of channel in a color of its own.
+func inked(k backend.ChannelKind, size float64, ink color.Color) ggui.Widget {
+	if name := kindGlyph(k); name != "" {
+		return glyph(name, size).Color(ink)
+	}
+	return channelIcon(k).Size(size).Color(ink)
+}
+
+// sideScroll is the scroll of a list beside the chat, whose bar shows only
+// while the pointer is over the list.
+func sideScroll(list *widget.ScrollWidget) ggui.Widget {
+	ink := &hoverInk{}
+	return widget.Within(list.Bar(ink)).OnHover(func(in bool) {
+		ink.on = in
+		ggui.WakeAt(ggui.FrameTime())
+	})
+}
+
+// hoverInk is the color of a scrollbar while it is on, and none else.
+type hoverInk struct{ on bool }
+
+func (i *hoverInk) RGBA() (r, g, b, a uint32) { return i.Resolve(ggui.Env{}).RGBA() }
+
+// Resolve is what ggui asks a color of the theme for as it draws.
+func (i *hoverInk) Resolve(env ggui.Env) color.Color {
+	if !i.on {
+		return color.Transparent
+	}
+	return ggui.ResolveColor(theme.Var("thumb"), env)
+}
+
+// soundMenu is the arrow beside the account's microphone, or beside its
+// speaker: which device it is, how loud, and the way to the rest.
+func soundMenu(m *Model, mic bool, look *ui.ButtonVariant) ggui.Widget {
+	name, device, chosen := "Output Options", "Output Device", m.speakerChoice()
+	if mic {
+		name, device, chosen = "Input Options", "Input Device", m.micChoice()
+	}
+	open := ggui.State(false)
+	card := ggui.If(open, func() ggui.Widget {
+		found := m.soundDevices()
+		at := ggui.Derived(func(r ggui.Read) string { return r.Get(chosen) })
+		rows := []ggui.Widget{ggui.View(found, func(d devices) ggui.Widget {
+			list := d.speakers
+			if mic {
+				list = d.mics
+			}
+			ids, names := deviceNames(list)
+			entries := make([]ui.MenuEntry, len(ids))
+			for i, id := range ids {
+				entries[i] = ui.MenuRadio(names[id], chosen, id)
+			}
+			menu := ui.MenuWith(widget.Row(
+				widget.Expanded(widget.Column(
+					widget.Text(device).Style(line18).NoWrap(),
+					ggui.View(at, func(id string) ggui.Widget {
+						return widget.Text(cmp(names[id], "Unavailable device")).Size(12).LineHeight(16.0 / 12).Color(theme.MutedFg).NoWrap().Ellipsis()
+					}),
+				).Gap(2).Stretch()),
+				lucide.ChevronRight.Icon().Size(20).Color(theme.MutedFg),
+			).Gap(8).Align(widget.AlignCenter), entries...).Name(device)
+			menu.Trigger().Variant(nameLook).Start().Pad(8).Radius(2)
+			menu.Popup().Side(widget.PopupRight).Align(widget.PopupStart).Gap(12)
+			return menu
+		})}
+		if !mic {
+			rows = append(rows, widget.Padding(ui.Divider(), 8), widget.Padding(widget.Column(
+				widget.Text("Output Volume").Style(line18).Color(strongColor).NoWrap(),
+				ui.Slider(m.loudness(), 0, 200).Step(1).LargeStep(10).Name("Output Volume"),
+			).Gap(8).Stretch(), 8))
+		}
+		rows = append(rows, widget.Padding(ui.Divider(), 8), ui.ButtonWith(widget.Row(
+			glyph("gear", 20).Color(subtleColor), widget.Text("Voice Settings").Style(line18).NoWrap(),
+		).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
+			u.Set(open, false)
+			m.port.Post(m.openVoice)
+		}).Variant(nameLook).Start().Pad(8).Radius(2).Name("Voice Settings"))
+		return widget.Column(rows...).Stretch()
+	})
+	arrow := ggui.View(open, func(up bool) ggui.Widget {
+		if up {
+			return lucide.ChevronUp.Icon().Size(16)
+		}
+		return lucide.ChevronDown.Icon().Size(16)
+	})
+	popover := ui.PopoverWith(arrow, card).BindOpen(open).Name(name).Side(widget.PopupTop).Align(widget.PopupStart).Width(222).Pad(8)
+	popover.Trigger().Variant(look).Size(chevron16)
+	return ui.Tooltip(popover, name)
+}

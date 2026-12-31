@@ -782,7 +782,7 @@ func TestReactions(t *testing.T) {
 	h.wait("the reaction to count", func() bool { n, me := count(party); return n == 2 && me })
 	h.shot("reactions", desktop)
 	// Who reacted, as Discord lists them.
-	h.p.Do(func(u ggui.UI) { h.m.reactionsDialog(u, last(), 0) })
+	h.p.Do(func(u ggui.UI) { h.m.reactionsDialog(u, last(), 1) })
 	h.see("juniper")
 	h.shot("reactions-dialog", desktop)
 	h.p.Key("escape")

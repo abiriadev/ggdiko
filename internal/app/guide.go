@@ -57,22 +57,22 @@ func pageRows(m *Model, g backend.Guild, shownKey ggui.Source[string]) []ggui.Wi
 	row := func(key, name string, icon ggui.Widget, act ggui.Action) {
 		shown := ggui.Equal(shownKey, key)
 		rows = append(rows, listRow(name, shown, false, widget.Row(
-			icon, widget.Expanded(widget.Text(name).Size(textSize).NoWrap().Ellipsis()),
-		).Gap(8).Align(widget.AlignCenter), act).Pad(m.shape.rowPad(), 8))
+			widget.Box(widget.Center(icon)).Size(20, m.shape.rowHeight()), widget.Expanded(widget.Text(name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
+		).Gap(8).Align(widget.AlignCenter), act).Pad(0, 8))
 	}
 	if g.ID.Valid() && g.ID != backend.Home {
 		// Events open over the channel, as Discord's do: the row is never
 		// the one shown.
-		row("events", "Events", lucide.CalendarDays.Icon().Size(20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
+		row("events", "Events", glyph("events", 20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
 	}
 	if g.Guided {
-		row(guideKey, "Server Guide", lucide.Signpost.Icon().Size(20), m.OpenGuide)
+		row(guideKey, "Server Guide", glyph("guide", 20), m.OpenGuide)
 	}
 	if g.Community {
-		row(rolesKey, "Channels & Roles", lucide.ListFilter.Icon().Size(20), m.OpenRoles)
+		row(rolesKey, "Channels & Roles", glyph("browse", 20), m.OpenRoles)
 	}
 	if len(rows) > 0 {
-		rows = append(rows, widget.Padding(ui.Divider(), 6, 0, 6, 0))
+		rows = append(rows, widget.Padding(ui.Divider(), 9, 8, 0, 8))
 	}
 	return rows
 }
@@ -226,7 +226,7 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 // channelsAndRolesPage is Discord's Channels & Roles: the server's questions, and
 // its channels to look through.
 func channelsAndRolesPage(m *Model) ggui.Widget {
-	return pageOf(m, "Channels & Roles", lucide.ListFilter.Icon().Size(20).Color(subtleColor),
+	return pageOf(m, "Channels & Roles", glyph("browse", 20).Color(subtleColor),
 		func(ctx context.Context, s backend.Session, id backend.ID) (backend.Onboarding, error) {
 			return s.Onboarding(ctx, id)
 		},

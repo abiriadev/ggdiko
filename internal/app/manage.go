@@ -104,7 +104,7 @@ func serverButton(m *Model) ggui.Widget {
 			face = append([]ggui.Widget{widget.Padding(badge, 0, 8, 0, 0)}, face...)
 		}
 		menu := ui.MenuWith(widget.Row(face...).Align(widget.AlignCenter), entries...).Name("Server Menu")
-		menu.Trigger().Ghost().Pad(6, 8).Radius(8)
+		menu.Trigger().Variant(nameLook).Pad(6, 8).Radius(8)
 		return menu
 	})
 }
@@ -134,7 +134,7 @@ func (m *Model) LeaveGuild(_ ggui.UI, guild backend.ID) {
 
 // categoryMenu is what can be done about a category, beside its name.
 func categoryMenu(m *Model, c backend.Channel) ggui.Widget {
-	menu := ui.MenuWith(lucide.Plus.Icon().Size(16).Color(channelColor),
+	menu := ui.MenuWith(lucide.Plus.Icon().Size(16),
 		ui.MenuItem("Create Channel", func(ggui.UI) {
 			m.port.Post(func(u ggui.UI) { m.newChannelDialog(u, c.GuildID, c.ID) })
 		}).Leading(lucide.CirclePlus.Icon().Size(16)),
@@ -142,7 +142,7 @@ func categoryMenu(m *Model, c backend.Channel) ggui.Widget {
 			m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) })
 		}).Leading(lucide.Pencil.Icon().Size(16)),
 	).Name("Category " + c.Name)
-	menu.Trigger().Ghost().Size(ui.ButtonIconExtraSmall)
+	menu.Trigger().Variant(bareLook).Size(tool24)
 	return menu
 }
 

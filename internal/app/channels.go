@@ -19,10 +19,10 @@ import (
 // read in it, and on a ground of its own while it is the one shown.
 var (
 	rowQuiet = ui.NewVariant("row", func(t *theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: t.Accent, Label: channelColor, HoverLabel: t.Fg}
+		return ui.ButtonStyle{Hover: rowTint, Label: channelColor, HoverLabel: t.Fg}
 	})
 	rowUnread = ui.NewVariant("row-unread", func(t *theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: t.Accent, Label: strongColor, HoverLabel: strongColor}
+		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
 	})
 	rowShown = ui.NewVariant("row-shown", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: t.SidebarAccent, Hover: t.SidebarAccent, Label: strongColor, HoverLabel: strongColor}
@@ -127,9 +127,9 @@ func channelPane(m *Model) ggui.Widget {
 			if !home {
 				rows = append(pageRows(m, s.guild, shownKey), rows...)
 			}
-			body := widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 8, 8, 16, 8)
+			body := widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 13, 8, 17, 8)
 			if home {
-				return widget.Scroll(body)
+				return sideScroll(widget.Scroll(body))
 			}
 			if s.guild.ID != offsetOf {
 				offsetOf = s.guild.ID
@@ -150,7 +150,7 @@ func channelPane(m *Model) ggui.Widget {
 				return widget.AsyncImage(url).Loader(loadImage).Height(bannerHeight).Fit(ggui.FitCover).
 					Placeholder(widget.Box(widget.EmptyBox()).Height(bannerHeight).Fill(theme.Muted)).Alt("Server banner")
 			})
-			return widget.Scroll(widget.Column(banner, body).Stretch()).BindOffset(offset)
+			return sideScroll(widget.Scroll(widget.Column(banner, body).Stretch()).BindOffset(offset))
 		})
 	})
 
@@ -174,12 +174,9 @@ func channelPane(m *Model) ggui.Widget {
 		})
 		return widget.Stack(list).Over(widget.Align(widget.Stack(header).Under(ground)).Top())
 	})
-	pane := widget.Row(
-		ui.Divider().Vertical(),
-		widget.Expanded(ggui.If(atHome, func() ggui.Widget {
-			return widget.Column(find, ui.Divider(), widget.Expanded(list)).Stretch()
-		}).Else(func() ggui.Widget { return server })),
-	).Stretch()
+	pane := ggui.If(atHome, func() ggui.Widget {
+		return widget.Column(find, ui.Divider(), widget.Expanded(list)).Stretch()
+	}).Else(func() ggui.Widget { return server })
 	// Discover belongs to no server, and has a column of its own.
 	discovering := ggui.Equal(m.Page, PageDiscover)
 	return ggui.If(discovering, discoverColumn).Else(func() ggui.Widget { return pane })
@@ -325,23 +322,23 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 	chevron := ggui.View(ggui.Map(m.Folded, func(f map[backend.ID]bool) bool { return f[c.ID] }), func(folded bool) ggui.Widget {
 		if folded {
-			return lucide.ChevronRight.Icon().Size(12).Color(channelColor)
+			return lucide.ChevronRight.Icon().Size(12)
 		}
-		return lucide.ChevronDown.Icon().Size(12).Color(channelColor)
+		return lucide.ChevronDown.Icon().Size(12)
 	})
 	parts := []ggui.Widget{
 		widget.Expanded(widget.Align(ui.ButtonWith(widget.Row(
-			widget.Flexible(widget.Text(c.Name).Size(14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap().Ellipsis()),
+			widget.Flexible(widget.Text(c.Name).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
 			chevron,
 		).Gap(4).Align(widget.AlignCenter), func(u ggui.UI) { m.ToggleCategory(u, c.ID) }).
-			Ghost().Pad(0).Name("Fold " + c.Name)).Left()),
+			Variant(bareLook).Pad(0).Name("Fold " + c.Name)).Left()),
 	}
 	if c.CanManage {
 		parts = append(parts, categoryMenu(m, c))
 	}
 	gap := m.shape.categoryGap()
 	// A channel dropped on the heading goes into the category.
-	row := channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(24+gap).Pad(gap, 0, 0, 8))
+	row := channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(22+gap).Pad(gap-1, 4, 0, 8))
 	return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.categoryEntries(c) })
 }
 
@@ -350,7 +347,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	key := c.ID.String()
 	shown := ggui.Equal(shownKey, key)
 	open := func(u ggui.UI) { m.openChannel(u, c) }
-	name := widget.Expanded(widget.Text(c.Name).Size(textSize).NoWrap().Ellipsis())
+	name := widget.Expanded(widget.Text(c.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis())
 
 	menu := func(row ggui.Widget) ggui.Widget {
 		return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.channelEntries(c) })
@@ -371,14 +368,24 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	if c.Kind == backend.KindThread {
 		return threadRow(m, c, shown, open, menu, last)
 	}
-	parts := []ggui.Widget{channelMark(c.Kind, 20), name}
+	// The name of one with something unread is lit, and its icon a little.
+	icon := channelMark(c.Kind, 20)
+	if c.Unread {
+		icon = ggui.View(shown, func(on bool) ggui.Widget {
+			if on {
+				return channelMark(c.Kind, 20)
+			}
+			return inked(c.Kind, 20, subtleColor)
+		})
+	}
+	parts := []ggui.Widget{widget.Box(widget.Center(icon)).Size(20, m.shape.rowHeight()), name}
 	switch {
 	case c.Mentions > 0:
 		parts = append(parts, mentionBadge(c.Mentions))
 	case c.Muted:
 		parts = append(parts, lucide.BellOff.Icon().Size(14))
 	}
-	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8)
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(0, 8)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}
@@ -388,8 +395,8 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 		// The way to its settings shows while the pointer is over the row.
 		hover := ggui.State(false)
 		gear := ggui.If(hover, func() ggui.Widget {
-			return ui.ButtonWith(lucide.Settings.Icon().Size(14), func(u ggui.UI) { m.editChannelDialog(u, c) }).
-				Ghost().Size(ui.ButtonIconExtraSmall).Name("Edit " + c.Name)
+			return ui.ButtonWith(glyph("gear", 16), func(u ggui.UI) { m.editChannelDialog(u, c) }).
+				Variant(rowTool).Size(tool24).Name("Edit " + c.Name)
 		})
 		out = widget.Within(
 			widget.Stack(out).Over(widget.Align(gear).Right(), ggui.EdgeInsets{Right: 6}),
@@ -397,8 +404,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	}
 	if c.Unread && c.Mentions == 0 {
 		// Something unread shows as a mark at the list's edge.
-		mark := widget.EmptyBox().Size(4, 8).Radius(2).Fill(strongColor)
-		out = widget.Stack(out).Over(nudged(widget.Align(mark).Left(), -8, 0))
+		out = edgeMark(out)
 	}
 	return out
 }
@@ -420,8 +426,7 @@ func threadRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	// The line reaches over the gap between the rows.
 	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(nudged(widget.Align(spine).Left(), 0, -2), ggui.EdgeInsets{Left: 16})
 	if c.Unread && c.Mentions == 0 {
-		mark := widget.EmptyBox().Size(4, 8).Radius(2).Fill(strongColor)
-		out = out.Over(nudged(widget.Align(mark).Left(), -8, 0))
+		return edgeMark(out)
 	}
 	return out
 }

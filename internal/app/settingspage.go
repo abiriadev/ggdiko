@@ -112,6 +112,12 @@ func (m *Model) openProfiles(u ggui.UI) {
 	u.Set(m.settingsAt, pageProfiles)
 }
 
+// openVoice opens the settings at the page about voice.
+func (m *Model) openVoice(u ggui.UI) {
+	m.openSettings(u)
+	u.Set(m.settingsAt, pageVoice)
+}
+
 // settingsWindow shows pages of settings in a window like Discord's: the
 // pages down the side under head with a field to find one by, the shown
 // page beside them under its name. last, if any, makes the row under the
@@ -448,11 +454,15 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 	}
 }
 
-func (m *Model) voicePage() []ggui.Widget {
-	// The devices are asked for as the page opens: the first of each list
-	// is the system's own.
-	type devices struct{ mics, speakers []backend.SoundDevice }
-	found := ggui.State(devices{})
+// devices are what this computer hears and is heard with.
+type devices struct{ mics, speakers []backend.SoundDevice }
+
+// soundDevices asks for the devices there are now, which come a little
+// later.
+func (m *Model) soundDevices() *ggui.StateValue[devices] {
+	found := ggui.State(devices{}).WithEqual(func(a, b devices) bool {
+		return slices.Equal(a.mics, b.mics) && slices.Equal(a.speakers, b.speakers)
+	})
 	if session := m.session; session != nil {
 		m.port.Post(func(u ggui.UI) {
 			u.Async(struct{}{}, func(ctx context.Context, _ struct{}) (devices, error) {
@@ -465,30 +475,54 @@ func (m *Model) voicePage() []ggui.Widget {
 			})
 		})
 	}
+	return found
+}
+
+// deviceNames are the devices to choose from, by their IDs in order and
+// with their names. The first is the system's own.
+func deviceNames(list []backend.SoundDevice) (ids []string, names map[string]string) {
+	ids, names = []string{""}, map[string]string{"": "Default"}
+	for _, dev := range list {
+		if dev.Default {
+			names[""] = "Default (" + cmp(dev.Name, "system") + ")"
+		}
+		ids = append(ids, dev.ID)
+		names[dev.ID] = cmp(dev.Name, dev.ID)
+	}
+	return ids, names
+}
+
+// The choices about the sound of a call, to bind a control to.
+func (m *Model) micChoice() ggui.Binding[string] {
+	return soundField(m, func(p SoundPrefs) string { return p.Mic }, func(p *SoundPrefs, v string) { p.Mic = v })
+}
+
+func (m *Model) speakerChoice() ggui.Binding[string] {
+	return soundField(m, func(p SoundPrefs) string { return p.Speaker }, func(p *SoundPrefs, v string) { p.Speaker = v })
+}
+
+func (m *Model) loudness() ggui.Binding[float64] {
+	return soundField(m, func(p SoundPrefs) float64 {
+		if p.Volume <= 0 {
+			return 100
+		}
+		return math.Round(p.Volume * 100)
+	}, func(p *SoundPrefs, v float64) { p.Volume = max(v, 1) / 100 })
+}
+
+func (m *Model) voicePage() []ggui.Widget {
+	// The devices are asked for as the page opens.
+	found := m.soundDevices()
 	pick := func(name string, chosen ggui.Binding[string], list func(devices) []backend.SoundDevice) ggui.Widget {
 		return ggui.View(found, func(d devices) ggui.Widget {
-			ids, names := []string{""}, map[string]string{"": "Default"}
-			for _, dev := range list(d) {
-				if dev.Default {
-					names[""] = "Default (" + cmp(dev.Name, "system") + ")"
-				}
-				ids = append(ids, dev.ID)
-				names[dev.ID] = cmp(dev.Name, dev.ID)
-			}
+			ids, names := deviceNames(list(d))
 			return ui.Select(chosen).Options(ids).Name(name).Format(func(id string) string {
 				// One chosen earlier may be gone now.
 				return cmp(names[id], "Unavailable device")
 			})
 		})
 	}
-	mic := soundField(m, func(p SoundPrefs) string { return p.Mic }, func(p *SoundPrefs, v string) { p.Mic = v })
-	speaker := soundField(m, func(p SoundPrefs) string { return p.Speaker }, func(p *SoundPrefs, v string) { p.Speaker = v })
-	volume := soundField(m, func(p SoundPrefs) float64 {
-		if p.Volume <= 0 {
-			return 100
-		}
-		return math.Round(p.Volume * 100)
-	}, func(p *SoundPrefs, v float64) { p.Volume = max(v, 1) / 100 })
+	mic, speaker, volume := m.micChoice(), m.speakerChoice(), m.loudness()
 	echo := soundField(m, func(p SoundPrefs) bool { return !p.KeepEcho }, func(p *SoundPrefs, v bool) { p.KeepEcho = !v })
 	loud := ggui.Map(volume, func(v float64) string { return strconv.Itoa(int(v)) + "%" })
 	return []ggui.Widget{

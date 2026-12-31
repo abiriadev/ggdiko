@@ -23,25 +23,48 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t.Card, t.CardFg = p.raised, p.text
 		t.Popover, t.PopoverFg = p.floating, p.text
 		// Discord dims what is behind a dialog well.
-		t.Scrim = color.NRGBA{A: 0xb3}
+		t.Scrim = color.NRGBA{A: 0xb8}
+		if choice == ThemeLight {
+			t.Scrim = color.NRGBA{A: 0x85}
+		}
+		t.PanelPad = ggui.Insets(8)
+		t.PanelShadow, t.PanelContact = floatShadow, ggui.ShadowStyle{}
+		t.OverlayShadow, t.OverlayContact = floatShadow, ggui.ShadowStyle{}
+		t.TooltipDelay = 0
 		t.Primary, t.PrimaryFg, t.PrimaryHover = blurple, badgeText, blurpleHover
 		t.Secondary, t.SecondaryFg = p.button, p.text
 		t.Muted, t.MutedFg = p.field, p.muted
 		t.Accent, t.AccentFg = p.hover, p.strong
 		t.Destructive, t.DestructiveFg = p.danger, badgeText
-		t.Border, t.InputBorder = p.border, p.inputBorder
+		t.Border, t.InputBorder = p.line, p.inputBorder
 		t.Ring = p.link
 		t.Sidebar, t.SidebarFg = p.sidebar, p.muted
 		t.SidebarPrimary, t.SidebarPrimaryFg = blurple, badgeText
 		t.SidebarAccent, t.SidebarAccentFg = p.selected, p.strong
-		t.SidebarBorder, t.SidebarRing = p.border, p.link
+		t.SidebarBorder, t.SidebarRing = p.line, p.link
 		t.Radius = layout.Px(8)
 	})
 	for name, c := range p.own() {
 		t = t.SetColor(theme.Var(name), c)
 	}
-	return t.Set(ggui.TextScaleKey, scale)
+	return p.floats(t).Set(ggui.TextScaleKey, scale)
 }
+
+// line18 is Discord's line of small text: 14 on 18.
+var line18 = ggui.TextStyle{Size: 14, LineHeight: 18.0 / 14, Weight: ggui.WeightMedium}
+
+// floatShadow is the shadow of menus, tooltips and cards.
+var floatShadow = ggui.ShadowStyle{Offset: ggui.Pt(0, 12), Blur: 24, Color: color.NRGBA{A: 0x3d}}
+
+// The tints Discord lays over any ground: rowTint under the pointer, and
+// heldTint under it where the ground is tinted already. The stopped ones
+// are of the microphone and the speaker while they are off.
+var (
+	rowTint      = color.NRGBA{0x94, 0x94, 0x9c, 0x1f}
+	heldTint     = color.NRGBA{0x95, 0x95, 0xa2, 0x29}
+	stoppedTint  = color.NRGBA{0xd2, 0x2d, 0x39, 0x1f}
+	stoppedHover = color.NRGBA{0xd2, 0x2d, 0x39, 0x33}
+)
 
 // ThemeChoice is which of Discord's themes the client is drawn in.
 type ThemeChoice string
@@ -93,12 +116,17 @@ type look struct {
 	button, hover, selected color.RGBA // a quiet button; a row under the pointer; the shown row
 	text, strong, muted     color.RGBA // what is read; headings and the shown row; the rest
 	subtle, channel         color.RGBA // icons of the headers; a channel with nothing new
-	border, inputBorder     color.RGBA
+	// line is the thin line around things and between them, which lets
+	// some of its ground through; inputBorder is that of a field.
+	line                    color.NRGBA
+	inputBorder             color.RGBA
 	link, danger            color.RGBA
+	dangerText              color.RGBA // what is said of a danger, as in a menu
 	spoiler                 color.RGBA // hides a spoiler
 	mention, mentionText    color.RGBA // a mention's chip
 	mentioned, mentionedBar color.RGBA // a message that mentions the account, and the line down its edge
 	marked, rowHover        color.RGBA // the message jumped to; the one under the pointer
+	thumb                   color.RGBA // of a scrollbar
 	code, reactedText       color.RGBA // the ground of code; the count of a reaction the account gave
 }
 
@@ -109,7 +137,7 @@ func (p look) own() map[string]color.RGBA {
 		"link": p.link, "spoiler": p.spoiler, "mention-text": p.mentionText, "mention": p.mention,
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
-		"code": p.code, "reacted-text": p.reactedText,
+		"code": p.code, "thumb": p.thumb, "reacted-text": p.reactedText,
 	}
 }
 
@@ -122,44 +150,44 @@ var looks = map[ThemeChoice]look{
 		floating: rgb(0xffffff), field: rgb(0xffffff), panel: rgb(0xfbfbfb),
 		button: rgb(0xeeeeef), hover: rgb(0xe7e7e9), selected: rgb(0xdddddf),
 		text: rgb(0x2e2e34), strong: rgb(0x28282d), muted: rgb(0x6c6d76),
-		subtle: rgb(0x595a63), channel: rgb(0x666770), border: rgb(0xdfdfe1),
-		inputBorder: rgb(0xd5d5d9), link: rgb(0x006dd4), danger: rgb(0xd6363f),
+		subtle: rgb(0x595a63), channel: rgb(0x666770), line: color.NRGBA{0x97, 0x97, 0x9e, 0x47},
+		inputBorder: rgb(0xd5d5d9), link: rgb(0x006dd4), danger: rgb(0xd6363f), dangerText: rgb(0xb92733),
 		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
 		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
-		rowHover: rgb(0xeeeeef), code: rgb(0xf4f5fa), reactedText: rgb(0x273478),
+		rowHover: rgb(0xeeeeef), thumb: rgb(0x8b8c94), code: rgb(0xf4f5fa), reactedText: rgb(0x273478),
 	},
 	ThemeAsh: {
 		chat: rgb(0x323339), sidebar: rgb(0x2c2d32), raised: rgb(0x393a41),
 		floating: rgb(0x3c3d45), field: rgb(0x393a41), panel: rgb(0x36373e),
 		button: rgb(0x3d3e45), hover: rgb(0x38393e), selected: rgb(0x414248),
 		text: rgb(0xf3f3f4), strong: rgb(0xffffff), muted: rgb(0xabacb2),
-		subtle: rgb(0xc5c6ca), channel: rgb(0x999aa1), border: rgb(0x3d3e45),
-		inputBorder: rgb(0x4b4c54), link: rgb(0x76aff6), danger: rgb(0xda3e44),
+		subtle: rgb(0xc5c6ca), channel: rgb(0x999aa1), line: color.NRGBA{0x94, 0x94, 0x9c, 0x1f},
+		inputBorder: rgb(0x4b4c54), link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
 		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
 		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
-		rowHover: rgb(0x3d3e45), code: rgb(0x353747), reactedText: rgb(0xdfe4ff),
+		rowHover: rgb(0x3d3e45), thumb: rgb(0x767780), code: rgb(0x353747), reactedText: rgb(0xdfe4ff),
 	},
 	ThemeDark: {
 		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214), raised: rgb(0x242429),
 		floating: rgb(0x28282d), field: rgb(0x222327), panel: rgb(0x202024),
 		button: rgb(0x28282d), hover: rgb(0x212124), selected: rgb(0x2c2c30),
 		text: rgb(0xefeff1), strong: rgb(0xfbfbfb), muted: rgb(0x96979e),
-		subtle: rgb(0xabacb2), channel: rgb(0x81828a), border: rgb(0x28282d),
-		inputBorder: rgb(0x393a3f), link: rgb(0x4d96ee), danger: rgb(0xda3e44),
+		subtle: rgb(0xabacb2), channel: rgb(0x81828a), line: color.NRGBA{0x94, 0x94, 0x9c, 0x1f},
+		inputBorder: rgb(0x393a3f), link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
 		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
 		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
-		rowHover: rgb(0x28282d), code: rgb(0x1e1f2e), reactedText: rgb(0xb9c8ff),
+		rowHover: rgb(0x28282d), thumb: rgb(0x5f606a), code: rgb(0x1e1f2e), reactedText: rgb(0xb9c8ff),
 	},
 	ThemeOnyx: {
 		chat: rgb(0x000000), sidebar: rgb(0x000000), raised: rgb(0x0a0a0c),
 		floating: rgb(0x121214), field: rgb(0x101013), panel: rgb(0x000000),
 		button: rgb(0x121213), hover: rgb(0x121213), selected: rgb(0x242426),
 		text: rgb(0xd4d5d8), strong: rgb(0xdcdcdf), muted: rgb(0x81828a),
-		subtle: rgb(0x96979e), channel: rgb(0x7a7b83), border: rgb(0x1e1e20),
-		inputBorder: rgb(0x303034), link: rgb(0x2781e7), danger: rgb(0xda3e44),
+		subtle: rgb(0x96979e), channel: rgb(0x7a7b83), line: color.NRGBA{0x96, 0x96, 0xa0, 0x33},
+		inputBorder: rgb(0x303034), link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
 		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
 		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
-		rowHover: rgb(0x121213), code: rgb(0x070813), reactedText: rgb(0x9aadff),
+		rowHover: rgb(0x121213), thumb: rgb(0x595a63), code: rgb(0x070813), reactedText: rgb(0x9aadff),
 	},
 }
 
@@ -169,6 +197,9 @@ var (
 	blurpleHover = rgb(0x4654c0)
 )
 
+// stoppedInk is the mark of a microphone or a speaker that is off.
+var stoppedInk = theme.Destructive
+
 // provideLook puts child under a theme of Theme's. A theme only keeps the
 // scale of text: what draws text looks for it in the environment.
 func provideLook(look ggui.Readable[*theme.Theme], child ggui.Widget) ggui.Widget {
@@ -176,7 +207,12 @@ func provideLook(look ggui.Readable[*theme.Theme], child ggui.Widget) ggui.Widge
 		if scale, ok := theme.Of(env).Get(ggui.TextScaleKey); ok {
 			env = env.With(ggui.TextScaleKey, scale)
 		}
-		return env
+		// Discord's menus and cards are there at once, and its thumb is
+		// a line of 4 in the middle of a bar of 8.
+		thumb := theme.Var("thumb")
+		return env.With(ggui.PopupDurationKey, 0).With(ggui.ScrollStyleKey, ggui.ScrollStyle{
+			Color: thumb, HoverColor: thumb, Thickness: 4, HoverThickness: 4, Margin: 2,
+		})
 	}, child))
 }
 

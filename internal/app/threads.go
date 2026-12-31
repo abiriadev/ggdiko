@@ -151,8 +151,8 @@ func threadMore(m *Model) ggui.Widget {
 		if t.joined {
 			entries = []ui.MenuEntry{top, ui.MenuSeparator(), t.follow(m), ui.MenuSeparator(), link}
 		}
-		menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(20).Color(subtleColor), m.withID(entries, "Copy Thread ID", t.id)...).Name("More")
-		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(20), m.withID(entries, "Copy Thread ID", t.id)...).Name("More")
+		menu.Trigger().Variant(toolLook).Size(tool32)
 		return ui.Tooltip(menu, "More")
 	})
 }
@@ -160,12 +160,12 @@ func threadMore(m *Model) ggui.Widget {
 // threadBell is the header's notification menu of a thread: a bell struck
 // through while the account is not in it, as Discord's.
 func threadBell(t threadShown, m *Model) ggui.Widget {
-	icon := lucide.BellOff
+	icon := "bell-off"
 	if t.joined {
-		icon = lucide.Bell
+		icon = "bell"
 	}
-	menu := ui.MenuWith(icon.Icon().Size(20).Color(subtleColor), t.follow(m)).Name("Notification Settings")
-	menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
+	menu := ui.MenuWith(glyph(icon, 20), t.follow(m)).Name("Notification Settings")
+	menu.Trigger().Variant(toolLook).Size(tool32)
 	return ui.Tooltip(menu, "Notification Settings")
 }
 
@@ -187,7 +187,7 @@ func threadsButton(m *Model) ggui.Widget {
 			return ggui.Empty()
 		}
 		open := m.ThreadsOpen
-		popover := ui.PopoverWith(lucide.MessagesSquare.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
+		popover := ui.PopoverWith(glyph("thread", 20), ggui.If(open, func() ggui.Widget {
 			// As Discord's: its name, a field to find a thread by its
 			// name, and what starts one.
 			query, filter := ggui.State(""), ggui.State(postFilter{})
@@ -197,7 +197,7 @@ func threadsButton(m *Model) ggui.Widget {
 					Style(ggui.TextStyle{Size: 14}).OnChange(func(q string) { ggui.RunAction(ggui.SetTo(filter, postFilter{query: q})) })),
 			).Gap(8).Align(widget.AlignCenter)).Height(32).Pad(0, 8).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
 			head := widget.Box(widget.Row(
-				lucide.MessagesSquare.Icon().Size(20).Color(theme.MutedFg),
+				glyph("thread", 20).Color(subtleColor),
 				widget.Text("Threads").Size(16).Weight(ggui.WeightSemibold).NoWrap(),
 				widget.EmptyBox().Size(1, 24).Fill(theme.Border),
 				widget.Expanded(find),
@@ -215,7 +215,7 @@ func threadsButton(m *Model) ggui.Widget {
 				}), 8, 16, 16, 16)).MaxHeight(pinsMaxHeight),
 			).Stretch()
 		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).Width(threadsWidth).Pad(0)
-		popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		popover.Trigger().Variant(toolLook).Size(tool32)
 		return ui.Tooltip(popover, "Threads")
 	})
 }

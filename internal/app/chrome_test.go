@@ -1,0 +1,81 @@
+package app
+
+import (
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/ironpark/ggui"
+)
+
+// rightClick opens the context menu of what is named name.
+func (h *harness) rightClick(name string) {
+	h.t.Helper()
+	at, ok := h.p.Find(name)
+	if !ok {
+		h.t.Fatalf("nothing named %q", name)
+	}
+	h.p.ClickButton(at.Center(), ggui.MouseButtonRight)
+	h.p.Advance(time.Second)
+}
+
+// TestFrameMenus opens the menus of the frame around the content in every
+// theme.
+func TestFrameMenus(t *testing.T) {
+	h := ready(t, desktop)
+	for _, theme := range []ThemeChoice{ThemeDark, ThemeLight, ThemeAsh, ThemeOnyx} {
+		h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, theme) })
+		h.p.Move(ggui.Pt(500, 300))
+		h.shot("frame-"+string(theme), desktop)
+		h.rightClick("Maple Lodge")
+		h.see("Mark As Read")
+		h.shot("menu-server-"+string(theme), desktop)
+		h.p.Key("escape")
+		h.rightClick("random")
+		h.see("Copy Link")
+		h.shot("menu-channel-"+string(theme), desktop)
+		h.p.Key("escape")
+		at, _ := h.p.Find("Members")
+		h.p.Move(at.Center())
+		h.p.Advance(time.Second)
+		h.shot("tooltip-"+string(theme), desktop)
+	}
+}
+
+// TestFrameShapes puts the frame in each density, and the pointer over its
+// parts.
+func TestFrameShapes(t *testing.T) {
+	h := ready(t, desktop)
+	for _, d := range densities {
+		h.p.Do(func(u ggui.UI) {
+			s := u.Peek(h.m.Shape)
+			s.Density = d
+			u.Set(h.m.Shape, s)
+		})
+		h.p.Frame()
+		h.shot("frame-"+string(d), desktop)
+	}
+	h.p.Do(func(u ggui.UI) {
+		s := u.Peek(h.m.Shape)
+		s.Density = DensityDefault
+		u.Set(h.m.Shape, s)
+	})
+	for i, name := range []string{"tea-room", "Discover", "Account", "Mute", "Fold Text Channels", "Notification Settings", "Inbox", "Server Menu"} {
+		at, ok := h.p.Find(name)
+		if !ok {
+			t.Fatalf("no %q", name)
+		}
+		h.p.Move(at.Center())
+		h.p.Advance(time.Second)
+		h.shot("over-"+strconv.Itoa(i), desktop)
+	}
+	h.p.Tap("Mute")
+	h.p.Tap("Deafen")
+	h.p.Advance(time.Second)
+	h.shot("muted", desktop)
+	h.p.Tap("Output Options")
+	h.see("Output Volume")
+	h.shot("output-options", desktop)
+	h.p.Tap("Voice Settings")
+	h.see("Echo Cancellation")
+}

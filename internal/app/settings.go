@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"context"
 	"slices"
 	"strings"
@@ -187,11 +189,18 @@ func accountPanel(m *Model) ggui.Widget {
 // settings.
 func accountBar(m *Model) ggui.Widget {
 	name := ggui.Map(m.Me, func(u backend.User) string { return u.Name })
-	line := ggui.Combine(m.Me, m.Self, func(u backend.User, s backend.Self) string {
-		if s.Custom != "" {
+	// Under the name is how the account shows, and under the pointer the
+	// name it is found by.
+	over := ggui.State(false)
+	line := ggui.Derived(func(r ggui.Read) string {
+		switch s := r.Get(m.Self); {
+		case r.Get(over):
+			return r.Get(m.Me).Username
+		case s.Custom != "":
 			return s.Custom
+		default:
+			return statusName(s.Status)
 		}
-		return u.Username
 	})
 	avatar := func() ggui.Widget {
 		return ggui.View(m.Me, func(u backend.User) ggui.Widget {
@@ -205,19 +214,21 @@ func accountBar(m *Model) ggui.Widget {
 	menu := widget.Popup(ui.ButtonWith(widget.Row(
 		avatar(),
 		widget.Expanded(widget.Column(
-			widget.TextOf(name).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-			ui.CaptionOf(line).NoWrap().Ellipsis(),
+			widget.TextOf(name).Size(16).LineHeight(18.0/16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+			widget.Switcher(line, func(s string) ggui.Widget {
+				return widget.Text(s).Size(12).LineHeight(13.0 / 12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()
+			}).Slide(0, 8).Duration(220*time.Millisecond),
 		).Stretch()),
-	).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).Ghost().Start().Pad(4, 6).Name("Account"), card).
+	).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).Variant(nameLook).Start().Pad(4).Radius(4).Name("Account"), card).
 		BindOpen(open).Side(widget.PopupTop).Gap(12)
 	return widget.Box(widget.Row(
-		widget.Expanded(menu),
+		widget.Expanded(widget.Within(menu).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) })),
 		soundToggles(m),
 		ui.Tooltip(
-			ui.ButtonWith(lucide.Settings.Icon().Size(18).Color(theme.MutedFg), m.openSettings).Ghost().Size(ui.ButtonIcon).Name("Settings"),
-			"Settings",
+			ui.ButtonWith(glyph("gear", 20), m.openSettings).Variant(panelTool).Size(tool32).Name("Settings"),
+			"User Settings",
 		),
-	).Gap(2).Align(widget.AlignCenter)).Pad(8)
+	).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 12, 0, 8)
 }
 
 // accountCard opens over the account's bar, as Discord's does: the

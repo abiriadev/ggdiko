@@ -134,15 +134,15 @@ func muteButton(m *Model) ggui.Widget {
 		if !s.id.Valid() {
 			return ggui.Empty()
 		}
-		icon := lucide.Bell
+		icon := "bell"
 		if s.muted {
-			icon = lucide.BellOff
+			icon = "bell-off"
 		}
 		entries := muteEntries("Channel", s.muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })
 		entries = append(entries, ui.MenuSeparator())
 		entries = append(entries, notifyEntries(m, s.guild, s.id, s.notify)...)
-		menu := ui.MenuWith(icon.Icon().Size(20).Color(subtleColor), entries...).Name("Notification Settings")
-		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		menu := ui.MenuWith(glyph(icon, 20), entries...).Name("Notification Settings")
+		menu.Trigger().Variant(toolLook).Size(tool32)
 		return ui.Tooltip(menu, "Notification Settings")
 	})
 }
@@ -160,11 +160,11 @@ func guildRail(m *Model) ggui.Widget {
 				return folderEntry(m, e, over)
 			})
 		},
-	).Gap(8)
+	).Gap(m.shape.railGap())
 	homeSelected := m.guildShown(backend.Home)
 	homeButton := ui.Tooltip(
 		ui.ButtonWith(
-			widget.Box(widget.Center(lucide.MessageCircle.Icon().Size(22))).Size(guildIconSize, guildIconSize),
+			widget.Box(widget.Center(widget.SVGFrom(art("discord")).Size(24, 24))).Size(guildIconSize, guildIconSize),
 			func(u ggui.UI) { m.SelectGuild(u, backend.Home) },
 		).BindVariant(ggui.Map(homeSelected, func(on bool) *ui.ButtonVariant {
 			// The shown one is in Discord's own color.
@@ -175,15 +175,13 @@ func guildRail(m *Model) ggui.Widget {
 		})).Pad(0).Radius(guildIconRadius).Name("Direct Messages").BindSelected(homeSelected),
 		"Direct Messages",
 	).Side(widget.PopupRight)
-	home := widget.Row(
-		widget.Box(railPill(homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }))).Width(m.shape.pad()),
+	home := railRow(m, homeSelected, ggui.Map(m.HomeUnread, func(n int) bool { return n > 0 }),
 		ggui.View(m.HomeUnread, func(n int) ggui.Widget { return railBadge(homeButton, n) }),
 	)
 	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, m.shape.pad()+4)
 	// Under the servers, as in Discord: what makes one.
 	action := func(name string, icon *icons.Glyph, act ggui.Action) ggui.Widget {
-		return widget.Row(
-			widget.EmptyBox().Width(m.shape.pad()),
+		return railRow(m, ggui.Const(false), ggui.Const(false),
 			ui.Tooltip(ui.ButtonWith(
 				widget.Box(widget.Center(icon.Icon().Size(20))).Size(guildIconSize, guildIconSize), act,
 			).Secondary().Pad(0).Radius(guildIconRadius).Name(name), name).Side(widget.PopupRight),
@@ -191,8 +189,7 @@ func guildRail(m *Model) ggui.Widget {
 	}
 	add := action("Add a Server", lucide.Plus, func(ggui.UI) { m.port.Post(m.newServerDialog) })
 	discovering := ggui.Equal(m.Page, PageDiscover)
-	discover := widget.Row(
-		widget.Box(railPill(discovering, ggui.Const(false))).Width(m.shape.pad()),
+	discover := railRow(m, discovering, ggui.Const(false),
 		ui.Tooltip(ui.ButtonWith(
 			widget.Box(widget.Center(lucide.Compass.Icon().Size(20))).Size(guildIconSize, guildIconSize), m.OpenDiscover,
 		).BindVariant(ggui.Map(discovering, func(on bool) *ui.ButtonVariant {
@@ -203,7 +200,7 @@ func guildRail(m *Model) ggui.Widget {
 		})).Pad(0).Radius(guildIconRadius).Name("Discover").BindSelected(discovering), "Discover").Side(widget.PopupRight),
 	)
 	return widget.Box(
-		widget.Scroll(widget.Padding(widget.Column(home, rule, guilds, add, discover).Gap(8), 8, 0)),
+		sideScroll(widget.Scroll(widget.Padding(widget.Column(home, rule, guilds, add, discover).Gap(m.shape.railGap()), 0, 0, 24, 0))),
 	).Width(m.shape.railWidth())
 }
 
@@ -240,8 +237,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 	// on its own to make a folder of the two.
 	entry := railZone(m, over, railSpot{guild: g.ID}, railDrag{guild: g.ID}, g.Folder.ID == 0,
 		railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
-	return widget.Row(
-		pillFor(m, selected, g.Unread),
+	return railRow(m, selected, ggui.Const(g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
 			// In the order of Discord's menu.
 			entries := []ui.MenuEntry{
@@ -284,11 +280,6 @@ func initials(name string) string {
 		}
 	}
 	return string(out)
-}
-
-// pillFor is the mark beside an entry whose unread state is settled.
-func pillFor(m *Model, selected ggui.Source[bool], unread bool) ggui.Widget {
-	return widget.Box(railPill(selected, ggui.Map(selected, func(bool) bool { return unread }))).Width(m.shape.pad())
 }
 
 // folderEntry is a folder: a button that opens it, and once open its
@@ -343,7 +334,7 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 	}
 	return ggui.View(open, func(open bool) ggui.Widget {
 		if open {
-			rows := []ggui.Widget{widget.Row(widget.EmptyBox().Width(m.shape.pad()), button(lucide.FolderOpen.Icon().Size(20).Color(tint)))}
+			rows := []ggui.Widget{railRow(m, ggui.Const(false), ggui.Const(false), button(lucide.FolderOpen.Icon().Size(20).Color(tint)))}
 			for _, g := range e.guilds {
 				rows = append(rows, guildEntry(m, g, over))
 			}
@@ -352,12 +343,11 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 				widget.EmptyBox().Width(m.shape.pad()-4),
 				widget.Expanded(widget.EmptyBox().Radius(guildIconRadius+4).Fill(theme.Secondary)),
 			).Stretch()
-			return widget.Stack(widget.Padding(widget.Column(rows...).Gap(8), 4, 4, 4, 0)).Under(ground)
+			return widget.Stack(widget.Padding(widget.Column(rows...).Gap(m.shape.railGap()), 4, 4, 4, 0)).Under(ground)
 		}
-		mark := pillFor(m, holdsShown, unread)
 		if !slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.IconURL != "" }) {
 			// Initials cannot be read that small.
-			return widget.Row(mark, railBadge(button(lucide.Folder.Icon().Size(20).Color(tint)), mentions))
+			return railRow(m, holdsShown, ggui.Const(unread), railBadge(button(lucide.Folder.Icon().Size(20).Color(tint)), mentions))
 		}
 		// Closed, it shows the first four of its servers, small.
 		var lines []ggui.Widget
@@ -368,8 +358,7 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 			}
 			lines = append(lines, widget.Row(small...).Gap(2))
 		}
-		return widget.Row(
-			mark,
+		return railRow(m, holdsShown, ggui.Const(unread),
 			railBadge(button(widget.Column(lines...).Gap(2)), mentions),
 		)
 	})

@@ -15,7 +15,6 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -224,22 +223,27 @@ func soundToggles(m *Model) ggui.Widget {
 	type sound struct{ muted, deafened bool }
 	now := ggui.Map(m.Call, func(c backend.Call) sound { return sound{c.Muted, c.Deafened} })
 	return ggui.View(now, func(s sound) ggui.Widget {
-		toggle := func(name string, on bool, yes, no *icons.Glyph, do func(ggui.UI)) ggui.Widget {
-			var icon ggui.Widget = no.Icon().Size(18).Color(theme.MutedFg)
+		toggle := func(name string, on bool, yes, no string, do func(ggui.UI)) ggui.Widget {
+			icon, look := no, panelTool
 			if on {
-				icon = yes.Icon().Size(18).Color(theme.Destructive)
+				icon, look = yes, panelStopped
 			}
-			b := callToggle(name, on, icon, icon, do).Ghost().Size(ui.ButtonIconSmall)
+			b := callToggle(name, on, glyph(icon, 20), glyph(icon, 20), do).Variant(look).Size(tool32Square)
 			label := name
 			if on {
 				label = "Un" + strings.ToLower(name)
 			}
-			return ui.Tooltip(b, label)
+			// Beside each is what opens its devices, the two one shape
+			// with a line between them.
+			return widget.Row(
+				widget.Box(ui.Tooltip(b, label)).Corners(ggui.Corners{TopLeft: 8, BottomLeft: 8}).Clip(),
+				widget.Box(soundMenu(m, name == "Mute", look)).Corners(ggui.Corners{TopRight: 8, BottomRight: 8}).Clip(),
+			).Gap(1)
 		}
 		return widget.Row(
-			toggle("Mute", s.muted, lucide.MicOff, lucide.Mic, m.ToggleMute),
-			toggle("Deafen", s.deafened, lucide.HeadphoneOff, lucide.Headphones, m.ToggleDeafen),
-		).Gap(2)
+			toggle("Mute", s.muted, "mic-off", "mic", m.ToggleMute),
+			toggle("Deafen", s.deafened, "headset-off", "headset", m.ToggleDeafen),
+		).Gap(8)
 	})
 }
 

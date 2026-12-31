@@ -26,7 +26,9 @@ import (
 
 // Sizes of the window's fixed parts, in logical pixels.
 const (
-	channelsWidth = 268
+	// sideWidth is the rail and the channels together, whatever the
+	// density makes of the rail.
+	sideWidth     = 375
 	headerHeight  = 48
 	titleHeight   = 32
 	guildIconSize = 40
@@ -97,15 +99,14 @@ func clientView(m *Model) ggui.Widget {
 		// The rail and the channels are one ground, with the account's panel
 		// across the foot of both.
 		side := widget.Box(widget.Column(
-			widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
+			widget.Expanded(widget.Row(guildRail(m), widget.Expanded(framed(channelPane(m)))).Stretch()),
 			accountPanel(m),
-		).Stretch()).Width(s.railWidth() + channelsWidth).Fill(theme.Sidebar)
+		).Stretch()).Width(sideWidth).Fill(theme.Sidebar)
 		client := withShortcuts(m, widget.Within(widget.Column(
 			titleBar(m),
 			widget.Expanded(widget.Row(
 				side,
-				ui.Divider().Vertical(),
-				widget.Expanded(chatPane(m)),
+				widget.Expanded(widget.Column(ui.Divider(), widget.Expanded(chatPane(m))).Stretch()),
 			).Stretch()),
 		).Stretch()).OnKey(func(ev ggui.KeyEvent) bool { return typeIntoComposer(m, ev) }))
 		if s.StillMotion {
@@ -113,6 +114,15 @@ func clientView(m *Model) ggui.Widget {
 		}
 		return client
 	})
+}
+
+// framed draws the line around the channels: over them and down their
+// left, round where the two meet.
+func framed(pane ggui.Widget) ggui.Widget {
+	inner := widget.Box(widget.Padding(pane, 1, 0, 0, 1)).Corners(ggui.Corners{TopLeft: 12}).Clip()
+	// The line is a box's whose other two sides are past the pane.
+	line := widget.Box(widget.EmptyBox()).Corners(ggui.Corners{TopLeft: 12}).Border(1, theme.Border)
+	return widget.Box(widget.Stack(inner).Over(line, ggui.EdgeInsets{Right: -2, Bottom: -2})).Clip()
 }
 
 // titleBar is the strip across the top of the client, as Discord has it:
@@ -142,36 +152,21 @@ func titleBar(m *Model) ggui.Widget {
 		var mark ggui.Widget
 		switch {
 		case p.home:
-			mark = lucide.MessageCircle.Icon().Size(14).Color(subtleColor)
+			mark = lucide.MessageCircle.Icon().Size(16).Color(subtleColor)
 		case p.name == "Discover":
-			mark = lucide.Compass.Icon().Size(14).Color(subtleColor)
+			mark = lucide.Compass.Icon().Size(16).Color(subtleColor)
 		default:
 			mark = picture(p.icon, p.name, 16, 4)
 		}
-		return widget.Row(mark, widget.Text(p.name).Size(13).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()).
+		return widget.Row(mark, widget.Text(p.name).Size(14).Weight(ggui.WeightMedium).Color(theme.Fg).NoWrap().Ellipsis()).
 			Gap(8).Align(widget.AlignCenter)
 	})
-	help := ui.Tooltip(ui.ButtonWith(lucide.CircleQuestionMark.Icon().Size(18).Color(subtleColor), func(ggui.UI) {
+	help := ui.Tooltip(ui.ButtonWith(glyph("help", 18), func(ggui.UI) {
 		_ = platform.OpenURL("https://support.discord.com")
-	}).Ghost().Size(ui.ButtonIconSmall).Name("Help"), "Help")
+	}).Variant(titleTool).Size(tool24).Name("Help"), "Help")
 	return widget.Box(widget.Stack(widget.Center(middle)).
-		Over(widget.Align(widget.Row(inboxButton(m), help).Gap(4).Align(widget.AlignCenter)).Right(), ggui.EdgeInsets{Right: 8})).
+		Over(widget.Align(widget.Row(inboxButton(m), help).Gap(12).Align(widget.AlignCenter)).Right(), ggui.EdgeInsets{Right: 12})).
 		Height(titleHeight).Fill(theme.Sidebar)
-}
-
-// railPill is the mark beside a rail entry: tall for the shown one, a dot
-// for one with something unread.
-func railPill(selected, unread ggui.Source[bool]) ggui.Widget {
-	height := ggui.Combine(selected, unread, func(on, unread bool) float64 {
-		switch {
-		case on:
-			return 36
-		case unread:
-			return 8
-		}
-		return 0
-	})
-	return widget.Align(widget.EmptyBox().Width(4).Radius(2).BindHeight(height).Fill(strongColor)).Left()
 }
 
 // railBadge puts a count of mentions on the corner of a rail entry.
@@ -180,8 +175,8 @@ func railBadge(entry ggui.Widget, mentions int) ggui.Widget {
 		return entry
 	}
 	// The ring in the rail's color sets the badge off from the icon.
-	badge := widget.Box(mentionBadge(mentions)).Pad(2).Radius(11).Fill(theme.Sidebar)
-	return widget.Stack(entry).Over(nudged(widget.Align(badge).Right().Bottom(), 4, 4))
+	badge := widget.Box(mentionBadge(mentions)).Pad(3).Radius(11).Fill(theme.Sidebar)
+	return widget.Stack(entry).Over(nudged(widget.Align(badge).Right().Bottom(), 3, 3))
 }
 
 // mentionBadge is a count of mentions, as a red pill.
@@ -191,9 +186,16 @@ func mentionBadge(n int) ggui.Widget {
 		text = "99+"
 	}
 	// No Center here: it would take all the width it is offered.
+	pad := 4.0
+	if n < 10 {
+		// One figure is in a circle, whatever its width.
+		return widget.Box(widget.Center(
+			widget.Text(text).Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).Color(badgeText).NoWrap(),
+		)).Size(16, 16).Radius(8).Fill(badgeFill)
+	}
 	return widget.Box(
-		widget.Text(text).Size(11).Weight(ggui.WeightBold).Color(badgeText).NoWrap(),
-	).Pad(1, 5).Radius(8).Fill(badgeFill)
+		widget.Text(text).Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).Color(badgeText).NoWrap(),
+	).Pad(0, pad).Radius(8).Fill(badgeFill)
 }
 
 // unreadMark is what a channel's row carries at its end: its mentions, or
@@ -212,10 +214,28 @@ const voiceChatWidth = 380
 // channelMark is the mark of a channel of a kind in a list: Discord's
 // leaning hash for one of text.
 func channelMark(k backend.ChannelKind, size float64) ggui.Widget {
-	if k == backend.KindText {
-		return widget.SVGFrom(art("hash")).Size(size, size)
+	if name := kindGlyph(k); name != "" {
+		return glyph(name, size)
 	}
 	return channelIcon(k).Size(size)
+}
+
+// kindGlyph names the client's own icon of a kind of channel, if it has
+// one.
+func kindGlyph(k backend.ChannelKind) string {
+	switch k {
+	case backend.KindText:
+		return "hash"
+	case backend.KindVoice:
+		return "voice"
+	case backend.KindStage:
+		return "stage"
+	case backend.KindAnnouncement:
+		return "announce"
+	case backend.KindForum:
+		return "forum"
+	}
+	return ""
 }
 
 func channelIcon(k backend.ChannelKind) *icons.Widget {
@@ -378,7 +398,10 @@ func channelPage(m *Model) ggui.Widget {
 					return withStatus(picture(c.IconURL, c.Name, 24, 12), c.Status, theme.Bg)
 				})
 			}
-			return channelIcon(k).Size(20).Color(subtleColor)
+			if name := kindGlyph(k); name != "" {
+				return glyph(name, 20).Color(channelColor)
+			}
+			return channelIcon(k).Size(20).Color(channelColor)
 		}),
 		ggui.View(parent, func(p string) ggui.Widget {
 			if p == "" {
@@ -431,14 +454,20 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return pinsButton(m)
 		}),
-		ui.Tooltip(
-			ui.ButtonWith(lucide.Users.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
-				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),
-			"Members",
-		),
+		ggui.View(m.ShowMembers, func(on bool) ggui.Widget {
+			look, tip := toolLook, "Show Member List"
+			if on {
+				look, tip = toolOn, "Hide Member List"
+			}
+			return ui.Tooltip(
+				ui.ButtonWith(glyph("members", 20), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
+					Variant(look).Size(tool32).Name("Members").Selected(on),
+				tip,
+			)
+		}),
 		threadMore(m),
 		searchField(m),
-	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 12, 0, 16)
+	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, m.shape.pad())
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
 	body := ggui.If(hasChannel, func() ggui.Widget {
@@ -535,12 +564,12 @@ func memberList(m *Model) ggui.Widget {
 			if strings.HasPrefix(key, "section/") {
 				return ggui.View(item, func(row backend.MemberRow) ggui.Widget {
 					var head ggui.Widget = widget.Text(row.Section + " \u2014 " + strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
-						Color(theme.MutedFg).NoWrap().Ellipsis()
+						Color(channelColor).NoWrap().Ellipsis()
 					if row.SectionIcon != "" {
 						// The role's picture goes before its name, as in Discord.
 						head = widget.Row(roleIcon(backend.User{RoleIcon: row.SectionIcon}), widget.Flexible(head)).Gap(4).Align(widget.AlignCenter)
 					}
-					return widget.Padding(head, 20, 4, 4, 8)
+					return widget.Padding(head, m.shape.pad()+4, 4, 4, m.shape.pad()-8)
 				})
 			}
 			open := ggui.State(false)
@@ -556,8 +585,8 @@ func memberList(m *Model) ggui.Widget {
 			return ui.ContextMenuFunc(popup, func() []ui.MenuEntry {
 				return m.userEntries(now().Member.User)
 			})
-		}).Gap(1).Else(func() ggui.Widget { return widget.Padding(ui.Caption("No members to show yet."), 16) })
-	list := widget.Scroll(widget.Padding(rows, 0, 8, 12, 8))
+		}).Gap(2).Else(func() ggui.Widget { return widget.Padding(ui.Caption("No members to show yet."), 16) })
+	list := sideScroll(widget.Scroll(widget.Padding(rows, 0, 8, 12, 8)))
 	return widget.Row(
 		ui.Divider().Vertical(),
 		widget.Box(list).Width(m.shape.membersWidth()),
@@ -572,12 +601,12 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 	switch who := mem.User; {
 	case mem.Status == backend.StatusOffline:
 		// Those away are dim, as Discord has them.
-		name = widget.Text(who.Name).Size(textSize).NoWrap().Ellipsis().Color(theme.MutedFg.Alpha(.5))
+		name = widget.Text(who.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis().Color(theme.MutedFg.Alpha(.5))
 	default:
 		if mem.Color != 0 {
 			who.Color = mem.Color
 		}
-		name = roleNamed(m, who, textSize, ggui.WeightRegular, true)
+		name = roleNamed(m, who, textSize, ggui.WeightMedium, true)
 	}
 	// The tag of a server and the gem of one who boosts this one follow
 	// the name, as in Discord, which shows no role's picture here.
@@ -586,20 +615,20 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 		after = append(after, tagChip(nil, mem.User.Tag, mem.User.TagBadge, 0))
 	}
 	if mem.Boosting {
-		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(16, 16).Color(rgb(0xff73fa)), "Server Booster"))
+		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(14, 14).Color(rgb(0xff73fa)), "Server Booster"))
 	}
 	if len(after) > 1 {
 		name = widget.Row(after...).Gap(4).Align(widget.AlignCenter)
 	}
 	text := []ggui.Widget{name}
 	if mem.Activity != "" {
-		text = append(text, widget.Text(mem.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis())
+		text = append(text, widget.Text(mem.Activity).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis())
 	}
 	return nameplated(ui.ButtonWith(widget.Row(
 		withStatus(face(mem.User, 32), mem.Status, theme.Bg),
 		widget.Expanded(widget.Column(text...).Stretch()),
 	).Gap(12).Align(widget.AlignCenter), open).
-		Variant(platedRow(mem.User)).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
+		Variant(platedRow(mem.User)).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
 }
 
 // typeIntoComposer sends a letter or a digit typed while something of the

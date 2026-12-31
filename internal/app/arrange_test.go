@@ -140,6 +140,7 @@ func TestNicknames(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
 	h.named("Moderate Marlow")
 	h.p.Tap("Moderate Marlow")
+	h.named("Change Nickname")
 	h.p.Tap("Change Nickname")
 	h.typed("Nickname", "Mar")
 	h.p.Tap("Save")

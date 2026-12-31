@@ -105,6 +105,29 @@ func (s Shape) pad() float64 {
 // railWidth is how wide the column of servers is.
 func (s Shape) railWidth() float64 { return guildIconSize + 2*s.pad() }
 
+// railGap is the room between two of its entries.
+func (s Shape) railGap() float64 {
+	switch s.Density {
+	case DensityCompact:
+		return 6
+	case DensitySpacious:
+		return 10
+	}
+	return 8
+}
+
+// rowHeight is how tall the row of a channel is, the room around it left
+// out.
+func (s Shape) rowHeight() float64 {
+	switch s.Density {
+	case DensityCompact:
+		return 28
+	case DensitySpacious:
+		return 36
+	}
+	return 32
+}
+
 // messageInset is where a message's text starts: the avatar and the room
 // after it.
 func (s Shape) messageInset() float64 { return avatarSize + s.pad() }

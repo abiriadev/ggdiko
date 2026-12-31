@@ -84,9 +84,9 @@ func inviteButton(m *Model) ggui.Widget {
 		return inviteTarget(chs, shown).ID.Valid()
 	})
 	return ggui.If(can, func() ggui.Widget {
-		return ui.Tooltip(ui.ButtonWith(lucide.UserPlus.Icon().Size(20).Color(subtleColor), func(u ggui.UI) {
+		return ui.Tooltip(ui.ButtonWith(glyph("invite", 20), func(u ggui.UI) {
 			m.inviteDialog(u, inviteTarget(u.Peek(m.Channels), u.Peek(m.Channel)))
-		}).Ghost().Size(ui.ButtonIconSmall).Name("Invite to Server"), "Invite to Server")
+		}).Variant(nameLook).Size(tool32).Name("Invite to Server"), "Invite to Server")
 	})
 }
 
