@@ -29,9 +29,11 @@ const (
 	// groupWindow is how long after a message the same author's next one
 	// still joins it under one header.
 	groupWindow = 7 * time.Minute
-	// compactStampWidth is the room of a message's time where each is on
-	// a line of its own.
-	compactStampWidth = 64
+	// compactInset is where the lines of a message begin after a row's own
+	// room where each is on a line with its author, and compactHang how far
+	// before that the author does.
+	compactInset = 64
+	compactHang  = 10.4
 	// mentionedBarWidth is how wide the line is down the edge of a message
 	// that mentions the account.
 	mentionedBarWidth = 2
@@ -551,18 +553,28 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if shape.hidden {
 		return m.withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
 	}
-	text := messageText(m, messageBody(m, msg))
+	var lead ggui.Widget
+	if m.shape.Compact {
+		lead = compactLead(m, msg, shape)
+	}
+	worded := msg.Content != "" && !justItsPicture(msg)
+	words := lead
+	if worded || lead == nil {
+		words = ledBody(m, msg, lead)
+	}
+	text := messageText(m, words)
 	body := text
 	if msg.Author.ID == m.self {
 		body = ggui.View(ggui.Map(m.Editing, func(now backend.Message) bool { return now.ID == msg.ID }), func(on bool) ggui.Widget {
-			if on {
+			if on && m.shape.Compact {
+				return widget.Column(compactLead(m, msg, shape), editBox(m)).Stretch()
+			} else if on {
 				return editBox(m)
 			}
 			return text
 		})
 	}
 	extras, after := append(inviteViews(m, msg), messageExtras(m, msg)...), []ggui.Widget(nil)
-	worded := msg.Content != "" && !justItsPicture(msg)
 	if !worded && !msg.Edited.IsZero() && len(extras) > 0 {
 		extras = append(extras, editedLine())
 	}
@@ -575,7 +587,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	}
 	if len(extras) > 0 {
 		under := extrasColumn(extras)
-		if worded {
+		if worded || m.shape.Compact {
 			under = widget.Column(body, under).Stretch()
 		}
 		body = under
@@ -606,25 +618,15 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if m.shape.Compact {
 		// Each message is a line of its own: its time, its author, and what
 		// it says.
-		parts := []ggui.Widget{
-			// The time is smaller than the words: it is let down to their line.
-			widget.Padding(widget.Box(widget.Align(stampText(msg.Time.Local().Format(m.shape.clock()))).Right()).Width(compactStampWidth), 3, 0, 0, 0),
+		over := 2.0
+		if msg.Reply.ID.Valid() || msg.Used.Command != "" {
+			over = 0 // what it answers stands right on it
 		}
-		if m.shape.CompactAvatars {
-			parts = append(parts, widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8)), 3, 0, 0, 0))
-		}
-		parts = append(parts,
-			opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, false)),
-			roleIcon(msg.Author),
-			authorTag(m, msg.Author),
-			opTag(shape),
-			widget.Expanded(body),
-		)
-		row = widget.Padding(messageText(m, widget.Row(parts...).Gap(8).Align(widget.AlignStart)), 1, 24, 1, left-8)
+		row = widget.Padding(body, over, 24, 2, left+compactInset)
 		if msg.Reply.ID.Valid() {
-			row = widget.Column(replyPreview(m, msg.Reply, left+compactStampWidth-avatarSize/2), row).Stretch()
+			row = widget.Column(replyPreview(m, msg.Reply, left), row).Stretch()
 		} else if msg.Used.Command != "" {
-			row = widget.Column(usedLine(m, msg, left+compactStampWidth-avatarSize/2), row).Stretch()
+			row = widget.Column(usedLine(m, msg, left), row).Stretch()
 		}
 	} else if shape.head {
 		after := func(w ggui.Widget, room float64) ggui.Widget { return widget.Padding(w, 0, 0, 0, room) }
@@ -660,22 +662,35 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else {
 		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 24, 2, left+inset)))
 	}
-	if msg.Thread.ID.Valid() && !m.shape.Compact {
+	if msg.Thread.ID.Valid() {
 		// A line goes from under the picture to the card of the thread.
 		top := 28.0
-		if shape.head {
+		if shape.head && !m.shape.Compact {
 			top = 48
-			if msg.Reply.ID.Valid() || msg.Used.Command != "" {
-				top += 22
-			}
 		}
-		row = widget.Stack(row).Over(widget.Column(
-			widget.Expanded(widget.Row(widget.EmptyBox().Width(2).Fill(quoteBar)).Stretch()),
-			widget.SVGFrom(art("thread-spine")).Size(32, 9).Color(quoteBar),
-		), ggui.EdgeInsets{Top: top, Left: left + avatarSize/2 - 1, Bottom: threadCardHeight/2 + 3})
+		if msg.Reply.ID.Valid() || msg.Used.Command != "" {
+			top += 22
+		}
+		row = threadSpine(m, row, left, top)
 	}
 	hover := ggui.State(false)
-	if !shape.head && !m.shape.Compact {
+	if m.shape.Compact {
+		// The time is smaller than the words, and let down to their line. In
+		// a run it is only seen under the pointer.
+		top := 2.0
+		if msg.Reply.ID.Valid() || msg.Used.Command != "" {
+			top += 18
+		}
+		stamp := func() ggui.Widget {
+			return widget.Align(widget.Box(widget.Align(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2)).Right()).
+				Size(left+compactInset-compactHang-4, 22)).Left().Top()
+		}
+		at := stamp
+		if !shape.head {
+			at = func() ggui.Widget { return ggui.If(hover, stamp) }
+		}
+		row = widget.Stack(row).Over(at(), ggui.EdgeInsets{Top: top + 1})
+	} else if !shape.head {
 		// The time of a message under another's name shows while the pointer
 		// is over it, in the room of the picture.
 		row = widget.Stack(row).Over(ggui.If(hover, func() ggui.Widget {
@@ -774,19 +789,27 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	}
 	line := widget.RichText(append(spans, widget.Span("  "+m.stamp(msg.Time)).Size(12).Weight(ggui.WeightMedium).Color(stampColor))...).
 		Size(size).LineHeight(lineSpace).Color(noticeColor).Selectable()
-	left := m.shape.pad()
+	left, markWidth, words := m.shape.pad(), float64(avatarSize), m.shape.messageInset()
+	gap := left
+	if m.shape.Compact {
+		// The mark stands closer to the words, and those before the others'.
+		words = compactInset
+		gap, markWidth = 16, 18
+		left += compactInset - 3.4 - gap - markWidth
+	}
 	var row ggui.Widget = widget.Row(
-		widget.Box(widget.Center(noticeMark(msg))).Size(avatarSize, size*lineSpace),
+		widget.Box(widget.Center(noticeMark(msg))).Size(markWidth, size*lineSpace),
 		widget.Expanded(profilePopup(m, msg.Author, widget.PopupRight, func(show ggui.Action) ggui.Widget {
 			open = show
 			return line
 		})),
-	).Gap(left).Align(widget.AlignStart)
+	).Gap(gap).Align(widget.AlignStart)
 	row = widget.Padding(row, 4, 24, 4, left)
 	if msg.Thread.ID == msg.ID && msg.ID.Valid() {
 		// One that began with the notice, and not with a message, has its
 		// card here.
-		row = widget.Column(row, widget.Padding(threadChip(m, msg.Thread), 0, 24, 4, left+m.shape.messageInset())).Stretch()
+		row = widget.Column(row, widget.Padding(threadChip(m, msg.Thread), 0, 24, 4, m.shape.pad()+words)).Stretch()
+		row = threadSpine(m, row, m.shape.pad(), 28)
 	}
 	hover := ggui.State(false)
 	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))
@@ -820,7 +843,7 @@ func noticeMark(msg backend.Message) ggui.Widget {
 // apart stands a row that begins a run off from the one before it, and
 // from the line of a day that begins with it.
 func (m *Model) apart(row ggui.Widget, shape rowShape) ggui.Widget {
-	if !shape.head || m.shape.GroupGap <= 0 {
+	if !shape.head {
 		return row
 	}
 	room := m.shape.GroupGap + 1
@@ -828,6 +851,45 @@ func (m *Model) apart(row ggui.Widget, shape rowShape) ggui.Widget {
 		room = max(room-8, 0)
 	}
 	return widget.Padding(row, room, 0, 0, 0)
+}
+
+// threadSpine draws the line that goes down from top of a row, under the
+// picture or the mark in it, to the card of the thread at its end. left is
+// the room before the picture.
+func threadSpine(m *Model, row ggui.Widget, left, top float64) ggui.Widget {
+	at, width := left+avatarSize/2-1, 32.0
+	if m.shape.Compact {
+		at, width = left+32, 30
+	}
+	return widget.Stack(row).Over(widget.Column(
+		widget.Expanded(widget.Row(widget.EmptyBox().Width(2).Fill(quoteBar)).Stretch()),
+		widget.SVGFrom(art("thread-spine")).Size(width, 9).Color(quoteBar),
+	), ggui.EdgeInsets{Top: top, Left: at, Bottom: threadCardHeight/2 + 3})
+}
+
+// compactLead is what stands before the words of a message where each is
+// on a line of its own: its author, with a small picture if those are
+// wanted. It begins a little before the words' other lines do.
+func compactLead(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
+	hang := compactHang
+	parts := []ggui.Widget{opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, false))}
+	if m.shape.CompactAvatars {
+		hang -= 1.6
+		parts = append([]ggui.Widget{opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8))}, parts...)
+	}
+	if msg.Author.Bot || msg.Author.Tag != "" {
+		parts = append(parts, authorTag(m, msg.Author))
+	}
+	if shape.op {
+		parts = append(parts, opTag(shape))
+	}
+	if msg.Author.RoleIcon != "" {
+		parts = append(parts, roleIcon(msg.Author))
+	}
+	if msg.Silent() {
+		parts = append(parts, ui.Tooltip(lucide.BellOff.Icon().Size(16).Color(stampColor), "This was a @silent message."))
+	}
+	return hung(widget.Padding(widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(m.shape.FontSize*lineSpace), 0, 7.5, 0, 0), hang)
 }
 
 // serverTag is the tag of a server an account wears beside its name, as
@@ -947,6 +1009,26 @@ func picture(url, name string, size, radius float64) ggui.Widget {
 	return widget.Box(img).Size(size, size).Radius(radius).Clip()
 }
 
+// replyRoom is the room between a message and what it answers, but for
+// that of the message.
+func (m *Model) replyRoom() float64 {
+	if m.shape.Compact {
+		return 0
+	}
+	return 2
+}
+
+// replySpineAt is the line that goes from the picture of a message up to
+// what it answers. left is the room before the picture.
+func replySpineAt(m *Model, left float64) ggui.Widget {
+	if m.shape.Compact {
+		// It reaches a little into the message.
+		line := widget.SVGFrom(art("reply-spine")).Size(36, 13).Color(replySpine)
+		return widget.Stack(widget.EmptyBox().Size(left+compactInset, 20)).Over(widget.Align(line).Left().Top(), ggui.EdgeInsets{Top: 9, Left: left + compactInset - 40, Bottom: -2})
+	}
+	return widget.Padding(widget.SVGFrom(art("reply-spine")).Size(33, 13).Color(replySpine), 9, 4, 0, left+avatarSize/2-1)
+}
+
 // replyPreview is the line above an answer that says what it answers. A
 // tap on it goes there.
 //
@@ -958,11 +1040,12 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 	const size = 14
 	// The spine is 33 by 13, a pixel left of the picture's middle, and ends
 	// 4 above the picture.
-	spine := widget.Padding(widget.SVGFrom(art("reply-spine")).Size(33, 13).Color(replySpine), 9, 4, 0, left+avatarSize/2-1)
+	spine := replySpineAt(m, left)
+	badge := widget.Box(widget.Center(lucide.Reply.Icon().Size(14).Color(theme.Fg))).Size(16, 16).Radius(8).Fill(theme.Sidebar)
 	var parts []ggui.Widget
 	if r.Gone {
 		parts = []ggui.Widget{
-			widget.Box(widget.Center(lucide.Reply.Icon().Size(11).Color(theme.Fg))).Size(16, 16).Radius(8).Fill(theme.Bg),
+			badge,
 			widget.Padding(widget.Text("Original message was deleted").Size(size).LineHeight(18.0/size).Italic().Color(theme.Fg).NoWrap(), 0, 0, 0, 4),
 		}
 	} else {
@@ -993,8 +1076,12 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 		if placeholder {
 			said = said.Italic()
 		}
+		var who ggui.Widget = badge
+		if !m.shape.Compact {
+			who = picture(r.Author.AvatarURL, r.Author.Name, 16, 8)
+		}
 		parts = []ggui.Widget{
-			picture(r.Author.AvatarURL, r.Author.Name, 16, 8),
+			who,
 			widget.Padding(widget.Opacity(widget.Text(name).Size(size).LineHeight(18.0/size).Weight(ggui.WeightMedium).Color(nameInk(r.Author)).NoWrap(), 0.64), 0, 4, 0, 4),
 		}
 		if r.Author.Tag != "" {
@@ -1013,7 +1100,7 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 	if !r.Gone {
 		line = widget.Pointer(line).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.JumpTo(u, r.ID) })
 	}
-	return widget.Row(spine, widget.Expanded(widget.Padding(line, 2, 24, 2, 0))).Align(widget.AlignStart)
+	return widget.Row(spine, widget.Expanded(widget.Padding(line, 2, 24, m.replyRoom(), 0))).Align(widget.AlignStart)
 }
 
 // previewText is a message's first line as plain text.

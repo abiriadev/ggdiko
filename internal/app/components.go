@@ -257,7 +257,7 @@ func usedLine(m *Model, msg backend.Message, left float64) ggui.Widget {
 	small := func(text string) *widget.TextWidget {
 		return widget.Text(text).Size(14).LineHeight(18.0 / 14).NoWrap()
 	}
-	spine := widget.Padding(widget.SVGFrom(art("reply-spine")).Size(33, 13).Color(replySpine), 9, 4, 0, left+avatarSize/2-1)
+	spine := replySpineAt(m, left)
 	command := widget.Box(widget.Row(
 		lucide.LayoutGrid.Icon().Size(10).Color(linkColor),
 		widget.Flexible(small(use.Command).Weight(ggui.WeightMedium).Color(linkColor).Ellipsis()),
@@ -267,7 +267,7 @@ func usedLine(m *Model, msg backend.Message, left float64) ggui.Widget {
 		widget.Opacity(small(use.User.Name).Weight(ggui.WeightMedium).Color(nameInk(use.User)), 0.64),
 	).Gap(4).Align(widget.AlignCenter)
 	line := widget.Row(opensProfile(m, use.User, who), widget.Opacity(serverTag(m, use.User), 0.64), small("used"), widget.Flexible(command)).Gap(4).Align(widget.AlignCenter)
-	return widget.Row(spine, widget.Expanded(widget.Padding(widget.Box(line).Height(18), 2, 24, 2, 0))).Align(widget.AlignStart)
+	return widget.Row(spine, widget.Expanded(widget.Padding(widget.Box(line).Height(18), 2, 24, m.replyRoom(), 0))).Align(widget.AlignStart)
 }
 
 // privateLine is under a message that no one else sees.

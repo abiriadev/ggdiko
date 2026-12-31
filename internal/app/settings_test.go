@@ -160,10 +160,17 @@ func TestAppearance(t *testing.T) {
 	h.shot("shape-dense", desktop)
 	shape(func(s *Shape) { s.Density = DensitySpacious; s.FontSize = 18; s.GroupGap = 24 })
 	h.shot("shape-spacious", desktop)
-	shape(func(s *Shape) { *s = defaultShape; s.Compact = true })
+	shape(func(s *Shape) { *s = defaultShape; s.layOut(true) })
+	if gap := h.p.Read(h.m.Shape).GroupGap; gap != 0 {
+		t.Errorf("runs of compact messages stand %v apart", gap)
+	}
 	h.shot("shape-compact", desktop)
 	shape(func(s *Shape) { s.CompactAvatars = true })
 	h.shot("shape-compact-avatars", desktop)
+	shape(func(s *Shape) { s.layOut(false) })
+	if got := h.p.Read(h.m.Shape).GroupGap; got != defaultShape.GroupGap {
+		t.Errorf("runs of messages stand %v apart again", got)
+	}
 }
 
 // Enter sends; the button that does is a choice.

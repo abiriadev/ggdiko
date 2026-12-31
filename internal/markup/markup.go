@@ -98,17 +98,17 @@ func Parse(src string) []Block {
 	for len(src) > 0 {
 		open := strings.Index(src, "```")
 		if open < 0 {
-			blocks = append(blocks, parseLines(src)...)
+			blocks = append(blocks, parseLines(src, false)...)
 			break
 		}
 		end := strings.Index(src[open+3:], "```")
 		if end < 0 {
 			// An unclosed fence is text.
-			blocks = append(blocks, parseLines(src)...)
+			blocks = append(blocks, parseLines(src, false)...)
 			break
 		}
 		if open > 0 {
-			blocks = append(blocks, parseLines(strings.TrimSuffix(src[:open], "\n"))...)
+			blocks = append(blocks, parseLines(strings.TrimSuffix(src[:open], "\n"), false)...)
 		}
 		blocks = append(blocks, codeBlock(src[open+3:open+3+end]))
 		// The line that a block of code ends is not over: what follows it
@@ -141,8 +141,9 @@ func isLang(s string) bool {
 	return true
 }
 
-// parseLines reads text that holds no code fence, a line at a time.
-func parseLines(src string) []Block {
+// parseLines reads text that holds no code fence, a line at a time. In a
+// quote no other begins: its mark is text there.
+func parseLines(src string, inQuote bool) []Block {
 	var blocks []Block
 	var para []string
 	// Empty lines stay where they are, before a block and after it: Discord
@@ -161,13 +162,13 @@ func parseLines(src string) []Block {
 		// A quote, a heading and small print may stand in from the edge.
 		in := strings.TrimLeft(line, " ")
 		switch {
-		case strings.HasPrefix(in, ">>> "):
+		case !inQuote && strings.HasPrefix(in, ">>> "):
 			// Everything from here on is quoted.
 			flush()
 			rest := strings.Join(append([]string{in[4:]}, lines[i+1:]...), "\n")
-			blocks = append(blocks, Block{Kind: Quote, Children: parseLines(rest)})
+			blocks = append(blocks, Block{Kind: Quote, Children: parseLines(rest, true)})
 			return blocks
-		case strings.HasPrefix(in, "> "):
+		case !inQuote && strings.HasPrefix(in, "> "):
 			flush()
 			quoted := []string{in[2:]}
 			for i+1 < len(lines) {
@@ -178,7 +179,7 @@ func parseLines(src string) []Block {
 				i++
 				quoted = append(quoted, more)
 			}
-			blocks = append(blocks, Block{Kind: Quote, Children: parseLines(strings.Join(quoted, "\n"))})
+			blocks = append(blocks, Block{Kind: Quote, Children: parseLines(strings.Join(quoted, "\n"), true)})
 		case headingLevel(in) > 0:
 			flush()
 			level := headingLevel(in)

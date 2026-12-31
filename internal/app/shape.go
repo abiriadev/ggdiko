@@ -95,6 +95,18 @@ var defaultShape = Shape{Density: DensityDefault, FontSize: 16, GroupGap: 16, op
 // The sizes below are Discord's, read from its stylesheets for each
 // density.
 
+// layOut has each message on a line with its author, or not. The room
+// between runs of messages goes with it, unless another was chosen.
+func (s *Shape) layOut(compact bool) {
+	switch {
+	case compact && !s.Compact && s.GroupGap == defaultShape.GroupGap:
+		s.GroupGap = 0
+	case !compact && s.Compact && s.GroupGap == 0:
+		s.GroupGap = defaultShape.GroupGap
+	}
+	s.Compact = compact
+}
+
 // pad is the room at the sides of the rail's icons and of a message.
 func (s Shape) pad() float64 {
 	switch s.Density {

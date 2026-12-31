@@ -51,7 +51,7 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	shape := p.shape()
 	shape.opts = u.Peek(m.Shape).opts
 	if shape.opts.Known {
-		shape.Compact = shape.opts.Compact
+		shape.layOut(shape.opts.Compact)
 	}
 	u.Set(m.Shape, shape)
 	u.Set(m.Badge, !p.NoBadge)
@@ -112,7 +112,7 @@ func (m *Model) useOptions(u ggui.UI, o backend.Options) {
 	shape.opts = o
 	if o.Known {
 		// How messages are laid out is one choice, kept by Discord.
-		shape.Compact = o.Compact
+		shape.layOut(o.Compact)
 	}
 	u.Set(m.Shape, shape)
 }

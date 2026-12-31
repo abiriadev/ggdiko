@@ -648,7 +648,7 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 		func(r ggui.Read) bool { return r.Get(m.Shape).Compact },
 		func(u ggui.UI, v bool) {
 			s := u.Peek(m.Shape)
-			s.Compact = v
+			s.layOut(v)
 			u.Set(m.Shape, s)
 			m.SetOptions(u, func(o *backend.Options) { o.Compact = v })
 		},

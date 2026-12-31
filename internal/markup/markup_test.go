@@ -113,6 +113,7 @@ func TestBlocks(t *testing.T) {
 		{"-# fine print", `sub("fine print")`},
 		{"> quoted\n> more\nafter", `quote(p("quoted\nmore")) p("after")`},
 		{">>> all\nof\nthis", `quote(p("all\nof\nthis"))`},
+		{"> a\n> > b", `quote(p("a\n> b"))`},
 		{">not a quote", `p(">not a quote")`},
 		{"- a\n- b\n  - nested\n1. one\n2. two", `li0[-]("a") li0[-]("b") li1[-]("nested") li0[-]("one") li0[-]("two")`},
 		{"before\n```go\nfunc main() {}\n```\nafter", `p("before") pre[go]("func main() {}") p("\nafter")`},

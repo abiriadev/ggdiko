@@ -62,6 +62,9 @@ type bodyBuilder struct {
 	// color where it is not the page's.
 	size float64
 	ink  color.Color
+	// lead stands before the words in their first line, or over them if
+	// they do not begin with a line of text.
+	lead ggui.Widget
 }
 
 // marked cuts text where the builder's marks are in it; every other
@@ -96,7 +99,12 @@ func (b *bodyBuilder) marked(text string) []string {
 // messageBody is a message's content, formatted, with a note once it was
 // edited.
 func messageBody(m *Model, msg backend.Message, marks ...string) ggui.Widget {
-	b := &bodyBuilder{m: m, msg: msg, marks: marks}
+	return ledBody(m, msg, nil, marks...)
+}
+
+// ledBody is a message's text after lead, if there is one.
+func ledBody(m *Model, msg backend.Message, lead ggui.Widget, marks ...string) ggui.Widget {
+	b := &bodyBuilder{m: m, msg: msg, marks: marks, lead: lead}
 	blocks := markup.Parse(msg.Content)
 	return b.blocks(blocks, 0, !msg.Edited.IsZero())
 }
@@ -135,6 +143,10 @@ func blockRoom(block markup.Block, first bool) (over, under float64) {
 func (b *bodyBuilder) blocks(blocks []markup.Block, depth int, edited bool) ggui.Widget {
 	rows := make([]ggui.Widget, 0, len(blocks)+1)
 	under := 0.0
+	if b.lead != nil && (len(blocks) == 0 || blocks[0].Kind != markup.Paragraph) {
+		rows = append(rows, b.lead)
+		b.lead = nil
+	}
 	for i, block := range blocks {
 		over, next := blockRoom(block, i == 0)
 		row := b.block(block, depth, edited && i == len(blocks)-1)
@@ -276,11 +288,17 @@ func jumboCount(nodes []markup.Inline) int {
 // text draws inline nodes as one paragraph.
 func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool) ggui.Widget {
 	spoilers := containsSpoiler(nodes)
+	lead := b.lead
+	b.lead = nil
 	if spoilers && b.revealed == nil {
 		b.revealed = ggui.State(b.m != nil && b.m.shape.OpenSpoilers)
 	}
 	build := func(revealed bool) []widget.TextSpan {
-		spans := b.spans(nil, nodes, style, revealed)
+		var spans []widget.TextSpan
+		if lead != nil {
+			spans = append(spans, widget.WidgetSpan(lead))
+		}
+		spans = b.spans(spans, nodes, style, revealed)
 		if edited {
 			spans = append(spans, b.editedSpan())
 		}

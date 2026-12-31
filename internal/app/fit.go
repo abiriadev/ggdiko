@@ -35,6 +35,30 @@ func (n *fitNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
 // Paint implements ggui.CustomNode.
 func (n *fitNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
 
+// hung lays child out by px less wide than it is and lets it hang that far
+// out of its place to the left: in a line of text, over the edge of it.
+func hung(child ggui.Widget, by float64) ggui.Widget {
+	return ggui.Custom(func(m *ggui.Mount) *hungNode {
+		return &hungNode{child: m.Slot(child), by: by}
+	})
+}
+
+type hungNode struct {
+	child ggui.ChildSlot
+	by    float64
+}
+
+// Layout implements ggui.CustomNode.
+func (n *hungNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	c.MaxW += n.by
+	size := lc.Measure(n.child, c.Hugging(ggui.AxisX))
+	lc.Place(n.child, ggui.Pt(-n.by, 0))
+	return ggui.Sz(max(0, size.W-n.by), size.H)
+}
+
+// Paint implements ggui.CustomNode.
+func (n *hungNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
+
 // gridCell is a cell of a cssGrid: how many of its twelve columns it
 // spans, what is in it, and the widest things in that which cannot be
 // broken to a new line.
