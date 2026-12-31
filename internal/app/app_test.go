@@ -74,13 +74,27 @@ func (t *memTokens) Delete(_ context.Context, key string) error {
 // behind it.
 type harness struct {
 	t      *testing.T
-	p      *ggui.Probe
+	p      probe
 	m      *Model
 	s      *fake.Session
 	tokens *memTokens
 	prefs  string
 	// others are more accounts, by token.
 	others map[string]*fake.Session
+}
+
+// probe is ggui's probe, which waits for what it is to tap: a menu's entry
+// is there a frame or more after its button was tapped, and under load
+// more.
+type probe struct {
+	*ggui.Probe
+	t *testing.T
+}
+
+func (p probe) Tap(name string) {
+	p.t.Helper()
+	p.WaitFor(func() bool { _, ok := p.Find(name); return ok }, 5*time.Second)
+	p.Probe.Tap(name)
 }
 
 const goodToken = "good-token"
@@ -111,7 +125,7 @@ func startWith(t *testing.T, stored, prefs string, size ggui.Size) *harness {
 	// their bold, italic and monospaced text.
 	gofont.Enable()
 	gofont.EnableItalic()
-	h.p = ggui.ProbeBuilder(func() ggui.Widget {
+	h.p = probe{t: t, Probe: ggui.ProbeBuilder(func() ggui.Widget {
 		return ggui.Provide(ggui.ReducedMotionKey, true, Mount(h.connect, h.tokens, h.prefs, func(m *Model) {
 			h.m = m
 			m.Now = func() time.Time { return demoNow }
@@ -126,7 +140,7 @@ func startWith(t *testing.T, stored, prefs string, size ggui.Size) *harness {
 				})
 			}
 		}))
-	}, size)
+	}, size)}
 	t.Cleanup(h.p.Close)
 	h.waitPhase(func(p Phase) bool { return p != PhaseStarting && p != PhaseConnecting })
 	return h
