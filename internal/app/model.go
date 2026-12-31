@@ -96,6 +96,12 @@ type Model struct {
 	// ShareSound is whether a shared screen goes with what the computer
 	// plays.
 	ShareSound *ggui.StateValue[bool]
+	// Badge is whether the count of what waits shows on the program's icon.
+	Badge *ggui.StateValue[bool]
+	// Sound is how a call sounds: its devices and their loudness.
+	Sound *ggui.StateValue[SoundPrefs]
+	// Options are the choices Discord keeps for the account.
+	Options *ggui.StateValue[backend.Options]
 	// Focused is whether the window has the keyboard focus.
 	Focused *ggui.StateValue[bool]
 
@@ -303,6 +309,9 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Notify = ggui.State(true)
 	m.NotifySound = ggui.State(true)
 	m.ShareSound = ggui.State(false)
+	m.Badge = ggui.State(true)
+	m.Sound = ggui.State(SoundPrefs{})
+	m.Options = ggui.State(backend.DefaultOptions())
 	m.Focused = ggui.State(true)
 	m.Self = ggui.State(backend.Self{})
 	m.Accounts = ggui.State([]Account(nil))
@@ -445,6 +454,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	m.profiles = nil // another account sees others' profiles its own way
 	u.Set(m.Me, s.Me())
 	u.Set(m.Self, s.Self())
+	m.useOptions(u, s.Options())
 	u.Set(m.Conn, backend.Connected)
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)
@@ -586,6 +596,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 	case backend.SelfChanged:
 		u.Set(m.Self, m.session.Self())
 		u.Set(m.Me, m.session.Me())
+	case backend.OptionsChanged:
+		m.useOptions(u, m.session.Options())
 	case backend.RelationsChanged:
 		m.refreshContacts(u)
 	case backend.TypingStarted:
@@ -894,6 +906,9 @@ func (m *Model) Send(u ggui.UI) {
 	id := u.Peek(m.Channel)
 	text := u.Peek(m.Draft)
 	content := expandMentions(strings.TrimSpace(text), m.accepted)
+	if m.shape.opts.Emoticons && !isCommand(text) {
+		content = emoticons(content)
+	}
 	if m.session == nil || !id.Valid() {
 		return
 	}

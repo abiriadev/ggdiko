@@ -430,6 +430,5 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 			m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) })
 		}).Leading(lucide.Settings.Icon().Size(16)))
 	}
-	return append(entries, ui.MenuSeparator(),
-		ui.MenuItem("Copy Channel ID", copies(c.ID.String())).Leading(lucide.IdCard.Icon().Size(16)))
+	return m.withID(entries, "Copy Channel ID", c.ID)
 }

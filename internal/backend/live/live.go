@@ -37,9 +37,11 @@ type Session struct {
 	// premium is whether the account has Nitro.
 	premium bool
 
-	mu    sync.Mutex
-	self  backend.Self
-	order []discord.GuildID // the user's own order of servers, if known
+	mu   sync.Mutex
+	self backend.Self
+	// options are the account's choices, once Discord told them.
+	options backend.Options
+	order   []discord.GuildID // the user's own order of servers, if known
 	// folders are the ones the user keeps servers in, if known.
 	folders []gateway.GuildFolder
 	// latest is the last message seen in a direct message since the
@@ -128,6 +130,7 @@ func (s *Session) handle(ev any) {
 		s.order, s.sessionID, s.asked = nil, ev.SessionID, nil
 		if ev.UserSettings != nil {
 			s.order, s.folders = guildOrder(*ev.UserSettings), ev.UserSettings.GuildFolders
+			s.options = optionsOf(*ev.UserSettings)
 		}
 		s.mu.Unlock()
 		if ev.UserSettings != nil {

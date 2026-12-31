@@ -23,6 +23,7 @@ type Session struct {
 	followed     map[backend.ID]backend.ID // by the channel followed
 	me           backend.User
 	self         backend.Self
+	options      backend.Options
 	guilds       []backend.Guild
 	channels     map[backend.ID][]backend.Channel  // by guild
 	messages     map[backend.ID][]backend.Message  // by channel, oldest first

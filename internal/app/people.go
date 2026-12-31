@@ -60,6 +60,20 @@ func (m *Model) do(failed string, work func(context.Context, backend.Session) er
 	})
 }
 
+// withID adds to the entries of a menu the one that copies the ID of what
+// the menu is of, for an account in developer mode, as Discord does.
+func (m *Model) withID(entries []ui.MenuEntry, name string, id backend.ID) []ui.MenuEntry {
+	if !m.shape.opts.Developer {
+		// A menu does not end in a line.
+		for len(entries) > 0 && entries[len(entries)-1] == ui.MenuSeparator() {
+			entries = entries[:len(entries)-1]
+		}
+		return entries
+	}
+	return append(entries, ui.MenuSeparator(),
+		ui.MenuItem(name, func(ggui.UI) { ggui.CurrentClipboard().Write(id.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
+}
+
 // OpenFriends shows the friends in place of a channel.
 func (m *Model) OpenFriends(u ggui.UI) {
 	if m.session == nil {
@@ -933,8 +947,7 @@ func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 		}).Leading(lucide.AtSign.Icon().Size(16)),
 	}
 	if who.ID == m.self {
-		return append(entries, ui.MenuSeparator(),
-			ui.MenuItem("Copy User ID", func(ggui.UI) { ggui.CurrentClipboard().Write(who.ID.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
+		return m.withID(entries, "Copy User ID", who.ID)
 	}
 	var r backend.Relation
 	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who.ID) })
@@ -962,8 +975,7 @@ func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 		entries = append(entries, ui.MenuItem("Block", post(func(u ggui.UI) { m.confirmBlock(u, who) })).
 			Destructive().Leading(lucide.Ban.Icon().Size(16)))
 	}
-	return append(entries, ui.MenuSeparator(),
-		ui.MenuItem("Copy User ID", func(ggui.UI) { ggui.CurrentClipboard().Write(who.ID.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
+	return m.withID(entries, "Copy User ID", who.ID)
 }
 
 // sendTo writes to an account in its direct messages, and shows them.

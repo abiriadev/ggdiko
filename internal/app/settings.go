@@ -21,6 +21,7 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 			Theme: r.Get(m.ThemeMode), TextScale: r.Get(m.TextScale),
 			OpenFolders: r.Get(m.OpenFolders), HideMembers: !r.Get(m.ShowMembers),
 			NoNotifications: !r.Get(m.Notify), QuietNotifications: !r.Get(m.NotifySound), ShareSound: r.Get(m.ShareSound),
+			NoBadge: !r.Get(m.Badge), Sound: r.Get(m.Sound),
 		}
 		for id, on := range r.Get(m.HideMuted) {
 			if on {
@@ -43,7 +44,15 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.ThemeMode, p.Theme)
 	u.Set(m.TextScale, p.TextScale)
-	u.Set(m.Shape, p.shape())
+	// What Discord keeps for the account stays as it told it.
+	shape := p.shape()
+	shape.opts = u.Peek(m.Shape).opts
+	if shape.opts.Known {
+		shape.Compact = shape.opts.Compact
+	}
+	u.Set(m.Shape, shape)
+	u.Set(m.Badge, !p.NoBadge)
+	u.Set(m.Sound, p.Sound)
 	u.Set(m.OpenFolders, p.OpenFolders)
 	u.Set(m.ShowMembers, !p.HideMembers)
 	u.Set(m.Notify, !p.NoNotifications)
@@ -59,6 +68,38 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 		folded[backend.ID(id)] = true
 	}
 	u.Set(m.Folded, folded)
+}
+
+// useOptions takes up the choices Discord keeps for the account: they
+// shape the client as its own choices do.
+func (m *Model) useOptions(u ggui.UI, o backend.Options) {
+	u.Set(m.Options, o)
+	shape := u.Peek(m.Shape)
+	shape.opts = o
+	if o.Known {
+		// How messages are laid out is one choice, kept by Discord.
+		shape.Compact = o.Compact
+	}
+	u.Set(m.Shape, shape)
+}
+
+// SetOptions changes the choices Discord keeps for the account. They show
+// at once, and go back if Discord refuses.
+func (m *Model) SetOptions(u ggui.UI, change func(*backend.Options)) {
+	old := u.Peek(m.Options)
+	now := old
+	change(&now)
+	if now == old || m.session == nil {
+		return
+	}
+	m.useOptions(u, now)
+	m.do("That setting was not saved", func(ctx context.Context, s backend.Session) error {
+		err := s.SetOptions(ctx, now)
+		if err != nil {
+			m.port.Post(func(u ggui.UI) { m.useOptions(u, s.Options()) })
+		}
+		return err
+	}, nil)
 }
 
 // SetStatus changes how the account shows to others.

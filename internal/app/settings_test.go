@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -213,6 +214,77 @@ func TestDiscordLink(t *testing.T) {
 	for _, url := range []string{"https://discord.com/channels/@me/2", "https://example.com/channels/1/2", "https://discord.com/channels/1/2/3/4", "https://discord.com/invite/abc"} {
 		if _, _, _, ok := discordLink(url); ok {
 			t.Errorf("%s was read as a place", url)
+		}
+	}
+}
+
+// The choices Discord keeps for the account are made in the settings, told
+// to the session, and shape what is shown.
+func TestAccountOptions(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "a secret: ||the butler||",
+		Reactions: []backend.Reaction{{Emoji: backend.Emoji{Name: "\U0001F44D"}, Count: 2}}})
+	h.named("Spoiler")
+	reaction := func() bool {
+		_, ok := h.p.Find("\U0001F44D 2")
+		return ok
+	}
+	h.p.Frame()
+	if !reaction() {
+		t.Fatal("no reaction under the message")
+	}
+
+	h.p.Tap("Settings")
+	for _, page := range []string{pageMessaging, pageSystem, pageActivity, pageDeveloper, pageAccessibility, pageAppearance} {
+		h.p.Tap(page)
+		h.named(page)
+		h.shot("options-"+strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(page, " & ", "-"), " ", "-")), desktop)
+	}
+	h.p.Tap("When uploaded directly to Discord")
+	h.wait("the session to be told", func() bool { return !h.s.Options().Uploaded })
+	h.p.Do(func(u ggui.UI) {
+		h.m.SetOptions(u, func(o *backend.Options) { o.Reactions = false })
+		s := u.Peek(h.m.Shape)
+		s.OpenSpoilers = true
+		u.Set(h.m.Shape, s)
+	})
+	h.p.Key("escape")
+	h.wait("the reaction to go", func() bool { return !reaction() })
+	if reaction() {
+		t.Error("a reaction, though they are not to show")
+	}
+	if _, ok := h.p.Find("Spoiler"); ok {
+		t.Error("a spoiler is still covered")
+	}
+
+	// Without developer mode a menu does not offer the ID.
+	h.p.Do(func(u ggui.UI) { h.m.SetOptions(u, func(o *backend.Options) { o.Developer = false }) })
+	h.wait("developer mode to go", func() bool { return !h.s.Options().Developer && !h.m.shape.opts.Developer })
+	var entries []ui.MenuEntry
+	h.p.Do(func(u ggui.UI) { entries = h.m.channelEntries(u.Peek(h.m.Current)) })
+	if last := entries[len(entries)-1]; last == ui.MenuSeparator() {
+		t.Error("the menu ends in a line")
+	}
+	h.p.Do(func(u ggui.UI) { h.m.SetOptions(u, func(o *backend.Options) { o.Developer = true }) })
+	h.wait("developer mode", func() bool { return h.s.Options().Developer && h.m.shape.opts.Developer })
+	var more []ui.MenuEntry
+	h.p.Do(func(u ggui.UI) { more = h.m.channelEntries(u.Peek(h.m.Current)) })
+	if len(more) != len(entries)+2 {
+		t.Errorf("developer mode adds %d entries, want 2", len(more)-len(entries))
+	}
+}
+
+func TestEmoticons(t *testing.T) {
+	for text, want := range map[string]string{
+		"hi :)":          "hi \U0001F642",
+		"<3":             "\u2764\uFE0F",
+		"see http://a:)": "see http://a:)",
+		"`:)` and :D":    "`:)` and \U0001F604",
+		"```\n:)\n```":   "```\n:)\n```",
+		"a `b :) c` :(":  "a `b :) c` \U0001F626",
+	} {
+		if got := emoticons(text); got != want {
+			t.Errorf("emoticons(%q) = %q, want %q", text, got, want)
 		}
 	}
 }

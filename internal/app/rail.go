@@ -262,9 +262,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 			if !g.Owned {
 				entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
 			}
-			return append(entries, ui.MenuSeparator(), ui.MenuItem("Copy Server ID", func(ggui.UI) {
-				ggui.CurrentClipboard().Write(g.ID.String())
-			}).Leading(lucide.IdCard.Icon().Size(16)))
+			return m.withID(entries, "Copy Server ID", g.ID)
 		}),
 	)
 }

@@ -49,11 +49,24 @@ func stickerView(st backend.Sticker, size float64) ggui.Widget {
 	if st.URL == "" {
 		return named
 	}
-	if st.Lottie {
-		return lottieView(st, size, named)
+	draw := func(plays bool) ggui.Widget {
+		if st.Lottie {
+			return lottieView(st, size, named, !plays)
+		}
+		load := loadImage
+		if !plays {
+			load = loadStill
+		}
+		return widget.AsyncImage(st.URL).Loader(load).Size(size, size).Fit(ggui.FitContain).Alt(st.Name).
+			Placeholder(widget.EmptyBox().Size(size, size)).Fallback(named)
 	}
-	return widget.AsyncImage(st.URL).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt(st.Name).
-		Placeholder(widget.EmptyBox().Size(size, size)).Fallback(named)
+	switch moves().Stickers {
+	case backend.AnimateTouched:
+		return touched(draw)
+	case backend.AnimateNever:
+		return draw(false)
+	}
+	return draw(true)
 }
 
 // justItsPicture reports whether a message's text is only the address of

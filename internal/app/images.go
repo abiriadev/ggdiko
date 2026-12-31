@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/widget"
 	_ "golang.org/x/image/webp"
 )
@@ -47,6 +48,36 @@ func loadImage(ctx context.Context, url string) (image.Image, error) {
 		return nil, err
 	}
 	return widget.DecodeFrames(data)
+}
+
+// loadStill is loadImage for a picture that is not to move: of one that
+// does, its first frame.
+func loadStill(ctx context.Context, url string) (image.Image, error) {
+	if name, ok := strings.CutPrefix(url, "demo:"); ok {
+		return demoPicture(strings.TrimPrefix(name, "moving-")), nil
+	}
+	body, err := fetch(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	data, err := io.ReadAll(io.LimitReader(body, maxImageBytes))
+	if err != nil {
+		return nil, err
+	}
+	if still, _, err := image.Decode(bytes.NewReader(data)); err == nil {
+		return still, nil
+	}
+	return widget.DecodeFrames(data)
+}
+
+// touched draws what build makes of whether the pointer is over it: a
+// picture that moves only then.
+func touched(build func(over bool) ggui.Widget) ggui.Widget {
+	return ggui.Component(func(ggui.Build) ggui.Widget {
+		over := ggui.State(false)
+		return widget.Within(ggui.View(over, build)).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })
+	})
 }
 
 // fetch opens the file at url, for the caller to close.

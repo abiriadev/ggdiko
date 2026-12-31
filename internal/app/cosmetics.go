@@ -82,6 +82,21 @@ func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, p
 	return text
 }
 
+// roleNamed is the name of an account as the client's shape has role
+// colors shown: in the name, as a dot beside it, or not at all.
+func roleNamed(m *Model, u backend.User, size float64, weight ggui.FontWeight, ellipsis bool) ggui.Widget {
+	plain := m.shape.PlainNames || u.Color == 0
+	label := nameLabel(u, size, weight, ellipsis, plain)
+	if !m.shape.PlainNames || !m.shape.RoleDots || u.Color == 0 {
+		return label
+	}
+	dot := widget.EmptyBox().Size(10, 10).Radius(5).Fill(nameInk(u))
+	if ellipsis {
+		label = widget.Flexible(label)
+	}
+	return widget.Row(dot, label).Gap(6).Align(widget.AlignCenter)
+}
+
 // decorationScale is how much wider than the avatar its frame is, as
 // Discord draws it.
 const decorationScale = 1.2

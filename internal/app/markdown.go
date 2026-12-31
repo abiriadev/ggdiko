@@ -187,7 +187,7 @@ func jumboCount(nodes []markup.Inline) int {
 func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool) ggui.Widget {
 	spoilers := containsSpoiler(nodes)
 	if spoilers && b.revealed == nil {
-		b.revealed = ggui.State(false)
+		b.revealed = ggui.State(b.m != nil && b.m.shape.OpenSpoilers)
 	}
 	build := func(revealed bool) []widget.TextSpan {
 		spans := b.spans(nil, nodes, style, revealed)
@@ -196,7 +196,7 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 		}
 		return spans
 	}
-	spans := build(false)
+	spans := build(spoilers && b.m != nil && b.m.shape.OpenSpoilers)
 	rich := widget.RichText(spans...).Selectable()
 	if style.size > 0 && style.size != jumboEmojiSize {
 		rich = rich.Size(style.size)
@@ -313,6 +313,9 @@ func (b *bodyBuilder) styled(text string, style inlineStyle, revealed bool) widg
 	if style.link != "" {
 		url := style.link
 		sp = sp.Color(linkColor).OnTap(func() { _ = platform.OpenURL(url) })
+		if b.m != nil && b.m.shape.UnderlineLinks {
+			sp = sp.Underline()
+		}
 	}
 	if style.spoiler && !revealed {
 		// Hidden: the text is drawn in the color of its own background,
@@ -434,7 +437,7 @@ func (b *bodyBuilder) emoji(n markup.Inline, style inlineStyle) widget.TextSpan 
 // emojiURL is where Discord's CDN serves a custom emoji.
 func emojiURL(id backend.ID, animated bool) string {
 	format := ".png"
-	if animated {
+	if animated && moves().Emoji {
 		format = ".gif"
 	}
 	return "https://cdn.discordapp.com/emojis/" + id.String() + format + "?size=96"

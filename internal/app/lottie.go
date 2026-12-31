@@ -42,7 +42,7 @@ var demoTeapot []byte
 
 // lottieView plays a Lottie sticker. In its place is failed, where it
 // cannot be loaded or drawn.
-func lottieView(st backend.Sticker, size float64, failed ggui.Widget) ggui.Widget {
+func lottieView(st backend.Sticker, size float64, failed ggui.Widget, paused bool) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		broken := ggui.State(false)
 		return ggui.View(broken, func(is bool) ggui.Widget {
@@ -63,6 +63,7 @@ func lottieView(st backend.Sticker, size float64, failed ggui.Widget) ggui.Widge
 				Alt: st.Name,
 				// Many come into the picture only after their start.
 				Still:   time.Second,
+				Paused:  paused,
 				OnError: func(u ggui.UI, _ error) { u.Set(broken, true) },
 			}, nil)).Size(size, size)
 		})

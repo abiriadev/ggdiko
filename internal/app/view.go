@@ -91,13 +91,14 @@ func clientView(m *Model) ggui.Widget {
 	// shape as they are built.
 	return ggui.View(m.Shape, func(s Shape) ggui.Widget {
 		m.shape = s
+		playing.Store(&s.opts)
 		// The rail and the channels are one ground, with the account's panel
 		// across the foot of both.
 		side := widget.Box(widget.Column(
 			widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
 			accountPanel(m),
 		).Stretch()).Width(s.railWidth() + channelsWidth).Fill(theme.Sidebar)
-		return withShortcuts(m, widget.Column(
+		client := withShortcuts(m, widget.Column(
 			titleBar(m),
 			widget.Expanded(widget.Row(
 				side,
@@ -105,6 +106,10 @@ func clientView(m *Model) ggui.Widget {
 				widget.Expanded(chatPane(m)),
 			).Stretch()),
 		).Stretch())
+		if s.StillMotion {
+			return ggui.Provide(ggui.ReducedMotionKey, true, client)
+		}
+		return client
 	})
 }
 
@@ -472,7 +477,7 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 		if mem.Color != 0 {
 			who.Color = mem.Color
 		}
-		name = nameLabel(who, textSize, ggui.WeightRegular, true, m.shape.PlainNames || who.Color == 0)
+		name = roleNamed(m, who, textSize, ggui.WeightRegular, true)
 	}
 	// The picture of the member's role and the tag of a server follow the
 	// name, as in Discord.
@@ -639,7 +644,7 @@ func composerView(m *Model) ggui.Widget {
 		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Style(ggui.TextStyle{Size: m.shape.FontSize}).
 			Placeholder(title).
-			Atoms(m.draftAtoms).
+			Atoms(m.shownAtoms).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
 				// editor does on its own.

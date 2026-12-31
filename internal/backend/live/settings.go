@@ -189,6 +189,72 @@ func (s *Session) noteSettings(settings gateway.UserSettings) {
 	})
 }
 
+// optionsOf reads the account's choices out of the settings Discord sends
+// whole, as it does at the start.
+func optionsOf(u gateway.UserSettings) backend.Options {
+	return backend.Options{
+		Known:    true,
+		Uploaded: u.InlineAttachmentMedia, Linked: u.InlineEmbedMedia, Embeds: u.RenderEmbeds, Reactions: u.RenderReactions,
+		GIFs: u.GIFAutoPlay, Emoji: u.AnimateEmoji, Stickers: backend.Animate(min(max(u.AnimateStickers, 0), 2)),
+		Emoticons: u.ConvertEmoticons, Compact: u.MessageDisplayCompact, TTS: u.EnableTTSCommand, Developer: u.DeveloperMode,
+		ServerDMs: !u.DefaultGuildsRestricted, Activity: u.ShowCurrentGame,
+	}
+}
+
+// optionsChange is what to tell Discord for the account's choices to
+// become now: only what differs from old.
+func optionsChange(old, now backend.Options) map[string]any {
+	change := map[string]any{}
+	set := func(name string, a, b bool) {
+		if a != b {
+			change[name] = b
+		}
+	}
+	set("inline_attachment_media", old.Uploaded, now.Uploaded)
+	set("inline_embed_media", old.Linked, now.Linked)
+	set("render_embeds", old.Embeds, now.Embeds)
+	set("render_reactions", old.Reactions, now.Reactions)
+	set("gif_auto_play", old.GIFs, now.GIFs)
+	set("animate_emoji", old.Emoji, now.Emoji)
+	set("convert_emoticons", old.Emoticons, now.Emoticons)
+	set("message_display_compact", old.Compact, now.Compact)
+	set("enable_tts_command", old.TTS, now.TTS)
+	set("developer_mode", old.Developer, now.Developer)
+	set("default_guilds_restricted", !old.ServerDMs, !now.ServerDMs)
+	set("show_current_game", old.Activity, now.Activity)
+	if old.Stickers != now.Stickers {
+		change["animate_stickers"] = int(now.Stickers)
+	}
+	return change
+}
+
+func (s *Session) Options() backend.Options {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.options.Known {
+		return backend.DefaultOptions()
+	}
+	return s.options
+}
+
+func (s *Session) SetOptions(ctx context.Context, o backend.Options) error {
+	old := s.Options()
+	o.Known = old.Known
+	change := optionsChange(old, o)
+	if len(change) == 0 {
+		return nil
+	}
+	if err := s.changeSettings(ctx, change); err != nil {
+		return err
+	}
+	o.Known = true
+	s.mu.Lock()
+	s.options = o
+	s.mu.Unlock()
+	s.emit(backend.OptionsChanged{})
+	return nil
+}
+
 var statusNames = map[backend.Status]discord.Status{
 	backend.StatusOnline: discord.OnlineStatus, backend.StatusIdle: discord.IdleStatus,
 	backend.StatusDND: discord.DoNotDisturbStatus, backend.StatusInvisible: discord.InvisibleStatus,

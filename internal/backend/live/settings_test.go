@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -130,5 +131,19 @@ func TestOwnStatus(t *testing.T) {
 	heard[backend.SelfChanged](t, s, func() { m.dispatch("USER_SETTINGS_UPDATE", map[string]any{"status": "dnd"}) })
 	if got := s.Self().Status; got != backend.StatusDND {
 		t.Errorf("status = %v", got)
+	}
+}
+
+func TestOptionsChange(t *testing.T) {
+	old := backend.DefaultOptions()
+	now := old
+	now.Developer, now.ServerDMs, now.Stickers = true, false, backend.AnimateNever
+	got := optionsChange(old, now)
+	want := map[string]any{"developer_mode": true, "default_guilds_restricted": true, "animate_stickers": 2}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("change = %v, want %v", got, want)
+	}
+	if len(optionsChange(old, old)) != 0 {
+		t.Error("no change is told as one")
 	}
 }

@@ -222,3 +222,57 @@ type Dresser interface {
 	// what is worn of the kind off.
 	Wear(ctx context.Context, kind CollectibleKind, id ID) error
 }
+
+// Animate is when stickers move.
+type Animate int
+
+const (
+	AnimateAlways Animate = iota
+	// AnimateTouched moves them while the pointer is over them.
+	AnimateTouched
+	AnimateNever
+)
+
+// Options are the choices Discord keeps for the account, the same in each
+// of its clients.
+type Options struct {
+	// Known is whether Discord told them: without it they are its
+	// defaults.
+	Known bool
+	// Uploaded and Linked show pictures and videos in a chat: those sent
+	// as files, and those a link leads to.
+	Uploaded, Linked bool
+	// Embeds shows the cards of links, and Reactions the emoji under
+	// messages.
+	Embeds, Reactions bool
+	// GIFs and Emoji let those move by themselves; Stickers says when
+	// stickers do.
+	GIFs, Emoji bool
+	Stickers    Animate
+	// Emoticons turns a typed :) into an emoji as it is sent.
+	Emoticons bool
+	// Compact puts each message on a line, as IRC does.
+	Compact bool
+	// TTS lets /tts messages be spoken.
+	TTS bool
+	// Developer offers the IDs of things in their menus.
+	Developer bool
+	// ServerDMs lets members of a newly joined server write to the
+	// account directly.
+	ServerDMs bool
+	// Activity shares what the account plays.
+	Activity bool
+}
+
+// DefaultOptions are those of a new account.
+func DefaultOptions() Options {
+	return Options{
+		Uploaded: true, Linked: true, Embeds: true, Reactions: true, GIFs: true, Emoji: true, Emoticons: true, TTS: true,
+		ServerDMs: true, Activity: true,
+	}
+}
+
+// OptionsChanged says Options differ from before.
+type OptionsChanged struct{}
+
+func (OptionsChanged) event() {}

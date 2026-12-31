@@ -40,6 +40,9 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 		out = append(out, widget.Align(stickerView(st, stickerSize)).Left())
 	}
 	for _, e := range msg.Embeds {
+		if m != nil && !m.shape.opts.Embeds {
+			break
+		}
 		out = append(out, embedView(m, msg, e))
 	}
 	if msg.Poll.Asked() {
@@ -54,7 +57,7 @@ func messageExtras(m *Model, msg backend.Message) []ggui.Widget {
 	if msg.Private {
 		out = append(out, privateLine(m, msg))
 	}
-	if len(msg.Reactions) > 0 {
+	if len(msg.Reactions) > 0 && (m == nil || m.shape.opts.Reactions) {
 		out = append(out, reactionsView(m, msg))
 	}
 	if msg.Thread.ID.Valid() {
@@ -105,7 +108,18 @@ func pictureWith(p backend.Picture, name string, maxW, maxH float64, video bool,
 		// The still one is there long before, and is all there is when the
 		// other cannot be had.
 		waiting := load(p.URL).Placeholder(widget.EmptyBox().Size(w, h).Fill(theme.Muted))
-		view = load(p.Moving).Placeholder(waiting).Fallback(view)
+		still, moving := view, load(p.Moving).Placeholder(waiting).Fallback(view)
+		view = moving
+		if !moves().GIFs {
+			// It plays under the pointer, as Discord has one that is not
+			// to play by itself.
+			view = touched(func(over bool) ggui.Widget {
+				if over {
+					return moving
+				}
+				return still
+			})
+		}
 	}
 	clipped := widget.Box(view).Size(w, h).Radius(8).Clip()
 	return widget.Pointer(clipped).Cursor(ggui.CursorShapePointer).OnTap(tap)
@@ -115,7 +129,10 @@ func pictureWith(p backend.Picture, name string, maxW, maxH float64, video bool,
 // there is one, a card naming it otherwise.
 func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Widget {
 	var view ggui.Widget
-	if a.Picture.URL != "" && !a.Video && m != nil {
+	if m != nil && !m.shape.opts.Uploaded {
+		// Pictures sent as files are not shown: the file is named.
+		view = fileCard(a)
+	} else if a.Picture.URL != "" && !a.Video && m != nil {
 		view = mediaView(m, msg, a.Picture, a.Name, a.URL, mediaMaxWidth, mediaMaxHeight)
 	} else if a.Picture.URL != "" {
 		view = pictureView(a.Picture, a.Name, a.URL, mediaMaxWidth, mediaMaxHeight, a.Video)
@@ -126,7 +143,7 @@ func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Wi
 		return widget.Align(view).Left()
 	}
 	// A spoiler is covered until it is asked for.
-	revealed := ggui.State(false)
+	revealed := ggui.State(m != nil && m.shape.OpenSpoilers)
 	w, h := fitWithin(a.Picture.Width, a.Picture.Height, mediaMaxWidth, mediaMaxHeight)
 	if a.Picture.URL == "" {
 		w, h = mediaMaxWidth, 64
@@ -192,7 +209,8 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 	link := e.URL
 	text := e.Provider != "" || e.Author != "" || e.Title != "" || e.Description != "" || e.Footer != "" || len(e.Fields) > 0
 	if !text {
-		if e.Image.URL == "" {
+		if e.Image.URL == "" || m != nil && !m.shape.opts.Linked {
+			// A picture a link leads to is not shown: the link is there.
 			return ggui.Empty()
 		}
 		if !e.Video {

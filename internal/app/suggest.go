@@ -279,6 +279,15 @@ func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) {
 	u.Set(m.Draft, draft+s.Text+" ")
 }
 
+// shownAtoms are the atoms of the draft, where the client's shape has
+// them shown as what they will be.
+func (m *Model) shownAtoms(text string) []widget.TextAtom {
+	if m.shape.PlainDraft {
+		return nil
+	}
+	return m.draftAtoms(text)
+}
+
 // draftAtoms makes one thing in the composer of what will be sent as more
 // than its letters: a mention is a chip, as a message shows it, and a
 // server's emoji its picture. Those are the completions chosen from a

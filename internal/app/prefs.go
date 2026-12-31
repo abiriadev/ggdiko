@@ -23,6 +23,11 @@ type Prefs struct {
 	Hour24         bool    `json:"hour_24"`
 	SendButton     bool    `json:"send_button"`
 	PlainNames     bool    `json:"plain_names"`
+	RoleDots       bool    `json:"role_dots,omitempty"`
+	OpenSpoilers   bool    `json:"open_spoilers,omitempty"`
+	UnderlineLinks bool    `json:"underline_links,omitempty"`
+	PlainDraft     bool    `json:"plain_draft,omitempty"`
+	StillMotion    bool    `json:"still_motion,omitempty"`
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders []int64 `json:"open_folders,omitempty"`
 	HideMembers bool    `json:"hide_members,omitempty"`
@@ -36,6 +41,23 @@ type Prefs struct {
 	QuietNotifications bool `json:"quiet_notifications,omitempty"`
 	// ShareSound sends what the computer plays with a shared screen.
 	ShareSound bool `json:"share_sound,omitempty"`
+	// NoBadge leaves the count of what waits off the program's icon.
+	NoBadge bool `json:"no_badge,omitempty"`
+	// Sound is how a call sounds.
+	Sound SoundPrefs `json:"sound,omitzero"`
+}
+
+// SoundPrefs are the choices about the sound of a call: the devices by
+// their IDs, "" for the system's own, the loudness of each as a factor,
+// 0 for the usual 1, and whether the microphone is left as it is.
+type SoundPrefs struct {
+	Mic         string  `json:"mic,omitempty"`
+	Speaker     string  `json:"speaker,omitempty"`
+	MicVolume   float64 `json:"mic_volume,omitempty"`
+	Volume      float64 `json:"volume,omitempty"`
+	RawMic      bool    `json:"raw_mic,omitempty"`
+	QuietCalls  bool    `json:"quiet_calls,omitempty"`
+	AskToSwitch bool    `json:"ask_to_switch,omitempty"`
 }
 
 // textScales are the sizes of text offered.
@@ -53,17 +75,21 @@ func (p Prefs) shape() Shape {
 	return Shape{
 		Density: p.Density, Compact: p.Compact, CompactAvatars: p.CompactAvatars, FontSize: p.FontSize,
 		GroupGap: p.GroupGap, Hour24: p.Hour24, SendButton: p.SendButton, PlainNames: p.PlainNames,
+		RoleDots: p.RoleDots, OpenSpoilers: p.OpenSpoilers, UnderlineLinks: p.UnderlineLinks, PlainDraft: p.PlainDraft,
+		StillMotion: p.StillMotion,
 	}
 }
 
 func (p *Prefs) setShape(s Shape) {
 	p.Density, p.Compact, p.CompactAvatars, p.FontSize = s.Density, s.Compact, s.CompactAvatars, s.FontSize
 	p.GroupGap, p.Hour24, p.SendButton, p.PlainNames = s.GroupGap, s.Hour24, s.SendButton, s.PlainNames
+	p.RoleDots, p.OpenSpoilers, p.UnderlineLinks, p.PlainDraft = s.RoleDots, s.OpenSpoilers, s.UnderlineLinks, s.PlainDraft
+	p.StillMotion = s.StillMotion
 }
 
 func (p Prefs) equal(o Prefs) bool {
 	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers &&
-		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded)
+		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded)
 }
 
 // fixed puts Discord's own value in place of an odd one.

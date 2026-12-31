@@ -417,7 +417,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			parts = append(parts, widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8)), 3, 0, 0, 0))
 		}
 		parts = append(parts,
-			opensProfile(m, msg.Author, nameLabel(msg.Author, m.shape.FontSize, ggui.WeightMedium, false, false)),
+			opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, false)),
 			roleIcon(msg.Author),
 			authorTag(m, msg.Author),
 			opTag(shape),
@@ -432,7 +432,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else if shape.head {
 		header := widget.Row(
 			// A long name gives way to the time after it.
-			widget.Flexible(opensProfile(m, msg.Author, nameLabel(msg.Author, m.shape.FontSize, ggui.WeightMedium, true, false))),
+			widget.Flexible(opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, true))),
 			roleIcon(msg.Author),
 			authorTag(m, msg.Author),
 			opTag(shape),
@@ -840,9 +840,7 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 	if msg.Author.ID == m.self {
 		entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Delete Message", remove).Leading(lucide.Trash.Icon().Size(16)).Destructive())
 	}
-	entries = append(entries, ui.MenuSeparator(),
-		ui.MenuItem("Copy Message ID", func(ggui.UI) { ggui.CurrentClipboard().Write(msg.ID.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
-	return entries
+	return m.withID(entries, "Copy Message ID", msg.ID)
 }
 
 // messageLink is the address of a message, as Discord writes it.

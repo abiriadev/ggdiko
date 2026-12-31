@@ -1,5 +1,11 @@
 package app
 
+import (
+	"sync/atomic"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
 // Density is how much room the client's parts leave around themselves.
 type Density string
 
@@ -41,8 +47,23 @@ type Shape struct {
 	Hour24 bool
 	// SendButton shows a button that sends, beside the composer.
 	SendButton bool
-	// PlainNames leaves the colors of roles out of names.
+	// PlainNames leaves the colors of roles out of names, and RoleDots
+	// then shows them as dots beside the names.
 	PlainNames bool
+	RoleDots   bool
+	// OpenSpoilers shows what is marked as a spoiler without a tap.
+	OpenSpoilers bool
+	// UnderlineLinks draws a line under every link.
+	UnderlineLinks bool
+	// PlainDraft leaves emoji and mentions as they are typed, rather than
+	// showing what they will be.
+	PlainDraft bool
+	// StillMotion asks for less movement: no animation of the client's
+	// own.
+	StillMotion bool
+	// opts are the choices Discord keeps for the account, which shape the
+	// client as well. They are not kept on this computer.
+	opts backend.Options
 }
 
 // The sizes of text and the gaps between groups that Discord offers.
@@ -51,8 +72,21 @@ var (
 	groupGaps = []float64{0, 4, 8, 16, 24}
 )
 
+// playing is what moves by itself, as the shown client's shape has it. It
+// is read where a picture is drawn far from the model: an emoji in a
+// line of text, a sticker in a list.
+var playing atomic.Pointer[backend.Options]
+
+// moves is what the account lets move by itself.
+func moves() backend.Options {
+	if o := playing.Load(); o != nil {
+		return *o
+	}
+	return backend.DefaultOptions()
+}
+
 // defaultShape is how Discord looks until something is chosen.
-var defaultShape = Shape{Density: DensityDefault, FontSize: 16, GroupGap: 16}
+var defaultShape = Shape{Density: DensityDefault, FontSize: 16, GroupGap: 16, opts: backend.DefaultOptions()}
 
 // The sizes below are Discord's, read from its stylesheets for each
 // density.

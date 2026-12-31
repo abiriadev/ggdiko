@@ -802,6 +802,11 @@ type Session interface {
 	// line it says about itself. Either arrives as a SelfChanged.
 	SetStatus(ctx context.Context, status Status) error
 	SetCustomStatus(ctx context.Context, text string) error
+	// Options are the choices Discord keeps for the account, and
+	// SetOptions changes those that differ. A change arrives as an
+	// OptionsChanged.
+	Options() Options
+	SetOptions(ctx context.Context, o Options) error
 	// Guilds lists the servers in the order the user keeps them.
 	Guilds() []Guild
 	// LeaveGuild takes the account out of a server.

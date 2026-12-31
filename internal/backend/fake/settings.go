@@ -120,3 +120,27 @@ func (s *Session) setSelf(ctx context.Context, change func(*backend.Self)) error
 	}
 	return err
 }
+
+func (s *Session) Options() backend.Options {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.options.Known {
+		// The demo shows the IDs of things, as one who writes a client would.
+		o := backend.DefaultOptions()
+		o.Developer = true
+		return o
+	}
+	return s.options
+}
+
+func (s *Session) SetOptions(ctx context.Context, o backend.Options) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	o.Known = true
+	s.mu.Lock()
+	s.options = o
+	s.mu.Unlock()
+	s.emit(backend.OptionsChanged{})
+	return nil
+}

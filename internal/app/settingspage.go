@@ -24,6 +24,10 @@ const (
 	pageAppearance    = "Appearance"
 	pageAccessibility = "Accessibility"
 	pageTime          = "Language & Time"
+	pageMessaging     = "Messaging Permissions"
+	pageSystem        = "System"
+	pageActivity      = "Activity Privacy"
+	pageDeveloper     = "Developer"
 )
 
 // The sizes of the settings, as Discord's own window of them is measured.
@@ -55,14 +59,21 @@ func (m *Model) userPages() []settingsPage {
 			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage(shut)...) }},
 		{pageProfiles, "", lucide.IdCard.Icon, "profiles display name pronouns avatar banner about me bio nickname decoration nameplate theme nitro",
 			func(ggui.Action) ggui.Widget { return m.profilesPage() }},
-		{pageNotifications, "", lucide.Bell.Icon, "notifications desktop sounds", sections(m.notificationsPage)},
+		{pageMessaging, "", lucide.MessageCircle.Icon, "messaging permissions direct messages dm server members privacy",
+			sections(m.messagingPage)},
+		{pageNotifications, "", lucide.Bell.Icon, "notifications desktop sounds badge unread", sections(m.notificationsPage)},
 		{pageVoice, "", lucide.Mic.Icon, "voice video screen share sound audio", sections(m.voicePage)},
-		{pageAppearance, "Experience", lucide.Palette.Icon, "appearance theme light ash dark onyx device messages avatars chat box send message button",
+		{pageAppearance, "Experience", lucide.Palette.Icon, "appearance theme light ash dark onyx device messages avatars chat box send message button images videos links " +
+			"embeds previews reactions spoiler emoticons emoji preview",
 			sections(m.appearancePage)},
 		{pageAccessibility, "Experience", lucide.Accessibility.Icon,
-			"accessibility text size chat font zoom density compact spacious message display space between message groups role colors",
+			"accessibility text size chat font zoom density compact spacious message display space between message groups role colors " +
+				"underline links reduced motion gifs animated emoji stickers",
 			sections(m.accessibilityPage)},
+		{pageSystem, "Experience", lucide.Keyboard.Icon, "system keybinds keyboard shortcuts", sections(m.systemPage)},
 		{pageTime, "Experience", lucide.Languages.Icon, "language time format 12-hour 24-hour clock", sections(m.timePage)},
+		{pageActivity, "Privacy", lucide.Gamepad2.Icon, "activity privacy share game status", sections(m.activityPage)},
+		{pageDeveloper, "Privacy", lucide.Code.Icon, "developer mode id copy", sections(m.developerPage)},
 	}
 }
 
@@ -286,6 +297,14 @@ func (m *Model) appearancePage() []ggui.Widget {
 	compact := ggui.Map(m.Shape, func(s Shape) bool { return s.Compact })
 	avatars := shapeField(m, func(s Shape) bool { return !s.Compact || s.CompactAvatars }, func(s *Shape, v bool) { s.CompactAvatars = v })
 	send := shapeField(m, func(s Shape) bool { return s.SendButton }, func(s *Shape, v bool) { s.SendButton = v })
+	spoilers := shapeField(m, func(s Shape) bool { return s.OpenSpoilers }, func(s *Shape, v bool) { s.OpenSpoilers = v })
+	preview := shapeField(m, func(s Shape) bool { return !s.PlainDraft }, func(s *Shape, v bool) { s.PlainDraft = !v })
+	spoiled := func(open bool) string {
+		if open {
+			return "Always"
+		}
+		return "On click"
+	}
 	return []ggui.Widget{
 		section("Theme",
 			switchSetting("Same as Device Theme", "Match your device's light or dark mode.", device),
@@ -295,12 +314,25 @@ func (m *Model) appearancePage() []ggui.Widget {
 			).Gap(16).Stretch(),
 		),
 		section("Messages",
+			widget.Column(
+				widget.Text("Show images, videos, and lolcats...").Size(16).Weight(ggui.WeightMedium).Color(strongColor),
+				switchSetting("When posted as links to chat", "", optionField(m, func(o *backend.Options) *bool { return &o.Linked })),
+				switchSetting("When uploaded directly to Discord", "", optionField(m, func(o *backend.Options) *bool { return &o.Uploaded })),
+			).Gap(16).Stretch(),
+			switchSetting("Show embeds and link previews", "", optionField(m, func(o *backend.Options) *bool { return &o.Embeds })),
+			switchSetting("Show emoji reactions", "", optionField(m, func(o *backend.Options) *bool { return &o.Reactions })),
+			setting("Show spoiler content", "",
+				ui.Radios(spoilers).Options([]bool{false, true}).Format(spoiled).Gap(16).Name("Show spoiler content")),
 			widget.Row(
 				widget.Expanded(label("Show user avatars", "To hide avatars, go to Accessibility and select Compact under Chat Message Display.")),
 				ui.Switch(avatars, "").Name("Show user avatars").BindDisabled(ggui.Map(compact, func(c bool) bool { return !c })),
 			).Gap(16).Align(widget.AlignStart),
 		),
 		section("Chat Box",
+			switchSetting("Preview emoji and mentions as you type", "", preview),
+			switchSetting("Automatically convert emoticons in your messages to emoji",
+				"For example, when you type :) Discord will convert it to \U0001F642",
+				optionField(m, func(o *backend.Options) *bool { return &o.Emoticons })),
 			switchSetting("Show send message button", "", send),
 		),
 	}
@@ -338,9 +370,42 @@ func themeSwatch(m *Model, c ThemeChoice) ggui.Widget {
 func (m *Model) accessibilityPage() []ggui.Widget {
 	font := shapeField(m, func(s Shape) float64 { return s.FontSize }, func(s *Shape, v float64) { s.FontSize = v })
 	density := shapeField(m, func(s Shape) Density { return s.Density }, func(s *Shape, v Density) { s.Density = v })
-	compact := shapeField(m, func(s Shape) bool { return s.Compact }, func(s *Shape, v bool) { s.Compact = v })
+	// How messages are laid out is kept by Discord, for its other clients.
+	compact := ggui.Bind(
+		func(r ggui.Read) bool { return r.Get(m.Shape).Compact },
+		func(u ggui.UI, v bool) {
+			s := u.Peek(m.Shape)
+			s.Compact = v
+			u.Set(m.Shape, s)
+			m.SetOptions(u, func(o *backend.Options) { o.Compact = v })
+		},
+	)
 	gap := shapeField(m, func(s Shape) float64 { return s.GroupGap }, func(s *Shape, v float64) { s.GroupGap = v })
-	plain := shapeField(m, func(s Shape) bool { return s.PlainNames }, func(s *Shape, v bool) { s.PlainNames = v })
+	// 0 is the colors in the names, 1 beside them, 2 nowhere.
+	roleColors := shapeField(m, func(s Shape) int {
+		switch {
+		case !s.PlainNames:
+			return 0
+		case s.RoleDots:
+			return 1
+		}
+		return 2
+	}, func(s *Shape, v int) { s.PlainNames, s.RoleDots = v != 0, v == 1 })
+	underline := shapeField(m, func(s Shape) bool { return s.UnderlineLinks }, func(s *Shape, v bool) { s.UnderlineLinks = v })
+	still := shapeField(m, func(s Shape) bool { return s.StillMotion }, func(s *Shape, v bool) { s.StillMotion = v })
+	stickers := ggui.Bind(
+		func(r ggui.Read) backend.Animate { return r.Get(m.Options).Stickers },
+		func(u ggui.UI, v backend.Animate) { m.SetOptions(u, func(o *backend.Options) { o.Stickers = v }) },
+	)
+	animates := func(a backend.Animate) string {
+		switch a {
+		case backend.AnimateTouched:
+			return "Animate on interaction"
+		case backend.AnimateNever:
+			return "Never animate"
+		}
+		return "Always animate"
+	}
 	percent := func(s float64) string { return strconv.Itoa(int(s*100+0.5)) + "%" }
 	display := func(compact bool) string {
 		if compact {
@@ -348,16 +413,14 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 		}
 		return "Default"
 	}
-	roles := func(plain bool) string {
-		if plain {
-			return "Don't show role colors"
-		}
-		return "Show role colors in names"
+	roles := func(v int) string {
+		return [...]string{"In names", "Next to names", "Don't show role colors"}[v]
 	}
 	return []ggui.Widget{
 		section("Text Readability",
 			setting("Text size in chat", "Adjust the size of the chat font.", stops("Text size in chat", font, fontSizes, pixels)),
 			setting("Zoom level", "Adjust the size of all text.", stops("Zoom level", m.TextScale, textScales, percent)),
+			switchSetting("Always underline links", "Make links stand out more.", underline),
 		),
 		section("Visual Density",
 			setting("UI Density", "Adjust the space between server, channel, and member lists.",
@@ -369,7 +432,16 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 		),
 		section("Color & Contrast",
 			setting("Role Colors", "Choose how you would like role colors to be displayed.",
-				ui.Radios(plain).Options([]bool{false, true}).Format(roles).Gap(16).Name("Role Colors")),
+				ui.Radios(roleColors).Options([]int{0, 1, 2}).Format(roles).Gap(16).Name("Role Colors")),
+		),
+		section("Reduced Motion",
+			switchSetting("Enable Reduced Motion", "Reduce the amount and intensity of animations, hover effects, and other moving effects.", still),
+			switchSetting("Play GIFs when Discord is focused", "One that does not play by itself plays under the pointer.",
+				optionField(m, func(o *backend.Options) *bool { return &o.GIFs })),
+			switchSetting("Play animated emoji", "", optionField(m, func(o *backend.Options) *bool { return &o.Emoji })),
+			setting("Play sticker animations", "",
+				ui.Radios(stickers).Options([]backend.Animate{backend.AnimateAlways, backend.AnimateTouched, backend.AnimateNever}).
+					Format(animates).Gap(16).Name("Play sticker animations")),
 		),
 	}
 }
@@ -397,7 +469,80 @@ func (m *Model) notificationsPage() []ggui.Widget {
 		section("Sounds",
 			switchSetting("Disable All Notification Sounds", "", quiet),
 		),
+		section("Badges",
+			switchSetting("Enable Unread Message Badge", "Shows a red badge on the app icon when you have unread messages.", m.Badge),
+		),
 	}
+}
+
+// optionField is one of the choices Discord keeps for the account, to
+// bind a switch to.
+func optionField(m *Model, field func(*backend.Options) *bool) ggui.Binding[bool] {
+	return ggui.Bind(
+		func(r ggui.Read) bool {
+			o := r.Get(m.Options)
+			return *field(&o)
+		},
+		func(u ggui.UI, v bool) { m.SetOptions(u, func(o *backend.Options) { *field(o) = v }) },
+	)
+}
+
+func (m *Model) messagingPage() []ggui.Widget {
+	return []ggui.Widget{
+		section("Direct Message (DM) Permissions",
+			switchSetting("Allow DMs from other server members",
+				"For the servers you join from now on. One you are in keeps its own choice.",
+				optionField(m, func(o *backend.Options) *bool { return &o.ServerDMs })),
+		),
+	}
+}
+
+func (m *Model) activityPage() []ggui.Widget {
+	return []ggui.Widget{
+		section("What Activity I Share",
+			switchSetting("Share my activity",
+				"Share activity information from games and connected apps I use, including when and how I engage.",
+				optionField(m, func(o *backend.Options) *bool { return &o.Activity })),
+		),
+	}
+}
+
+func (m *Model) developerPage() []ggui.Widget {
+	return []ggui.Widget{
+		switchSetting("Developer Mode", "Developer Mode exposes context menu items helpful for people writing apps using the Discord API.",
+			optionField(m, func(o *backend.Options) *bool { return &o.Developer })),
+	}
+}
+
+// systemPage lists the keys the client answers to.
+func (m *Model) systemPage() []ggui.Widget {
+	var groups []ggui.Widget
+	for _, group := range shortcuts {
+		rows := []ggui.Widget{widget.Text(group.title).Size(16).Weight(ggui.WeightSemibold).Color(strongColor)}
+		for _, k := range group.keys {
+			rows = append(rows, widget.Row(
+				widget.Expanded(widget.Text(k.about).Size(16)),
+				keyCaps(ggui.MustChord(k.chord).Label()),
+			).Gap(12).Align(widget.AlignCenter))
+		}
+		groups = append(groups, widget.Column(rows...).Gap(12).Stretch())
+	}
+	return []ggui.Widget{
+		section("Default Keybinds", groups...),
+	}
+}
+
+// keyCaps draws the keys of a shortcut, each on a cap of its own.
+func keyCaps(chord string) ggui.Widget {
+	var caps []ggui.Widget
+	for _, key := range strings.Split(chord, "+") {
+		if key == "" {
+			continue
+		}
+		caps = append(caps, widget.Box(widget.Text(key).Size(12).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap()).
+			Pad(4, 8).Radius(4).Fill(theme.Secondary).Border(1, theme.Border))
+	}
+	return widget.Row(caps...).Gap(4).Align(widget.AlignCenter)
 }
 
 func (m *Model) timePage() []ggui.Widget {
