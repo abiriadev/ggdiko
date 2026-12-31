@@ -165,7 +165,7 @@ func friendsHeader(m *Model) ggui.Widget {
 			})).Gap(6).Align(widget.AlignCenter)
 		}
 		parts = append(parts, ui.ButtonWith(label, ggui.SetTo(m.FriendsTab, i)).Ghost().Size(ui.ButtonSmall).Radius(8).
-			BindSelected(ggui.Map(m.FriendsTab, func(at int) bool { return at == i })).Name(t.label))
+			BindSelected(ggui.Equal(m.FriendsTab, i)).Name(t.label))
 	}
 	parts = append(parts, ui.Button("Add Friend", ggui.SetTo(m.FriendsTab, friendsAdd)).Size(ui.ButtonSmall).Radius(8).Name("Add Friend"))
 	return widget.Row(parts...).Gap(12).Align(widget.AlignCenter)
@@ -224,7 +224,7 @@ func friendsPage(m *Model) ggui.Widget {
 		return widget.Row(ui.Divider().Vertical(), activeNow(m)).Stretch()
 	})
 	return widget.Measured(widget.Row(
-		widget.Expanded(ggui.If(ggui.Map(m.FriendsTab, func(i int) bool { return i == friendsAdd }), func() ggui.Widget { return add }).
+		widget.Expanded(ggui.If(ggui.Equal(m.FriendsTab, friendsAdd), func() ggui.Widget { return add }).
 			Else(func() ggui.Widget { return friends })),
 		active,
 	).Stretch(), room)
@@ -649,7 +649,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			widget.Row(widget.Box(card).Width(profileCard), widget.Expanded(widget.Padding(side, 24, 0, 0, 0))).Gap(32).Align(widget.AlignStart),
 			widget.Column(card, side).Gap(24).Stretch(),
 		)
-		shut := ui.ButtonWith(lucide.X.Icon().Size(16), func(ggui.UI) { dismiss() }).Secondary().Size(ui.ButtonIcon).Name("Close profile")
+		shut := ui.ButtonWith(lucide.X.Icon().Size(16), ggui.Do(dismiss)).Secondary().Size(ui.ButtonIcon).Name("Close profile")
 		var ground ggui.Widget = widget.Scroll(widget.Padding(body, 48, 32, 32, 48))
 		if look.themed && p.Banner != "" {
 			// The banner again behind it all, out of focus and faint, as
@@ -1066,7 +1066,7 @@ func (m *Model) newMessageDialog(u ggui.UI) {
 	count := ggui.Map(picked, func(ids []backend.ID) string {
 		return fmt.Sprintf("%d / %d member limit", len(ids)+1, groupLimit)
 	})
-	none := ggui.Map(picked, func(ids []backend.ID) bool { return len(ids) == 0 })
+	none := ggui.IsEmpty(picked)
 	dialog = u.Present(ui.Dialog("New Message", widget.Column(
 		widget.TextOf(count).Size(14).Color(theme.MutedFg),
 		widget.Box(widget.TextInput(query).Name("Search friends").Placeholder("Search").Style(ggui.TextStyle{Size: 16})).

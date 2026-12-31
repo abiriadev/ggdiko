@@ -215,7 +215,7 @@ func (m *Model) folderDialog(u ggui.UI, f backend.Folder) {
 			label = "Color " + colorText(c)
 		}
 		swatches[i] = ui.ButtonWith(roleDot(c), ggui.SetTo(tint, c)).Ghost().Size(ui.ButtonIconSmall).Name(label).
-			BindSelected(ggui.Map(tint, func(now uint32) bool { return now == c }))
+			BindSelected(ggui.Equal(tint, c))
 	}
 	label := func(text string) ggui.Widget { return widget.Text(text).Size(14).Weight(ggui.WeightMedium) }
 	dialog = u.Present(ui.Dialog("Folder Settings", widget.Column(

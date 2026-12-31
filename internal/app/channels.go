@@ -86,7 +86,7 @@ func channelPane(m *Model) ggui.Widget {
 		}
 		return r.Get(m.Channel).String()
 	})
-	atHome := ggui.Map(m.Guild, func(id backend.ID) bool { return id == backend.Home })
+	atHome := ggui.Equal(m.Guild, backend.Home)
 	list := ggui.View(atHome, func(home bool) ggui.Widget {
 		type shown struct {
 			channels []backend.Channel
@@ -167,7 +167,7 @@ func channelPane(m *Model) ggui.Widget {
 		).Stretch()),
 	).Stretch()
 	// Discover belongs to no server, and has a column of its own.
-	discovering := ggui.Map(m.Page, func(p Page) bool { return p == PageDiscover })
+	discovering := ggui.Equal(m.Page, PageDiscover)
 	return ggui.If(discovering, discoverColumn).Else(func() ggui.Widget { return pane })
 }
 
@@ -175,7 +175,7 @@ func channelPane(m *Model) ggui.Widget {
 const friendsKey = "friends"
 
 func friendsRow(m *Model, shownKey ggui.Source[string]) ggui.Widget {
-	shown := ggui.Map(shownKey, func(k string) bool { return k == friendsKey })
+	shown := ggui.Equal(shownKey, friendsKey)
 	return listRow("Friends", shown, false, widget.Row(
 		lucide.Users.Icon().Size(20),
 		widget.Expanded(widget.Text("Friends").Size(textSize).NoWrap()),
@@ -284,7 +284,7 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 // channelRow is one channel, or one conversation of the direct messages.
 func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.Widget {
 	key := c.ID.String()
-	shown := ggui.Map(shownKey, func(k string) bool { return k == key })
+	shown := ggui.Equal(shownKey, key)
 	open := func(u ggui.UI) { m.openChannel(u, c) }
 	name := widget.Expanded(widget.Text(c.Name).Size(textSize).NoWrap().Ellipsis())
 

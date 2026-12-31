@@ -55,7 +55,7 @@ func (m *Model) shownGuild(u ggui.UI) backend.Guild {
 func pageRows(m *Model, g backend.Guild, shownKey ggui.Source[string]) []ggui.Widget {
 	var rows []ggui.Widget
 	row := func(key, name string, icon ggui.Widget, act ggui.Action) {
-		shown := ggui.Map(shownKey, func(k string) bool { return k == key })
+		shown := ggui.Equal(shownKey, key)
 		rows = append(rows, listRow(name, shown, false, widget.Row(
 			icon, widget.Expanded(widget.Text(name).Size(textSize).NoWrap().Ellipsis()),
 		).Gap(8).Align(widget.AlignCenter), act).Pad(m.shape.rowPad(), 8))

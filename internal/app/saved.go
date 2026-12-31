@@ -28,14 +28,14 @@ func (m *Model) SaveMessage(_ ggui.UI, msg backend.Message, due time.Time) {
 	m.do("The message was not saved", func(ctx context.Context, s backend.Session) error {
 		_, err := s.Save(ctx, msg.ChannelID, msg.ID, due)
 		return err
-	}, func(ggui.UI) { m.refreshSaved() })
+	}, ggui.Do(m.refreshSaved))
 }
 
 // UnsaveMessage lets go of a bookmark or a reminder.
 func (m *Model) UnsaveMessage(_ ggui.UI, channel, message backend.ID) {
 	m.do("The message was not removed", func(ctx context.Context, s backend.Session) error {
 		return s.Unsave(ctx, channel, message)
-	}, func(ggui.UI) { m.refreshSaved() })
+	}, ggui.Do(m.refreshSaved))
 }
 
 // remindTimes are when Discord offers to remind of a message.

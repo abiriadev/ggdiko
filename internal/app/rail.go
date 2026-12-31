@@ -184,7 +184,7 @@ func guildRail(m *Model) ggui.Widget {
 		)
 	}
 	add := action("Add a Server", lucide.Plus, func(ggui.UI) { m.port.Post(m.newServerDialog) })
-	discovering := ggui.Map(m.Page, func(p Page) bool { return p == PageDiscover })
+	discovering := ggui.Equal(m.Page, PageDiscover)
 	discover := widget.Row(
 		widget.Box(railPill(discovering, ggui.Const(false))).Width(m.shape.pad()),
 		ui.Tooltip(ui.ButtonWith(

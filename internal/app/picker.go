@@ -224,7 +224,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 		rows := ggui.Derived(func(r ggui.Read) []pickerRow {
 			return pickerRows(r.Get(query), m.emojiGroups(r.Get(m.Guild)), r.Get(folded))
 		})
-		none := ggui.Map(rows, func(rows []pickerRow) bool { return len(rows) == 0 })
+		none := ggui.IsEmpty(rows)
 		over := ggui.State(pickerEmoji{})
 		scroll := &widget.ScrollController{}
 
@@ -318,7 +318,7 @@ func expressionPicker(m *Model, first pickerTab, p picks) ggui.Widget {
 	tab := ggui.State(first)
 	var heads []ggui.Widget
 	head := func(t pickerTab, name string) {
-		on := ggui.Map(tab, func(now pickerTab) bool { return now == t })
+		on := ggui.Equal(tab, t)
 		heads = append(heads, ui.ButtonWith(widget.Text(name).Size(14).Weight(ggui.WeightSemibold).NoWrap(), ggui.SetTo(tab, t)).
 			BindVariant(ggui.Map(on, func(on bool) *ui.ButtonVariant {
 				if on {

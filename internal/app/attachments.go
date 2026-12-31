@@ -336,7 +336,7 @@ func (m *Model) reactionsDialog(u ggui.UI, msg backend.Message, at int) {
 			emojiGlyph(r.Emoji, 18),
 			widget.Text(fmt.Sprint(r.Count)).Size(14).Weight(ggui.WeightMedium).NoWrap(),
 		).Gap(8).Align(widget.AlignCenter), ggui.SetTo(chosen, i)).Ghost().Start().Radius(8).
-			BindSelected(ggui.Map(chosen, func(c int) bool { return c == i })).Name("Reactions " + emojiName(r.Emoji))
+			BindSelected(ggui.Equal(chosen, i)).Name("Reactions " + emojiName(r.Emoji))
 	}
 	who := ggui.View(chosen, func(i int) ggui.Widget {
 		return ggui.Component(func(ggui.Build) ggui.Widget {

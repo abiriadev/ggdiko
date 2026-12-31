@@ -426,7 +426,7 @@ func searchField(m *Model) ggui.Widget {
 			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })
 	})
 	// The glass gives way to what clears the field once there is something.
-	end := ggui.View(ggui.Map(m.SearchDraft, func(s string) bool { return s != "" }), func(typed bool) ggui.Widget {
+	end := ggui.View(ggui.NotEqual(m.SearchDraft, ""), func(typed bool) ggui.Widget {
 		if !typed {
 			return widget.Padding(lucide.Search.Icon().Size(16).Color(theme.MutedFg), 0, 4)
 		}

@@ -359,7 +359,7 @@ func (m *Model) confirmDeleteChannel(u ggui.UI, c backend.Channel, now backend.C
 	u.Present(ui.AlertDialog("Delete "+now.Name+"?", text).
 		Confirm("Delete", func(ggui.UI) {
 			m.do("It was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteChannel(ctx, c.ID) },
-				func(ggui.UI) { dismiss() })
+				ggui.Do(dismiss))
 		}).Destructive())
 }
 
@@ -626,7 +626,7 @@ func (m *Model) roleDialog(u ggui.UI, g backend.Guild, r backend.Role) {
 				u.Present(ui.AlertDialog("Delete "+r.Name+"?", "Its members lose it. This cannot be undone.").
 					Confirm("Delete", func(ggui.UI) {
 						m.do("The role was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteRole(ctx, g.ID, r.ID) },
-							func(ggui.UI) { dismiss() })
+							ggui.Do(dismiss))
 					}).Destructive())
 			}).Destructive()}
 		}
@@ -751,7 +751,7 @@ func moderateButton(m *Model, g backend.Guild, p backend.Profile, reload func(),
 			set := func(d time.Duration) ggui.Action {
 				return func(ggui.UI) {
 					m.do("That did not work", func(ctx context.Context, s backend.Session) error { return s.TimeOut(ctx, g.ID, who.ID, d) },
-						func(ggui.UI) { reload() })
+						ggui.Do(reload))
 				}
 			}
 			if p.TimedOut.IsZero() {

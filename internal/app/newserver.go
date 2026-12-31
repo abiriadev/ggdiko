@@ -142,6 +142,6 @@ func (m *Model) newServerDialog(u ggui.UI) {
 			).Align(widget.AlignCenter), 8, 0, 0, 0),
 		).Gap(8).Stretch()
 	}
-	asked := ggui.Map(template, func(t backend.GuildTemplate) bool { return t == "" })
+	asked := ggui.Equal(template, "")
 	dialog = u.Present(ui.Dialog("Create Your Server", ggui.If(asked, pick).Else(customize)).Name("Create Your Server").Width(440))
 }

@@ -342,7 +342,7 @@ func suggestionsView(m *Model) ggui.Widget {
 					label = s.Text
 				}
 			}
-			chosen := ggui.Map(m.SuggestAt, func(at int) bool { return at == i })
+			chosen := ggui.Equal(m.SuggestAt, i)
 			var row ggui.Widget
 			if c := s.Command; c != nil {
 				// A command has what it does under it, and whose it is

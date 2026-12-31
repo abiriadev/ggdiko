@@ -133,7 +133,7 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 	case voted:
 		bottom = append(bottom, ui.Button("Remove Vote", func(u ggui.UI) { m.Vote(u, msg, nil) }).Link().Name("Remove Vote"))
 	default:
-		none := ggui.Map(picked, func(ids []int) bool { return len(ids) == 0 })
+		none := ggui.IsEmpty(picked)
 		bottom = append(bottom, ui.Button("Vote", func(u ggui.UI) { m.Vote(u, msg, u.Peek(picked)) }).BindDisabled(none).Name("Vote"))
 	}
 	return widget.Align(widget.Box(widget.Column(

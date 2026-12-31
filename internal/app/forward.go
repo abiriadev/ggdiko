@@ -141,7 +141,7 @@ func (m *Model) forwardDialog(u ggui.UI, msg backend.Message) {
 		widget.EmptyBox().Size(4, 24).Radius(2).Fill(theme.Border),
 		widget.Expanded(widget.Text(said).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis()),
 	).Gap(10).Align(widget.AlignCenter)
-	none := ggui.Map(picked, func(ids []backend.ID) bool { return len(ids) == 0 })
+	none := ggui.IsEmpty(picked)
 	dialog = u.Present(ui.Dialog("Forward To", widget.Column(
 		widget.Text("Select where you want to share this message.").Size(14).Color(theme.MutedFg),
 		widget.Box(widget.Row(

@@ -59,7 +59,7 @@ func Root(m *Model) ggui.Widget {
 }
 
 func loginView(m *Model) ggui.Widget {
-	busy := ggui.Map(m.Phase, func(p Phase) bool { return p == PhaseConnecting })
+	busy := ggui.Equal(m.Phase, PhaseConnecting)
 	field := ui.TextField(m.TokenDraft).Password().Name("Token").
 		Placeholder("Paste your Discord token").
 		BindDisabled(busy).
@@ -308,7 +308,7 @@ func channelPage(m *Model) ggui.Widget {
 			return ui.Button("Follow", func(u ggui.UI) { m.followDialog(u, c) }).Outline().Size(ui.ButtonSmall).Name("Follow #" + c.Name)
 		}),
 		// A dot sets the topic off from the name.
-		ggui.If(ggui.Map(topic, func(s string) bool { return s != "" }), func() ggui.Widget {
+		ggui.If(ggui.NotEqual(topic, ""), func() ggui.Widget {
 			return widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Border)
 		}),
 		widget.Expanded(widget.TextOf(topic).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis()),
@@ -489,7 +489,7 @@ func headerTitle(name ggui.Source[string]) ggui.Widget {
 
 // connBadge says so when the session is not connected.
 func connBadge(m *Model) ggui.Widget {
-	down := ggui.Map(m.Conn, func(s backend.ConnState) bool { return s != backend.Connected })
+	down := ggui.NotEqual(m.Conn, backend.Connected)
 	return ggui.If(down, func() ggui.Widget { return ui.Badge("Reconnecting...") })
 }
 
@@ -527,7 +527,7 @@ func (m *Model) followDialog(u ggui.UI, c backend.Channel) {
 				widget.Text(into.Name).NoWrap().Ellipsis(),
 				widget.Expanded(widget.Align(widget.Text(g.Name).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis()).Right()),
 			).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { u.Set(chosen, into.ID) }).
-				Ghost().Start().BindSelected(ggui.Map(chosen, func(id backend.ID) bool { return id == into.ID })).
+				Ghost().Start().BindSelected(ggui.Equal(chosen, into.ID)).
 				Name("Into #"+into.Name))
 		}
 	}
@@ -650,7 +650,7 @@ func composerView(m *Model) ggui.Widget {
 	empty := ggui.Derived(func(r ggui.Read) bool { return isBlank(r.Get(m.Draft)) && len(r.Get(m.Pending)) == 0 })
 	// An edit changes the text alone.
 	editing := ggui.Map(m.Editing, func(msg backend.Message) bool { return msg.ID.Valid() })
-	failed := ggui.Map(m.SendErr, func(s string) bool { return s != "" })
+	failed := ggui.NotEqual(m.SendErr, "")
 	// The three buttons open the one panel, each at its own tab.
 	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
 	box := widget.Box(widget.Column(scheduleBar(m), pendingView(m), widget.Row(
