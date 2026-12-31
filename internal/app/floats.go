@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/layout"
 	"github.com/ironpark/ggui/ui"
@@ -35,8 +37,14 @@ func (p look) tooltips() ui.TooltipStyle {
 	return ui.TooltipStyle{
 		Fill: p.raised, Text: text, Border: veil(p.border), Shadow: p.shadow(),
 		Pad: ggui.Insets(8, 12), Radius: layout.Px(8), Gap: layout.Px(11), Arrow: layout.Px(8),
+		Motion: tooltipMotion,
 	}
 }
+
+// tooltipMotion is how a tooltip comes and goes: at once, nearly, and
+// where it stands. There is one, as two styles are equal only if they have
+// the same.
+var tooltipMotion = &ui.TooltipMotion{Duration: 80 * time.Millisecond, InPlace: true}
 
 // told puts what a setting is now under its entry in a menu.
 func told(e ui.SubmenuEntry, now string) ui.SubmenuEntry { return e.Description(now) }
