@@ -771,10 +771,13 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 		for _, it := range items {
 			switch {
 			case it.Group != nil:
-				out.Rows = append(out.Rows, backend.MemberRow{Section: s.groupName(ch.GuildID, it.Group.ID), Count: max(counts[it.Group.ID], int(it.Group.Count))})
+				name, icon := s.groupName(ch.GuildID, it.Group.ID)
+				out.Rows = append(out.Rows, backend.MemberRow{Section: name, SectionIcon: icon, Count: max(counts[it.Group.ID], int(it.Group.Count))})
 			case it.Member != nil:
 				row := backend.MemberRow{Member: backend.Member{
-					User: s.member(it.Member.Member, ch.GuildID), Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
+					// The list names the member's roles itself: the state
+					// may not hold the member.
+					User: s.dressed(s.member(it.Member.Member, ch.GuildID), ch.GuildID, it.Member.RoleIDs), Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
 				}}
 				row.Member.Color = nameColor(roles, it.Member.RoleIDs)
 				out.Rows = append(out.Rows, row)
@@ -888,19 +891,25 @@ func nameColors(roles []discord.Role, held []discord.RoleID) (first, second, thi
 
 // groupName names a member list's section: a role's name, or one of the
 // two Discord has for members with no role shown apart.
-func (s *Session) groupName(guild discord.GuildID, id string) string {
+func (s *Session) groupName(guild discord.GuildID, id string) (name, icon string) {
 	switch id {
 	case "online":
-		return "Online"
+		return "Online", ""
 	case "offline":
-		return "Offline"
+		return "Offline", ""
 	}
 	if raw, err := discord.ParseSnowflake(id); err == nil {
 		if role, err := s.state.Cabinet.Role(guild, discord.RoleID(raw)); err == nil {
-			return role.Name
+			switch {
+			case role.Icon != "":
+				icon = sized(role.IconURL(), 32)
+			default:
+				icon = role.UnicodeEmoji
+			}
+			return role.Name, icon
 		}
 	}
-	return "Members"
+	return "Members", ""
 }
 
 // recipients is the member list of a direct message: the accounts in it.
@@ -1273,6 +1282,9 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 		out.Tag, out.TagBadge, out.TagGuild = g.Tag, serverTag{guild: g.GuildID, text: g.Tag, badge: string(g.Badge)}.badgeURL(), backend.ID(g.GuildID)
 	}
 	out.Decoration, out.Nameplate = decorationURL(u.AvatarDecoration), nameplateURL(u.Collectibles)
+	if st := u.DisplayNameStyles; st != nil {
+		out.NameFont = st.FontID
+	}
 	if guild.IsValid() {
 		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {
 			out = s.dressed(wearing(asMember(out, guild, m.Nick, m.Avatar), m.AvatarDecoration), guild, m.RoleIDs)

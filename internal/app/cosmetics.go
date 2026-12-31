@@ -64,8 +64,13 @@ func gradientName(name string, first, second, third uint32) *widget.RichTextWidg
 // for a gradient role each letter in its own. plain leaves the colors
 // out.
 func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, plain bool) ggui.Widget {
+	// The font the account chose for its name, where the app has it.
+	font := nameFont(u.NameFont)
 	if u.Color2 != 0 && !plain {
 		rich := gradientName(u.Name, u.Color, u.Color2, u.Color3).Size(size).Weight(weight).NoWrap()
+		if font != nil {
+			rich = rich.Font(font)
+		}
 		if ellipsis {
 			rich = rich.Ellipsis()
 		}
@@ -76,6 +81,9 @@ func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, p
 		ink = strongColor
 	}
 	text := widget.Text(u.Name).Size(size).Weight(weight).Color(ink).NoWrap()
+	if font != nil {
+		text = text.Font(font)
+	}
 	if ellipsis {
 		text = text.Ellipsis()
 	}

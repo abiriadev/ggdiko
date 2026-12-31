@@ -45,6 +45,9 @@ type User struct {
 	// role there that has one: an address, or an emoji, or "".
 	Color    uint32
 	RoleIcon string
+	// NameFont is the font the account chose for its display name, by
+	// Discord's number, or 0 for the usual one.
+	NameFont int
 	// Tag is the server tag worn beside the name, a few letters, and
 	// TagBadge the address of its little picture. Both may be "".
 	Tag, TagBadge string
@@ -85,8 +88,11 @@ type Member struct {
 // empty, with Count members under it, and a member otherwise.
 type MemberRow struct {
 	Section string
-	Count   int
-	Member  Member
+	// SectionIcon is the picture of the role a section is of: an address,
+	// or an emoji, or "".
+	SectionIcon string
+	Count       int
+	Member      Member
 }
 
 // MemberList is who can see a channel, as far as the session has been

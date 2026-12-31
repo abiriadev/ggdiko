@@ -344,7 +344,7 @@ func channelPage(m *Model) ggui.Widget {
 	topic := ggui.Derived(func(r ggui.Read) topical {
 		c := r.Get(m.Current)
 		var t topical
-		if c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement {
+		if c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement || c.Kind == backend.KindThread {
 			guild := r.Get(m.Guild)
 			t.found = slices.ContainsFunc(r.Get(m.Guilds), func(g backend.Guild) bool { return g.ID == guild && g.Discoverable })
 		}
@@ -436,6 +436,7 @@ func channelPage(m *Model) ggui.Widget {
 				Ghost().Size(ui.ButtonIconSmall).Name("Members").BindSelected(m.ShowMembers),
 			"Members",
 		),
+		threadMore(m),
 		searchField(m),
 	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 12, 0, 16)
 
@@ -533,9 +534,13 @@ func memberList(m *Model) ggui.Widget {
 		func(_ ggui.Build, key string, item ggui.Source[backend.MemberRow]) ggui.Widget {
 			if strings.HasPrefix(key, "section/") {
 				return ggui.View(item, func(row backend.MemberRow) ggui.Widget {
-					return widget.Padding(
-						widget.Text(row.Section+" \u2014 "+strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
-							Color(theme.MutedFg).NoWrap().Ellipsis(), 20, 4, 4, 8)
+					var head ggui.Widget = widget.Text(row.Section + " \u2014 " + strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
+						Color(theme.MutedFg).NoWrap().Ellipsis()
+					if row.SectionIcon != "" {
+						// The role's picture goes before its name, as in Discord.
+						head = widget.Row(roleIcon(backend.User{RoleIcon: row.SectionIcon}), widget.Flexible(head)).Gap(4).Align(widget.AlignCenter)
+					}
+					return widget.Padding(head, 20, 4, 4, 8)
 				})
 			}
 			open := ggui.State(false)

@@ -36,6 +36,15 @@ func TestThreads(t *testing.T) {
 	h.open(fake.DemoThread)
 	h.see("I will take the notes")
 	h.shot("thread", desktop)
+	// The header has Discord's menus of a thread: one of its
+	// notifications and one of the rest, and both leave it.
+	h.see("Discoverable")
+	h.p.Tap("More")
+	h.named("Jump To Top")
+	h.named("Copy Link")
+	h.shot("thread-more", desktop)
+	h.p.Tap("Jump To Top")
+	h.p.Tap("Notification Settings")
 	h.p.Tap("Leave Thread")
 	h.wait("the thread to go", func() bool { return !h.listed(fake.DemoThread) })
 
@@ -46,6 +55,7 @@ func TestThreads(t *testing.T) {
 	h.shot("threads", desktop)
 	h.p.Tap("Open Old plans")
 	h.wait("the old thread", func() bool { return h.p.Read(h.m.Current).Name == "Old plans" })
+	h.p.Tap("More")
 	h.p.Tap("Join Thread")
 	h.wait("joining", func() bool { return h.p.Read(h.m.Current).Joined })
 	// One is found by its name, and one made that begins with a message

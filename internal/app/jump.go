@@ -40,6 +40,14 @@ func (m *Model) JumpTo(u ggui.UI, id backend.ID) {
 	m.seek(u, channel, log)
 }
 
+// topOfChannel stands for the first message of a channel, whichever it
+// is: no message has so low an ID.
+const topOfChannel backend.ID = 1
+
+// JumpToTop brings the first message of the shown channel into view, as
+// Discord's "Jump To Top" of a thread does, loading its history back.
+func (m *Model) JumpToTop(u ggui.UI) { m.JumpTo(u, topOfChannel) }
+
 // seek goes on with the jump a channel is in the middle of, if any: to
 // the message if it is loaded, else to the page before the first.
 func (m *Model) seek(u ggui.UI, channel backend.ID, log *channelLog) {
@@ -49,6 +57,22 @@ func (m *Model) seek(u ggui.UI, channel backend.ID, log *channelLog) {
 	if u.Peek(m.Channel) != channel {
 		// The reader has gone elsewhere.
 		log.want = 0
+		return
+	}
+	if log.want == topOfChannel {
+		switch {
+		case log.hist.Loading:
+			// It goes on when the page arrives.
+		case len(log.msgs) > 0 && (log.loaded && log.hist.AtStart || log.wantPages == 0):
+			// The first there is, or the first loaded of a long history.
+			log.want = 0
+			m.reveal(u, log.msgs[0].ID)
+		case log.wantPages == 0 || log.loaded && log.hist.AtStart:
+			log.want = 0
+		default:
+			log.wantPages--
+			m.load(u, channel)
+		}
 		return
 	}
 	found := slices.ContainsFunc(log.msgs, func(msg backend.Message) bool { return msg.ID == log.want })

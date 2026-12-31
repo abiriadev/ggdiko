@@ -198,7 +198,7 @@ func Demo(at time.Time) *Session {
 		return backend.MemberRow{Member: backend.Member{User: u, Status: status, Activity: activity, Color: color}}
 	}
 	s.SetMembers(DemoGuild, backend.MemberList{Online: 3, Total: 4, Rows: []backend.MemberRow{
-		{Section: "maintainers", Count: 1},
+		{Section: "maintainers", SectionIcon: "\U0001F331", Count: 1},
 		member(DemoMe, backend.StatusOnline, "", 0x3498db),
 		{Section: "Online", Count: 2},
 		member(DemoBot, backend.StatusDND, "Watching the server", 0),

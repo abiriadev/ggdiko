@@ -102,22 +102,86 @@ func (m *Model) JoinThread(u ggui.UI, join bool) {
 	m.do("That did not work", func(ctx context.Context, s backend.Session) error { return s.JoinThread(ctx, id, join) }, nil)
 }
 
+// threadShown is what the header's menus need of the thread shown.
+type threadShown struct {
+	id, guild backend.ID
+	joined    bool
+	post      bool
+}
+
+// shownThread follows the thread shown, or the zero value elsewhere.
+func shownThread(m *Model) ggui.Source[threadShown] {
+	return ggui.Map(m.Current, func(c backend.Channel) threadShown {
+		if c.Kind != backend.KindThread {
+			return threadShown{}
+		}
+		return threadShown{c.ID, c.GuildID, c.Joined, c.Post}
+	})
+}
+
+// follow is the menu's entry that puts the account in a thread or takes
+// it out, in Discord's words: a post of a forum is followed, a thread
+// joined.
+func (t threadShown) follow(m *Model) ui.MenuEntry {
+	label := "Join Thread"
+	switch {
+	case t.post && t.joined:
+		label = "Unfollow Post"
+	case t.post:
+		label = "Follow Post"
+	case t.joined:
+		label = "Leave Thread"
+	}
+	return ui.MenuItem(label, func(u ggui.UI) { m.JoinThread(u, !t.joined) })
+}
+
+// threadMore is the header's menu of a thread, as Discord's: it joins or
+// leaves it, goes to its first message, and copies where it is.
+func threadMore(m *Model) ggui.Widget {
+	return ggui.View(shownThread(m), func(t threadShown) ggui.Widget {
+		if !t.id.Valid() {
+			return ggui.Empty()
+		}
+		top := ui.MenuItem("Jump To Top", func(u ggui.UI) { m.JumpToTop(u) })
+		where := "https://discord.com/channels/" + t.guild.String() + "/" + t.id.String()
+		link := ui.MenuItem("Copy Link", func(ggui.UI) { ggui.CurrentClipboard().Write(where) })
+		// Discord has what joins a thread first, and what leaves it after
+		// the rest.
+		entries := []ui.MenuEntry{t.follow(m), ui.MenuSeparator(), top, ui.MenuSeparator(), link}
+		if t.joined {
+			entries = []ui.MenuEntry{top, ui.MenuSeparator(), t.follow(m), ui.MenuSeparator(), link}
+		}
+		menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(20).Color(subtleColor), m.withID(entries, "Copy Thread ID", t.id)...).Name("More")
+		menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		return ui.Tooltip(menu, "More")
+	})
+}
+
+// threadBell is the header's notification menu of a thread: a bell struck
+// through while the account is not in it, as Discord's.
+func threadBell(t threadShown, m *Model) ggui.Widget {
+	icon := lucide.BellOff
+	if t.joined {
+		icon = lucide.Bell
+	}
+	menu := ui.MenuWith(icon.Icon().Size(20).Color(subtleColor), t.follow(m)).Name("Notification Settings")
+	menu.Trigger().Ghost().Size(ui.ButtonIconSmall)
+	return ui.Tooltip(menu, "Notification Settings")
+}
+
 // threadsButton is the header's button that lists the shown channel's
-// threads. In a thread it is one that joins or leaves it.
+// threads. In a thread it is the menu that joins or leaves it.
 func threadsButton(m *Model) ggui.Widget {
 	type state struct {
 		kind   backend.ChannelKind
-		id     backend.ID
-		joined bool
+		thread threadShown
 	}
-	return ggui.View(ggui.Map(m.Current, func(c backend.Channel) state { return state{c.Kind, c.ID, c.Joined} }), func(s state) ggui.Widget {
+	return ggui.View(ggui.Map(m.Current, func(c backend.Channel) state {
+		return state{c.Kind, threadShown{c.ID, c.GuildID, c.Joined, c.Post}}
+	}), func(s state) ggui.Widget {
 		switch s.kind {
 		case backend.KindThread:
-			label := "Join Thread"
-			if s.joined {
-				label = "Leave Thread"
-			}
-			return ui.Button(label, func(u ggui.UI) { m.JoinThread(u, !s.joined) }).Outline().Size(ui.ButtonSmall)
+			return threadBell(s.thread, m)
 		case backend.KindText, backend.KindAnnouncement:
 		default:
 			return ggui.Empty()
@@ -139,13 +203,13 @@ func threadsButton(m *Model) ggui.Widget {
 				widget.Expanded(find),
 				ui.Button("Create", func(u ggui.UI) {
 					u.Set(open, false)
-					m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, backend.Message{ChannelID: s.id}) })
+					m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, backend.Message{ChannelID: s.thread.id}) })
 				}).Size(ui.ButtonSmall).Name("Create Thread"),
 			).Gap(12).Align(widget.AlignCenter)).Height(48).Pad(0, 16)
 			return widget.Column(
 				head,
 				ui.Divider(),
-				widget.Box(widget.Padding(threadList(m, s.id, "This channel has no threads.", filter, func(u ggui.UI, id backend.ID) {
+				widget.Box(widget.Padding(threadList(m, s.thread.id, "This channel has no threads.", filter, func(u ggui.UI, id backend.ID) {
 					u.Set(open, false)
 					m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
 				}), 8, 16, 16, 16)).MaxHeight(pinsMaxHeight),
