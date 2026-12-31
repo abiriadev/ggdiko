@@ -91,7 +91,7 @@ func (m *Model) forwardDialog(u ggui.UI, msg backend.Message) {
 			return nil
 		}, nil)
 	}
-	known := m.readPlaces()
+	known := m.readPlaces(nil)
 	list := ggui.View(ggui.Derived(func(r ggui.Read) *[]switchPlace {
 		all, q := r.Get(known), r.Get(query)
 		if all == nil {

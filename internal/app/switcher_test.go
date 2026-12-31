@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -57,6 +58,41 @@ func TestQuickSwitcher(t *testing.T) {
 	h.p.Text("#라운")
 	h.p.Key("enter")
 	h.wait("the other server", func() bool { return h.p.Read(h.m.Guild) != fake.DemoGuild && h.p.Read(h.m.Current).Name == "라운지" })
+}
+
+// Enter pressed before the places are read goes to the first of them once
+// they are; what is typed after it, or shutting the switcher, takes it back.
+func TestQuickSwitcherEarly(t *testing.T) {
+	h := ready(t, desktop)
+	start := h.p.Read(h.m.Channel)
+	early := func(then func()) {
+		t.Helper()
+		release := h.s.HoldGuilds()
+		h.p.Do(h.m.OpenSwitcher)
+		h.p.Tap("Quick switcher")
+		h.p.Text("rand")
+		h.p.Key("enter")
+		if _, ok := h.p.Find("Quick switcher"); !ok {
+			t.Error("the switcher shut before it knew any place")
+		}
+		then()
+		release()
+	}
+	early(func() { h.p.Text("om") })
+	h.see("random")
+	if h.p.Read(h.m.Channel) != start {
+		t.Error("Enter went on after more was typed")
+	}
+	h.p.Key("escape")
+	h.gone("Quick switcher")
+	early(func() { h.p.Key("escape") })
+	h.p.Settle(300 * time.Millisecond)
+	if h.p.Read(h.m.Channel) != start {
+		t.Error("a switcher that was shut went to a place")
+	}
+	early(func() {})
+	h.wait("the channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
+	h.gone("Quick switcher")
 }
 
 // Before anything is typed, the channels shown before are offered.

@@ -121,12 +121,18 @@ func readPlaces(s backend.Session) placeBook {
 	return out
 }
 
-// readPlaces reads them off the UI thread. It is nil until that is done.
-func (m *Model) readPlaces() *ggui.StateValue[*placeBook] {
+// readPlaces reads them off the UI thread. It is nil until that is done,
+// and then, which may be nil, is called.
+func (m *Model) readPlaces(then ggui.Action) *ggui.StateValue[*placeBook] {
 	known, s := ggui.State((*placeBook)(nil)), m.session
 	go func() {
 		all := readPlaces(s)
-		m.port.Post(ggui.SetTo(known, &all))
+		m.port.Post(func(u ggui.UI) {
+			u.Set(known, &all)
+			if then != nil {
+				then(u)
+			}
+		})
 	}()
 	return known
 }
@@ -249,7 +255,17 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 	}
 	query, at, scrolled := ggui.State(""), ggui.State(0), ggui.State(0.0)
 	here, shown, friends, visited := u.Peek(m.Guild), u.Peek(m.Channel), u.Peek(m.Contacts), slices.Clone(m.visited)
-	known := m.readPlaces()
+	// Enter pressed before the places are read goes to the first of them
+	// once they are, unless what is looked for changes or the switcher is
+	// shut before that.
+	var early bool
+	var take func(u ggui.UI, i int)
+	known := m.readPlaces(func(u ggui.UI) {
+		if early {
+			early = false
+			take(u, 0)
+		}
+	})
 	places := ggui.Derived(func(r ggui.Read) []switchPlace {
 		q, all := r.Get(query), r.Get(known)
 		switch {
@@ -262,12 +278,17 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 	})
 	var overlay ggui.OverlayHandle
 	shut := func() {
+		early = false
 		if m.switcher != nil {
 			m.switcher = nil
 			overlay.Dismiss()
 		}
 	}
-	take := func(u ggui.UI, i int) {
+	take = func(u ggui.UI, i int) {
+		if u.Peek(known) == nil {
+			early = true
+			return
+		}
 		found := u.Peek(places)
 		if i < 0 || i >= len(found) {
 			return
@@ -279,6 +300,7 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 		Style(ggui.TextStyle{Size: 20}).
 		OnChange(func(string) {
 			ggui.RunAction(func(u ggui.UI) {
+				early = false
 				u.Set(at, 0)
 				u.Set(scrolled, 0)
 			})
@@ -366,7 +388,7 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 	overlay = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim:     color.NRGBA{A: 0xd9},
-		OnDismiss: func() { m.switcher = nil },
+		OnDismiss: func() { m.switcher, early = nil, false },
 		Build: func(func()) ggui.Widget {
 			box := widget.Box(widget.Column(
 				widget.Padding(widget.Box(widget.Row(widget.Expanded(field)).Align(widget.AlignCenter)).Height(switcherField).Pad(0, 12).Radius(8).Fill(inputFill).Border(1, theme.InputBorder), 0, 17, 0, 0),

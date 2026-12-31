@@ -67,6 +67,8 @@ type Session struct {
 	SendErr error
 	// Delay is how long Messages and Send take.
 	Delay time.Duration
+	// reading is held while Guilds is made to wait.
+	reading sync.RWMutex
 }
 
 var _ backend.Session = (*Session)(nil)
@@ -396,7 +398,16 @@ func (s *Session) wait(ctx context.Context) error {
 
 func (s *Session) Me() backend.User { return s.me }
 
+// HoldGuilds makes Guilds wait until it is called back, for what is done
+// while the servers are still being read.
+func (s *Session) HoldGuilds() (release func()) {
+	s.reading.Lock()
+	return s.reading.Unlock
+}
+
 func (s *Session) Guilds() []backend.Guild {
+	s.reading.RLock()
+	defer s.reading.RUnlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reads++
