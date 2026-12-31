@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/ggstaxx/ggvd/videoview"
 )
@@ -19,6 +20,33 @@ type Talker struct {
 	Speaking bool
 	// Sharing is whether the account shares its screen.
 	Sharing bool
+	// Doing is what the account is doing besides.
+	Doing Doing
+}
+
+// VoiceRoom is what is known of a voice channel besides who is in it.
+type VoiceRoom struct {
+	// Status is the line its members wrote over it, or "".
+	Status string
+	// Since is when the talk that goes on in it began, or zero.
+	Since time.Time
+	// May is what the account may do there.
+	May Permissions
+}
+
+// ScreenInfo is what is known of a screen that shows: who watches it, and
+// how large it is sent and how many times a second, zeros where that is
+// not known.
+type ScreenInfo struct {
+	Viewers             []User
+	Width, Height, Rate int
+}
+
+// TalkerSound is how one account is heard: how loud, 1 being as it
+// comes, and whether at all.
+type TalkerSound struct {
+	Volume float64
+	Muted  bool
 }
 
 // CallState is how far the account is into a voice channel or call.
@@ -117,6 +145,23 @@ type Caller interface {
 	// SetSound chooses how calls sound. The loudness is followed at once,
 	// the devices by the next call.
 	SetSound(choice SoundChoice)
+	// SetTalkerSound chooses how an account is heard in every call from
+	// now on, or with screen the sound of the screens it shares. Nobody
+	// else is told.
+	SetTalkerSound(user ID, screen bool, how TalkerSound)
+
+	// Room is what is known of a voice channel.
+	Room(channel ID) VoiceRoom
+	// SetRoomStatus writes the line over a voice channel, or with ""
+	// takes it away.
+	SetRoomStatus(ctx context.Context, channel ID, status string) error
+	// SetServerMuted has nobody in a server hear an account, and
+	// SetServerDeafened the account hear nobody there.
+	SetServerMuted(ctx context.Context, guild, user ID, muted bool) error
+	SetServerDeafened(ctx context.Context, guild, user ID, deafened bool) error
+	// MoveTalker moves an account to another voice channel of a server,
+	// or with none takes it out of the one it is in.
+	MoveTalker(ctx context.Context, guild, user, channel ID) error
 
 	// ShareScreen shares a screen or a window with the call the account
 	// is in: which, the system asks the user where it can.
@@ -133,6 +178,11 @@ type Caller interface {
 	// Screen is where a screen shows that is watched, or the account's
 	// own while it is shared. Nil is neither.
 	Screen(user ID) *videoview.Video
+	// ScreenInfo is what is known of the screen an account shares.
+	ScreenInfo(user ID) ScreenInfo
+	// ScreenPreview is the address of a still picture of a screen that
+	// is not watched, or "".
+	ScreenPreview(ctx context.Context, user ID) (string, error)
 }
 
 // ErrNothingChosen says that the user was asked what to share, and chose

@@ -199,9 +199,11 @@ func (s *server) gateway(w http.ResponseWriter, r *http.Request) {
 		case opVideo:
 			// The other account shows what the client does.
 			if v, _ := d["video_ssrc"].(float64); v != 0 {
+				own := d["streams"].([]any)[0].(map[string]any)
 				send(opVideo, map[string]any{
 					"user_id": "222", "audio_ssrc": otherSSRC, "video_ssrc": otherVideo,
-					"streams": []map[string]any{{"ssrc": otherVideo, "rtx_ssrc": otherVideo + 1, "rid": "100", "quality": 100, "active": true}},
+					"streams": []map[string]any{{"ssrc": otherVideo, "rtx_ssrc": otherVideo + 1, "rid": "100", "quality": 100, "active": true,
+						"max_framerate": own["max_framerate"], "max_resolution": own["max_resolution"]}},
 				}, 5)
 			}
 		case opSelectProtocol:
@@ -586,6 +588,8 @@ func TestVideo(t *testing.T) {
 	}
 	cfg.Shows = func(user uint64, on bool) { mu.Lock(); shows = append(shows, on); mu.Unlock() }
 	cfg.KeyWanted = func() { mu.Lock(); keys++; mu.Unlock() }
+	var sizes [][3]int
+	cfg.Sized = func(_ uint64, w, h, rate int) { mu.Lock(); sizes = append(sizes, [3]int{w, h, rate}); mu.Unlock() }
 	c, err := Connect(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -607,6 +611,11 @@ func TestVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the other's video", func() bool { mu.Lock(); defer mu.Unlock(); return len(shows) == 1 && shows[0] })
+	waitFor(t, "how large it is", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(sizes) == 1 && sizes[0] == [3]int{1280, 720, 30}
+	})
 	waitFor(t, "a key picture asked for", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.asked > 0 })
 	for i := range 3 {
 		if sent, err := c.SendPicture(uint32(i)*3000, bigPicture(i)); !sent || err != nil {

@@ -41,6 +41,7 @@ type fakeVoice struct {
 	err    error
 	failed error // why the next connection fails
 	noMic  error // why the sound does not open
+	each   map[uint64]sound.Heard
 }
 
 func (f *fakeVoice) Send(_ uint32, opus []byte) error {
@@ -79,6 +80,14 @@ func (f *fakeVoice) Forget(user uint64) {
 }
 func (f *fakeVoice) SetMuted(m bool)   { f.mu.Lock(); f.muted = m; f.mu.Unlock() }
 func (f *fakeVoice) SetVolume(float64) {}
+func (f *fakeVoice) SetHeard(user uint64, how sound.Heard) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.each == nil {
+		f.each = map[uint64]sound.Heard{}
+	}
+	f.each[user] = how
+}
 
 func (f *fakeVoice) SetDeafened(d bool) { f.mu.Lock(); f.deaf = d; f.mu.Unlock() }
 
@@ -500,6 +509,15 @@ func TestScreens(t *testing.T) {
 	}
 	if c := s.Call(); !slices.Equal(c.Watching, []backend.ID{101}) || c.Sharing || s.Screen(101) == nil {
 		t.Errorf("the call is %+v", c)
+	}
+	// Who watches is told by the gateway, how large it is by the one who
+	// shares.
+	m.dispatch("STREAM_UPDATE", map[string]any{"stream_key": theirs, "region": "seoul", "paused": false, "viewer_ids": []string{meID, "101"}})
+	eventually(t, "who watches", func() bool { return len(s.ScreenInfo(101).Viewers) == 2 })
+	f.cfg.Sized(102, 640, 480, 5)
+	f.cfg.Sized(101, 1920, 1080, 60)
+	if got := s.ScreenInfo(101); got.Viewers[1].Name != "Marlow" || got.Width != 1920 || got.Height != 1080 || got.Rate != 60 {
+		t.Errorf("the screen is %+v", got)
 	}
 	// Its pictures are shown, and no other's; a key picture is asked of
 	// the one who shares.

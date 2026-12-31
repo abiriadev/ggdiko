@@ -69,6 +69,15 @@ type Call struct {
 	deafened bool
 	volume   float64
 	heard    map[uint64]*talker
+	// each is how those are heard whom the account set apart.
+	each map[uint64]Heard
+}
+
+// Heard is how one account is heard: how loud, 1 being as it comes, and
+// whether at all.
+type Heard struct {
+	Volume float64
+	Muted  bool
 }
 
 // talker is one of the others.
@@ -131,7 +140,8 @@ func (c *Call) Hear(user uint64, sequence uint16, timestamp uint32, opus []byte,
 	t := c.heard[user]
 	if t == nil {
 		t = &talker{in: voice.NewReceiver(voice.ReceiverConfig{Channels: 2})}
-		t.out = c.session.NewPlayer(t.in, ggau.WithMuted(c.deafened), ggau.WithVolume(c.volume))
+		volume, muted := c.level(user)
+		t.out = c.session.NewPlayer(t.in, ggau.WithMuted(muted), ggau.WithVolume(volume))
 		t.out.Play()
 		c.heard[user] = t
 	}
@@ -200,8 +210,34 @@ func (c *Call) SetDeafened(deafened bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.deafened = deafened
-	for _, t := range c.heard {
-		t.out.SetMuted(deafened)
+	for user, t := range c.heard {
+		_, muted := c.level(user)
+		t.out.SetMuted(muted)
+	}
+}
+
+// level is how an account is played. The lock is held.
+func (c *Call) level(user uint64) (volume float64, muted bool) {
+	how, set := c.each[user]
+	if !set {
+		return c.volume, c.deafened
+	}
+	return c.volume * how.Volume, c.deafened || how.Muted
+}
+
+// SetHeard changes how one account is heard, now and when it speaks
+// later.
+func (c *Call) SetHeard(user uint64, how Heard) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.each == nil {
+		c.each = map[uint64]Heard{}
+	}
+	c.each[user] = how
+	if t := c.heard[user]; t != nil {
+		volume, muted := c.level(user)
+		t.out.SetVolume(volume)
+		t.out.SetMuted(muted)
 	}
 }
 
@@ -210,8 +246,9 @@ func (c *Call) SetVolume(v float64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.volume = v
-	for _, t := range c.heard {
-		t.out.SetVolume(v)
+	for user, t := range c.heard {
+		volume, _ := c.level(user)
+		t.out.SetVolume(volume)
 	}
 }
 

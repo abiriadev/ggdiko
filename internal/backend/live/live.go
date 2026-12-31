@@ -134,6 +134,7 @@ func isAuthFailure(err error) bool {
 func (s *Session) handle(ev any) {
 	s.noteCall(ev)
 	s.noteStream(ev)
+	s.noteRoom(ev)
 	switch ev := ev.(type) {
 	case *gateway.ReadyEvent:
 		s.mu.Lock()

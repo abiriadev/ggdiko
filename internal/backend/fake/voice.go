@@ -28,6 +28,9 @@ type voices struct {
 	shareErr error
 	// shareSound is whether the screen was last shared with sound.
 	shareSound bool
+	rooms      map[backend.ID]backend.VoiceRoom
+	heard      map[heardAs]backend.TalkerSound
+	viewers    map[backend.ID][]backend.User // of the screens, by who shares
 }
 
 // SetTalkers puts accounts into a voice channel, or the call of a direct

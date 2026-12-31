@@ -29,6 +29,7 @@ type (
 		Key      string            `json:"stream_key"`
 		ServerID discord.Snowflake `json:"rtc_server_id"`
 		Paused   bool              `json:"paused"`
+		Viewers  []discord.UserID  `json:"viewer_ids"`
 	}
 	streamServerEvent struct {
 		Key      string `json:"stream_key"`
@@ -36,7 +37,8 @@ type (
 		Endpoint string `json:"endpoint"`
 	}
 	streamUpdateEvent struct {
-		Key string `json:"stream_key"`
+		Key     string           `json:"stream_key"`
+		Viewers []discord.UserID `json:"viewer_ids"`
 	}
 	streamDeleteEvent struct {
 		Key    string `json:"stream_key"`
@@ -147,6 +149,9 @@ type stream struct {
 	viewer screenViewer  // of one that is watched
 	share  *screen.Share // of the account's own
 	sound  io.Closer     // what the computer plays, sent with the account's own
+
+	viewers             []discord.UserID
+	width, height, rate int // as the one who shares says
 }
 
 // streamSound tells the sound of a shared screen from the voice of the
@@ -168,6 +173,10 @@ func (s *Session) noteStream(ev any) {
 	switch ev := ev.(type) {
 	case *streamCreateEvent:
 		key, tell = ev.Key, func(st *stream) { offer(st.created, ev) }
+		s.setViewers(ev.Key, ev.Viewers)
+	case *streamUpdateEvent:
+		s.setViewers(ev.Key, ev.Viewers)
+		return
 	case *streamServerEvent:
 		if ev.Endpoint == "" {
 			return // another is to be named
@@ -272,6 +281,15 @@ func (s *Session) openStream(ctx context.Context, st *stream, cmds ...ws.Event) 
 			if out != nil && user == watched {
 				out.Hear(user|streamSound, f.Sequence, f.Timestamp, f.Payload, arrived)
 			}
+		},
+		Sized: func(user uint64, width, height, rate int) {
+			if user != watched {
+				return
+			}
+			s.mu.Lock()
+			st.width, st.height, st.rate = width, height, rate
+			s.mu.Unlock()
+			s.emit(backend.CallChanged{})
 		},
 		KeyWanted: func() {
 			s.mu.Lock()
@@ -383,6 +401,10 @@ func (s *Session) ShareScreen(ctx context.Context, withSound bool) error {
 			if err := conn.SetVideo(true, width, height, screen.Rate); err != nil {
 				slog.Warn("sharing the screen", "err", err)
 			}
+			s.mu.Lock()
+			st.width, st.height, st.rate = width, height, screen.Rate
+			s.mu.Unlock()
+			s.emit(backend.CallChanged{})
 		},
 		Send: func(timestamp uint32, data []byte, _ bool) bool {
 			sent, err := conn.SendPicture(timestamp, data)

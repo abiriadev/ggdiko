@@ -18,15 +18,22 @@ const (
 	MayManageChannels Permissions = 1 << 4
 	MayManageServer   Permissions = 1 << 5
 	MaySeeAuditLog    Permissions = 1 << 7
-	MayView           Permissions = 1 << 10
+	// MayShare is to share a screen, or a camera, in a call.
+	MayShare Permissions = 1 << 9
+	MayView  Permissions = 1 << 10
 	// MayMentionEveryone is to tell everyone, or any role, at once.
 	MayMentionEveryone Permissions = 1 << 17
 	MayConnect         Permissions = 1 << 20
+	MayMuteOthers      Permissions = 1 << 22
+	MayDeafenOthers    Permissions = 1 << 23
+	MayMoveOthers      Permissions = 1 << 24
 	MayRenameSelf      Permissions = 1 << 26
 	MayRenameOthers    Permissions = 1 << 27
 	MayManageRoles     Permissions = 1 << 28
 	MayManageEmoji     Permissions = 1 << 30
 	MayTimeOut         Permissions = 1 << 40
+	// MaySetVoiceStatus is to write the line over a voice channel.
+	MaySetVoiceStatus Permissions = 1 << 48
 	// MayAll is what the owner and administrators may do.
 	MayAll Permissions = 1<<63 - 1
 )

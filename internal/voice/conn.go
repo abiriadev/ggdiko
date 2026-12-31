@@ -48,6 +48,9 @@ type Config struct {
 	Picture func(user uint64, p Picture)
 	// Shows is called when another account begins or ends to send video.
 	Shows func(user uint64, on bool)
+	// Sized is called when another account says how large its video is at
+	// the most, and how many pictures it has a second.
+	Sized func(user uint64, width, height, rate int)
 	// KeyWanted is called when those who watch need a key picture: one
 	// came new, or lost a packet.
 	KeyWanted func()
@@ -507,6 +510,11 @@ func (c *Conn) message(ws *websocket.Conn, op int, data json.RawMessage) error {
 			Streams []struct {
 				SSRC   uint32 `json:"ssrc"`
 				Active *bool  `json:"active"`
+				Rate   int    `json:"max_framerate"`
+				Size   struct {
+					Width  int `json:"width"`
+					Height int `json:"height"`
+				} `json:"max_resolution"`
 			} `json:"streams"`
 		}
 		if err := json.Unmarshal(data, &d); err != nil || d.User == "" {
@@ -526,6 +534,10 @@ func (c *Conn) message(ws *websocket.Conn, op int, data json.RawMessage) error {
 					}
 				}
 			})
+			if c.cfg.Sized != nil && d.Video != 0 && len(d.Streams) > 0 {
+				st := d.Streams[0]
+				c.cfg.Sized(user, st.Size.Width, st.Size.Height, st.Rate)
+			}
 		}
 	case opSinkWants:
 		// Which of the account's own streams anybody takes.

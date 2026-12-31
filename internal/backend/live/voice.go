@@ -68,26 +68,11 @@ type voiceStateCommand struct {
 func (*voiceStateCommand) Op() ws.OpCode           { return 4 }
 func (*voiceStateCommand) EventType() ws.EventType { return "" }
 
-// What Discord says of a voice channel that is of no use here: when its
-// call began, and the line its members wrote over it. They are named so
-// that the gateway does not complain of each.
-type (
-	voiceStartEvent  struct{}
-	voiceStatusEvent struct{}
-)
-
-func (*voiceStartEvent) Op() ws.OpCode            { return 0 }
-func (*voiceStartEvent) EventType() ws.EventType  { return "VOICE_CHANNEL_START_TIME_UPDATE" }
-func (*voiceStatusEvent) Op() ws.OpCode           { return 0 }
-func (*voiceStatusEvent) EventType() ws.EventType { return "VOICE_CHANNEL_STATUS_UPDATE" }
-
 func init() {
 	gateway.OpUnmarshalers.Add(
 		func() ws.Event { return new(callCreateEvent) },
 		func() ws.Event { return new(callUpdateEvent) },
 		func() ws.Event { return new(callDeleteEvent) },
-		func() ws.Event { return new(voiceStartEvent) },
-		func() ws.Event { return new(voiceStatusEvent) },
 	)
 }
 
@@ -95,6 +80,7 @@ func init() {
 type callSound interface {
 	Hear(user uint64, sequence uint16, timestamp uint32, opus []byte, arrived time.Time)
 	Forget(user uint64)
+	SetHeard(user uint64, how sound.Heard)
 	SetMuted(bool)
 	SetDeafened(bool)
 	SetVolume(float64)
@@ -162,6 +148,13 @@ type calls struct {
 	// streams are the shared screens the account has to do with, by key:
 	// its own, and those it watches.
 	streams map[string]*stream
+	// rooms is what is known of the voice channels, asked for once for
+	// each guild; roomsOf are those guilds.
+	rooms   map[discord.ChannelID]room
+	roomsOf map[discord.GuildID]bool
+	// heard is how the accounts are heard that were set apart, by the
+	// numbers a callSound knows them by.
+	heard map[uint64]sound.Heard
 }
 
 // noteCall takes up what the gateway says of voice channels and calls.
@@ -170,6 +163,7 @@ func (s *Session) noteCall(ev any) {
 	case *gateway.ReadyEvent:
 		s.mu.Lock()
 		s.calls.states, s.calls.rings = nil, nil
+		s.calls.rooms, s.calls.roomsOf = nil, nil
 		s.mu.Unlock()
 		// Ready has the guilds whole, as the session asks for it; with
 		// another set of capabilities they would come after it.
@@ -279,6 +273,9 @@ func (s *Session) talker(guild discord.GuildID, vs discord.VoiceState, speaking 
 		Muted: vs.Mute || vs.SelfMute, Deafened: vs.Deaf || vs.SelfDeaf, Speaking: speaking,
 		ServerMuted: vs.Mute, ServerDeafened: vs.Deaf,
 		Sharing: vs.SelfStream,
+	}
+	if p, err := s.state.PresenceStore.Presence(guild, vs.UserID); err == nil && p != nil {
+		out.Doing = doingOf(p.Activities)
 	}
 	switch {
 	case backend.ID(vs.UserID) == s.me.ID && !guild.IsValid():
@@ -508,6 +505,9 @@ func (s *Session) JoinCall(ctx context.Context, channel backend.ID) error {
 		out.SetMuted(muted)
 		out.SetDeafened(deafened)
 		s.calls.sound = out
+		for user, how := range s.calls.heard {
+			out.SetHeard(user, how)
+		}
 	}
 	s.mu.Unlock()
 	s.emit(backend.CallChanged{})

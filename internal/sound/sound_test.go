@@ -129,6 +129,18 @@ func TestCall(t *testing.T) {
 	}
 	mu.Unlock()
 
+	// Set apart, one account alone is not heard, and the volume of all
+	// goes with its own.
+	c.SetHeard(other, Heard{Volume: 0.5, Muted: true})
+	if out := c.heard[other].out; !out.Muted() || out.Volume() != 0.5 {
+		t.Errorf("muted, the other is played at %v, muted %v", out.Volume(), out.Muted())
+	}
+	c.SetVolume(2)
+	c.SetHeard(other, Heard{Volume: 0.5})
+	if out := c.heard[other].out; out.Muted() || out.Volume() != 1 {
+		t.Errorf("no longer muted, the other is played at %v, muted %v", out.Volume(), out.Muted())
+	}
+
 	// Deafened, nothing is played.
 	c.SetDeafened(true)
 	for i, f := range frames[:50] {
