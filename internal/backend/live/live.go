@@ -175,7 +175,7 @@ func (s *Session) handle(ev any) {
 		}
 		msg := s.message(ev.Message)
 		if ev.Member != nil {
-			msg.Author = s.dressed(asMember(msg.Author, ev.GuildID, ev.Member.Nick, ev.Member.Avatar), ev.GuildID, ev.Member.RoleIDs)
+			msg.Author = s.dressed(wearing(asMember(msg.Author, ev.GuildID, ev.Member.Nick, ev.Member.Avatar), ev.Member.AvatarDecoration), ev.GuildID, ev.Member.RoleIDs)
 		}
 		s.emit(backend.MessageCreated{Message: msg, GuildID: idOf(ev.GuildID), Notify: s.notifies(&ev.Message)})
 	case *gateway.InteractionSuccessEvent, *gateway.InteractionFailureEvent, *gateway.InteractionModalCreateEvent, *completionsEvent:
@@ -1275,7 +1275,7 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 	out.Decoration, out.Nameplate = decorationURL(u.AvatarDecoration), nameplateURL(u.Collectibles)
 	if guild.IsValid() {
 		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {
-			out = s.dressed(asMember(out, guild, m.Nick, m.Avatar), guild, m.RoleIDs)
+			out = s.dressed(wearing(asMember(out, guild, m.Nick, m.Avatar), m.AvatarDecoration), guild, m.RoleIDs)
 		}
 	}
 	return out

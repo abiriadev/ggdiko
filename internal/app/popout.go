@@ -365,7 +365,13 @@ func inkWidth(text string, size float64) float64 {
 // picture if it has one.
 func rolePill(r backend.Role, width float64) ggui.Widget {
 	dot := widget.Box(pillMark(r)).Pad(0, 4)
-	parts := []ggui.Widget{dot, widget.Flexible(widget.Text(r.Name).Size(12).Color(strongColor).NoWrap().Ellipsis())}
+	name := widget.Text(r.Name).Size(12).Color(strongColor).NoWrap().Ellipsis()
+	// A pill is as wide as its name, up to the width given: without one
+	// it does not stretch over the line it is on.
+	parts := []ggui.Widget{dot, name}
+	if width > 0 {
+		parts[1] = widget.Flexible(name)
+	}
 	if r.Icon != "" {
 		parts = append(parts, widget.Padding(roleGlyph(r.Icon), 0, 0, 0, 4))
 	}

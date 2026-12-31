@@ -257,7 +257,7 @@ func activeNow(m *Model) ggui.Widget {
 				continue
 			}
 			cards = append(cards, widget.Box(widget.Row(
-				withStatus(picture(c.User.AvatarURL, c.User.Name, 32, 16), c.Status, theme.Card),
+				withStatus(face(c.User, 32), c.Status, theme.Card),
 				widget.Expanded(widget.Column(
 					widget.Text(c.User.Name).Size(14).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
 					widget.Text(c.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
@@ -304,7 +304,7 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 	case line == "":
 		line = statusName(c.Status)
 	}
-	face := picture(c.User.AvatarURL, name, 36, 18)
+	face := adorned(picture(c.User.AvatarURL, name, 36, 18), c.User, 36)
 	if c.Relation == backend.RelationFriend {
 		face = withStatus(face, c.Status, theme.Bg)
 	}
@@ -533,7 +533,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		handle = append(handle, profileBadges(p, 20))
 		parts := []ggui.Widget{widget.Column(
 			widget.Row(
-				widget.Flexible(widget.Text(p.User.Name).Size(24).Weight(ggui.WeightBold).Color(strongColor)),
+				widget.Flexible(widget.Text(p.User.Name).Size(24).LineHeight(32.0/24).Weight(ggui.WeightSemibold).Color(strongColor)),
 				authorTag(m, p.User),
 			).Gap(8).Align(widget.AlignCenter),
 			widget.Wrap(handle...).Gap(6).RunGap(4),
@@ -544,13 +544,8 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		case st.err != "":
 			parts = append(parts, widget.Box(widget.Text(st.err).Size(14)).Pad(12).Radius(8).Fill(theme.Muted).Border(1, theme.Border))
 		}
-		if p.Bio != "" {
-			parts = append(parts, widget.Styled(messageBody(m, backend.Message{Content: p.Bio})).Size(14))
-		}
-		if !p.TimedOut.IsZero() {
-			parts = append(parts, widget.Box(widget.Text("Timed out until "+p.TimedOut.Local().Format("January 2, 15:04")+".").
-				Size(14).Color(theme.Destructive)).Pad(12).Radius(8).Fill(theme.Muted))
-		}
+		// The buttons come before what the account says of itself, as in
+		// Discord.
 		if !self {
 			parts = append(parts, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
 				var moderate ggui.Widget
@@ -571,25 +566,35 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			}
 			parts = append(parts, widget.Wrap(buttons...).Gap(8))
 		}
+		if p.Bio != "" {
+			parts = append(parts, widget.Styled(messageBody(m, backend.Message{Content: p.Bio})).Size(14))
+		}
+		if !p.TimedOut.IsZero() {
+			parts = append(parts, widget.Box(widget.Text("Timed out until "+p.TimedOut.Local().Format("January 2, 15:04")+".").
+				Size(14).Color(theme.Destructive)).Pad(12).Radius(8).Fill(theme.Muted))
+		}
 		// When it came to Discord and, after the server's mark, to here.
 		since := []ggui.Widget{
-			lucide.Gamepad2.Icon().Size(16).Color(theme.MutedFg),
+			widget.SVGFrom(art("discord")).Size(16, 16).Color(theme.Fg),
 			widget.Text(p.User.ID.Time().Local().Format("Jan 2, 2006")).Size(14).NoWrap(),
 		}
 		if !p.Joined.IsZero() {
 			since = append(since,
-				widget.Text("\u2022").Size(14).Color(theme.MutedFg),
+				widget.Padding(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Fg), 0, 4),
 				picture(g.IconURL, g.Name, 16, 4),
 				widget.Text(p.Joined.Local().Format("Jan 2, 2006")).Size(14).NoWrap(),
 			)
 		}
-		parts = append(parts, profileSection("Member Since", widget.Row(since...).Gap(6).Align(widget.AlignCenter)))
+		parts = append(parts, profileSection("Member Since", widget.Row(since...).Gap(4).Align(widget.AlignCenter)))
 		if len(p.Roles) > 0 {
 			chips := make([]ggui.Widget, len(p.Roles))
 			for i, r := range p.Roles {
 				chips[i] = roleChip(r)
 			}
 			parts = append(parts, profileSection("Roles", widget.Wrap(chips...).Gap(4).RunGap(4)))
+		}
+		if len(p.Connections) > 0 {
+			parts = append(parts, profileSection("Connections", widget.Padding(connectionRows(p.Connections), 4, 0, 0, 0)))
 		}
 		if !self && loaded {
 			saved := p.Note
@@ -659,7 +664,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				rows := make([]ggui.Widget, len(p.Friends))
 				for i, f := range p.Friends {
 					rows[i] = ui.ButtonWith(widget.Row(
-						picture(f.AvatarURL, f.Name, 40, 20),
+						adorned(picture(f.AvatarURL, f.Name, 40, 20), f, 40),
 						widget.Expanded(widget.Column(
 							widget.Text(f.Name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
 							widget.Text(f.Username).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis(),
@@ -711,7 +716,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				return color.RGBA{}
 			})
 			heads[i] = ui.ButtonWith(widget.Column(
-				widget.Padding(widget.Text(name).Size(14).Weight(ggui.WeightMedium).NoWrap(), 0, 0, 12, 0),
+				widget.Padding(widget.Text(name).Size(14).Weight(ggui.WeightMedium).NoWrap(), 0, 0, 14, 0),
 				widget.EmptyBox().Height(2).BindFill(bar),
 			).Stretch(), ggui.SetTo(tab, i)).BindVariant(ggui.Map(on, func(on bool) *ui.ButtonVariant {
 				if on {
@@ -721,7 +726,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			})).Pad(0).Radius(0).Name(name).BindSelected(on)
 		}
 		side := widget.Column(
-			widget.Column(widget.Row(heads...).Gap(32), ui.Divider()).Stretch(),
+			widget.Column(widget.Row(heads...).Gap(24), ui.Divider()).Stretch(),
 			ggui.View(tab, func(now int) ggui.Widget { return panes[min(now, len(panes)-1)]() }),
 		).Gap(16).Stretch()
 
@@ -734,9 +739,11 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		if look.themed && p.Banner != "" {
 			// The banner again behind it all, out of focus and faint, as
 			// Discord has it at the top of a themed profile.
-			const tall = 360
+			// As measured: the banner as wide as the dialog, at four parts
+			// in ten, fading out over 280.
+			const tall = 280
 			fade := mixed(look.ground[0], look.ground[1], 0.4)
-			picture := widget.Opacity(widget.Blur(widget.AsyncImage(p.Banner).Loader(loadImage).Fit(ggui.FitCover).Alt(""), 24), 0.3)
+			picture := widget.Opacity(widget.AsyncImage(p.Banner).Loader(loadImage).Fit(ggui.FitCover).Alt(""), 0.4)
 			veil := widget.EmptyBox().Gradient(ggui.LinearGradient(math.Pi/2, ggui.Stops(color.NRGBA{fade.R, fade.G, fade.B, 0}, fade)...))
 			backdrop := widget.Column(widget.Box(widget.Stack(widget.EmptyBox()).Over(picture).Over(veil)).Height(tall).Clip()).Stretch()
 			ground = widget.Stack(ground).Under(backdrop)
@@ -749,7 +756,8 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 // The headings of a profile's tabs: the shown one is marked under it.
 var (
 	tabQuiet = ui.NewVariant("tab-quiet", func(t *theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Label: t.MutedFg, HoverLabel: t.Fg}
+		// A tab not shown is written nearly as strong as the shown one.
+		return ui.ButtonStyle{Label: theme.Fg.Alpha(0.8), HoverLabel: t.Fg}
 	})
 	tabShown = ui.NewVariant("tab-shown", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: t.Fg, HoverLabel: t.Fg}
@@ -804,7 +812,9 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 			m.port.Post(func(u ggui.UI) { m.confirmBlock(u, who) })
 		}).Destructive().Leading(lucide.Ban.Icon().Size(16)))
 	}
-	buttons = append(buttons, ui.Tooltip(ui.MenuWith(lucide.Ellipsis.Icon().Size(16), more...).Name("More about "+who.Name), "More"))
+	menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), more...).Name("More about " + who.Name)
+	menu.Trigger().Secondary().Size(ui.ButtonIcon)
+	buttons = append(buttons, ui.Tooltip(menu, "More"))
 	if moderate != nil {
 		buttons = append(buttons, moderate)
 	}
@@ -1138,9 +1148,23 @@ func profileBadges(p backend.Profile, size float64) ggui.Widget {
 	if len(p.Badges) == 0 {
 		return ggui.Empty()
 	}
-	out := make([]ggui.Widget, len(p.Badges))
-	for i, b := range p.Badges {
-		out[i] = ui.Tooltip(widget.AsyncImage(b.IconURL).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt(b.Name), b.Name)
+	// Discord shows six, and counts the rest; they sit in a faint pill.
+	const most = 6
+	shown, rest := p.Badges, []backend.Badge(nil)
+	if len(shown) > most+1 {
+		shown, rest = shown[:most], shown[most:]
 	}
-	return widget.Row(out...).Gap(2).Align(widget.AlignCenter)
+	out := make([]ggui.Widget, 0, len(shown)+1)
+	for _, b := range shown {
+		out = append(out, ui.Tooltip(widget.AsyncImage(b.IconURL).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt(b.Name), b.Name))
+	}
+	if len(rest) > 0 {
+		names := make([]string, len(rest))
+		for i, b := range rest {
+			names[i] = b.Name
+		}
+		out = append(out, ui.Tooltip(widget.Box(widget.Center(widget.Text("+"+strconv.Itoa(len(rest))).Size(14).NoWrap())).Height(size).Pad(0, 2),
+			strings.Join(names, ", ")))
+	}
+	return widget.Box(widget.Row(out...).Gap(2).Align(widget.AlignCenter)).Pad(1, 3).Radius(8).Fill(color.NRGBA{0xff, 0xff, 0xff, 0x29})
 }

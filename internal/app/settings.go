@@ -192,7 +192,7 @@ func accountBar(m *Model) ggui.Widget {
 	avatar := func() ggui.Widget {
 		return ggui.View(m.Me, func(u backend.User) ggui.Widget {
 			return ggui.View(m.Self, func(s backend.Self) ggui.Widget {
-				return withStatus(picture(u.AvatarURL, u.Name, 32, 16), s.Status, panelFill)
+				return withStatus(face(u, 32), s.Status, panelFill)
 			})
 		})
 	}

@@ -153,6 +153,8 @@ type profileAnswer struct {
 		Joined discord.Timestamp `json:"joined_at"`
 		// TimedOut is null, or past, for one who is not.
 		TimedOut *time.Time `json:"communication_disabled_until"`
+		// Decoration is the frame worn in this server alone.
+		Decoration *discord.AvatarDecoration `json:"avatar_decoration_data"`
 	} `json:"guild_member"`
 	MemberProfile struct {
 		Bio      string       `json:"bio"`
@@ -167,6 +169,12 @@ type profileAnswer struct {
 	MutualFriends int            `json:"mutual_friends_count"`
 	Friends       []discord.User `json:"mutual_friends"`
 	Private       bool           `json:"private"`
+	Connections   []struct {
+		Type     string `json:"type"`
+		ID       string `json:"id"`
+		Name     string `json:"name"`
+		Verified bool   `json:"verified"`
+	} `json:"connected_accounts"`
 }
 
 func (s *Session) Glimpse(guild, user backend.ID) backend.Profile {
@@ -268,6 +276,18 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		out.Below = s.aboveMember(discord.GuildID(guild), ans.User.ID, ans.Member.Roles)
 		if t := ans.Member.TimedOut; t != nil && t.After(time.Now()) {
 			out.TimedOut = *t
+		}
+		if d := decorationURL(ans.Member.Decoration); d != "" {
+			out.User.Decoration = d
+		}
+	}
+	for _, c := range ans.Connections {
+		out.Connections = append(out.Connections, backend.Connection{Kind: c.Type, Name: c.Name, ID: c.ID, Verified: c.Verified})
+	}
+	if st := ans.User.DisplayNameStyles; st != nil {
+		out.NameStyle = backend.NameStyle{Font: st.FontID, Effect: st.EffectID}
+		for _, c := range st.Colors {
+			out.NameStyle.Colors = append(out.NameStyle.Colors, uint32(c)&0xffffff)
 		}
 	}
 	for _, g := range ans.MutualGuilds {

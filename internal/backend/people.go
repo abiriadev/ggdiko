@@ -101,6 +101,29 @@ type Profile struct {
 	Private bool
 	// Discrim is the four digits after a bot's name, or "".
 	Discrim string
+	// Connections are the accounts elsewhere it shows on its profile.
+	Connections []Connection
+	// NameStyle is how it has its name drawn, if it chose so.
+	NameStyle NameStyle
+}
+
+// Connection is an account elsewhere shown on a profile.
+type Connection struct {
+	// Kind is the service as Discord names it: "github", "domain",
+	// "spotify" and so on.
+	Kind string
+	// Name is the account's name there, and ID what the service knows
+	// it by.
+	Name, ID string
+	Verified bool
+}
+
+// NameStyle is the look an account gave its display name: one of
+// Discord's fonts and effects by their numbers, and the effect's colors
+// as 0xRRGGBB. The zero value is the plain name.
+type NameStyle struct {
+	Font, Effect int
+	Colors       []uint32
 }
 
 // MutualGuild is a server two accounts are both in.

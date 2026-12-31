@@ -233,12 +233,17 @@ func (m *Model) profileLook(p backend.Profile) profileLook {
 	choice := ThemeDark
 	if bright {
 		choice = ThemeLight
-		l.ground = [2]color.RGBA{top, bottom}
+		// Behind the card Discord lays the two colors as one, under a pale
+		// veil that thins downward: as measured, nearly white at the top.
+		between := mixed(top, bottom, 0.5)
+		l.ground = [2]color.RGBA{mixed(between, white, 0.8), mixed(between, white, 0.45)}
 		l.card = [2]color.RGBA{mixed(top, white, 0.6), mixed(bottom, white, 0.6)}
 		mid := mixed(l.card[0], l.card[1], 0.5)
 		field, border, button = mixed(mid, white, 0.55), mixed(mid, black, 0.1), vivid(bottom, 0.36)
 	} else {
-		l.ground = [2]color.RGBA{mixed(top, black, 0.4), mixed(bottom, black, 0.4)}
+		// On a dark profile the veil is nearly black.
+		between := mixed(top, bottom, 0.5)
+		l.ground = [2]color.RGBA{mixed(between, black, 0.88), mixed(between, black, 0.93)}
 		l.card = [2]color.RGBA{mixed(top, black, 0.6), mixed(bottom, black, 0.6)}
 		mid := mixed(l.card[0], l.card[1], 0.5)
 		field, border, button = mixed(mid, black, 0.35), mixed(mid, white, 0.12), vivid(top, 0.5)

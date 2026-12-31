@@ -35,9 +35,18 @@ func asMember(who backend.User, guild discord.GuildID, nick string, avatar disco
 	return who
 }
 
+// wearing gives an account the frame it wears in a server alone, where
+// it has one: that goes before the one it wears everywhere.
+func wearing(who backend.User, d *discord.AvatarDecoration) backend.User {
+	if url := decorationURL(d); url != "" {
+		who.Decoration = url
+	}
+	return who
+}
+
 // member converts a member of a guild.
 func (s *Session) member(m discord.Member, guild discord.GuildID) backend.User {
-	return asMember(s.user(m.User, 0), guild, m.Nick, m.Avatar)
+	return wearing(asMember(s.user(m.User, 0), guild, m.Nick, m.Avatar), m.AvatarDecoration)
 }
 
 // guildOfMessage is the guild of a message. Discord names it only in events, not

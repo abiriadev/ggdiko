@@ -670,7 +670,7 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 	}
 	parts = append(parts, messageExtras(m, msg)...)
 	row := widget.Row(
-		picture(msg.Author.AvatarURL, msg.Author.Name, 40, 20),
+		face(msg.Author, 40),
 		widget.Expanded(widget.Column(parts...).Gap(4).Stretch()),
 	).Gap(16).Align(widget.AlignStart)
 	box := widget.Box(row).Pad(8, 16)
