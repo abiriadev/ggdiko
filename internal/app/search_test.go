@@ -218,4 +218,16 @@ func TestSearchKeys(t *testing.T) {
 	h.p.Text("before:")
 	h.shot("search-day", desktop)
 	h.named("The day")
+
+	// Another place has a search of its own, which nobody has opened yet.
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, backend.Home) })
+	h.wait("the conversation", func() bool { return h.p.Read(h.m.Current).Kind == backend.KindDM })
+	h.p.Settle(time.Second)
+	if h.p.Read(h.m.SearchHints) {
+		t.Error("the filters are open over the next conversation")
+	}
+	h.p.Text("hey")
+	if h.p.Read(h.m.Draft) != "hey" || h.p.Read(h.m.SearchDraft) != "" {
+		t.Errorf("the typing went to the search: %q", h.p.Read(h.m.SearchDraft))
+	}
 }

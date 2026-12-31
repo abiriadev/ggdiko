@@ -160,6 +160,12 @@ func (m *Model) resetSearch(u ggui.UI) {
 	m.searches++
 	u.Set(m.SearchDraft, "")
 	u.Set(m.Search, Search{})
+	if u.Peek(m.SearchHints) {
+		u.Set(m.SearchHints, false)
+	}
+	// The field is named after the new place and made again, and is not to
+	// take the keyboard with it.
+	m.composer.Focus()
 }
 
 // OpenMessage shows the channel a message is in, if it is another one of
@@ -604,6 +610,11 @@ func (m *Model) hintsOf(guild backend.ID, text string, known []backend.User, cha
 // take what is chosen.
 func (m *Model) searchKey(u ggui.UI, key ggui.KeyboardKey) bool {
 	if !u.Peek(m.SearchHints) {
+		if key == ggui.KeyEscape {
+			// Nothing is offered any more: the typing goes on below.
+			m.composer.Focus()
+			return true
+		}
 		return false
 	}
 	groups := m.hintsNow(u)
