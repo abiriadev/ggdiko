@@ -364,9 +364,15 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 		return nil
 	}
 	premium := m.session.Premium()
+	// The servers are asked for once: the answer counts what is unread in
+	// each, and asked per server it took seconds in an account of many.
+	guilds := m.session.Guilds()
 	var out []emojiGroup
 	add := func(name string, id backend.ID) {
-		g := m.guildNow(id)
+		var g backend.Guild
+		if i := slices.IndexFunc(guilds, func(g backend.Guild) bool { return g.ID == id }); i >= 0 {
+			g = guilds[i]
+		}
 		var list []backend.Emoji
 		for _, e := range m.session.Emojis(id) {
 			if premium || !e.Animated {
@@ -379,7 +385,7 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 	}
 	add(thisServer, guild)
 	if premium {
-		for _, g := range m.session.Guilds() {
+		for _, g := range guilds {
 			if g.ID != guild {
 				add(g.Name, g.ID)
 			}
