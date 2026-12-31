@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <style>
+    .face { fill: #dcdde1; stroke: #c4c5cb; }
+    .mark { fill: #9c9da6; stroke: #9c9da6; }
+    .pin { fill: #aeafb8; stroke: #8e8f99; }
+    @media (prefers-color-scheme: dark) {
+      .face { fill: #3b3c42; stroke: #2a2b30; }
+      .mark { fill: #1c1d21; stroke: #1c1d21; }
+      .pin { fill: #55565e; stroke: #2a2b30; }
+    }
+  </style>
+  <circle class="face" cx="54" cy="70" r="44" stroke-width="4"/>
+  <circle class="mark" cx="38" cy="66" r="5" stroke="none"/>
+  <circle class="mark" cx="70" cy="66" r="5" stroke="none"/>
+  <path class="mark" d="M41 91 Q54 79 67 91" fill="none" stroke-width="4" stroke-linecap="round"/>
+  <g transform="rotate(45 86 22)">
+    <rect class="pin" x="84" y="30" width="4" height="26" rx="2" stroke-width="2"/>
+    <path class="pin" d="M77 8 h18 v6 l-3 3 v10 l6 6 v3 h-24 v-3 l6 -6 v-10 l-3 -3 z" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>

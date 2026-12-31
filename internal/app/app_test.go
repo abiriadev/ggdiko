@@ -1148,6 +1148,11 @@ func TestPinnedMessages(t *testing.T) {
 	h.p.Tap("Pinned Messages")
 	h.see("Protip:")
 	h.shot("pins-empty", desktop)
+	// Its picture is drawn for the theme.
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, ThemeLight) })
+	h.see("Protip:")
+	h.shot("pins-empty-light", desktop)
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, ThemeDark) })
 	h.p.Tap("Pinned Messages") // closes it
 
 	channel := h.p.Read(h.m.Channel)
