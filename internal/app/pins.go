@@ -1,9 +1,7 @@
 package app
 
 import (
-	_ "embed"
 	"image/color"
-	"sync"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -73,7 +71,7 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 			case len(s.msgs) == 0:
 				// As Discord's: that there are none, and how one is made.
 				// Discord's picture of it: a glum face with a pin in it.
-				face := widget.SVGFrom(noPinsArt())
+				face := widget.SVGFrom(art("no-pins"))
 				return widget.Column(
 					widget.Padding(widget.Column(
 						widget.Center(widget.Box(face).Size(120, 120)),
@@ -95,15 +93,3 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 		return widget.Box(widget.Column(head, ui.Divider(), body).Stretch()).Radius(8).Clip().Fill(theme.Card)
 	})
 }
-
-// noPinsArt is the picture of a channel with nothing pinned: a glum face
-// with a pin in it, drawn for a dark ground or a light one as the theme
-// is.
-//
-//go:embed art/no-pins.svg
-var noPinsSVG []byte
-
-var noPinsArt = sync.OnceValue(func() *widget.SVGSource {
-	src, _ := widget.ParseSVGSource(noPinsSVG)
-	return src
-})

@@ -367,6 +367,9 @@ func historyStatus(m *Model) ggui.Widget {
 // messageRow draws one message: under its author's name and picture when
 // it starts a run, under the one before it otherwise.
 func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
+	if msg.PollResult.Question != "" {
+		return withDay(msg, shape, pollResultRow(m, msg))
+	}
 	if msg.System != "" {
 		return withDay(msg, shape, systemRow(m, msg))
 	}
@@ -611,29 +614,64 @@ func picture(url, name string, size, radius float64) ggui.Widget {
 
 // replyPreview is the line above an answer that says what it answers. A
 // tap on it goes there.
+//
+// It is laid out as Discord's: a line that rises from the middle of the
+// author's picture below and turns to the answered author's small
+// picture, their name, and the first line of what they said. A message of
+// no words says what it has in its place.
 func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
-	arrow := lucide.CornerUpRight.Icon().Size(14).Color(theme.MutedFg)
+	const size = 14
+	// The spine is 33 by 13, a pixel left of the picture's middle, and ends
+	// 4 above the picture.
+	spine := widget.Padding(widget.SVGFrom(art("reply-spine")).Size(33, 13).Color(replySpine), 9, 4, 0, left+avatarSize/2-1)
 	var parts []ggui.Widget
 	if r.Gone {
-		parts = []ggui.Widget{arrow, widget.Text("Original message was deleted").Size(13).Italic().Color(theme.MutedFg).NoWrap()}
+		parts = []ggui.Widget{
+			widget.Box(widget.Center(lucide.Reply.Icon().Size(10).Color(subtleColor))).Size(16, 16).Radius(8).Fill(theme.Secondary),
+			widget.Padding(widget.Text("Original message was deleted").Size(size).Italic().Color(subtleColor).NoWrap(), 0, 0, 0, 4),
+		}
 	} else {
-		text := previewText(m, r.Content)
+		name := r.Author.Name
+		if r.Pinged {
+			name = "@" + name
+		}
+		text, placeholder := previewText(m, r.Content), false
+		var mark ggui.Widget
+		switch {
+		case r.Sticker:
+			mark = lucide.Sticker.Icon().Size(16).Color(subtleColor)
+		case r.Attached:
+			mark = lucide.Image.Icon().Size(16).Color(subtleColor)
+		}
 		if text == "" {
-			text = "(no text)"
+			placeholder = true
+			switch {
+			case r.Sticker:
+				text = "Click to see sticker"
+			case r.Attached:
+				text = "Click to see attachment"
+			default:
+				text = "Click to see message"
+			}
+		}
+		said := widget.Text(text).Size(size).Color(subtleColor).NoWrap().Ellipsis()
+		if placeholder {
+			said = said.Italic()
 		}
 		parts = []ggui.Widget{
-			arrow,
 			picture(r.Author.AvatarURL, r.Author.Name, 16, 8),
-			widget.Text(r.Author.Name).Size(13).Weight(ggui.WeightMedium).NoWrap(),
-			widget.Expanded(widget.Text(text).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis()),
+			widget.Padding(widget.Opacity(widget.Text(name).Size(size).Weight(ggui.WeightMedium).Color(nameInk(r.Author)).NoWrap(), 0.64), 0, 4, 0, 4),
+			widget.Flexible(said),
+		}
+		if mark != nil {
+			parts = append(parts, widget.Padding(widget.Box(widget.Center(mark)).Size(20, 20), 0, 0, 0, 4))
 		}
 	}
-	// The arrow stands over the middle of the author's picture below.
-	var line ggui.Widget = widget.Row(parts...).Gap(6).Align(widget.AlignCenter)
+	var line ggui.Widget = widget.Box(widget.Row(parts...).Align(widget.AlignCenter)).Height(20)
 	if !r.Gone {
 		line = widget.Pointer(line).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.JumpTo(u, r.ID) })
 	}
-	return widget.Padding(line, 2, 16, 2, left+avatarSize/2-7)
+	return widget.Row(spine, widget.Expanded(widget.Padding(line, 2, 24, 2, 0))).Align(widget.AlignStart)
 }
 
 // previewText is a message's first line as plain text.

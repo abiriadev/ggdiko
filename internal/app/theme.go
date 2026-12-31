@@ -200,6 +200,11 @@ var (
 	// mentionedBar is the line down the edge of a message that mentions the
 	// account.
 	mentionedBar = theme.Var("mentioned-bar")
+	// replySpine is the line from an answer up to what it answers, and
+	// pollTile the ground of the picture in a closed poll's card: grays
+	// that are let through, which suit a dark ground and a light one.
+	replySpine = color.NRGBA{128, 132, 142, 102}
+	pollTile   = color.NRGBA{148, 148, 156, 31}
 	// subtleColor is the icons of the headers and the composer, and the
 	// counts of reactions.
 	subtleColor = theme.Var("subtle")

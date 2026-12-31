@@ -1,0 +1,85 @@
+package app
+
+import (
+	"embed"
+	"fmt"
+	"sync"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+//go:embed art/*.svg
+var artFiles embed.FS
+
+// art is a drawing of ours by its name, in the color it is given.
+var art = func() func(name string) *widget.SVGSource {
+	var mu sync.Mutex
+	parsed := map[string]*widget.SVGSource{}
+	return func(name string) *widget.SVGSource {
+		mu.Lock()
+		defer mu.Unlock()
+		if src, ok := parsed[name]; ok {
+			return src
+		}
+		data, _ := artFiles.ReadFile("art/" + name + ".svg")
+		src, _ := widget.ParseSVGSource(data)
+		parsed[name] = src
+		return src
+	}
+}()
+
+// pollResultRow draws Discord's notice that a poll has closed, as Discord
+// does: whose poll it was, and a card with the answer that won and the way
+// to the poll.
+func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
+	r := msg.PollResult
+	see := func(u ggui.UI) { m.JumpTo(u, r.Poll) }
+	mark := widget.Box(widget.Center(widget.SVGFrom(art("poll")).Size(16, 16).Color(theme.MutedFg))).Width(avatarSize).Height(22)
+	size := m.shape.FontSize
+	line := widget.RichText(
+		widget.Span(msg.Author.Name).Color(strongColor).Weight(ggui.WeightMedium),
+		widget.Span("'s poll "),
+		widget.Span(r.Question).Color(strongColor).Weight(ggui.WeightMedium).OnTap(func() { m.port.Post(see) }).Name("Go to the poll "+r.Question),
+		widget.Span(" has closed."),
+	).Size(size).Color(theme.MutedFg)
+	head := widget.Wrap(line, widget.Padding(ui.Caption(m.stamp(msg.Time)).NoWrap(), 3, 0, 0, 0)).Gap(4)
+
+	// What won: its emoji, or a mark of ours where it has none.
+	var picture ggui.Widget = widget.SVGFrom(art("no-winner")).Size(24, 24).Color(theme.Fg)
+	words := []ggui.Widget{widget.Text("There was no winner").Size(14).Weight(ggui.WeightSemibold).NoWrap()}
+	if r.Winner != "" || r.WinnerEmoji.Name != "" {
+		switch e := r.WinnerEmoji; {
+		case e.ID.Valid():
+			picture = widget.AsyncImage(emojiURL(e.ID, e.Animated)).Loader(loadImage).Size(24, 24).Fit(ggui.FitContain).
+				Placeholder(widget.EmptyBox().Size(24, 24)).Alt(":" + e.Name + ":")
+		case e.Name != "":
+			picture = widget.Text(e.Name).Size(22).NoWrap()
+		default:
+			picture = lucide.CircleCheck.Icon().Size(24).Color(theme.Fg)
+		}
+		share := 0
+		if r.Total > 0 {
+			share = (100*r.WinnerVotes + r.Total/2) / r.Total
+		}
+		words = []ggui.Widget{
+			widget.Text(r.Winner).Size(14).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
+			widget.Text(fmt.Sprintf("Winning answer \u2022 %d%%", share)).Size(12).Color(theme.MutedFg).NoWrap(),
+		}
+	}
+	card := widget.Box(widget.Row(
+		widget.Box(widget.Center(picture)).Size(40, 40).Radius(8).Fill(pollTile),
+		widget.Expanded(widget.Column(words...).Gap(2)),
+		ui.Button("View Poll", see).Secondary().Size(ui.ButtonSmall),
+	).Gap(8).Align(widget.AlignCenter)).Width(402).Pad(8, 16, 8, 8).Radius(8).Fill(theme.Card).Border(1, theme.Border)
+
+	return widget.Padding(widget.Row(
+		mark,
+		widget.Expanded(widget.Column(head, widget.Padding(widget.Align(card).Left(), 8, 0, 2, 0))),
+	).Gap(messageInset-avatarSize).Align(widget.AlignStart), 4, 24, 2, 16)
+}

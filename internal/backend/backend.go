@@ -413,6 +413,28 @@ type Reply struct {
 	// Gone is true when the answered message was deleted, or Discord did
 	// not say what it was.
 	Gone bool
+	// Pinged is true when the answer mentions the author of what it
+	// answers, as it does unless its author turned that off.
+	Pinged bool
+	// Attached is true when the answered message has files or cards, and
+	// Sticker when it has a sticker: what stands for it where it has no
+	// words.
+	Attached, Sticker bool
+}
+
+// PollResult is what Discord says in a channel when a poll there has
+// closed.
+type PollResult struct {
+	// Poll is the message that asked. Question is empty for a message
+	// that is no such notice.
+	Poll     ID
+	Question string
+	// Winner is the answer with the most votes, with its emoji; empty
+	// when none won.
+	Winner      string
+	WinnerEmoji Emoji
+	// WinnerVotes of Total were for it.
+	WinnerVotes, Total int
 }
 
 // Outgoing is a message to send.
@@ -546,6 +568,9 @@ type Message struct {
 	Private, Waiting bool
 	// Poll is the question the message asks, if it asks one.
 	Poll Poll
+	// PollResult, with a Question, makes the message Discord's notice
+	// that a poll has closed. System says the same in words.
+	PollResult PollResult
 	// Forwarded says the message passes another on: its content and what
 	// comes with it are that one's, which may be of another channel.
 	Forwarded bool
@@ -567,7 +592,7 @@ func (m Message) Equal(o Message) bool {
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&
-		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && m.Forwarded == o.Forwarded && m.Origin == o.Origin && slices.Equal(m.Reactions, o.Reactions) && m.Poll.Equal(o.Poll)
+		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && m.Forwarded == o.Forwarded && m.Origin == o.Origin && slices.Equal(m.Reactions, o.Reactions) && m.Poll.Equal(o.Poll) && m.PollResult == o.PollResult
 }
 
 // MentionName is the name of the mention of kind and id in the message,

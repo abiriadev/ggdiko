@@ -1112,6 +1112,16 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	}
 	out.Stickers = stickers(msg.Stickers)
 	for _, e := range msg.Embeds {
+		if msg.Type == discord.PollResultMessage && e.Type == discord.PollResultEmbed {
+			out.PollResult = pollResult(e)
+			if ref := msg.Reference; ref != nil {
+				out.PollResult.Poll = backend.ID(ref.MessageID)
+			}
+			// The poll's author is the one the notice is about; Discord
+			// sends it in their name.
+			out.System = out.Author.Name + "'s poll " + out.PollResult.Question + " has closed."
+			continue
+		}
 		out.Embeds = append(out.Embeds, embed(e))
 	}
 	for _, r := range msg.Reactions {
@@ -1121,13 +1131,56 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		})
 	}
 	switch ref := msg.ReferencedMessage; {
+	case out.PollResult.Question != "":
+		// It points at the poll, and answers nothing.
 	case ref != nil:
 		guild := msg.GuildID
-		out.Reply = backend.Reply{ID: backend.ID(ref.ID), Author: s.user(ref.Author, guild), Content: cmp.Or(ref.Content, backend.TextOf(componentsOf(ref.Components)))}
+		out.Reply = backend.Reply{
+			ID: backend.ID(ref.ID), Author: s.user(ref.Author, guild),
+			Content:  cmp.Or(ref.Content, backend.TextOf(componentsOf(ref.Components))),
+			Attached: len(ref.Attachments)+len(ref.Embeds) > 0, Sticker: len(ref.Stickers) > 0,
+			Pinged: slices.ContainsFunc(msg.Mentions, func(m discord.GuildUser) bool { return m.ID == ref.Author.ID }),
+		}
+		if ref.Poll != nil && out.Reply.Content == "" {
+			out.Reply.Content = ref.Poll.Question.Text
+		}
 	case msg.Type == discord.InlinedReplyMessage && msg.Reference != nil:
 		// A reply whose original Discord did not send: it is deleted, or
 		// could not be loaded.
 		out.Reply = backend.Reply{ID: backend.ID(msg.Reference.MessageID), Gone: true}
+	}
+	return out
+}
+
+// pollResult reads the card of Discord's notice that a poll has closed,
+// whose fields hold the result by name.
+func pollResult(e discord.Embed) backend.PollResult {
+	var out backend.PollResult
+	var emoji backend.Emoji
+	for _, f := range e.Fields {
+		switch f.Name {
+		case "poll_question_text":
+			out.Question = f.Value
+		case "victor_answer_text":
+			out.Winner = f.Value
+		case "victor_answer_votes":
+			out.WinnerVotes, _ = strconv.Atoi(f.Value)
+		case "total_votes":
+			out.Total, _ = strconv.Atoi(f.Value)
+		case "victor_answer_emoji_id":
+			id, _ := strconv.ParseUint(f.Value, 10, 64)
+			emoji.ID = backend.ID(id)
+		case "victor_answer_emoji_name":
+			emoji.Name = f.Value
+		case "victor_answer_emoji_animated":
+			emoji.Animated = f.Value == "true"
+		}
+	}
+	if out.Question == "" {
+		out.Question = "A poll"
+	}
+	if out.Winner != "" || emoji.Name != "" {
+		out.WinnerEmoji = emoji
 	}
 	return out
 }

@@ -1644,3 +1644,32 @@ func TestComposerAtoms(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// An answer points at what it answers as Discord's does, and a poll that
+// closed is told with its card.
+func TestReplyLineAndClosedPoll(t *testing.T) {
+	h := ready(t, desktop)
+	channel := h.p.Read(h.m.Channel)
+	before := len(h.p.Read(h.m.Messages))
+	say := func(m backend.Message) {
+		if !m.Author.ID.Valid() {
+			m.Author = fake.DemoFriend
+		}
+		h.s.Receive(channel, m)
+	}
+	say(backend.Message{System: "June's poll Which tea? has closed.", Author: h.p.Read(h.m.Me),
+		PollResult: backend.PollResult{Poll: 1, Question: "Which tea?"}})
+	say(backend.Message{System: "June's poll Which pot? has closed.", Author: h.p.Read(h.m.Me),
+		PollResult: backend.PollResult{Poll: 1, Question: "Which pot?", Winner: "The iron one", WinnerEmoji: backend.Emoji{Name: "\U0001FAD6"}, WinnerVotes: 2, Total: 3}})
+	say(backend.Message{Content: "to a sticker", Reply: backend.Reply{ID: 1, Author: h.p.Read(h.m.Me), Sticker: true, Pinged: true}})
+	say(backend.Message{Content: "to a picture", Reply: backend.Reply{ID: 1, Author: h.p.Read(h.m.Me), Attached: true}})
+	say(backend.Message{Content: "to words", Reply: backend.Reply{ID: 1, Author: h.p.Read(h.m.Me), Content: "**shall** we have tea?", Attached: true}})
+	say(backend.Message{Content: "to nothing", Reply: backend.Reply{ID: 1, Gone: true}})
+	h.wait("the messages", func() bool { return len(h.p.Read(h.m.Messages)) == before+6 })
+	h.p.Frame()
+	h.shot("reply-and-poll", desktop)
+	for _, text := range []string{"There was no winner", "The iron one", "Winning answer \u2022 67%", "Click to see sticker", "@June", "Click to see attachment", "shall we have tea?"} {
+		h.see(text)
+	}
+	h.named("View Poll")
+}
