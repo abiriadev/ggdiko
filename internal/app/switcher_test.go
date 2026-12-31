@@ -91,6 +91,12 @@ func TestShortcuts(t *testing.T) {
 	h := ready(t, desktop)
 	for _, group := range shortcuts {
 		for _, k := range group.keys {
+			if k.chord == "" {
+				if k.do != nil || k.said == "" {
+					t.Errorf("%q has no keys", k.about)
+				}
+				continue
+			}
 			if _, err := ggui.ParseChord(k.chord); err != nil {
 				t.Errorf("%s: %v", k.chord, err)
 			}
@@ -134,6 +140,6 @@ func TestShortcuts(t *testing.T) {
 	h.wait("the search field to take the keys", func() bool { return h.p.Read(h.m.SearchDraft) == "in:general tea" })
 	h.p.Key("escape")
 	h.p.Key("ctrl+slash")
-	h.see("Previous unread channel")
+	h.see("Navigate between unread channels")
 	h.shot("shortcuts", desktop)
 }

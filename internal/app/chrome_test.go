@@ -335,3 +335,35 @@ func TestEscapeReads(t *testing.T) {
 		h.wait("the channel read by "+by.name, func() bool { return !unread() && !h.p.Read(h.m.Fresh).Valid() })
 	}
 }
+
+// TestCallKeys has the keys start a call, answer one, turn one down and go
+// to where the call is.
+func TestCallKeys(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Ring(fake.DemoDMFriend, true)
+	h.wait("the call", func() bool { return len(h.p.Read(h.m.Rings)) == 1 })
+	h.p.Do(func(u ggui.UI) { h.m.focusDraft(u) })
+	h.p.Key("escape")
+	h.wait("the call turned down", func() bool { return len(h.p.Read(h.m.Rings)) == 0 })
+	h.s.Ring(fake.DemoDMFriend, true)
+	h.wait("the call again", func() bool { return len(h.p.Read(h.m.Rings)) == 1 })
+	h.p.Key("ctrl+enter")
+	h.wait("the call answered", func() bool { return h.s.Call().Channel == fake.DemoDMFriend })
+	h.wait("the call shown", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
+	h.p.Key("ctrl+alt+shift+v")
+	h.wait("where the call is", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDMFriend })
+	h.p.Do(h.m.LeaveCall)
+	h.wait("the call left", func() bool { return h.p.Read(h.m.Call).State == backend.CallNone })
+	h.p.Key("ctrl+quote")
+	h.wait("the call begun", func() bool { return h.s.Call().Channel == fake.DemoDMFriend })
+}
+
+// TestOldestUnread has Shift and Page Up go to the first new message.
+func TestOldestUnread(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.MarkUnread(u, u.Peek(h.m.Messages)[2]) })
+	h.wait("the channel unread", func() bool { return h.p.Read(h.m.Fresh).Valid() })
+	h.p.Do(func(u ggui.UI) { h.m.focusDraft(u) })
+	h.p.Key("shift+pageup")
+	h.wait("the first new message", func() bool { return h.p.Read(h.m.Marked) == h.p.Read(h.m.Messages)[2].ID })
+}

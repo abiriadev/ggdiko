@@ -17,7 +17,10 @@ import (
 // with "cmd" for the key that is Ctrl outside macOS.
 type shortcut struct {
 	chord, about string
-	do           func(*Model) ggui.Action
+	// do is nil for a key that is taken elsewhere, and only told of here;
+	// one that is no single chord has what is said of it instead.
+	do   func(*Model) ggui.Action
+	said string
 }
 
 // shortcutGroup is some shortcuts under a heading.
@@ -39,26 +42,30 @@ func init() {
 	}
 	shortcuts = []shortcutGroup{
 		{"Navigation", []shortcut{
-			{"alt+up", "Previous channel", func(m *Model) ggui.Action { return m.stepChannel(-1, anyChannel) }},
-			{"alt+down", "Next channel", func(m *Model) ggui.Action { return m.stepChannel(1, anyChannel) }},
-			{"alt+shift+up", "Previous unread channel", func(m *Model) ggui.Action { return m.stepChannel(-1, unreadChannel) }},
-			{"alt+shift+down", "Next unread channel", func(m *Model) ggui.Action { return m.stepChannel(1, unreadChannel) }},
-			{"cmd+alt+shift+up", "Previous unread channel with mentions", func(m *Model) ggui.Action { return m.stepChannel(-1, mentionedChannel) }},
-			{"cmd+alt+shift+down", "Next unread channel with mentions", func(m *Model) ggui.Action { return m.stepChannel(1, mentionedChannel) }},
-			{back, "Back in the history of channels", func(m *Model) ggui.Action { return m.stepHistory(-1) }},
-			{forward, "Forward in the history of channels", func(m *Model) ggui.Action { return m.stepHistory(1) }},
-			{"cmd+alt+up", "Previous server", func(m *Model) ggui.Action { return m.stepGuild(-1) }},
-			{"cmd+alt+down", "Next server", func(m *Model) ggui.Action { return m.stepGuild(1) }},
-			{"cmd+alt+right", "Toggle between last server and DMs", func(m *Model) ggui.Action { return m.toggleHome }},
-			{"cmd+k", "Quick Switcher", func(m *Model) ggui.Action { return m.OpenSwitcher }},
-			{"cmd+shift+n", "Create or join a server", func(m *Model) ggui.Action { return m.newServerDialog }},
+			{"cmd+alt+up", "Previous server", func(m *Model) ggui.Action { return m.stepGuild(-1) }, ""},
+			{"cmd+alt+down", "Next server", func(m *Model) ggui.Action { return m.stepGuild(1) }, ""},
+			{"alt+up", "Previous channel", func(m *Model) ggui.Action { return m.stepChannel(-1, anyChannel) }, ""},
+			{"alt+down", "Next channel", func(m *Model) ggui.Action { return m.stepChannel(1, anyChannel) }, ""},
+			{back, "Back in the history of channels", func(m *Model) ggui.Action { return m.stepHistory(-1) }, ""},
+			{forward, "Forward in the history of channels", func(m *Model) ggui.Action { return m.stepHistory(1) }, ""},
+			{"alt+shift+up", "Previous unread channel", func(m *Model) ggui.Action { return m.stepChannel(-1, unreadChannel) }, ""},
+			{"alt+shift+down", "Next unread channel", func(m *Model) ggui.Action { return m.stepChannel(1, unreadChannel) }, ""},
+			{"cmd+alt+shift+up", "Previous unread channel with mentions", func(m *Model) ggui.Action { return m.stepChannel(-1, mentionedChannel) }, ""},
+			{"cmd+alt+shift+down", "Next unread channel with mentions", func(m *Model) ggui.Action { return m.stepChannel(1, mentionedChannel) }, ""},
+			{"cmd+alt+shift+v", "Navigate to current call", func(m *Model) ggui.Action { return m.goToCall }, ""},
+			{"cmd+alt+right", "Toggle between last server and DMs", func(m *Model) ggui.Action { return m.toggleHome }, ""},
+			{"cmd+k", "Toggle QuickSwitcher", func(m *Model) ggui.Action { return m.OpenSwitcher }, ""},
+			{"cmd+shift+n", "Create or join a server", func(m *Model) ggui.Action { return m.newServerDialog }, ""},
 		}},
 		{"Voice and Video", []shortcut{
-			{"cmd+shift+m", "Toggle mute", func(m *Model) ggui.Action { return m.ToggleMute }},
-			{"cmd+shift+d", "Toggle deafen", func(m *Model) ggui.Action { return m.ToggleDeafen }},
+			{"cmd+shift+m", "Toggle mute", func(m *Model) ggui.Action { return m.ToggleMute }, ""},
+			{"cmd+shift+d", "Toggle deafen", func(m *Model) ggui.Action { return m.ToggleDeafen }, ""},
+			{"cmd+enter", "Answer incoming call", func(m *Model) ggui.Action { return m.answer }, ""},
+			{"escape", "Decline incoming call", nil, ""},
+			{"cmd+quote", "Start call in private message or group", func(m *Model) ggui.Action { return m.callHere }, ""},
 		}},
 		{"Chat", []shortcut{
-			{"shift+escape", "Mark server as read", func(m *Model) ggui.Action {
+			{"shift+escape", "Mark server read", func(m *Model) ggui.Action {
 				return func(u ggui.UI) {
 					var ids []backend.ID
 					for _, c := range u.Peek(m.Channels) {
@@ -66,25 +73,37 @@ func init() {
 					}
 					m.MarkAllRead(u, ids...)
 				}
-			}},
-			{"cmd+shift+t", "Create a private group", func(m *Model) ggui.Action { return m.newMessageDialog }},
-			{"cmd+p", "Toggle pins popout", func(m *Model) ggui.Action { return m.toggle(m.pinsOpen) }},
-			{"cmd+i", "Toggle inbox popout", func(m *Model) ggui.Action { return m.toggle(m.inboxOpen) }},
-			{"cmd+e", "Toggle emoji picker", func(m *Model) ggui.Action { return m.togglePicker(m.emojiOpen) }},
-			{"cmd+g", "Toggle GIF picker", func(m *Model) ggui.Action { return m.togglePicker(m.gifsOpen) }},
-			{"cmd+s", "Toggle sticker picker", func(m *Model) ggui.Action { return m.togglePicker(m.stickersOpen) }},
-			{"cmd+shift+l", "Copy channel link", func(m *Model) ggui.Action { return m.copyChannelLink }},
-			{"cmd+shift+u", "Upload a file", func(m *Model) ggui.Action { return m.ChooseFiles }},
-			{"cmd+u", "Show or hide the member list", func(m *Model) ggui.Action {
-				return func(u ggui.UI) { u.Toggle(m.ShowMembers) }
-			}},
+			}, ""},
+			{"escape", "Mark channel as read", nil, ""},
+			{"cmd+shift+t", "Create a private group", func(m *Model) ggui.Action { return m.newMessageDialog }, ""},
+			{"cmd+alt+shift+n", "Create a thread", func(m *Model) ggui.Action { return m.threadHere }, ""},
+			{"cmd+p", "Toggle pins popout", func(m *Model) ggui.Action { return m.toggle(m.pinsOpen) }, ""},
+			{"cmd+i", "Toggle inbox popout", func(m *Model) ggui.Action { return m.toggle(m.inboxOpen) }, ""},
+			{"cmd+e", "Toggle emoji picker", func(m *Model) ggui.Action { return m.togglePicker(m.emojiOpen) }, ""},
+			{"cmd+g", "Toggle GIF picker", func(m *Model) ggui.Action { return m.togglePicker(m.gifsOpen) }, ""},
+			{"cmd+s", "Toggle sticker picker", func(m *Model) ggui.Action { return m.togglePicker(m.stickersOpen) }, ""},
+			{"", "Scroll chat up or down", nil, "Page Up+Page Down"},
+			{"shift+pageup", "Jump to oldest unread message", func(m *Model) ggui.Action { return m.oldestUnread }, ""},
+			{"", "Focus text area", nil, "Any Key"},
+			{"cmd+shift+l", "Copy channel link", func(m *Model) ggui.Action { return m.copyChannelLink }, ""},
+			{"cmd+shift+u", "Upload a file", func(m *Model) ggui.Action { return m.ChooseFiles }, ""},
+			{"cmd+u", "Toggle channel member list or voice text chat", func(m *Model) ggui.Action {
+				return func(u ggui.UI) {
+					if u.Peek(m.Current).Kind.Speaks() {
+						u.Toggle(m.VoiceChat)
+						return
+					}
+					u.Toggle(m.ShowMembers)
+				}
+			}, ""},
 		}},
 		{"Miscellaneous", []shortcut{
 			{"cmd+shift+h", "Get help", func(*Model) ggui.Action {
 				return func(ggui.UI) { _ = platform.OpenURL(helpURL) }
-			}},
-			{"cmd+f", "Search", func(m *Model) ggui.Action { return m.FindHere }},
-			{"cmd+slash", "Show Keyboard Shortcuts List", func(m *Model) ggui.Action { return m.shortcutsDialog }},
+			}, ""},
+			{"cmd+f", "Search", func(m *Model) ggui.Action { return m.FindHere }, ""},
+			{"shift+f10", "Open context menu", nil, ""},
+			{"cmd+slash", "Show Keyboard Shortcuts List", func(m *Model) ggui.Action { return m.shortcutsDialog }, ""},
 		}},
 	}
 }
@@ -94,6 +113,9 @@ func withShortcuts(m *Model, child ggui.Widget) ggui.Widget {
 	var w *widget.ShortcutWidget
 	for _, group := range shortcuts {
 		for _, k := range group.keys {
+			if k.do == nil {
+				continue
+			}
 			do := k.do(m)
 			run := func() { ggui.RunAction(do) }
 			if w == nil {
@@ -243,22 +265,127 @@ func channelLink(guild, channel backend.ID) string {
 	return "https://discord.com/channels/" + in + "/" + channel.String()
 }
 
-// shortcutsDialog lists the client's keyboard shortcuts.
+// shortcutsDialog lists the client's keyboard shortcuts, each on a card.
 func (m *Model) shortcutsDialog(u ggui.UI) {
-	var rows []ggui.Widget
+	sections := make([]ggui.Widget, 0, 2*len(shortcuts))
 	for _, group := range shortcuts {
-		rows = append(rows, widget.Padding(
-			widget.Text(group.title).Size(12).Weight(ggui.WeightSemibold).Color(theme.MutedFg), 8, 0, 0, 0))
-		for _, k := range group.keys {
-			rows = append(rows, widget.Row(
-				widget.Expanded(widget.Text(k.about).Size(14)),
-				widget.Box(widget.Text(ggui.MustChord(k.chord).Label()).Size(12).Weight(ggui.WeightSemibold)).
-					Pad(3, 8).Radius(4).Fill(theme.Muted).Border(1, theme.Border),
-			).Gap(12).Align(widget.AlignCenter))
+		var cards []ggui.Widget
+		for i := 0; i < len(group.keys); i++ {
+			about, caps := group.keys[i].about, []ggui.Widget{group.keys[i].caps()}
+			if both := pairedKeys[about]; both != "" && i+1 < len(group.keys) {
+				// The two ways of one thing are on one card.
+				i++
+				about, caps = both, append(caps, group.keys[i].caps())
+			}
+			for j := range caps {
+				caps[j] = widget.Padding(caps[j], 0, 0, 8, 0)
+			}
+			cards = append(cards, widget.Box(widget.Column(
+				widget.Text(about).Size(14).LineHeight(18.0/14),
+				widget.Column(caps...),
+			).Gap(8)).Width(180).MinHeight(81).Pad(12).Radius(8).Fill(shortcutFill))
+		}
+		if len(sections) > 0 {
+			sections = append(sections, ui.Divider())
+		}
+		sections = append(sections, widget.Padding(widget.Column(
+			widget.Text(group.title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor),
+			widget.Wrap(cards...).Gap(24),
+		).Gap(16).Stretch(), 24, 8))
+	}
+	head := widget.Column(
+		widget.Row(
+			widget.Text("Keyboard Combos").Size(26).LineHeight(34.0/26).Color(strongColor).NoWrap(),
+			shortcut{chord: "cmd+slash"}.caps(),
+		).Gap(20).Align(widget.AlignCenter),
+		widget.Text("Master these to be the greatest Discord Discord Revolution player").Size(16).LineHeight(1.25),
+	).Gap(5).Stretch()
+	box := widget.Box(widget.Column(
+		widget.Padding(head, 20, 40),
+		widget.Expanded(widget.Scroll(widget.Padding(widget.Column(sections...).Stretch(), 0, 16))),
+	).Stretch()).Width(950).Radius(4).Clip().Fill(theme.Bg).Shadow(dialogShadow)
+	u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
+		Scrim: theme.Scrim,
+		Build: func(func()) ggui.Widget {
+			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, "Keyboard Combos")), 71, 24)
+		},
+	}))
+}
+
+// shortcutFill is the ground of a shortcut's card.
+var shortcutFill = thin(0x999999, 0x14)
+
+// caps draws the keys of a shortcut.
+func (k shortcut) caps() ggui.Widget {
+	if k.chord == "" {
+		return keyCaps(k.said)
+	}
+	return keyCaps(ggui.MustChord(k.chord).Label())
+}
+
+// goToCall shows the channel of the call the account is in.
+func (m *Model) goToCall(u ggui.UI) {
+	call := u.Peek(m.Call)
+	if call.State == backend.CallNone {
+		return
+	}
+	if u.Peek(m.Guild) != call.Guild {
+		m.lastChannel[call.Guild] = call.Channel
+		m.SelectGuild(u, call.Guild)
+		return
+	}
+	m.SelectChannel(u, call.Channel)
+}
+
+// answer takes the first call that asks for the account, and decline turns
+// it down.
+func (m *Model) answer(u ggui.UI) {
+	if rings := u.Peek(m.Rings); len(rings) > 0 {
+		m.JoinCall(u, rings[0].Channel)
+	}
+}
+
+func (m *Model) decline(u ggui.UI) bool {
+	rings := u.Peek(m.Rings)
+	if len(rings) == 0 {
+		return false
+	}
+	m.DeclineCall(u, rings[0].Channel)
+	return true
+}
+
+// callHere starts the call of the shown direct message, or joins it.
+func (m *Model) callHere(u ggui.UI) {
+	c := u.Peek(m.Current)
+	if u.Peek(m.Page) != PageChat || c.Kind != backend.KindDM && c.Kind != backend.KindGroupDM {
+		return
+	}
+	if call := u.Peek(m.Call); call.State == backend.CallNone || call.Channel != c.ID {
+		m.JoinCall(u, c.ID)
+	}
+}
+
+// threadHere asks for a new thread in the shown channel.
+func (m *Model) threadHere(u ggui.UI) {
+	c := u.Peek(m.Current)
+	if u.Peek(m.Page) == PageChat && (c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement) && c.GuildID.Valid() && !c.ReadOnly {
+		m.newThreadDialog(u, backend.Message{ChannelID: c.ID})
+	}
+}
+
+// oldestUnread goes to the first message that is new in the shown channel.
+func (m *Model) oldestUnread(u ggui.UI) {
+	read := u.Peek(m.Fresh)
+	if u.Peek(m.Page) != PageChat || !read.Valid() {
+		return
+	}
+	for _, msg := range u.Peek(m.Messages) {
+		if msg.ID > read {
+			m.JumpTo(u, msg.ID)
+			return
 		}
 	}
-	u.Present(ui.Dialog("Keyboard Shortcuts", widget.Box(widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 0, 12, 0, 0))).MaxHeight(420)).
-		Name("Keyboard Shortcuts").Width(480))
 }
 
 // runShortcut runs the shortcut a key press is, if it is one, for a
@@ -266,7 +393,7 @@ func (m *Model) shortcutsDialog(u ggui.UI) {
 func runShortcut(m *Model, ev ggui.KeyEvent) bool {
 	for _, group := range shortcuts {
 		for _, k := range group.keys {
-			if ev.Is(ggui.MustChord(k.chord)) {
+			if k.do != nil && ev.Is(ggui.MustChord(k.chord)) {
 				ggui.RunAction(k.do(m))
 				return true
 			}

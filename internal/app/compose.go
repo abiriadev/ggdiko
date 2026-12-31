@@ -158,7 +158,11 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 	}
 	// The editor keeps modified arrows to itself: the shortcuts made of
 	// them are run from here.
-	if slices.Contains([]ggui.KeyboardKey{ggui.KeyArrowUp, ggui.KeyArrowDown, ggui.KeyArrowLeft, ggui.KeyArrowRight}, ev.Key) && runShortcut(m, ev) {
+	if slices.Contains([]ggui.KeyboardKey{ggui.KeyArrowUp, ggui.KeyArrowDown, ggui.KeyArrowLeft, ggui.KeyArrowRight, ggui.KeyPageUp}, ev.Key) && runShortcut(m, ev) {
+		return true
+	}
+	// So does it any V with Ctrl, which it pastes at.
+	if ev.Key == ggui.KeyV && ev.Mods.Alt && runShortcut(m, ev) {
 		return true
 	}
 	taken := false
@@ -188,13 +192,16 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 				m.CancelCompose(u)
 				return true
 			}
-			return m.CatchUp(u)
+			return m.decline(u) || m.CatchUp(u)
 		})
 	case m.turnPage(ev):
 		return true
 	case ev.Key == ggui.KeyArrowUp:
 		// Up in an empty composer edits the last message sent.
 		return run(func(u ggui.UI) bool { return u.Peek(m.Draft) == "" && !m.Composing(u) && m.EditLast(u) })
+	case enter && ev.Mods.Cmd() && run(func(u ggui.UI) bool { return len(u.Peek(m.Rings)) > 0 }):
+		ggui.RunAction(m.answer)
+		return true
 	case enter && !ev.Mods.Shift:
 		ggui.RunAction(m.Send)
 		return true

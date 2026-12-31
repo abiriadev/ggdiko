@@ -723,7 +723,7 @@ func typeIntoComposer(m *Model, ev ggui.KeyEvent) bool {
 	}
 	if ev.Key == ggui.KeyEscape && !ev.Mods.Shift {
 		caught := false
-		ggui.RunAction(func(u ggui.UI) { caught = m.CatchUp(u) })
+		ggui.RunAction(func(u ggui.UI) { caught = m.decline(u) || m.CatchUp(u) })
 		return caught
 	}
 	typed := typedKeys[ev.Key]

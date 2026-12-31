@@ -976,11 +976,11 @@ func (m *Model) systemPage() []ggui.Widget {
 		var rows []ggui.Widget
 		for i := 0; i < len(group.keys); i++ {
 			k := group.keys[i]
-			about, caps := k.about, keyCaps(ggui.MustChord(k.chord).Label())
+			about, caps := k.about, k.caps()
 			if both := pairedKeys[about]; both != "" && i+1 < len(group.keys) {
 				i++
 				about = both
-				caps = widget.Column(caps, keyCaps(ggui.MustChord(group.keys[i].chord).Label())).Gap(4).Align(widget.AlignEnd)
+				caps = widget.Column(caps, group.keys[i].caps()).Gap(4).Align(widget.AlignEnd)
 			}
 			if len(rows) > 0 {
 				rows = append(rows, widget.EmptyBox().Height(1).Fill(thin(0x97979f, 0x1f)))
@@ -1005,10 +1005,21 @@ func keyCaps(chord string) ggui.Widget {
 		if key == "" {
 			continue
 		}
-		caps = append(caps, widget.Box(widget.Text(strings.ToUpper(key)).Size(12).LineHeight(1).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap()).
+		var face ggui.Widget = widget.Text(strings.ToUpper(key)).Size(12).LineHeight(1).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap()
+		switch key {
+		case "Up":
+			face = lucide.ArrowUp.Icon().Size(12).Color(strongColor)
+		case "Down":
+			face = lucide.ArrowDown.Icon().Size(12).Color(strongColor)
+		case "Left":
+			face = lucide.ArrowLeft.Icon().Size(12).Color(strongColor)
+		case "Right":
+			face = lucide.ArrowRight.Icon().Size(12).Color(strongColor)
+		}
+		caps = append(caps, widget.Box(face).
 			Pad(4.5, 7).Radius(4).Fill(thin(0x97979f, 0x14)).Border(1, theme.Border))
 	}
-	return widget.Row(caps...).Gap(4).Align(widget.AlignCenter)
+	return widget.Wrap(caps...).Gap(4)
 }
 
 func (m *Model) timePage() []ggui.Widget {
