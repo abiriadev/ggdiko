@@ -19,11 +19,11 @@ func (p look) menus() ui.MenuStyle {
 	text := line18
 	text.Color = p.strong
 	return ui.MenuStyle{
-		Border: p.line, Text: text, Icon: p.subtle,
+		Border: veil(p.border), Text: text, Icon: p.subtle,
 		Description: ggui.TextStyle{Size: 12, LineHeight: 16.0 / 12, Color: p.muted},
-		Highlight:   rowTint, Destructive: p.dangerText,
+		Highlight:   veil(p.subtleVeil), Destructive: p.dangerText,
 		RowPad: ggui.Insets(8), RowRadius: layout.Px(2), IconSize: layout.Px(20), IconGap: layout.Px(8),
-		InsetSeparator: true, SeparatorColor: p.line, SeparatorGap: layout.Px(8),
+		InsetSeparator: true, SeparatorColor: veil(p.border), SeparatorGap: layout.Px(8),
 		Marks: ui.MenuMarksControl, SubmenuGap: 4,
 	}
 }
@@ -33,7 +33,7 @@ func (p look) tooltips() ui.TooltipStyle {
 	text := line18
 	text.Color = p.text
 	return ui.TooltipStyle{
-		Fill: p.floating, Text: text, Border: p.line, Shadow: floatShadow,
+		Fill: p.floating, Text: text, Border: veil(p.border), Shadow: floatShadow,
 		Pad: ggui.Insets(8, 12), Radius: layout.Px(8), Gap: layout.Px(11), Arrow: layout.Px(8),
 	}
 }
