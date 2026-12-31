@@ -1,11 +1,17 @@
 The fonts in this directory draw display names in the styles Discord offers.
-Each is under the SIL Open Font License 1.1, from https://github.com/google/fonts:
+Each is under the SIL Open Font License 1.1, from https://github.com/google/fonts
+but for sinistre, which is from https://github.com/collletttivo/sinistre. The
+files sinistre and grenzegotisch are one weight each of a variable font.
 
-== bangers
-Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+== sinistre
+Copyright (c) 2023, Collletttivo (https://www.collletttivo.it/ | collletttivo@gmail.com)
 
-== biorhyme
-Copyright 2016 The BioRhyme Project Authors (https://github.com/aoifemooney/makingbiorhyme)
+== grenzegotisch
+Copyright 2020 The Grenze Gotisch Project Authors (https://github.com/Omnibus-Type/Grenze-Gotisch)
+
+== squadaone
+Copyright (c) 2011, Admix Designs (http://www.admixdesigns.com/),
+with Reserved Font Names "Squada" and "Squada One"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

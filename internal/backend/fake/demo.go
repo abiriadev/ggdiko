@@ -9,10 +9,11 @@ import (
 
 // Users of the demo data.
 var (
-	DemoMe     = backend.User{ID: 100, Name: "June", Username: "juniper", AvatarURL: "demo:sunset", Nameplate: "demo:ocean"}
+	DemoMe     = backend.User{ID: 100, Name: "June", Username: "juniper", AvatarURL: "demo:sunset", Nameplate: "demo:ocean", PlateColor: [2]uint32{0x0131c2, 0x4278ff}}
 	DemoFriend = backend.User{ID: 101, Name: "Marlow", Username: "marlow_k", AvatarURL: "demo:ocean", Color: 0x3ba5d9, Color2: 0xf47fff | 1<<24, RoleIcon: "\U0001F375", Tag: "TEA", TagBadge: "demo:sunset", TagGuild: DemoGuild,
-		Decoration: "demo:ring", Nameplate: "demo:sunset"}
-	DemoBot = backend.User{ID: 102, Name: "Clyde", Username: "clyde", Bot: true, AvatarURL: "demo:forest"}
+		Decoration: "demo:ring", Nameplate: "demo:sunset", PlateColor: [2]uint32{0x900007, 0xe7040f}}
+	demoDoing = backend.Doing{Kind: backend.DoingPlay, Name: "Go", Hint: "Playing Go", More: 1, Emoji: backend.Emoji{Name: "\U0001F375"}}
+	DemoBot   = backend.User{ID: 102, Name: "Clyde", Username: "clyde", Bot: true, AvatarURL: "demo:forest"}
 )
 
 // IDs of the demo data's guilds and channels, for tests to name.
@@ -99,7 +100,7 @@ func Demo(at time.Time) *Session {
 		backend.Talker{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan", AvatarURL: "demo:forest"}, Muted: true},
 	)
 
-	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM, Activity: "Playing Go", Peer: DemoFriend, IconURL: DemoFriend.AvatarURL})
+	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM, Activity: "Playing Go", Doing: demoDoing, Peer: DemoFriend, IconURL: DemoFriend.AvatarURL})
 	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM, Members: 3, Faces: [2]string{DemoFriend.AvatarURL, DemoBot.AvatarURL}})
 
 	t := at.Add(-26 * time.Hour)
@@ -195,14 +196,14 @@ func Demo(at time.Time) *Session {
 	})
 
 	member := func(u backend.User, status backend.Status, activity string, color uint32) backend.MemberRow {
-		return backend.MemberRow{Member: backend.Member{User: u, Status: status, Activity: activity, Color: color}}
+		return backend.MemberRow{Member: backend.Member{User: u, Status: status, Activity: activity, Doing: backend.Doing{Says: activity}, Color: color}}
 	}
 	s.SetMembers(DemoGuild, backend.MemberList{Online: 3, Total: 4, Rows: []backend.MemberRow{
 		{Section: "maintainers", SectionIcon: "\U0001F331", Count: 1},
 		member(DemoMe, backend.StatusOnline, "", 0x3498db),
 		{Section: "Online", Count: 2},
 		member(DemoBot, backend.StatusDND, "Watching the server", 0),
-		{Member: backend.Member{User: DemoFriend, Status: backend.StatusIdle, Activity: "Playing Go", Boosting: true, Owner: true}},
+		{Member: backend.Member{User: DemoFriend, Status: backend.StatusIdle, Activity: "Playing Go", Doing: demoDoing, Boosting: time.Date(2025, 11, 18, 0, 0, 0, 0, time.UTC), Owner: true}},
 		{Section: "Offline", Count: 1},
 		member(backend.User{ID: 103, Name: "nobody", Username: "nobody"}, backend.StatusOffline, "", 0),
 	}})
@@ -232,7 +233,7 @@ func Demo(at time.Time) *Session {
 		backend.Sticker{ID: 701, Name: "sunset", URL: "demo:sunset"}, backend.Sticker{ID: 702, Name: "forest", URL: "demo:forest"},
 		backend.Sticker{ID: 703, Name: "ocean", URL: "demo:ocean"}, backend.Sticker{ID: 704, Name: "dancing teapot", URL: "demo:teapot", Lottie: true})
 	s.SetContacts(
-		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go"},
+		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go", Doing: demoDoing},
 		backend.Contact{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan.w"}, Relation: backend.RelationFriend},
 		backend.Contact{User: backend.User{ID: 105, Name: "Hazel", Username: "hazel_b", AvatarURL: "demo:forest"}, Relation: backend.RelationIncoming},
 		backend.Contact{User: backend.User{ID: 106, Name: "Spam Bot", Username: "spam"}, Relation: backend.RelationBlocked},

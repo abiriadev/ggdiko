@@ -52,7 +52,7 @@ func (s *Session) Contacts() []backend.Contact {
 			c.User.Name = *rel.Nickname
 		}
 		if kind == backend.RelationFriend {
-			c.Status, c.Activity = s.presence(id)
+			c.Status, c.Activity, c.Doing = s.presence(id)
 		}
 		out = append(out, c)
 	}
@@ -208,7 +208,7 @@ type profileAnswer struct {
 func (s *Session) Glimpse(guild, user backend.ID) backend.Profile {
 	var out backend.Profile
 	id := discord.UserID(user)
-	out.Status, out.Activity = s.presence(id)
+	out.Status, out.Activity, _ = s.presence(id)
 	if user == s.me.ID {
 		out.Status = s.Self().Status
 	}
@@ -300,7 +300,7 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	for _, f := range ans.Friends {
 		out.Friends = append(out.Friends, s.user(f, 0))
 	}
-	out.Status, out.Activity = s.presence(ans.User.ID)
+	out.Status, out.Activity, _ = s.presence(ans.User.ID)
 	if guild.Valid() {
 		if p, err := s.state.PresenceStore.Presence(discord.GuildID(guild), ans.User.ID); err == nil && p != nil {
 			out.Status, out.Activity = statusOf(p.Status), activityLine(p.Activities)

@@ -269,25 +269,41 @@ func homeListRow(name string, shown ggui.Source[bool], unread bool, content ggui
 // face, what the other is doing or how many there are, and the button that
 // takes it off the list while the pointer is there.
 func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Action) ggui.Widget {
-	name := widget.Text(c.Name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
-	face, under, shut := groupFace(c), c.Activity, "Close DM"
+	hover := ggui.State(false)
+	plain := widget.Text(c.Name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+	if font := nameFont(c.Peer.NameFont); font != nil {
+		plain = plain.Font(font).Tracking(nameTracking[c.Peer.NameFont])
+	}
+	// The effect of the name shows under the pointer and on the shown one.
+	var name ggui.Widget = plain
+	if style := c.Peer.Style(); len(style.Colors) > 0 {
+		lit := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(shown) })
+		name = ggui.View(lit, func(on bool) ggui.Widget {
+			if !on {
+				return plain
+			}
+			return styledName(c.Name, style, nameType{size: textSize, line: 1.25, weight: ggui.WeightMedium, lines: 1})
+		})
+	}
+	face, shut := groupFace(c), "Close DM"
 	names := []ggui.Widget{widget.Flexible(name)}
+	var under ggui.Widget
 	if c.Kind == backend.KindDM {
+		under = doingLine(c.Doing, !c.Peer.Bot)
 		face = withStatus(adorned(picture(c.IconURL, c.Name, 32, 16), c.Peer, 32), c.Status, theme.Sidebar)
 		if c.Peer.Tag != "" || c.Peer.Bot {
 			names = append(names, authorTag(m, c.Peer))
 		}
 	} else {
 		shut = "Leave Group"
-		if under = ""; c.Members > 0 {
-			under = plural(c.Members, "Member", "Members")
+		if c.Members > 0 {
+			under = doingLine(backend.Doing{Says: plural(c.Members, "Member", "Members")}, false)
 		}
 	}
 	lines := []ggui.Widget{widget.Row(names...).Gap(4).Align(widget.AlignCenter)}
-	if under != "" {
-		lines = append(lines, nudged(widget.Text(under).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis(), 0, -1))
+	if under != nil {
+		lines = append(lines, nudged(under, 0, -1))
 	}
-	hover := ggui.State(false)
 	end := ggui.View(hover, func(over bool) ggui.Widget {
 		switch {
 		case over:
@@ -304,7 +320,8 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 		return widget.Box(ui.ButtonWith(lucide.X.Icon().Size(18), func(u ggui.UI) { m.closeDM(u, c) }).
 			Variant(headerIcon).Pad(3).Name(shut+" "+c.Name)).Size(24, 24)
 	})
-	return widget.Within(widget.Stack(widget.Box(row).Height(2*m.shape.rowPad()+32)).
+	tall := 2*m.shape.rowPad() + 32
+	return widget.Within(widget.Stack(nameplated(widget.Box(row).Height(tall), c.Peer, widget.Column(lines...), listPlate(tall, 52))).
 		Over(widget.Align(button).Right(), ggui.EdgeInsets{Right: 8})).
 		OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 }

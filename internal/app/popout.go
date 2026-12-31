@@ -80,11 +80,11 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 
 		// The names.
 		name := widget.Row(
-			widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, look.light).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).MaxLines(3).Ellipsis())),
+			widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: look.light}))),
 		).Gap(4).Align(widget.AlignCenter)
 		if p.User.Bot {
 			name = widget.Row(
-				widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, look.light).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).MaxLines(3).Ellipsis())),
+				widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: look.light}))),
 				authorTag(m, p.User),
 			).Gap(4).Align(widget.AlignCenter)
 		}

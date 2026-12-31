@@ -48,8 +48,11 @@ type User struct {
 	Color    uint32
 	RoleIcon string
 	// NameFont is the font the account chose for its display name, by
-	// Discord's number, or 0 for the usual one.
-	NameFont int
+	// Discord's number, or 0 for the usual one. NameEffect is the effect
+	// it is drawn with, also by its number, and NameColors the colors of
+	// that, each 0xRRGGBB plus 1<<24, the rest 0.
+	NameFont, NameEffect int
+	NameColors           [5]uint32
 	// Tag is the server tag worn beside the name, a few letters, and
 	// TagBadge the address of its little picture. Both may be "".
 	Tag, TagBadge string
@@ -62,6 +65,9 @@ type User struct {
 	// and Nameplate that of the picture behind the name in lists. Both
 	// may be "".
 	Decoration, Nameplate string
+	// PlateColor is the color the nameplate lies on, on a dark client and
+	// on a light one, as 0xRRGGBB.
+	PlateColor [2]uint32
 }
 
 // Status is whether an account is around.
@@ -84,9 +90,12 @@ type Member struct {
 	Activity string
 	// Color is the color of the member's name as 0xRRGGBB, or 0 for none.
 	Color uint32
-	// Boosting says the member boosts the server, and Owner that it is
-	// the owner of one that shows so.
-	Boosting, Owner bool
+	// Doing is the same in its parts.
+	Doing Doing
+	// Boosting is since when the member boosts the server, or zero, and
+	// Owner whether it is the owner of one that shows so.
+	Boosting time.Time
+	Owner    bool
 }
 
 // MemberRow is one row of a member list: a heading when Section is not
@@ -261,9 +270,10 @@ type Channel struct {
 	// messages there.
 	Slowmode time.Duration
 	// Peer is the other account of a direct message, and Activity what it
-	// is doing.
+	// is doing, with Doing the same in its parts.
 	Peer     User
 	Activity string
+	Doing    Doing
 	// Members is how many a group has, the account among them, and Faces
 	// the pictures of two of the others, for a group with none of its own.
 	Members int

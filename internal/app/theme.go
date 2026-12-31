@@ -366,6 +366,8 @@ var (
 	markedFill = thin(0x5764f3, 0x29)
 	// strongColor is the text of headings, names and the shown row.
 	strongColor = theme.Var("strong")
+	// doingColor is of the icon of what an account is doing.
+	doingColor = rgb(0x45a366)
 	// rowHover tints the message under the pointer.
 	rowHover = thin(0x94949c, 0x1f)
 	// panelFill is the account's panel, which floats over the channels.

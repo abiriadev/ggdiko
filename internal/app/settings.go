@@ -183,8 +183,10 @@ func accountPanel(m *Model) ggui.Widget {
 		callBar(m),
 		// The account's nameplate lies behind its bar, as in Discord. The
 		// bar is made again only when the plate is another.
-		ggui.View(ggui.Map(m.Me, func(u backend.User) string { return u.Nameplate }), func(plate string) ggui.Widget {
-			return nameplated(accountBar(m), backend.User{Nameplate: plate}, 0)
+		ggui.View(ggui.Map(m.Me, func(u backend.User) backend.User {
+			return backend.User{Nameplate: u.Nameplate, PlateColor: u.PlateColor}
+		}), func(u backend.User) ggui.Widget {
+			return nameplated(accountBar(m), u, nil, accountPlate)
 		}),
 	).Stretch()).Radius(8).Clip().Fill(panelFill).Border(1, barLine), 0, 8, 8, 8)
 }
@@ -192,7 +194,6 @@ func accountPanel(m *Model) ggui.Widget {
 // accountBar is the signed-in account: its menu and the way to the
 // settings.
 func accountBar(m *Model) ggui.Widget {
-	name := ggui.Map(m.Me, func(u backend.User) string { return u.Name })
 	// Under the name is how the account shows, and under the pointer the
 	// name it is found by.
 	over := ggui.State(false)
@@ -218,7 +219,9 @@ func accountBar(m *Model) ggui.Widget {
 	menu := widget.Popup(ui.ButtonWith(widget.Row(
 		avatar(),
 		widget.Expanded(widget.Column(
-			widget.TextOf(name).Size(16).LineHeight(18.0/16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+			ggui.View(m.Me, func(u backend.User) ggui.Widget {
+				return styledName(u.Name, u.Style(), nameType{size: 16, line: 18.0 / 16, weight: ggui.WeightMedium, lines: 1})
+			}),
 			widget.Switcher(line, func(s string) ggui.Widget {
 				return widget.Text(s).Size(12).LineHeight(13.0 / 12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()
 			}).Slide(0, 8).Duration(220*time.Millisecond),

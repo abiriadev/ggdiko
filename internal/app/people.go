@@ -817,7 +817,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		}
 		handle = append(handle, profileBadges(p, 20))
 		parts := []ggui.Widget{widget.Column(
-			styledName(p.User.Name, p.NameStyle, look.light).Size(24).LineHeight(32.0/24).Weight(ggui.WeightSemibold).Color(strongColor),
+			styledName(p.User.Name, p.NameStyle, nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light}),
 			widget.Wrap(handle...).Gap(6).RunGap(4).Align(widget.AlignCenter),
 		).Gap(0).Stretch()}
 		switch {

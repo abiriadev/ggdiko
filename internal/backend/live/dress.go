@@ -208,6 +208,8 @@ type purchase struct {
 		SKU   discord.Snowflake `json:"sku_id"`
 		Asset string            `json:"asset"`
 		Label string            `json:"label"`
+		// Palette names the colors of a nameplate.
+		Palette string `json:"palette"`
 	} `json:"items"`
 	Variants []purchase `json:"variants"`
 }
@@ -223,6 +225,7 @@ func collectibles(list []purchase) []backend.Collectible {
 				c.Picture = decorationURL(&discord.AvatarDecoration{Asset: it.Asset})
 			case backend.CollectibleNameplate:
 				c.Picture = nameplateURL(&discord.Collectibles{Nameplate: &discord.Nameplate{Asset: it.Asset}})
+				c.Color = plateColors[it.Palette]
 			default:
 				continue // an effect of the profile, which this client does not draw
 			}

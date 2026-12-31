@@ -469,7 +469,7 @@ func (s *Session) directMessages() []backend.Channel {
 		}
 		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
 			ch.Peer = s.user(c.DMRecipients[0], 0)
-			ch.Status, ch.Activity = s.presence(c.DMRecipients[0].ID)
+			ch.Status, ch.Activity, ch.Doing = s.presence(c.DMRecipients[0].ID)
 		} else {
 			ch.Members = len(c.DMRecipients) + 1
 			for i := range min(len(c.DMRecipients), len(ch.Faces)) {
@@ -750,12 +750,12 @@ func (s *Session) Reactors(ctx context.Context, channel, message backend.ID, emo
 
 // presence is how an account the session hears of outside any guild, a
 // friend or the other end of a direct message, is doing.
-func (s *Session) presence(id discord.UserID) (backend.Status, string) {
+func (s *Session) presence(id discord.UserID) (backend.Status, string, backend.Doing) {
 	p, err := s.state.PresenceStore.Presence(0, id)
 	if err != nil || p == nil {
-		return backend.StatusOffline, ""
+		return backend.StatusOffline, "", backend.Doing{}
 	}
-	return statusOf(p.Status), activityLine(p.Activities)
+	return statusOf(p.Status), activityLine(p.Activities), doingOf(p.Activities)
 }
 
 func statusOf(s discord.Status) backend.Status {
@@ -853,9 +853,12 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 					// The list names the member's roles itself: the state
 					// may not hold the member.
 					User: s.dressed(s.member(it.Member.Member, ch.GuildID), ch.GuildID, it.Member.RoleIDs), Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
+					Doing: doingOf(it.Member.Presence.Activities),
 				}}
 				row.Member.Color = nameColor(roles, it.Member.RoleIDs)
-				row.Member.Boosting = it.Member.BoostedSince.IsValid()
+				if since := it.Member.BoostedSince; since.IsValid() {
+					row.Member.Boosting = since.Time()
+				}
 				row.Member.Owner = it.Member.User.ID == owner
 				out.Rows = append(out.Rows, row)
 			}
@@ -997,7 +1000,7 @@ func (s *Session) recipients(ch discord.Channel) backend.MemberList {
 	out.Rows = append(out.Rows, backend.MemberRow{Member: me})
 	for _, u := range ch.DMRecipients {
 		m := backend.Member{User: s.user(u, 0)}
-		m.Status, m.Activity = s.presence(u.ID)
+		m.Status, m.Activity, m.Doing = s.presence(u.ID)
 		out.Rows = append(out.Rows, backend.MemberRow{Member: m})
 	}
 	for _, row := range out.Rows {
@@ -1431,9 +1434,13 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 	if ok {
 		out.Tag, out.TagBadge, out.TagGuild = t.text, t.badgeURL(), backend.ID(t.guild)
 	}
-	out.Decoration, out.Nameplate = decorationURL(u.AvatarDecoration), nameplateURL(u.Collectibles)
+	out.Decoration = decorationURL(u.AvatarDecoration)
+	out = plated(out, u.Collectibles)
 	if st := u.DisplayNameStyles; st != nil {
-		out.NameFont = st.FontID
+		out.NameFont, out.NameEffect = st.FontID, st.EffectID
+		for i := range min(len(st.Colors), len(out.NameColors)) {
+			out.NameColors[i] = uint32(st.Colors[i])&0xffffff | 1<<24
+		}
 	}
 	if guild.IsValid() {
 		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {

@@ -661,15 +661,17 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 	if mem.Owner {
 		after = append(after, ui.Tooltip(glyph("crown", 14).Color(crownColor), "Server Owner"))
 	}
-	if mem.Boosting {
-		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(14, 14).Color(rgb(0xff73fa)), "Server Booster"))
+	if !mem.Boosting.IsZero() {
+		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(14, 14).Color(rgb(0xff73fa)), "Server boosting since "+mem.Boosting.Local().Format("Jan 2, 2006")))
 	}
 	if len(after) > 1 {
 		name = widget.Row(after...).Gap(4).Align(widget.AlignCenter)
 	}
-	text := []ggui.Widget{name}
-	if mem.Activity != "" {
-		text = append(text, widget.Text(mem.Activity).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis())
+	// The second line lies two higher than its place, as in Discord.
+	words, text := name, widget.Box(widget.Align(name).Left()).Height(20)
+	if line := doingLine(mem.Doing, !mem.User.Bot); line != nil {
+		words = widget.Column(name, line)
+		text = widget.Box(widget.Column(text, nudged(line, 0, -2)).Stretch()).Height(34)
 	}
 	pic := face(mem.User, 32)
 	if !away {
@@ -677,9 +679,9 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 	}
 	row := nameplated(ui.ButtonWith(widget.Row(
 		pic,
-		widget.Expanded(widget.Column(text...).Stretch()),
+		widget.Expanded(text),
 	).Gap(12).Align(widget.AlignCenter), open).
-		Variant(platedRow(mem.User)).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
+		Variant(platedRow(mem.User)).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, words, listPlate(42, 52))
 	if !away {
 		return row
 	}

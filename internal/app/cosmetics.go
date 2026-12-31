@@ -4,6 +4,7 @@ import (
 	"context"
 	"image/color"
 	"math"
+	"strconv"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -28,64 +29,49 @@ func gradientStops(first, second, third uint32) []color.RGBA {
 	return []color.RGBA{of(first), of(second), of(third)}
 }
 
-// along is the color at t, from 0 to 1, of a run through stops.
-func along(stops []color.RGBA, t float64) color.RGBA {
-	if len(stops) == 1 || t <= 0 {
-		return stops[0]
-	}
-	if t >= 1 {
-		return stops[len(stops)-1]
-	}
-	at := t * float64(len(stops)-1)
-	i := int(at)
-	f := at - float64(i)
-	a, b := stops[i], stops[i+1]
-	mix := func(x, y uint8) uint8 { return uint8(float64(x)*(1-f) + float64(y)*f + 0.5) }
-	return color.RGBA{mix(a.R, b.R), mix(a.G, b.G), mix(a.B, b.B), 0xff}
-}
-
-// gradientName writes a name in the colors of a gradient role: letter by
-// letter, from the first color to the last.
-func gradientName(name string, first, second, third uint32) *widget.RichTextWidget {
+// gradientName fills a name with the colors of a gradient role, which run
+// from left to right and back to the first in every hundred units, as
+// Discord has them, and a little darker on a light ground.
+func gradientName(text *widget.TextWidget, first, second, third uint32) ggui.Widget {
 	stops := gradientStops(first, second, third)
-	letters := []rune(name)
-	spans := make([]widget.TextSpan, len(letters))
-	for i, r := range letters {
-		t := 0.0
-		if len(letters) > 1 {
-			t = float64(i) / float64(len(letters)-1)
-		}
-		spans[i] = widget.Span(string(r)).Color(along(stops, t))
+	stops = append(stops, stops[0])
+	dark := make([]color.RGBA, len(stops))
+	for i, c := range stops {
+		dark[i] = mixed(c, rgb(0), .15)
 	}
-	return widget.RichText(spans...)
+	const cycle = 100
+	onDark, onLight := runs(stops, cycle), runs(dark, cycle)
+	return &inkedName{TextWidget: text, fill: func(dst *ggui.Canvas, r ggui.Rect) {
+		if lightGround(dst.Env()) {
+			onLight(dst, r)
+			return
+		}
+		onDark(dst, r)
+	}}
 }
 
-// nameLabel is an account's name in the color of its role: one color, or
-// for a gradient role each letter in its own. plain leaves the colors
-// out.
+// lightGround is whether the client is drawn in dark on a light ground.
+func lightGround(env ggui.Env) bool {
+	r, g, b, _ := ggui.ResolveColor(strongColor, env).RGBA()
+	return luminance(color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 0xff}) < .5
+}
+
+// nameLabel is an account's name in the font it chose and the color of
+// its role, or the colors of a gradient one. plain leaves those out.
 func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, plain bool) ggui.Widget {
-	// The font the account chose for its name, where the app has it.
-	font := nameFont(u.NameFont)
-	if u.Color2 != 0 && !plain {
-		rich := gradientName(u.Name, u.Color, u.Color2, u.Color3).Size(size).Weight(weight).NoWrap()
-		if font != nil {
-			rich = rich.Font(font)
-		}
-		if ellipsis {
-			rich = rich.Ellipsis()
-		}
-		return rich
-	}
 	ink := nameInk(u)
 	if plain {
 		ink = strongColor
 	}
 	text := widget.Text(u.Name).Size(size).Weight(weight).Color(ink).NoWrap()
-	if font != nil {
-		text = text.Font(font)
+	if font := nameFont(u.NameFont); font != nil {
+		text = text.Font(font).Tracking(nameTracking[u.NameFont])
 	}
 	if ellipsis {
 		text = text.Ellipsis()
+	}
+	if u.Color2 != 0 && !plain {
+		return gradientName(text, u.Color, u.Color2, u.Color3)
 	}
 	return text
 }
@@ -141,28 +127,147 @@ func platedRow(u backend.User) *ui.ButtonVariant {
 	return rowPlated
 }
 
+// plateShape is how a nameplate lies under what wears it: its height, how
+// strong its picture and its color at either end are, and how round its
+// corners. In a list the plate gives way to the words on it.
+type plateShape struct {
+	height, picture, radius float64
+	// left is where the words begin, or 0 for a plate that does not mind
+	// them.
+	left float64
+	// ground is how strong the plate's color is at the left, at a fifth,
+	// in the middle and at the right.
+	ground [4]float64
+}
+
+// listPlate is a plate under a row of a list whose words begin at left.
+func listPlate(height, left float64) plateShape {
+	return plateShape{height: height, picture: .6, radius: 8, left: left, ground: [4]float64{0, .08, .08, .2}}
+}
+
+// accountPlate is the plate under the account's own bar.
+var accountPlate = plateShape{height: 56, picture: .4, ground: [4]float64{.1, .16, .25, .4}}
+
+// plateWide is how wide the picture of a nameplate is for its height.
+const plateWide = 16.0 / 3
+
 // nameplated puts the picture an account wears behind its name under a
-// row of a list.
-func nameplated(row ggui.Widget, u backend.User, radius float64) ggui.Widget {
+// row. words is what the row says, which the picture fades under.
+func nameplated(row ggui.Widget, u backend.User, words ggui.Widget, shape plateShape) ggui.Widget {
 	if u.Nameplate == "" {
 		return row
 	}
-	// As Discord draws it: the picture fades into the list toward the
-	// name, so that the name stays readable on any plate.
-	veil := widget.EmptyBox().Gradient(ggui.LinearGradient(0, ggui.Stops(theme.Bg.Alpha(0.85), theme.Bg.Alpha(0.45), theme.Bg.Alpha(0))...))
-	plate := widget.Box(widget.Stack(widget.Row(widget.Expanded(
-		widget.AsyncImage(u.Nameplate).Loader(loadImage).Fit(ggui.FitCover).Alt("Nameplate"),
-	)).Stretch()).Over(veil)).Radius(radius).Clip()
-	return widget.Stack(row).Under(plate)
+	pic := widget.AsyncImage(u.Nameplate).Loader(loadImage).Size(shape.height*plateWide, shape.height).Fit(ggui.FitCover).Alt("Nameplate")
+	return &onPlate{
+		BoxWidget: widget.Box(row), shape: shape, words: words, color: u.PlateColor,
+		picture: widget.Opacity(pic, shape.picture),
+	}
+}
+
+// onPlate is a row with a nameplate under it.
+type onPlate struct {
+	*widget.BoxWidget
+	shape          plateShape
+	color          [2]uint32
+	picture, words ggui.Widget
+	pictured       ggui.Size
+	// end is how far the words reach into the row.
+	end float64
+}
+
+func (p *onPlate) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
+	if p.words != nil {
+		// The words as wide as they are, before the row lays them out in
+		// the room there is.
+		p.end = p.shape.left + ggui.MeasureWidget(p.words, ggui.Loose(ggui.Size{W: max(c.MaxW-p.shape.left, 0), H: c.MaxH}), env).W
+	}
+	size := p.BoxWidget.Layout(c, env)
+	p.pictured = ggui.MeasureWidget(p.picture, ggui.Loose(ggui.Size{W: p.shape.height * plateWide, H: p.shape.height}), env)
+	return size
+}
+
+func (p *onPlate) Paint(dst *ggui.Canvas, r ggui.Rect) {
+	ink := rgb(p.color[0])
+	if lightGround(dst.Env()) {
+		ink = rgb(p.color[1])
+	}
+	stops := make([]ggui.GradientStop, len(p.shape.ground))
+	for i, at := range [...]float64{0, .2, .5, 1} {
+		stops[i] = ggui.GradientStop{Color: color.NRGBA{ink.R, ink.G, ink.B, uint8(p.shape.ground[i]*255 + .5)}, Offset: at}
+	}
+	dst.FillGradientRoundRect(r, p.shape.radius, ggui.LinearGradient(0, stops...))
+	at := ggui.Rct(ggui.Pt(r.Origin.X+r.Size.W-p.pictured.W, r.Origin.Y+(r.Size.H-p.pictured.H)/2), p.pictured)
+	dst.ClipRoundRect(r, p.shape.radius, func(dst *ggui.Canvas) {
+		if p.words == nil {
+			dst.Paint(p.picture, at)
+			return
+		}
+		const veil = 50
+		start := (p.end + 2) / r.Size.W
+		clear, faint := color.Black, color.NRGBA{A: 0x4d}
+		dst.Mask(r, func(dst *ggui.Canvas) {
+			dst.FillGradientRect(r, ggui.LinearGradient(0, ggui.GradientStop{Color: faint, Offset: min(start, 1)}, ggui.GradientStop{Color: clear, Offset: start + veil/r.Size.W}))
+		}, func(dst *ggui.Canvas) { dst.Paint(p.picture, at) })
+	})
+	dst.Paint(p.BoxWidget, r)
+}
+
+// doingLine is what an account is doing as a line under its name: an icon
+// and what it plays or hears, a count of what it does besides, and what it
+// says of itself. With words of its own the icon stands alone.
+func doingLine(d backend.Doing, icons bool) ggui.Widget {
+	text := func(s string) *widget.TextWidget {
+		return widget.Text(s).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
+	}
+	var parts []ggui.Widget
+	if d.Kind != backend.DoingNothing {
+		if icon := map[backend.DoingKind]string{backend.DoingPlay: "playing", backend.DoingListen: "music", backend.DoingWatch: "watching"}[d.Kind]; icons && icon != "" {
+			parts = append(parts, ui.Tooltip(widget.SVGFrom(art(icon)).Size(12, 12).Color(doingColor), d.Hint))
+		}
+		if d.Says == "" || !icons {
+			parts = append(parts, widget.Flexible(text(d.Name)))
+		}
+		if d.More > 0 {
+			more := text("+" + strconv.Itoa(d.More))
+			if d.Says != "" {
+				more = more.Color(doingColor)
+			}
+			parts = append(parts, more)
+		}
+	}
+	if own := d.Emoji.Name != "" || d.Says != ""; own {
+		if len(parts) > 0 {
+			parts = append(parts, widget.Text("\u2022").Size(12).LineHeight(16.0/12))
+		}
+		if d.Emoji.Name != "" {
+			parts = append(parts, widget.Box(ownEmoji(d.Emoji, 14)).Size(14, 14))
+		}
+		if d.Says != "" {
+			parts = append(parts, widget.Flexible(text(d.Says)))
+		}
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(16)
+}
+
+// ownEmoji is the picture of the emoji in an account's status.
+func ownEmoji(e backend.Emoji, size float64) ggui.Widget {
+	if !e.ID.Valid() {
+		return glyphPicture(e.Name, size)
+	}
+	return widget.AsyncImage(emojiURL(e.ID, e.Animated)).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt(e.Name)
 }
 
 // roleName is a role's name as its members' names are written: in its
 // colors, if it is a gradient role.
 func roleName(r backend.Role) ggui.Widget {
+	name := widget.Text(r.Name).NoWrap().Ellipsis()
 	if r.Color2 == 0 {
-		return widget.Text(r.Name).NoWrap().Ellipsis()
+		return name
 	}
-	return gradientName(r.Name, r.Color, r.Color2, r.Color3).NoWrap().Ellipsis()
+	return gradientName(name, r.Color, r.Color2, r.Color3)
 }
 
 // profileLook is how a profile with a theme of its own is drawn: Discord

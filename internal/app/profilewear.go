@@ -81,7 +81,7 @@ func (ed *profileEdits) wearDialog(kind backend.CollectibleKind) {
 		for _, c := range mine {
 			var inside ggui.Widget
 			if kind == backend.CollectibleNameplate {
-				inside = plateRow(backend.User{Nameplate: c.Picture}, width, false)
+				inside = plateRow(backend.User{Nameplate: c.Picture, PlateColor: c.Color}, width, false)
 			} else {
 				inside = widget.Center(widget.AsyncImage(c.Picture).Loader(loadImage).Size(64, 64).Fit(ggui.FitContain).Alt(c.Name))
 			}
@@ -131,11 +131,10 @@ type nameFontChoice struct {
 	name string
 }
 
-// nameFontChoices are the fonts Discord offers, in its order, but for
-// Medieval and Vampyre, which are not free to ship.
+// nameFontChoices are the fonts Discord offers, in its order.
 var nameFontChoices = []nameFontChoice{
-	{plainNameFont, "gg sans"}, {12, "Tempo"}, {3, "Sakura"}, {4, "Jellybean"}, {6, "Modern"}, {8, "8Bit"},
-	{13, "Monkey Bars"}, {14, "Mainframe"}, {15, "Headbang"}, {16, "Journal"},
+	{plainNameFont, "gg sans"}, {12, "Tempo"}, {3, "Sakura"}, {4, "Jellybean"}, {6, "Modern"}, {7, "Medieval"},
+	{8, "8Bit"}, {10, "Vampyre"}, {13, "Monkey Bars"}, {14, "Mainframe"}, {15, "Headbang"}, {16, "Journal"},
 }
 
 // plainNameFont is the number of the client's own font.
@@ -204,12 +203,13 @@ func (ed *profileEdits) styleDialog(ggui.UI) {
 		var colors []ggui.Widget
 		effects := make([]ggui.Widget, len(nameEffectChoices))
 		for i, e := range nameEffectChoices {
-			show := styledName(e.name, backend.NameStyle{Effect: e.id, Colors: e.colors[0]}, false)
+			sample := backend.NameStyle{Effect: e.id, Colors: e.colors[0]}
 			if e.id == nameSolid {
-				show = widget.RichText(widget.Span(e.name))
+				sample.Colors = nil
 			}
+			show := styledName(e.name, sample, nameType{size: 16, weight: ggui.WeightMedium})
 			effects[i] = pickCell("Effect "+e.name, 90, 68, e.id == now.Effect,
-				widget.Center(show.Size(16).Weight(ggui.WeightMedium).Color(strongColor)),
+				widget.Center(show),
 				set(func(st *backend.NameStyle) {
 					st.Effect, st.Colors = e.id, e.colors[0]
 					if e.id == nameSolid {
@@ -239,7 +239,7 @@ func (ed *profileEdits) styleDialog(ggui.UI) {
 		me := ed.me(a)
 		// In a chat the name has its font, and the color of its role.
 		return widget.Column(
-			widget.Box(widget.Column(face(me, 80), styledName(name, now, false).Size(20).Weight(ggui.WeightSemibold).Color(strongColor)).Gap(12)).
+			widget.Box(widget.Column(face(me, 80), styledName(name, now, nameType{size: 20, weight: ggui.WeightSemibold})).Gap(12)).
 				Pad(16).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
 			widget.Box(widget.Row(face(me, 40), widget.Expanded(widget.Column(
 				nameLabel(me, 16, ggui.WeightMedium, true, false), widget.Text("does anyone read this?").Size(16),

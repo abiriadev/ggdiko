@@ -338,6 +338,9 @@ func (ed *profileEdits) me(a attire) backend.User {
 	}
 	wear(&u.Decoration, a.decoration, ed.was.decoration)
 	wear(&u.Nameplate, a.nameplate, ed.was.nameplate)
+	if c := ed.d.named(a.nameplate); c.ID.Valid() {
+		u.PlateColor = c.Color
+	}
 	u.NameFont = a.style.Font
 	return u
 }
@@ -466,7 +469,7 @@ func plateRow(u backend.User, width float64, named bool) ggui.Widget {
 	if named {
 		who, words = face(u, 32), nameLabel(u, 16, ggui.WeightMedium, true, true)
 	}
-	return nameplated(widget.Box(widget.Row(who, widget.Flexible(words)).Gap(12).Align(widget.AlignCenter)).Size(width, 42).Pad(0, 8), u, 8)
+	return nameplated(widget.Box(widget.Row(who, widget.Flexible(words)).Gap(12).Align(widget.AlignCenter)).Size(width, 42).Pad(0, 8), u, words, listPlate(42, 52))
 }
 
 func (ed *profileEdits) avatarTile(a attire) ggui.Widget {
@@ -512,7 +515,7 @@ func (ed *profileEdits) chooseBanner(u ggui.UI) {
 }
 
 func (ed *profileEdits) styleTile(a attire) ggui.Widget {
-	name := styledName(cutTo(ed.me(a).Name, 16), a.style, false).Size(24).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()
+	name := styledName(cutTo(ed.me(a).Name, 16), a.style, nameType{size: 24, weight: ggui.WeightSemibold, lines: 1})
 	var off ggui.Action
 	if !a.style.Equal(backend.NameStyle{}) {
 		off = func(u ggui.UI) { ed.change(u, func(a *attire) { a.style = backend.NameStyle{} }) }

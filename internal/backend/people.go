@@ -27,6 +27,7 @@ type Contact struct {
 	Relation Relation
 	Status   Status
 	Activity string
+	Doing    Doing
 }
 
 // SortContacts orders contacts by name.
@@ -175,6 +176,17 @@ type Connection struct {
 	Verified bool
 }
 
+// Style is the look of the account's name.
+func (u User) Style() NameStyle {
+	st := NameStyle{Font: u.NameFont, Effect: u.NameEffect}
+	for _, c := range u.NameColors {
+		if c != 0 {
+			st.Colors = append(st.Colors, c&0xffffff)
+		}
+	}
+	return st
+}
+
 // NameStyle is the look an account gave its display name: one of
 // Discord's fonts and effects by their numbers, and the effect's colors
 // as 0xRRGGBB. The zero value is the plain name.
@@ -298,6 +310,8 @@ type Collectible struct {
 	Kind    CollectibleKind
 	Name    string
 	Picture string
+	// Color is the color a nameplate lies on, as User.PlateColor.
+	Color [2]uint32
 	// At is when it was bought.
 	At time.Time
 }
