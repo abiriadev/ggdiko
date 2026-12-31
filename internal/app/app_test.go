@@ -1624,6 +1624,20 @@ func TestComposerAtoms(t *testing.T) {
 		msgs := h.p.Read(h.m.Messages)
 		return msgs[len(msgs)-1].Content == "tea with <@"+fake.DemoFriend.ID.String()+"> in"
 	})
+
+	// Edited, the message has Discord's tokens, which show the same way.
+	h.p.Do(func(u ggui.UI) { h.m.EditLast(u) })
+	h.p.Frame()
+	draft := h.p.Read(h.m.Draft)
+	if atoms := h.m.draftAtoms(draft); len(atoms) != 1 || atoms[0].Text != "@Marlow" || draft[atoms[0].Start:atoms[0].End] != "<@"+fake.DemoFriend.ID.String()+">" {
+		t.Fatalf("atoms of %q: %+v", draft, atoms)
+	}
+	h.shot("composer-atoms-edit", desktop)
+	h.p.Tap("Message")
+	h.p.Key("End", "Backspace", "Backspace", "Backspace", "Backspace")
+	if got := h.p.Read(h.m.Draft); got != "tea with " {
+		t.Fatalf("draft after the mention went = %q", got)
+	}
 }
 
 // roundTrip answers the requests of an http.Client.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -278,18 +279,40 @@ func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) {
 	u.Set(m.Draft, draft+s.Text+" ")
 }
 
-// draftAtoms makes one thing in the composer of each completion that was
-// chosen from a list and will be sent as more than its letters: a mention
-// is a chip, as a message shows it, and a server's emoji its picture. The
-// draft keeps the words that were put in.
+// draftAtoms makes one thing in the composer of what will be sent as more
+// than its letters: a mention is a chip, as a message shows it, and a
+// server's emoji its picture. Those are the completions chosen from a
+// list, for which the draft keeps the words that were put in, and
+// Discord's own tokens, as the text of a message being edited has them.
 func (m *Model) draftAtoms(text string) []widget.TextAtom {
-	if len(m.accepted) == 0 || text == "" {
+	if text == "" || len(m.accepted) == 0 && !strings.Contains(text, "<") {
 		return nil
 	}
 	size := m.shape.FontSize * emojiSize / 16
+	picture := func(word string, id backend.ID, animated bool) ggui.Widget {
+		return widget.AsyncImage(emojiURL(id, animated)).Loader(loadImage).
+			Size(size, size).Fit(ggui.FitContain).Alt(word).
+			Placeholder(widget.EmptyBox().Size(size, size)).
+			Fallback(widget.Text(word).Color(theme.MutedFg).NoWrap())
+	}
 	var out []widget.TextAtom
 	for i := 0; i < len(text); {
 		step := 1
+		if text[i] == '<' {
+			if token := discordToken.FindString(text[i:]); token != "" {
+				atom := widget.TextAtom{Start: i, End: i + len(token), Color: mentionColor, Background: mentionFill}
+				if id, animated, ok := emojiToken(token); ok {
+					atom.Width, atom.Widget = size, picture(token, id, animated)
+				} else {
+					atom.Text = m.tokenName(token)
+				}
+				if atom.Text != "" || atom.Widget != nil {
+					out = append(out, atom)
+					i += len(token)
+					continue
+				}
+			}
+		}
 		if c := text[i]; c == '@' || c == ':' || c == '#' {
 			for token := range m.accepted {
 				if len(token) > step && strings.HasPrefix(text[i:], token) {
@@ -301,17 +324,58 @@ func (m *Model) draftAtoms(text string) []widget.TextAtom {
 			word := text[i : i+step]
 			atom := widget.TextAtom{Start: i, End: i + step, Text: word, Color: mentionColor, Background: mentionFill}
 			if id, animated, ok := emojiToken(m.accepted[word]); ok {
-				atom.Width = size
-				atom.Widget = widget.AsyncImage(emojiURL(id, animated)).Loader(loadImage).
-					Size(size, size).Fit(ggui.FitContain).Alt(word).
-					Placeholder(widget.EmptyBox().Size(size, size)).
-					Fallback(widget.Text(word).Color(theme.MutedFg).NoWrap())
+				atom.Width, atom.Widget = size, picture(word, id, animated)
 			}
 			out = append(out, atom)
 		}
 		i += step
 	}
 	return out
+}
+
+// discordToken is a token of Discord's at the start of a text: a mention
+// of an account, a role or a channel, or a server's emoji.
+var discordToken = regexp.MustCompile(`^<(?:@[!&]?\d+|#\d+|a?:\w+:\d+)>`)
+
+// tokenName is what a mention's token reads as, or "" for one whose name
+// is not known: the message being edited names the accounts and roles it
+// mentions.
+func (m *Model) tokenName(token string) string {
+	body := token[1 : len(token)-1]
+	kind, sigil := backend.MentionUser, "@"
+	switch {
+	case strings.HasPrefix(body, "#"):
+		id, _ := strconv.ParseUint(body[1:], 10, 64)
+		if name := m.channelName(backend.ID(id)); name != "unknown" {
+			return "#" + name
+		}
+		return ""
+	case strings.HasPrefix(body, "@&"):
+		kind, body = backend.MentionRole, body[2:]
+	default:
+		body = strings.TrimPrefix(body[1:], "!")
+	}
+	n, _ := strconv.ParseUint(body, 10, 64)
+	id := backend.ID(n)
+	if name, ok := m.edited.MentionName(kind, id); ok {
+		return sigil + name
+	}
+	if kind == backend.MentionRole {
+		if m.session != nil {
+			for _, role := range m.session.Roles(m.editedGuild) {
+				if role.ID == id {
+					return sigil + role.Name
+				}
+			}
+		}
+		return ""
+	}
+	for _, who := range m.editedPeople {
+		if who.ID == id {
+			return sigil + who.Name
+		}
+	}
+	return ""
 }
 
 // emojiToken reads Discord's token of a server's emoji, "<:name:id>" or

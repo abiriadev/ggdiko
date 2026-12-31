@@ -227,7 +227,13 @@ type Model struct {
 	self backend.ID
 	// stashed is the draft set aside while a message is edited.
 	stashed string
-	nonce   int
+	// edited is the message being edited, whose mentions name the tokens
+	// in the draft, with the accounts known when the edit began and the
+	// guild it is in.
+	edited       backend.Message
+	editedPeople []backend.User
+	editedGuild  backend.ID
+	nonce        int
 }
 
 // NewModel makes the model. Call it in the root builder, whose port it is
@@ -976,6 +982,8 @@ func (m *Model) StartEdit(u ggui.UI, msg backend.Message) {
 	}
 	m.CancelCompose(u)
 	m.stashed = u.Peek(m.Draft)
+	m.edited, m.editedGuild = msg, u.Peek(m.Guild)
+	m.editedPeople = people(u.Peek(m.Members), u.Peek(m.Messages))
 	u.Set(m.Editing, msg)
 	u.Set(m.Draft, msg.Content)
 	u.Set(m.SendErr, "")
