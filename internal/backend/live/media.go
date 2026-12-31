@@ -6,7 +6,9 @@ import (
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/gateway"
 	"github.com/diamondburned/arikawa/v3/utils/httputil"
+	"github.com/diamondburned/arikawa/v3/utils/ws"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -18,14 +20,45 @@ func sticker(id discord.StickerID, name string, format discord.StickerFormatType
 	out := backend.Sticker{ID: backend.ID(id), Name: name}
 	const pictures = "https://media.discordapp.net/stickers/"
 	switch format {
-	case discord.StickerFormatPNG, discord.StickerFormatAPNG:
+	case discord.StickerFormatPNG:
+		out.URL = pictures + id.String() + ".webp?size=320&quality=lossless"
+	case discord.StickerFormatAPNG:
 		out.URL = pictures + id.String() + ".png?size=320"
+		out.Still = out.URL + "&passthrough=false"
 	case stickerGIF:
-		out.URL = pictures + id.String() + ".gif"
+		out.URL = pictures + id.String() + ".gif?size=320"
+		out.Still = pictures + id.String() + ".webp?size=320&quality=lossless"
 	case discord.StickerFormatLottie:
 		out.URL, out.Lottie = pictures+id.String()+".json", true
 	}
 	return out
+}
+
+// stickersEvent carries a server's stickers after they were changed.
+// arikawa does not know it.
+type stickersEvent struct {
+	GuildID  discord.GuildID   `json:"guild_id"`
+	Stickers []discord.Sticker `json:"stickers"`
+}
+
+func (*stickersEvent) Op() ws.OpCode           { return 0 }
+func (*stickersEvent) EventType() ws.EventType { return "GUILD_STICKERS_UPDATE" }
+
+func init() {
+	gateway.OpUnmarshalers.Add(func() ws.Event { return new(stickersEvent) })
+}
+
+// noteStickers keeps a server's stickers as they are now.
+func (s *Session) noteStickers(ev *stickersEvent) {
+	g, err := s.state.Cabinet.Guild(ev.GuildID)
+	if err != nil {
+		return
+	}
+	now := *g
+	now.Stickers = ev.Stickers
+	if err := s.state.Cabinet.GuildSet(&now, true); err == nil {
+		s.emit(backend.GuildsChanged{})
+	}
 }
 
 func (s *Session) Stickers(ctx context.Context, guild backend.ID) ([]backend.Sticker, error) {

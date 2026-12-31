@@ -23,19 +23,22 @@ var threadTypes = []discord.ChannelType{
 // its channel does not say: three days, as in the web client.
 const threadArchive = 4320
 
-// listedThreads are the threads of a guild shown among its channels: the
+// threadsListed are the threads of a guild shown among its channels: the
 // active ones the account is in, and those it has opened.
-func (s *Session) listedThreads(guild discord.GuildID) []discord.Channel {
-	chs, _ := s.state.Cabinet.Channels(guild)
+func (s *Session) threadsListed(all []discord.Channel) []discord.Channel {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.DeleteFunc(chs, func(c discord.Channel) bool {
+	var out []discord.Channel
+	for _, c := range all {
 		if !slices.Contains(threadTypes, c.Type) {
-			return true
+			continue
 		}
 		archived := c.ThreadMetadata != nil && c.ThreadMetadata.Archived
-		return !s.opened[c.ID] && (archived || !s.state.ThreadState.ThreadIsJoined(c.ID))
-	})
+		if s.opened[c.ID] || !archived && s.state.ThreadState.ThreadIsJoined(c.ID) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func (s *Session) thread(c discord.Channel) backend.Channel {
@@ -47,7 +50,7 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 	if parent, err := s.state.Cabinet.Channel(c.ParentID); err == nil {
 		out.Post = parent.Type == discord.GuildForum
 	}
-	out.Unread, out.Mentions = s.unread(c)
+	out.Unread, out.Mentions = s.unreadIn(c)
 	return out
 }
 

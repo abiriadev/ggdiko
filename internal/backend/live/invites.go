@@ -14,8 +14,8 @@ import (
 
 // canInvite is whether the account may make invites to a channel. A
 // category is no place to arrive at.
-func (s *Session) canInvite(c discord.Channel) bool {
-	return c.Type != discord.GuildCategory && s.state.HasPermissions(c.ID, discord.PermissionCreateInstantInvite)
+func canInvite(c discord.Channel, may discord.Permissions) bool {
+	return c.Type != discord.GuildCategory && may.Has(discord.PermissionCreateInstantInvite)
 }
 
 func (s *Session) CreateInvite(ctx context.Context, channel backend.ID, o backend.InviteOptions) (string, error) {

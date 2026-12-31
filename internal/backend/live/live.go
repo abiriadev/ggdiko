@@ -241,6 +241,8 @@ func (s *Session) handle(ev any) {
 		for _, id := range ev.IDs {
 			s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(id)})
 		}
+	case *stickersEvent:
+		s.noteStickers(ev)
 	case *gateway.GuildCreateEvent, *gateway.GuildUpdateEvent, *gateway.GuildDeleteEvent,
 		*gateway.ThreadCreateEvent, *gateway.ThreadUpdateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent,
 		*gateway.ThreadMemberUpdateEvent, *gateway.ThreadMembersUpdateEvent,
@@ -316,10 +318,10 @@ func (s *Session) Guilds() []backend.Guild {
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
 		out[i].Notify, out[i].Owned = s.guildNotify(g), g.OwnerID == s.state.Ready().User.ID
 		// A guild is as unread as the channels the client lists.
-		chs, _ := s.state.Channels(g.ID, readTypes)
-		chs = append(chs, s.listedThreads(g.ID)...)
+		all, _ := s.state.Cabinet.Channels(g.ID)
+		chs := append(s.rights(g.ID).seen(all, readTypes), s.threadsListed(all)...)
 		for _, c := range chs {
-			unread, mentions := s.unread(c)
+			unread, mentions := s.unreadIn(c)
 			out[i].Unread = out[i].Unread || unread && (!out[i].Muted || mentions > 0)
 			out[i].Mentions += mentions
 		}
@@ -383,62 +385,56 @@ var shownTypes = []discord.ChannelType{
 	discord.GuildAnnouncement, discord.GuildStageVoice, discord.GuildForum,
 }
 
-// visible are the channels of a guild the account can view, and the
-// categories they are in. ningen's list has no empty category, but one who
-// can fill it has a use for it.
-func (s *Session) visible(guild discord.GuildID) ([]discord.Channel, error) {
-	chs, err := s.state.Channels(guild, shownTypes)
-	if err != nil {
-		return nil, err
-	}
-	all, err := s.state.Cabinet.Channels(guild)
-	if err != nil {
-		return nil, err
-	}
+// visible are those of a guild's channels the account can view, and the
+// categories they are in. A category with nothing in it is only for one who
+// can fill it.
+func visible(all []discord.Channel, may rights) []discord.Channel {
 	used := map[discord.ChannelID]bool{}
-	for _, c := range chs {
-		used[c.ID] = true
-	}
-	for _, c := range all {
-		if c.Type == discord.GuildCategory && !used[c.ID] && s.state.HasPermissions(c.ID, discord.PermissionViewChannel|discord.PermissionManageChannels) {
-			chs = append(chs, c)
+	var out []discord.Channel
+	for _, c := range may.seen(all, shownTypes) {
+		if c.Type != discord.GuildCategory {
+			used[c.ParentID] = true
+			out = append(out, c)
 		}
 	}
-	return chs, nil
+	for _, c := range all {
+		if c.Type == discord.GuildCategory && (used[c.ID] || may.has(c, discord.PermissionViewChannel|discord.PermissionManageChannels)) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	if guild == backend.Home {
 		return s.directMessages()
 	}
-	chs, err := s.visible(discord.GuildID(guild))
+	all, err := s.state.Cabinet.Channels(discord.GuildID(guild))
 	if err != nil {
 		return nil
 	}
+	rights := s.rights(discord.GuildID(guild))
+	chs := visible(all, rights)
 	out := make([]backend.Channel, len(chs))
 	for i, c := range chs {
+		// What is not known is not held against the account.
+		may, known := rights.in(c)
 		out[i] = backend.Channel{
 			ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 			Name: c.Name, Topic: c.Topic, Kind: kindOf(c.Type), Position: c.Position,
-			Muted: s.state.MutedState.Channel(c.ID), CanInvite: s.canInvite(c),
+			Muted: s.state.MutedState.Channel(c.ID), CanInvite: canInvite(c, may),
 			Notify:    s.channelNotify(c.ID),
 			Slowmode:  c.UserRateLimit.Duration(),
-			CanManage: s.state.HasPermissions(c.ID, discord.PermissionManageChannels),
-			CanPermit: s.state.HasPermissions(c.ID, discord.PermissionManageRoles),
-		}
-		// What is not known is not held against the account.
-		if me, err := s.state.Cabinet.Me(); err == nil {
-			if perms, err := s.state.Permissions(c.ID, me.ID); err == nil {
-				out[i].ReadOnly = !perms.Has(discord.PermissionSendMessages)
-				out[i].CanWebhook = perms.Has(discord.PermissionManageWebhooks)
-			}
+			CanManage: may.Has(discord.PermissionManageChannels),
+			CanPermit: may.Has(discord.PermissionManageRoles),
+			ReadOnly:  known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
 		}
 		if out[i].Kind.Readable() {
-			out[i].Unread, out[i].Mentions = s.unread(c)
+			out[i].Unread, out[i].Mentions = s.unreadIn(c)
 		}
 	}
 	out = SortChannels(out)
-	for _, c := range s.listedThreads(discord.GuildID(guild)) {
+	for _, c := range s.threadsListed(all) {
 		out = append(out, s.thread(c))
 	}
 	return backend.PlaceThreads(out)

@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -23,7 +24,9 @@ func TestStickers(t *testing.T) {
 	if err != nil || len(got) != 3 {
 		t.Fatalf("stickers = %+v, %v", got, err)
 	}
-	if got[0].URL != "https://media.discordapp.net/stickers/71.png?size=320" || got[1].URL != "https://media.discordapp.net/stickers/72.gif" ||
+	const pictures = "https://media.discordapp.net/stickers/"
+	if got[0].URL != pictures+"71.webp?size=320&quality=lossless" || got[0].Still != "" ||
+		got[1].URL != pictures+"72.gif?size=320" || got[1].Still != pictures+"72.webp?size=320&quality=lossless" ||
 		got[2].URL != "https://media.discordapp.net/stickers/73.json" || got[0].Lottie || got[1].Lottie || !got[2].Lottie {
 		t.Errorf("stickers = %+v", got)
 	}
@@ -32,6 +35,26 @@ func TestStickers(t *testing.T) {
 	if err != nil || len(msg.Stickers) != 1 || msg.Stickers[0] != got[0] || msg.Nonce != "n" {
 		t.Errorf("sent %+v, %v", msg.Stickers, err)
 	}
+}
+
+func TestStickersChange(t *testing.T) {
+	m, s := connectMock(t)
+	names := func() (out []string) {
+		for _, set := range s.StickerSets() {
+			for _, st := range set.Stickers {
+				out = append(out, st.Name)
+			}
+		}
+		return out
+	}
+	if got := names(); len(got) != 0 {
+		t.Fatalf("stickers before any: %v", got)
+	}
+	m.dispatch("GUILD_STICKERS_UPDATE", map[string]any{"guild_id": guildID, "stickers": []any{
+		map[string]any{"id": "71", "name": "waving", "format_type": 2, "available": true},
+		map[string]any{"id": "72", "name": "lost", "format_type": 1, "available": false},
+	}})
+	eventually(t, "the sticker", func() bool { return slices.Equal(names(), []string{"waving"}) })
 }
 
 func TestGIFs(t *testing.T) {

@@ -53,6 +53,7 @@ type Session struct {
 	nextID       backend.ID
 	premium      bool
 	dress        dress
+	reads        int // how many times the servers were read
 	now          func() time.Time
 	closed       bool
 	voices       voices
@@ -379,6 +380,7 @@ func (s *Session) Me() backend.User { return s.me }
 func (s *Session) Guilds() []backend.Guild {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.reads++
 	guilds := slices.Clone(s.guilds)
 	for i := range guilds {
 		for _, c := range s.channels[guilds[i].ID] {
@@ -655,6 +657,14 @@ func (s *Session) SetEmojis(guild backend.ID, emojis ...backend.Emoji) {
 		s.emojis = map[backend.ID][]backend.Emoji{}
 	}
 	s.emojis[guild] = emojis
+}
+
+// GuildReads is how often the servers were read: in an account of many a
+// real session takes long to answer.
+func (s *Session) GuildReads() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reads
 }
 
 func (s *Session) Emojis(guild backend.ID) []backend.Emoji {
