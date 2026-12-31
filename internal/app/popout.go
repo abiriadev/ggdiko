@@ -81,11 +81,11 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 
 		// The names.
 		name := widget.Row(
-			widget.Flexible(opens(widget.Text(p.User.Name).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).MaxLines(3).Ellipsis())),
+			widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, look.light).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).MaxLines(3).Ellipsis())),
 		).Gap(4).Align(widget.AlignCenter)
 		if p.User.Bot {
 			name = widget.Row(
-				widget.Flexible(opens(widget.Text(p.User.Name).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).MaxLines(3).Ellipsis())),
+				widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, look.light).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).MaxLines(3).Ellipsis())),
 				authorTag(m, p.User),
 			).Gap(4).Align(widget.AlignCenter)
 		}
@@ -236,6 +236,27 @@ func popoutSaying(m *Model, st profileState) ggui.Widget {
 			Over(widget.Align(widget.Padding(dot(10), 83, 0, 0, 102)).Left().Top()).
 			Over(widget.Align(widget.Padding(dot(18), 88, 0, 0, 116)).Left().Top()).
 			Over(widget.Align(widget.Padding(bubble, 98, 0, 0, 105)).Left().Top())
+	})
+}
+
+// profileSaying is the same bubble on the whole profile, where the card
+// is 400 wide and the picture 120: as measured, the bubble starts 172
+// from the card's left and 132 from its top.
+func profileSaying(m *Model, st profileState) ggui.Widget {
+	return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
+		line := popoutLine(l, st)
+		if kind, _ := doingKind(line); line == "" || kind != "" {
+			return ggui.Empty()
+		}
+		ground := theme.Secondary
+		dot := func(size float64) ggui.Widget {
+			return widget.Box(widget.EmptyBox()).Size(size, size).Radius(size/2).Fill(ground).Border(1, theme.Border)
+		}
+		bubble := widget.Box(widget.Text(line).Size(14).LineHeight(18.0/14).Color(strongColor).NoWrap().Ellipsis()).
+			Pad(8, 12).Radius(16).Fill(ground).Border(1, theme.Border).MaxWidth(212)
+		return widget.Stack(widget.EmptyBox().Size(profileCard, 180)).
+			Over(widget.Align(widget.Padding(dot(10), 116, 0, 0, 168)).Left().Top()).
+			Over(widget.Align(widget.Padding(bubble, 132, 0, 0, 172)).Left().Top())
 	})
 }
 

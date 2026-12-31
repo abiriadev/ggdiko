@@ -28,7 +28,11 @@ import (
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
 
-func TestMain(m *testing.M) { uitest.Main(m) }
+func TestMain(m *testing.M) {
+	// The pictures of services are Discord's: the tests draw their own.
+	connectionArtBase = "demo:"
+	uitest.Main(m)
+}
 
 // demoNow is the moment the tests' demo data ends at.
 var demoNow = time.Date(2026, 12, 27, 15, 30, 0, 0, time.Local)

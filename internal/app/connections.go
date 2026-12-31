@@ -33,6 +33,9 @@ var connectionArt = map[string]string{
 	"roblox":    "268c81933d752854",
 }
 
+// connectionArtBase is where the pictures are; the tests draw their own.
+var connectionArtBase = "https://discord.com/assets/"
+
 // connectionNames are the services as Discord writes them.
 var connectionNames = map[string]string{
 	"domain": "Domain", "github": "GitHub", "spotify": "Spotify", "youtube": "YouTube", "steam": "Steam",
@@ -89,14 +92,14 @@ func connectionRows(cs []backend.Connection) ggui.Widget {
 	for i, c := range cs {
 		var mark ggui.Widget = lucide.Link.Icon().Size(16).Color(color.NRGBA{0x31, 0x33, 0x38, 0xff})
 		if art, ok := connectionArt[c.Kind]; ok {
-			mark = widget.AsyncImage("https://discord.com/assets/"+art+".png").Loader(loadImage).Size(18, 18).Fit(ggui.FitContain).Alt("")
+			mark = widget.AsyncImage(connectionArtBase+art+".png").Loader(loadImage).Size(18, 18).Fit(ggui.FitContain).Alt("")
 		}
 		service := connectionNames[c.Kind]
 		if service == "" {
 			service = c.Kind
 		}
 		box := widget.Box(widget.Center(mark)).Size(24, 24).Radius(8).Fill(color.White).Border(1, theme.Border)
-		name := widget.Text(c.Name).Size(14).LineHeight(18.0 / 14).NoWrap().Ellipsis()
+		name := widget.Text(c.Name).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightRegular).NoWrap().Ellipsis()
 		link := connectionURL(c)
 		if link == "" {
 			rows[i] = ui.Tooltip(widget.Row(box, widget.Flexible(name)).Gap(8).Align(widget.AlignCenter), service)

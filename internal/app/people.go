@@ -524,20 +524,22 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		head := widget.Stack(widget.Column(
 			profileBanner(p, profileBannerHeight),
 			widget.EmptyBox().Height(76),
-		).Stretch()).Over(widget.Align(widget.Padding(face, 80-profileRing, 0, 0, 32-profileRing)).Left().Top())
+		).Stretch()).Over(widget.Align(widget.Padding(face, 80-profileRing, 0, 0, 32-profileRing)).Left().Top()).
+			Over(widget.Align(profileSaying(m, st)).Left().Top())
 
 		handle := []ggui.Widget{widget.Text(p.User.Username).Size(14).NoWrap()}
 		if p.Pronouns != "" {
 			handle = append(handle, widget.Text("\u2022").Size(14).Color(theme.MutedFg), widget.Text(p.Pronouns).Size(14).NoWrap())
 		}
+		// The server's tag and the badges follow the handle, as in Discord.
+		if p.User.Tag != "" || p.User.Bot {
+			handle = append(handle, authorTag(m, p.User))
+		}
 		handle = append(handle, profileBadges(p, 20))
 		parts := []ggui.Widget{widget.Column(
-			widget.Row(
-				widget.Flexible(widget.Text(p.User.Name).Size(24).LineHeight(32.0/24).Weight(ggui.WeightSemibold).Color(strongColor)),
-				authorTag(m, p.User),
-			).Gap(8).Align(widget.AlignCenter),
-			widget.Wrap(handle...).Gap(6).RunGap(4),
-		).Gap(2).Stretch()}
+			styledName(p.User.Name, p.NameStyle, look.light).Size(24).LineHeight(32.0/24).Weight(ggui.WeightSemibold).Color(strongColor),
+			widget.Wrap(handle...).Gap(6).RunGap(4).Align(widget.AlignCenter),
+		).Gap(0).Stretch()}
 		switch {
 		case st.loading:
 			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
@@ -622,7 +624,9 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				if mem, ok := memberNow(l, p.User.ID); ok && doing == "" {
 					doing = mem.Activity
 				}
-				if doing != "" {
+				// Words of the account's own are no activity: they are in
+				// the bubble by its picture.
+				if kind, _ := doingKind(doing); doing != "" && kind != "" {
 					return widget.Box(widget.Row(
 						lucide.Gamepad2.Icon().Size(20).Color(theme.MutedFg),
 						widget.Expanded(widget.Text(doing).Size(14).Weight(ggui.WeightMedium).Color(strongColor)),

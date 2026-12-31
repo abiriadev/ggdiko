@@ -246,6 +246,12 @@ func Demo(at time.Time) *Session {
 	)
 	s.SetProfile(backend.Profile{
 		User: DemoFriend, Bio: "Writes **toolkits** and drinks tea.\nhttps://example.com", Pronouns: "they/them",
+		NameStyle: backend.NameStyle{Font: 8, Effect: 7, Colors: []uint32{0xff3d3d, 0xf76f00, 0xc89900, 0xff4fa3, 0x7b61ff}},
+		Connections: []backend.Connection{
+			{Kind: "domain", Name: "example.com", Verified: true},
+			{Kind: "github", Name: "marlow-k", ID: "1", Verified: true},
+			{Kind: "xbox", Name: "MarlowK", ID: "2", Verified: true},
+		},
 		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
 		Mutual: []backend.MutualGuild{{ID: DemoGuild, Name: "Maple Lodge", IconURL: "demo:forest", Nick: "Mar"}}, MutualFriends: 1,
 		Banner: "demo:forest", Status: backend.StatusIdle, Activity: "Playing Go",

@@ -166,6 +166,8 @@ type profileLook struct {
 	// small card has them.
 	frame [2]color.RGBA
 	look  *theme.Theme
+	// light is whether the profile is written in dark on a light ground.
+	light bool
 }
 
 // mixed is a on its way to b: by 0 it is a, by 1 it is b.
@@ -218,7 +220,9 @@ func vivid(c color.RGBA, light float64) color.RGBA {
 // a theme.
 func (m *Model) profileLook(p backend.Profile) profileLook {
 	if p.Theme[0] == 0 {
-		return profileLook{}
+		var light bool
+		ggui.RunAction(func(u ggui.UI) { light = u.Peek(m.ThemeMode) == ThemeLight })
+		return profileLook{light: light}
 	}
 	top, bottom := rgb(p.Theme[0]&0xffffff), rgb(p.Theme[1]&0xffffff)
 	scale := 1.0
@@ -228,7 +232,7 @@ func (m *Model) profileLook(p backend.Profile) profileLook {
 	// brightness, and veils the colors with white by six parts in ten, or
 	// with black on a darker one.
 	bright := (0.2126*float64(top.R)+0.7152*float64(top.G)+0.0722*float64(top.B))/255 > 0.5
-	l := profileLook{themed: true, frame: [2]color.RGBA{top, bottom}}
+	l := profileLook{themed: true, frame: [2]color.RGBA{top, bottom}, light: bright}
 	var field, border, button color.RGBA
 	choice := ThemeDark
 	if bright {
@@ -239,14 +243,14 @@ func (m *Model) profileLook(p backend.Profile) profileLook {
 		l.ground = [2]color.RGBA{mixed(between, white, 0.8), mixed(between, white, 0.45)}
 		l.card = [2]color.RGBA{mixed(top, white, 0.6), mixed(bottom, white, 0.6)}
 		mid := mixed(l.card[0], l.card[1], 0.5)
-		field, border, button = mixed(mid, white, 0.55), mixed(mid, black, 0.1), vivid(bottom, 0.36)
+		field, border, button = mixed(mid, white, 0.55), mixed(mid, black, 0.1), vivid(top, 0.3)
 	} else {
 		// On a dark profile the veil is nearly black.
 		between := mixed(top, bottom, 0.5)
 		l.ground = [2]color.RGBA{mixed(between, black, 0.88), mixed(between, black, 0.93)}
 		l.card = [2]color.RGBA{mixed(top, black, 0.6), mixed(bottom, black, 0.6)}
 		mid := mixed(l.card[0], l.card[1], 0.5)
-		field, border, button = mixed(mid, black, 0.35), mixed(mid, white, 0.12), vivid(top, 0.5)
+		field, border, button = mixed(mid, black, 0.35), mixed(mid, white, 0.12), vivid(top, 0.32)
 	}
 	t := Theme(choice, scale)
 	for token, c := range map[theme.Color]color.RGBA{
