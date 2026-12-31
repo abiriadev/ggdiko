@@ -1035,7 +1035,7 @@ func (m *Model) accountPage(shut ggui.Action) []ggui.Widget {
 			widget.Expanded(widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)),
 			value,
 		}, more...)
-		return widget.Box(widget.Row(parts...).Gap(16).Align(widget.AlignCenter)).MinHeight(40)
+		return widget.Box(widget.Row(parts...).Gap(16).Align(widget.AlignCenter)).Height(48)
 	}
 	said := func(read func(backend.User) string) ggui.Widget {
 		return widget.TextOf(ggui.Map(m.Me, read)).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()
@@ -1074,10 +1074,10 @@ func (m *Model) accountPage(shut ggui.Action) []ggui.Widget {
 			setting("Online Status", "How you show to others.",
 				radioList("Online Status", status, []backend.Status{backend.StatusOnline, backend.StatusIdle, backend.StatusDND, backend.StatusInvisible}, statusName)),
 			fact("Custom Status", widget.TextOf(custom).Size(16).NoWrap().Ellipsis(),
-				ui.Button("Edit", func(u ggui.UI) {
+				widget.Box(ui.Button("Edit", func(u ggui.UI) {
 					shut(u)
 					m.port.Post(m.customStatusDialog)
-				}).Secondary().Size(ui.ButtonLarge).Name("Edit custom status")),
+				}).Secondary().Size(ui.ButtonLarge).Name("Edit custom status")).Width(100)),
 		),
 	}
 }
