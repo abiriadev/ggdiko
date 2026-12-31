@@ -97,6 +97,7 @@ type callSound interface {
 	Forget(user uint64)
 	SetMuted(bool)
 	SetDeafened(bool)
+	SetVolume(float64)
 	Close() error
 }
 
@@ -150,6 +151,8 @@ type calls struct {
 
 	now             backend.Call
 	muted, deafened bool
+	// choice is how calls sound.
+	choice backend.SoundChoice
 	// epoch grows with every call joined or left: work begun for an
 	// earlier one is dropped.
 	epoch  int
@@ -477,7 +480,11 @@ func (s *Session) JoinCall(ctx context.Context, channel backend.ID) error {
 
 	// The sound is opened last: the devices can take seconds, and a call
 	// without them still shows who is there.
+	s.mu.Lock()
+	chosen := s.calls.choice
+	s.mu.Unlock()
 	out, err := openSound(ctx, sound.Config{
+		Mic: chosen.Mic, Speaker: chosen.Speaker, Volume: chosen.Volume, KeepEcho: chosen.KeepEcho,
 		Me:       uint64(me),
 		Send:     func(timestamp uint32, opus []byte) { conn.Send(timestamp, opus) },
 		Rest:     func() { conn.Rest() },
@@ -640,6 +647,35 @@ func (s *Session) SetCallDeafened(ctx context.Context, deafened bool) error {
 	s.calls.deafened = deafened
 	s.mu.Unlock()
 	return s.callSet(ctx)
+}
+
+func (s *Session) SoundDevices(ctx context.Context) (mics, speakers []backend.SoundDevice, err error) {
+	list := func(kind ggau.DeviceKind) ([]backend.SoundDevice, error) {
+		l, err := engine().Devices(ctx, kind)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]backend.SoundDevice, len(l.Devices))
+		for i, d := range l.Devices {
+			out[i] = backend.SoundDevice{ID: d.ID, Name: d.Name, Default: d.Default}
+		}
+		return out, nil
+	}
+	if mics, err = list(ggau.Input); err != nil {
+		return nil, nil, err
+	}
+	speakers, err = list(ggau.Output)
+	return mics, speakers, err
+}
+
+func (s *Session) SetSound(choice backend.SoundChoice) {
+	s.mu.Lock()
+	s.calls.choice = choice
+	out := s.calls.sound
+	s.mu.Unlock()
+	if out != nil && choice.Volume > 0 {
+		out.SetVolume(choice.Volume)
+	}
 }
 
 // callSet has the call follow whether the account is muted or deafened.

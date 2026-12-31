@@ -77,7 +77,9 @@ func (f *fakeVoice) Forget(user uint64) {
 	defer f.mu.Unlock()
 	f.left = append(f.left, user)
 }
-func (f *fakeVoice) SetMuted(m bool)    { f.mu.Lock(); f.muted = m; f.mu.Unlock() }
+func (f *fakeVoice) SetMuted(m bool)   { f.mu.Lock(); f.muted = m; f.mu.Unlock() }
+func (f *fakeVoice) SetVolume(float64) {}
+
 func (f *fakeVoice) SetDeafened(d bool) { f.mu.Lock(); f.deaf = d; f.mu.Unlock() }
 
 // end has the voice server end the call.

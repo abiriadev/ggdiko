@@ -455,6 +455,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.Me, s.Me())
 	u.Set(m.Self, s.Self())
 	m.useOptions(u, s.Options())
+	m.tellSound(u)
 	u.Set(m.Conn, backend.Connected)
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)

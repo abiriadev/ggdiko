@@ -288,3 +288,22 @@ func TestEmoticons(t *testing.T) {
 		}
 	}
 }
+
+// The devices of a call are chosen in the settings, and the session told.
+func TestSoundIsChosen(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Settings")
+	h.p.Tap(pageVoice)
+	h.named("Microphone")
+	h.wait("the devices", func() bool { _, ok := h.p.FindText("Default (Built-in Microphone)"); return ok })
+	h.shot("settings-voice", desktop)
+	h.p.Do(func(u ggui.UI) {
+		u.Set(soundField(h.m, func(p SoundPrefs) string { return p.Speaker }, func(p *SoundPrefs, v string) { p.Speaker = v }), "out-2")
+		u.Set(soundField(h.m, func(p SoundPrefs) float64 { return p.Volume }, func(p *SoundPrefs, v float64) { p.Volume = v }), 1.5)
+	})
+	if got := h.s.Sound(); got.Speaker != "out-2" || got.Volume != 1.5 || got.Mic != "" {
+		t.Errorf("the session was told %+v", got)
+	}
+	h.p.Tap("Echo Cancellation")
+	h.wait("the echo to be kept", func() bool { return h.s.Sound().KeepEcho })
+}

@@ -48,16 +48,14 @@ type Prefs struct {
 }
 
 // SoundPrefs are the choices about the sound of a call: the devices by
-// their IDs, "" for the system's own, the loudness of each as a factor,
-// 0 for the usual 1, and whether the microphone is left as it is.
+// their IDs, "" for the system's own, how loud the others are, 0 for as
+// they come, and whether the echo of the speaker is left in the
+// microphone.
 type SoundPrefs struct {
-	Mic         string  `json:"mic,omitempty"`
-	Speaker     string  `json:"speaker,omitempty"`
-	MicVolume   float64 `json:"mic_volume,omitempty"`
-	Volume      float64 `json:"volume,omitempty"`
-	RawMic      bool    `json:"raw_mic,omitempty"`
-	QuietCalls  bool    `json:"quiet_calls,omitempty"`
-	AskToSwitch bool    `json:"ask_to_switch,omitempty"`
+	Mic      string  `json:"mic,omitempty"`
+	Speaker  string  `json:"speaker,omitempty"`
+	Volume   float64 `json:"volume,omitempty"`
+	KeepEcho bool    `json:"keep_echo,omitempty"`
 }
 
 // textScales are the sizes of text offered.

@@ -27,6 +27,12 @@ type Config struct {
 	// the account at the microphone.
 	Speaking func(user uint64, on bool)
 	Me       uint64
+	// Mic and Speaker are the devices by their IDs, "" for the system's
+	// own. Volume is how loud the others are, 0 or 1 for as they come.
+	// KeepEcho leaves the echo of the speaker in the microphone.
+	Mic, Speaker string
+	Volume       float64
+	KeepEcho     bool
 }
 
 const (
@@ -61,6 +67,7 @@ type Call struct {
 
 	mu       sync.Mutex
 	deafened bool
+	volume   float64
 	heard    map[uint64]*talker
 }
 
@@ -74,11 +81,18 @@ type talker struct {
 
 // Open opens the microphone and the speaker. It can take seconds.
 func Open(ctx context.Context, cfg Config) (*Call, error) {
-	session, err := cfg.Engine.OpenSession(ctx, ggau.SessionConfig{})
+	echo := ggau.EchoPreferred
+	if cfg.KeepEcho {
+		echo = ggau.EchoOff
+	}
+	session, err := cfg.Engine.OpenSession(ctx, ggau.SessionConfig{Input: cfg.Mic, Output: cfg.Speaker, Echo: echo})
 	if err != nil {
 		return nil, err
 	}
-	c := &Call{cfg: cfg, session: session, stop: make(chan struct{}), heard: map[uint64]*talker{}, since: hang}
+	c := &Call{cfg: cfg, session: session, stop: make(chan struct{}), heard: map[uint64]*talker{}, since: hang, volume: 1}
+	if cfg.Volume > 0 {
+		c.volume = cfg.Volume
+	}
 	c.clean = denoise.New(voice.NewSender(voice.SenderConfig{}, c.said))
 	if c.mic, err = session.Record(ctx, c.clean); err != nil {
 		session.Close()
@@ -117,7 +131,7 @@ func (c *Call) Hear(user uint64, sequence uint16, timestamp uint32, opus []byte,
 	t := c.heard[user]
 	if t == nil {
 		t = &talker{in: voice.NewReceiver(voice.ReceiverConfig{Channels: 2})}
-		t.out = c.session.NewPlayer(t.in, ggau.WithMuted(c.deafened))
+		t.out = c.session.NewPlayer(t.in, ggau.WithMuted(c.deafened), ggau.WithVolume(c.volume))
 		t.out.Play()
 		c.heard[user] = t
 	}
@@ -188,6 +202,16 @@ func (c *Call) SetDeafened(deafened bool) {
 	c.deafened = deafened
 	for _, t := range c.heard {
 		t.out.SetMuted(deafened)
+	}
+}
+
+// SetVolume changes how loud the others are, 1 being as they come.
+func (c *Call) SetVolume(v float64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.volume = v
+	for _, t := range c.heard {
+		t.out.SetVolume(v)
 	}
 }
 

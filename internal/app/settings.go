@@ -53,6 +53,7 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.Shape, shape)
 	u.Set(m.Badge, !p.NoBadge)
 	u.Set(m.Sound, p.Sound)
+	m.tellSound(u)
 	u.Set(m.OpenFolders, p.OpenFolders)
 	u.Set(m.ShowMembers, !p.HideMembers)
 	u.Set(m.Notify, !p.NoNotifications)
@@ -68,6 +69,33 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 		folded[backend.ID(id)] = true
 	}
 	u.Set(m.Folded, folded)
+}
+
+// tellSound has the session's calls sound as chosen.
+func (m *Model) tellSound(u ggui.UI) {
+	if m.session == nil {
+		return
+	}
+	p := u.Peek(m.Sound)
+	choice := backend.SoundChoice{Mic: p.Mic, Speaker: p.Speaker, Volume: p.Volume, KeepEcho: p.KeepEcho}
+	if choice.Volume <= 0 {
+		choice.Volume = 1
+	}
+	m.session.SetSound(choice)
+}
+
+// soundField is one choice about the sound of calls, to bind a control
+// to.
+func soundField[T any](m *Model, get func(SoundPrefs) T, set func(*SoundPrefs, T)) ggui.Binding[T] {
+	return ggui.Bind(
+		func(r ggui.Read) T { return get(r.Get(m.Sound)) },
+		func(u ggui.UI, v T) {
+			p := u.Peek(m.Sound)
+			set(&p, v)
+			u.Set(m.Sound, p)
+			m.tellSound(u)
+		},
+	)
 }
 
 // useOptions takes up the choices Discord keeps for the account: they
@@ -220,6 +248,46 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 		return ui.MenuItem(label, func(u ggui.UI) { m.SetStatus(u, s) }).
 			Leading(widget.Center(statusMark(s, 10, 0, theme.Popover)))
 	}
+	// What opens menus is made once: the card is drawn again as the
+	// profile arrives, and a menu drawn again closes.
+	how := ggui.View(m.Self, func(self backend.Self) ggui.Widget {
+		menu := ui.MenuWith(line(statusMark(self.Status, 10, 0, panelFill), text(statusName(self.Status)), true),
+			status("Online", backend.StatusOnline),
+			status("Idle", backend.StatusIdle),
+			status("Do Not Disturb", backend.StatusDND),
+			status("Invisible", backend.StatusInvisible),
+			ui.MenuSeparator(),
+			ui.MenuItem("Set Custom Status", then(m.customStatusDialog)).Leading(lucide.Pencil.Icon().Size(16)),
+		).Name("Status").Width(220)
+		menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
+		return menu
+	})
+	accounts := ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {
+		var entries []ui.MenuEntry
+		for _, a := range accounts {
+			if a.ID != m.self {
+				entries = append(entries, ui.MenuItem(a.Name+" ("+a.Username+")", then(func(u ggui.UI) { m.SwitchAccount(u, a.ID) })).
+					Leading(picture(a.AvatarURL, a.Name, 20, 10)))
+			}
+		}
+		if len(entries) > 0 {
+			entries = append(entries, ui.MenuSeparator())
+		}
+		entries = append(entries,
+			ui.MenuItem("Add Account", then(m.AddAccount)).Leading(lucide.UserPlus.Icon().Size(16)),
+			ui.MenuItem("Sign Out", then(m.Logout)).Leading(lucide.LogOut.Icon().Size(16)),
+		)
+		menu := ui.MenuWith(line(lucide.CircleUser.Icon().Size(18).Color(theme.MutedFg), text("Switch Accounts"), true), entries...).
+			Name("Switch Account").Width(240)
+		menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
+		return menu
+	})
+	copyID := ui.ButtonWith(line(lucide.IdCard.Icon().Size(18).Color(theme.MutedFg), text("Copy User ID"), false), func(u ggui.UI) {
+		ggui.CurrentClipboard().Write(m.self.String())
+		shut(u)
+	}).Variant(rowQuiet).Start().Pad(8, 8).Radius(6).Name("Copy User ID")
+	box := widget.Box(widget.Column(how, ui.Divider(), accounts, ui.Divider(), copyID).Gap(2).Stretch()).
+		Pad(4).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 	return ggui.View(state, func(st profileState) ggui.Widget {
 		p := st.profile
 		look := m.profileLook(p)
@@ -251,44 +319,6 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			lucide.Pencil.Icon().Size(16), widget.Text("Edit Profile").NoWrap(),
 		).Gap(6).Align(widget.AlignCenter), then(m.openProfiles)).Name("Edit Profile")
 
-		how := ggui.View(m.Self, func(self backend.Self) ggui.Widget {
-			menu := ui.MenuWith(line(statusMark(self.Status, 10, 0, panelFill), text(statusName(self.Status)), true),
-				status("Online", backend.StatusOnline),
-				status("Idle", backend.StatusIdle),
-				status("Do Not Disturb", backend.StatusDND),
-				status("Invisible", backend.StatusInvisible),
-				ui.MenuSeparator(),
-				ui.MenuItem("Set Custom Status", then(m.customStatusDialog)).Leading(lucide.Pencil.Icon().Size(16)),
-			).Name("Status").Width(220)
-			menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
-			return menu
-		})
-		accounts := ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {
-			var entries []ui.MenuEntry
-			for _, a := range accounts {
-				if a.ID != m.self {
-					entries = append(entries, ui.MenuItem(a.Name+" ("+a.Username+")", then(func(u ggui.UI) { m.SwitchAccount(u, a.ID) })).
-						Leading(picture(a.AvatarURL, a.Name, 20, 10)))
-				}
-			}
-			if len(entries) > 0 {
-				entries = append(entries, ui.MenuSeparator())
-			}
-			entries = append(entries,
-				ui.MenuItem("Add Account", then(m.AddAccount)).Leading(lucide.UserPlus.Icon().Size(16)),
-				ui.MenuItem("Sign Out", then(m.Logout)).Leading(lucide.LogOut.Icon().Size(16)),
-			)
-			menu := ui.MenuWith(line(lucide.CircleUser.Icon().Size(18).Color(theme.MutedFg), text("Switch Accounts"), true), entries...).
-				Name("Switch Account").Width(240)
-			menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
-			return menu
-		})
-		copyID := ui.ButtonWith(line(lucide.IdCard.Icon().Size(18).Color(theme.MutedFg), text("Copy User ID"), false), func(u ggui.UI) {
-			ggui.CurrentClipboard().Write(p.User.ID.String())
-			shut(u)
-		}).Variant(rowQuiet).Start().Pad(8, 8).Radius(6).Name("Copy User ID")
-		box := widget.Box(widget.Column(how, ui.Divider(), accounts, ui.Divider(), copyID).Gap(2).Stretch()).
-			Pad(4).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 		return look.over(widget.Box(widget.Column(
 			head,
 			widget.Padding(widget.Column(names, edit, box).Gap(12).Stretch(), 4, 16, 16, 16),

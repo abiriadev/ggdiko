@@ -70,6 +70,22 @@ type CallChanged struct{ Err error }
 func (VoiceChanged) event() {}
 func (CallChanged) event()  {}
 
+// SoundDevice is a microphone or a speaker of the computer.
+type SoundDevice struct {
+	ID, Name string
+	// Default is whether the system uses it where none is chosen.
+	Default bool
+}
+
+// SoundChoice is how calls sound: the devices by their IDs, "" for the
+// system's own, how loud the others are, 1 being as they come, and whether
+// the echo of the speaker is left in the microphone.
+type SoundChoice struct {
+	Mic, Speaker string
+	Volume       float64
+	KeepEcho     bool
+}
+
 // Caller is the part of a Session for voice channels and calls. An
 // account is in one at a time.
 type Caller interface {
@@ -93,6 +109,12 @@ type Caller interface {
 	// SetCallDeafened the account hear nobody, which also mutes it.
 	SetCallMuted(ctx context.Context, muted bool) error
 	SetCallDeafened(ctx context.Context, deafened bool) error
+	// SoundDevices lists the microphones and the speakers of the
+	// computer.
+	SoundDevices(ctx context.Context) (mics, speakers []SoundDevice, err error)
+	// SetSound chooses how calls sound. The loudness is followed at once,
+	// the devices by the next call.
+	SetSound(choice SoundChoice)
 
 	// ShareScreen shares a screen or a window with the call the account
 	// is in: which, the system asks the user where it can.

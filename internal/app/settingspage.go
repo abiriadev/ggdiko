@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -447,7 +449,61 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 }
 
 func (m *Model) voicePage() []ggui.Widget {
+	// The devices are asked for as the page opens: the first of each list
+	// is the system's own.
+	type devices struct{ mics, speakers []backend.SoundDevice }
+	found := ggui.State(devices{})
+	if session := m.session; session != nil {
+		m.port.Post(func(u ggui.UI) {
+			u.Async(struct{}{}, func(ctx context.Context, _ struct{}) (devices, error) {
+				mics, speakers, err := session.SoundDevices(ctx)
+				return devices{mics, speakers}, err
+			}, func(u ggui.UI, d devices, err error) {
+				if err == nil {
+					u.Set(found, d)
+				}
+			})
+		})
+	}
+	pick := func(name string, chosen ggui.Binding[string], list func(devices) []backend.SoundDevice) ggui.Widget {
+		return ggui.View(found, func(d devices) ggui.Widget {
+			ids, names := []string{""}, map[string]string{"": "Default"}
+			for _, dev := range list(d) {
+				if dev.Default {
+					names[""] = "Default (" + cmp(dev.Name, "system") + ")"
+				}
+				ids = append(ids, dev.ID)
+				names[dev.ID] = cmp(dev.Name, dev.ID)
+			}
+			return ui.Select(chosen).Options(ids).Name(name).Format(func(id string) string {
+				// One chosen earlier may be gone now.
+				return cmp(names[id], "Unavailable device")
+			})
+		})
+	}
+	mic := soundField(m, func(p SoundPrefs) string { return p.Mic }, func(p *SoundPrefs, v string) { p.Mic = v })
+	speaker := soundField(m, func(p SoundPrefs) string { return p.Speaker }, func(p *SoundPrefs, v string) { p.Speaker = v })
+	volume := soundField(m, func(p SoundPrefs) float64 {
+		if p.Volume <= 0 {
+			return 100
+		}
+		return math.Round(p.Volume * 100)
+	}, func(p *SoundPrefs, v float64) { p.Volume = max(v, 1) / 100 })
+	echo := soundField(m, func(p SoundPrefs) bool { return !p.KeepEcho }, func(p *SoundPrefs, v bool) { p.KeepEcho = !v })
+	loud := ggui.Map(volume, func(v float64) string { return strconv.Itoa(int(v)) + "%" })
 	return []ggui.Widget{
+		section("Voice",
+			widget.Row(
+				widget.Expanded(setting("Microphone", "", pick("Microphone", mic, func(d devices) []backend.SoundDevice { return d.mics }))),
+				widget.Expanded(setting("Speaker", "", pick("Speaker", speaker, func(d devices) []backend.SoundDevice { return d.speakers }))),
+			).Gap(24).Align(widget.AlignStart),
+			widget.Text("A device chosen here is used from the next call on.").Size(14).Color(theme.MutedFg),
+			setting("Speaker Volume", "", widget.Row(
+				widget.Expanded(ui.Slider(volume, 0, 200).Step(1).LargeStep(10).Name("Speaker Volume")),
+				widget.Box(widget.Align(widget.TextOf(loud).Size(14).Color(theme.MutedFg).NoWrap()).Right()).Width(48),
+			).Gap(12).Align(widget.AlignCenter)),
+			switchSetting("Echo Cancellation", "", echo),
+		),
 		section("Screen Share",
 			switchSetting("Share sound with your screen",
 				"Sends everything this computer plays along with the picture, the voices of the call included: "+

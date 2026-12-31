@@ -18,6 +18,7 @@ type voices struct {
 	talkers map[backend.ID][]backend.Talker // by channel
 	rings   []backend.ID
 	call    backend.Call
+	sound   backend.SoundChoice
 	// JoinErr, when set, is what JoinCall returns.
 	joinErr error
 	// screens are the shared screens that show: the account's own, and
@@ -322,4 +323,22 @@ func (s *Session) SharedSound() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.voices.shareSound
+}
+
+func (s *Session) SoundDevices(context.Context) (mics, speakers []backend.SoundDevice, err error) {
+	return []backend.SoundDevice{{ID: "mic-1", Name: "Built-in Microphone", Default: true}, {ID: "mic-2", Name: "Headset Microphone"}},
+		[]backend.SoundDevice{{ID: "out-1", Name: "Built-in Speakers", Default: true}, {ID: "out-2", Name: "Headset"}}, nil
+}
+
+func (s *Session) SetSound(choice backend.SoundChoice) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.voices.sound = choice
+}
+
+// Sound is how calls were last told to sound.
+func (s *Session) Sound() backend.SoundChoice {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.voices.sound
 }
