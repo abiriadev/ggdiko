@@ -318,16 +318,18 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			m.port.Post(do)
 		}
 	}
-	// line is a row of the card's box: an icon, what it does, and a mark
+	// line is a row of the card's boxes: an icon, what it does, and a mark
 	// that more opens from it.
-	line := func(icon ggui.Widget, label ggui.Widget, more bool) ggui.Widget {
-		parts := []ggui.Widget{widget.Box(widget.Center(icon)).Size(20, 20), widget.Expanded(label)}
-		if more {
-			parts = append(parts, lucide.ChevronRight.Icon().Size(16).Color(theme.MutedFg))
+	line := func(icon ggui.Widget, label string, more bool) ggui.Widget {
+		parts := []ggui.Widget{
+			widget.Box(widget.Center(icon)).Size(16, 16),
+			widget.Expanded(widget.Text(label).Size(14).LineHeight(16.0 / 14).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
 		}
-		return widget.Row(parts...).Gap(10).Align(widget.AlignCenter)
+		if more {
+			parts = append(parts, lucide.ChevronRight.Icon().Size(16))
+		}
+		return widget.Row(parts...).Gap(8).Align(widget.AlignCenter)
 	}
-	text := func(s string) ggui.Widget { return widget.Text(s).Size(14).NoWrap() }
 	status := func(label string, s backend.Status) ui.MenuEntry {
 		return ui.MenuItem(label, func(u ggui.UI) { m.SetStatus(u, s) }).
 			Leading(widget.Center(statusMark(s, 10, 0, theme.Popover)))
@@ -335,7 +337,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 	// What opens menus is made once: the card is drawn again as the
 	// profile arrives, and a menu drawn again closes.
 	how := ggui.View(m.Self, func(self backend.Self) ggui.Widget {
-		menu := ui.MenuWith(line(statusMark(self.Status, 10, 0, panelFill), text(statusName(self.Status)), true),
+		menu := ui.MenuWith(line(statusMark(self.Status, 10, 0, panelFill), statusName(self.Status), true),
 			status("Online", backend.StatusOnline),
 			status("Idle", backend.StatusIdle),
 			status("Do Not Disturb", backend.StatusDND),
@@ -343,7 +345,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			ui.MenuSeparator(),
 			ui.MenuItem("Set Custom Status", then(m.customStatusDialog)).Leading(lucide.Pencil.Icon().Size(16)),
 		).Name("Status").Width(220)
-		menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
+		menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(8)
 		return menu
 	})
 	accounts := ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {
@@ -361,51 +363,47 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			ui.MenuItem("Add Account", then(m.AddAccount)).Leading(lucide.UserPlus.Icon().Size(16)),
 			ui.MenuItem("Sign Out", then(m.Logout)).Leading(lucide.LogOut.Icon().Size(16)),
 		)
-		menu := ui.MenuWith(line(lucide.CircleUser.Icon().Size(18).Color(theme.MutedFg), text("Switch Accounts"), true), entries...).
+		menu := ui.MenuWith(line(lucide.CircleUser.Icon().Size(16), "Switch Accounts", true), entries...).
 			Name("Switch Account").Width(240)
-		menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(6)
+		menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(8)
 		return menu
 	})
-	copyID := ui.ButtonWith(line(lucide.IdCard.Icon().Size(18).Color(theme.MutedFg), text("Copy User ID"), false), func(u ggui.UI) {
+	row := func(icon ggui.Widget, label string, do ggui.Action) ggui.Widget {
+		return ui.ButtonWith(line(icon, label, false), do).Variant(rowQuiet).Start().Pad(8, 8).Radius(8).Name(label)
+	}
+	edit := row(lucide.Pencil.Icon().Size(16), "Edit Profile", then(m.openProfiles))
+	copyID := row(lucide.IdCard.Icon().Size(16), "Copy User ID", func(u ggui.UI) {
 		ggui.CurrentClipboard().Write(m.self.String())
 		shut(u)
-	}).Variant(rowQuiet).Start().Pad(8, 8).Radius(6).Name("Copy User ID")
-	box := widget.Box(widget.Column(how, ui.Divider(), accounts, ui.Divider(), copyID).Gap(2).Stretch()).
-		Pad(4).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
+	})
 	return ggui.View(state, func(st profileState) ggui.Widget {
-		p := st.profile
-		look := m.profileLook(p)
+		look := m.profileLook(st.profile)
 		whole := then(func(u ggui.UI) { m.ShowProfile(u, u.Peek(m.Me)) })
+		opens := func(w ggui.Widget) ggui.Widget {
+			return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(whole)
+		}
 		head := widget.Stack(widget.Column(
-			profileBanner(p, popoutBanner),
-			widget.EmptyBox().Height(36),
-		).Stretch()).Over(widget.Align(widget.Padding(
-			widget.Pointer(ggui.View(m.Self, func(self backend.Self) ggui.Widget {
-				mine := st
-				mine.profile.Status, mine.loading, mine.err = self.Status, false, ""
-				return profileFace(m, mine, popoutFace, popoutRing, 14)
-			})).Cursor(ggui.CursorShapePointer).OnTap(whole), 61-popoutRing, 0, 0, 16-popoutRing,
-		)).Left().Top())
-		names := widget.Column(
-			widget.Row(
-				widget.Flexible(widget.Text(p.User.Name).Size(20).Weight(ggui.WeightBold).Color(strongColor).NoWrap().Ellipsis()),
-				profileBadges(m, p, look, 18),
-			).Gap(8).Align(widget.AlignCenter),
-			widget.Text(p.User.Username).Size(14).NoWrap().Ellipsis(),
-			ggui.View(m.Self, func(self backend.Self) ggui.Widget {
-				if self.Custom == "" {
-					return ggui.Empty()
-				}
-				return widget.Padding(widget.Text(self.Custom).Size(14).Color(theme.MutedFg).MaxLines(2), 4, 0, 0, 0)
-			}),
-		).Stretch()
-		edit := ui.ButtonWith(widget.Row(
-			lucide.Pencil.Icon().Size(16), widget.Text("Edit Profile").NoWrap(),
-		).Gap(6).Align(widget.AlignCenter), then(m.openProfiles)).Name("Edit Profile")
-
-		return look.over(widget.Box(look.under(widget.Column(
-			head,
-			widget.Padding(widget.Column(names, edit, box).Gap(12).Stretch(), 4, 16, 16, 16),
-		).Stretch(), look.card, popoutBanner, 0)).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border))
+			profileBanner(st.profile, popoutBanner),
+			widget.EmptyBox().Height(popoutHeader-popoutBanner),
+		).Stretch()).Over(ggui.View(m.Self, func(self backend.Self) ggui.Widget {
+			// Discord tells an account nothing of its own presence.
+			mine := st
+			mine.profile.Status, mine.loading, mine.err = self.Status, false, ""
+			mine.profile.Doing = backend.Doing{Says: self.Custom}
+			return widget.Stack(popoutSaying(m, mine, look)).
+				Over(widget.Align(widget.Padding(opens(profileFace(m, mine, popoutFace, popoutRing, 16)), 61-popoutRing, 0, 0, 16-popoutRing)).Left().Top())
+		}))
+		box := func(rows ...ggui.Widget) ggui.Widget {
+			between := widget.Padding(ui.Divider(), 8, 0)
+			for i := len(rows) - 1; i > 0; i-- {
+				rows = slices.Insert(rows, i, ggui.Widget(between))
+			}
+			return widget.Box(widget.Column(rows...).Stretch()).Pad(8).Radius(8).Fill(look.glass()).Border(1, look.edge())
+		}
+		card := smallCard{m: m, st: st, look: look, opens: opens}
+		parts := append([]ggui.Widget{card.names()}, card.tells()...)
+		parts = append(parts, box(edit, how), box(accounts, copyID))
+		body := widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 4, 16, 16, 16)
+		return look.framed([]ggui.Widget{head, widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body))})
 	})
 }

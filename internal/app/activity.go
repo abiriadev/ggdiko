@@ -183,7 +183,7 @@ func shapedActivity(m *Model, a backend.Activity, look profileLook, shape activi
 	return widget.Box(widget.Column(
 		widget.Text(a.Head).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
 		widget.Row(activityFace(a, shape), widget.Expanded(widget.Column(words...).Gap(4).Stretch())).Gap(shape.gap).Align(widget.AlignCenter),
-	).Gap(8).Stretch()).Pad(shape.pad).Radius(shape.radius).Fill(look.glass()).Border(1, theme.Border)
+	).Gap(8).Stretch()).Pad(shape.pad).Radius(shape.radius).Fill(look.glass()).Border(1, look.edge())
 }
 
 // popoutActivity is what an account is doing on the small card of it: the
@@ -195,7 +195,7 @@ func popoutActivity(m *Model, list []backend.Activity, look profileLook) ggui.Wi
 	if len(list) == 1 {
 		return card
 	}
-	more := widget.EmptyBox().Height(8).Corners(ggui.Corners{BottomLeft: 8, BottomRight: 8}).Fill(look.glass()).Border(1, theme.Border)
+	more := widget.EmptyBox().Height(8).Corners(ggui.Corners{BottomLeft: 8, BottomRight: 8}).Fill(look.glass()).Border(1, look.edge())
 	return widget.Column(card, widget.Padding(widget.Row(widget.Expanded(more)), 0, 8)).Stretch()
 }
 
@@ -208,7 +208,7 @@ func recentCard(m *Model, a backend.Activity, look profileLook) ggui.Widget {
 	return widget.Box(widget.Row(
 		activityFace(a, pastActivity),
 		widget.Expanded(widget.Column(activityWords(a), when).Gap(4).Stretch()),
-	).Gap(pastActivity.gap).Align(widget.AlignCenter)).Pad(pastActivity.pad).Radius(pastActivity.radius).Fill(look.glass()).Border(1, theme.Border)
+	).Gap(pastActivity.gap).Align(widget.AlignCenter)).Pad(pastActivity.pad).Radius(pastActivity.radius).Fill(look.glass()).Border(1, look.edge())
 }
 
 // activityPane is what an account does and did, under their headings. none

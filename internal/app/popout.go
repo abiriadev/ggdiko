@@ -25,10 +25,7 @@ const (
 	popoutRing   = 6
 	// popoutHeight is the most the card grows to: past it what is between
 	// its head and its field scrolls.
-	popoutHeight = 693
-	// popoutBadges is how many badges are shown before the rest are
-	// counted, and popoutRoleRows how many rows of roles before they are.
-	popoutBadges   = 6
+	popoutHeight   = 693
 	popoutRoleRows = 2
 )
 
@@ -77,68 +74,20 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			Over(widget.Align(widget.Padding(popoutButtons(m, p, shut, menus.more), 8, 12, 0, 0)).Right().Top()).
 			Over(popoutSaying(m, st, look))
 
-		// The names.
-		name := widget.Row(
-			widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: look.light}))),
-		).Gap(4).Align(widget.AlignCenter)
-		if p.User.Bot {
-			name = widget.Row(
-				widget.Flexible(opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: look.light}))),
-				authorTag(m, p.User),
-			).Gap(4).Align(widget.AlignCenter)
-		}
-		handle := p.User.Username
-		if p.Discrim != "" {
-			handle += "#" + p.Discrim
-		}
-		under := []ggui.Widget{widget.Text(handle).Size(14).NoWrap().Ellipsis()}
-		if p.Pronouns != "" {
-			under = append(under,
-				widget.Box(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Fg)).Height(18).Pad(7, 0),
-				widget.Text(p.Pronouns).Size(14).NoWrap().Ellipsis())
-		}
-		if !p.User.Bot && p.User.Tag != "" {
-			under = append(under, popoutTag(m, p.User))
-		}
-		if len(p.Badges) > 0 {
-			under = append(under, widget.Box(badgeRow(m, p, popoutBadges, 20)).Height(24).Pad(0, 3))
-		}
-		names := widget.Column(name, widget.Wrap(under...).Gap(6).RunGap(2)).Stretch()
-		if p.User.Bot {
-			names = widget.Column(name, widget.Wrap(under...).Gap(6).RunGap(2)).Gap(8).Stretch()
-		}
-
-		parts := []ggui.Widget{names}
+		card := smallCard{m: m, st: st, look: look, opens: opens}
+		parts := []ggui.Widget{card.names()}
 		if shared := popoutShared(p, self); shared != nil {
 			parts = append(parts, opens(shared))
 		}
 		if p.Private {
 			parts = append(parts, widget.Box(
 				widget.Text(p.User.Name+"'s profile is private, so some info is hidden. Add them as a friend to see more.").Size(14).LineHeight(18.0/14),
-			).Pad(12).Radius(8).Fill(look.glass()).Border(1, theme.Border))
+			).Pad(12).Radius(8).Fill(look.glass()).Border(1, look.edge()))
 		}
 		if p.User.Bot && !self {
-			parts = append(parts, addApp(p.User.ID))
+			parts = append(parts, addApp(p.User.ID, lucide.Plus.Icon()))
 		}
-		if p.Bio != "" {
-			// Three lines of it, and the way to the rest.
-			bio := []ggui.Widget{widget.Box(widget.Styled(messageBody(m, backend.Message{Content: p.Bio})).Size(14)).MaxHeight(60).Clip()}
-			if longBio(p.Bio) {
-				bio = append(bio, widget.Align(opens(widget.Text("View Full Bio").Size(12).Color(strongColor).NoWrap())).Left())
-			}
-			parts = append(parts, widget.Column(bio...).Gap(8).Stretch())
-		}
-		if len(p.Widgets) > 0 {
-			parts = append(parts, opens(gameCollection(m, p.Widgets, look.light)))
-		}
-		if len(p.Activities) > 0 {
-			parts = append(parts, opens(popoutActivity(m, p.Activities, look)))
-		} else if doing, what := popoutDoing(m, st); what != "" {
-			parts = append(parts, widget.Box(widget.Column(
-				widget.Text(doing).Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap(),
-				widget.Text(what).Size(14).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
-			).Gap(8).Stretch()).Pad(8).Radius(8).Fill(theme.Secondary))
-		}
+		parts = append(parts, card.tells()...)
 		if len(p.Roles) > 0 {
 			roles := ggui.View(allRoles, func(all bool) ggui.Widget {
 				return popoutRoles(p.Roles, all, ggui.SetTo(allRoles, !all))
@@ -162,17 +111,89 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		} else {
 			rows = append(rows, widget.EmptyBox().Height(4))
 		}
-		inner := widget.Box(widget.Column(rows...).Stretch()).Radius(8).Clip().Fill(theme.Card)
-		card := widget.Box(inner).Width(popoutWidth).MaxHeight(popoutHeight).Radius(8).Border(1, theme.Border)
-		if look.themed {
-			// The profile's own two colors are around the card as a thin
-			// frame, and under a veil within it.
-			inner = widget.Box(look.under(widget.Column(rows...).Stretch(), look.card, popoutBanner, 0)).Radius(6).Clip()
-			card = widget.Box(look.under(widget.Padding(inner, 2), look.frame, popoutBanner, 0)).
-				Width(popoutWidth + 4).MaxHeight(popoutHeight + 4).Radius(8).Clip()
-		}
-		return look.over(card)
+		return look.framed(rows)
 	})
+}
+
+// smallCard is what the small card of an account is made of: the popup of
+// anyone's, and this account's own over its bar. opens makes what it is
+// given open the whole profile.
+type smallCard struct {
+	m     *Model
+	st    profileState
+	look  profileLook
+	opens func(ggui.Widget) ggui.Widget
+}
+
+// names are the account's name, and under it its handle, its pronouns, the
+// tag it wears and its badges.
+func (c smallCard) names() ggui.Widget {
+	p := c.st.profile
+	name, below := c.opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light})), 0.0
+	if p.User.Bot {
+		name, below = widget.Row(widget.Flexible(name), authorTag(c.m, p.User)).Gap(4).Align(widget.AlignCenter), 8
+	}
+	handle := p.User.Username
+	if p.Discrim != "" {
+		handle += "#" + p.Discrim
+	}
+	under := []ggui.Widget{widget.Text(handle).Size(14).NoWrap().Ellipsis()}
+	if p.Pronouns != "" {
+		under = append(under,
+			widget.Box(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Fg)).Height(18).Pad(7, 0),
+			widget.Text(p.Pronouns).Size(14).NoWrap().Ellipsis())
+	}
+	if !p.User.Bot && p.User.Tag != "" {
+		under = append(under, popoutTag(c.m, p.User))
+	}
+	if len(p.Badges) > 0 {
+		badges := profileBadges(c.m, p, c.look, 20)
+		if p.User.Bot { // of an app there is no pill around them
+			badges = badgeRow(c.m, p, badgesShown, 20)
+		}
+		under = append(under, widget.Padding(badges, 1, 0))
+	}
+	return widget.Column(name, widget.Wrap(under...).Gap(6).RunGap(2)).Gap(below).Stretch()
+}
+
+// tells is what the account says of itself, the games on its board and
+// what it is doing.
+func (c smallCard) tells() []ggui.Widget {
+	m, p, look, opens := c.m, c.st.profile, c.look, c.opens
+	var parts []ggui.Widget
+	if p.Bio != "" {
+		// Three lines of it, and the way to the rest.
+		bio := []ggui.Widget{widget.Box(widget.Styled(messageBody(m, backend.Message{Content: p.Bio})).Size(14)).MaxHeight(60).Clip()}
+		if longBio(p.Bio) {
+			bio = append(bio, widget.Align(opens(widget.Text("View Full Bio").Size(12).Color(strongColor).NoWrap())).Left())
+		}
+		parts = append(parts, widget.Column(bio...).Gap(8).Stretch())
+	}
+	if len(p.Widgets) > 0 {
+		parts = append(parts, opens(gameCollection(m, p.Widgets, look.light)))
+	}
+	if len(p.Activities) > 0 {
+		parts = append(parts, opens(popoutActivity(m, p.Activities, look)))
+	} else if doing, what := popoutDoing(m, c.st); what != "" {
+		parts = append(parts, widget.Box(widget.Column(
+			widget.Text(doing).Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap(),
+			widget.Text(what).Size(14).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+		).Gap(8).Stretch()).Pad(8).Radius(8).Fill(theme.Secondary))
+	}
+	return parts
+}
+
+// framed is the small card itself around its rows.
+func (l profileLook) framed(rows []ggui.Widget) ggui.Widget {
+	if !l.themed {
+		inner := widget.Box(widget.Column(rows...).Stretch()).Radius(8).Clip().Fill(theme.Card)
+		return widget.Box(inner).Width(popoutWidth).MaxHeight(popoutHeight).Radius(8).Border(1, theme.Border)
+	}
+	// The profile's own two colors are around the card as a thin frame, and
+	// under a veil within it.
+	inner := widget.Box(l.under(widget.Column(rows...).Stretch(), l.card, popoutBanner, 0)).Radius(6).Clip()
+	return l.over(widget.Box(l.under(widget.Padding(inner, 2), l.frame, popoutBanner, 0)).
+		Width(popoutWidth + 4).MaxHeight(popoutHeight + 4).Radius(8).Clip())
 }
 
 // popoutButtons are the round buttons over a card's banner: to ask the
@@ -242,7 +263,7 @@ func sayingBubble(m *Model, st profileState, look profileLook, size ggui.Size, w
 			words = append(words, ownEmoji(emoji, 16))
 		}
 		if line != "" {
-			words = append(words, widget.Flexible(widget.Text(line).Size(14).LineHeight(18.0/14).NoWrap().Ellipsis()))
+			words = append(words, widget.Flexible(widget.Text(line).Size(14).LineHeight(18.0/14).MaxLines(2).Ellipsis()))
 		}
 		out := widget.Stack(widget.EmptyBox().Size(size.W, size.H))
 		put := func(w ggui.Widget, x, y float64) {
@@ -251,7 +272,7 @@ func sayingBubble(m *Model, st profileState, look profileLook, size ggui.Size, w
 		for _, d := range dots {
 			put(widget.EmptyBox().Size(d.Size.W, d.Size.H).Radius(d.Size.W/2).Fill(look.raised()).Border(1, theme.Border), d.Origin.X, d.Origin.Y)
 		}
-		put(widget.Box(widget.Hug(widget.Row(words...).Gap(4).Align(widget.AlignCenter))).Pad(8, 12).Radius(16).Fill(look.raised()).Border(1, theme.Border).MaxWidth(wide), at.X, at.Y)
+		put(widget.Box(widget.Hug(widget.Row(words...).Gap(4))).Pad(8, 12).Radius(16).Fill(look.raised()).Border(1, theme.Border).MaxWidth(wide), at.X, at.Y)
 		return out
 	})
 }

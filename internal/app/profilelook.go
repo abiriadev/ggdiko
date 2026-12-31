@@ -65,10 +65,10 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 	}
 	white := func(a uint8) color.NRGBA { return color.NRGBA{0xff, 0xff, 0xff, a} }
 	ink := func(a uint8) color.NRGBA { return color.NRGBA{A: a} }
-	strong, label := rgb(0x302827), rgb(0x28282d)
+	strong, label, quiet := rgb(0x302827), rgb(0x28282d), rgb(0x585051)
 	rest, hover, line := white(0xb8), white(0xeb), uint8(0x33)
 	if !light {
-		ink, strong, label = white, rgb(0xfbfbfb), rgb(0xfbfbfb)
+		ink, strong, label, quiet = white, rgb(0xfbfbfb), rgb(0xfbfbfb), rgb(0xb2acb9)
 		rest, hover, line = white(0x14), white(0x29), 0x1f
 	}
 	l.high = highColor(top, bottom, light)
@@ -76,7 +76,7 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 	t := Theme(choice, scale)
 	for token, c := range map[theme.Color]color.Color{
 		theme.Bg: l.ground[1], theme.Card: l.card[0], theme.Muted: l.glass(),
-		theme.Fg: ink(0xf5), strongColor: strong, subtleColor: ink(0xe0), theme.MutedFg: ink(0xc2),
+		theme.Fg: ink(0xf5), strongColor: strong, subtleColor: ink(0xe0), channelColor: quiet, theme.MutedFg: ink(0xc2),
 		theme.Border: thin(0x97979f, line), theme.InputBorder: thin(0x97979f, 2*line),
 		theme.Primary: press, theme.PrimaryFg: badgeText, theme.PrimaryHover: mixed(press, over, .1),
 		theme.Secondary: rest, theme.Accent: thin(0x97979f, 0x1f),
@@ -92,6 +92,9 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 
 // glass is the ground of a card within the profile.
 func (l profileLook) glass() color.Color { return boardGround(l.light) }
+
+// edge is the line around such a card.
+func (l profileLook) edge() color.Color { return boardEdge(l.light) }
 
 // raised is the ground of what stands out of the profile, which nothing
 // shows through.

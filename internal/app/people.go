@@ -1045,10 +1045,10 @@ var (
 
 // addApp is the button that has a bot added to a server, on Discord's page
 // for that.
-func addApp(bot backend.ID) ggui.Widget {
+func addApp(bot backend.ID, glyph *icons.Widget) ggui.Widget {
 	page := "https://discord.com/oauth2/authorize?client_id=" + bot.String()
 	return ui.ButtonWith(widget.Row(
-		lucide.ArrowUpRight.Icon().Size(16), widget.Text("Add App").Size(14).Weight(ggui.WeightMedium).NoWrap(),
+		glyph.Size(16), widget.Text("Add App").Size(14).Weight(ggui.WeightMedium).NoWrap(),
 	).Gap(4).Align(widget.AlignCenter), func(ggui.UI) { _ = platform.OpenURL(page) }).
 		Secondary().Size(ui.ButtonSmall).Radius(8).Name("Add App")
 }
@@ -1123,7 +1123,7 @@ func profileActions(m *Model, who backend.User, r backend.Relation, banner strin
 	stranger := r == backend.RelationNone && !who.Bot
 	switch {
 	case who.Bot && r != backend.RelationBlocked:
-		buttons = append(buttons, addApp(who.ID), icon("Message "+who.Name, lucide.MessageCircle.Icon(), write))
+		buttons = append(buttons, addApp(who.ID, lucide.ArrowUpRight.Icon()), icon("Message "+who.Name, lucide.MessageCircle.Icon(), write))
 	case stranger:
 		buttons = append(buttons, ui.ButtonWith(widget.Row(
 			lucide.UserPlus.Icon().Size(16), widget.Text("Add Friend").NoWrap(),

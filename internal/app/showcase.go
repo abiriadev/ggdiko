@@ -123,6 +123,15 @@ const (
 	boardCovers = 8
 )
 
+// boardEdge is the line around such a card, which only a light profile
+// has.
+func boardEdge(light bool) color.Color {
+	if light {
+		return theme.Border
+	}
+	return color.Transparent
+}
+
 // boardGround is the ground of a card on a profile, over whatever colors
 // the profile has.
 func boardGround(light bool) color.Color {
@@ -167,7 +176,7 @@ func profileBoard(m *Model, widgets []backend.Widget, light bool) ggui.Widget {
 			cards[i] = widget.Box(widget.Column(
 				widget.Box(widget.Align(widget.Text(widgetTitles[w.Kind]).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(strongColor)).At(0, 0.5)).Height(24),
 				boardGames(w, games),
-			).Gap(8).Stretch()).Pad(12, 16, 16, 16).Radius(16).Fill(boardGround(light)).Border(1, theme.Border)
+			).Gap(8).Stretch()).Pad(12, 16, 16, 16).Radius(16).Fill(boardGround(light)).Border(1, boardEdge(light))
 		}
 		return widget.Column(cards...).Gap(12).Stretch()
 	})
@@ -282,6 +291,6 @@ func gameCollection(m *Model, widgets []backend.Widget, light bool) ggui.Widget 
 		return widget.Box(widget.Row(
 			widget.Expanded(widget.Text("Game Collection").Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
 			widget.Row(icons...).Gap(4),
-		).Align(widget.AlignCenter)).Height(40).Pad(0, 8).Radius(8).Fill(boardGround(light))
+		).Align(widget.AlignCenter)).Height(40).Pad(0, 8).Radius(8).Fill(boardGround(light)).Border(1, boardEdge(light))
 	})
 }
