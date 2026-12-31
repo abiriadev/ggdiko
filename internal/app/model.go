@@ -270,7 +270,7 @@ type Model struct {
 	guilds []backend.Guild
 	// reading is whether the servers are being read again, and what came
 	// up since: that they changed, or only what is read in them.
-	reading, guildsStale, readStale bool
+	reading, guildsStale, readStale, peopleStale bool
 	// wantGuild is a server to show as soon as it is among the servers.
 	wantGuild backend.ID
 	// typers are who is typing, by channel and account.
@@ -661,7 +661,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		})
 	case backend.GuildsChanged:
 		m.guildsStale = true
-		m.reread()
+		m.reread(u)
 	case backend.MembersNamed:
 		m.rename(u, ev)
 	case backend.MembersChanged:
@@ -670,7 +670,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		}
 		if ev.GuildID == backend.Home {
 			// A friend's status is among them.
-			m.refreshContacts(u)
+			m.peopleStale = true
+			m.reread(u)
 		}
 	case backend.FormOpened:
 		m.openForm(u, ev.Form)
@@ -686,15 +687,18 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 	case backend.OptionsChanged:
 		m.useOptions(u, m.session.Options())
 	case backend.RelationsChanged:
-		m.refreshContacts(u)
+		m.peopleStale = true
+		m.reread(u)
 	case backend.TypingStarted:
 		m.startTyping(u, ev.ChannelID, ev.User)
 	case backend.ReadChanged:
 		m.withdrawRead(ev.ChannelID)
-		// The shown channels are few, and say it at once.
-		u.Set(m.Channels, m.session.Channels(u.Peek(m.Guild)))
+		// One of the shown channels says it at once.
+		if slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == ev.ChannelID }) {
+			u.Set(m.Channels, m.session.Channels(u.Peek(m.Guild)))
+		}
 		m.readStale = true
-		m.reread()
+		m.reread(u)
 	case backend.ConnChanged:
 		if ev.State == backend.LoggedOut {
 			m.Logout(u)
@@ -799,52 +803,71 @@ func (m *Model) CatchUp(u ggui.UI) bool {
 	return true
 }
 
-// reread reads the servers again, off the UI thread and once for all the
-// events that come while it does: in an account of a hundred servers the
-// answer counts what is unread in thousands of channels, and the events
-// come by the dozen.
-func (m *Model) reread() {
+// reread reads again what events said is another now, the servers and the
+// account's relations, off the UI thread and once for all the events that
+// come while it does: in an account of a hundred servers the answer counts
+// what is unread in thousands of channels, and the events come by the
+// dozen.
+func (m *Model) reread(u ggui.UI) {
 	if m.reading || m.session == nil {
 		return
 	}
 	m.reading = true
-	s, changed := m.session, m.guildsStale
-	m.guildsStale, m.readStale = false, false
+	s, at := m.session, u.Peek(m.Guild)
+	changed, read, people := m.guildsStale, m.readStale, m.peopleStale
+	m.guildsStale, m.readStale, m.peopleStale = false, false, false
 	go func() {
-		guilds := s.Guilds()
+		var guilds []backend.Guild
+		var channels []backend.Channel
+		var contacts []backend.Contact
+		if changed || read {
+			guilds = s.Guilds()
+		}
+		if read && !changed {
+			channels = s.Channels(at)
+		}
+		if people {
+			contacts = s.Contacts()
+		}
+		mentions := homeMentions(s)
 		m.port.Post(func(u ggui.UI) {
 			m.reading = false
-			switch {
-			case m.session != s:
-				// Another account's, whose own events may wait.
-			case changed:
-				u.Set(m.Changes, u.Peek(m.Changes)+1)
-				m.useGuilds(u, guilds)
-			default:
-				m.useRead(u, guilds)
+			if m.session == s {
+				if people {
+					u.Set(m.Contacts, contacts)
+				}
+				switch {
+				case changed:
+					u.Set(m.Changes, u.Peek(m.Changes)+1)
+					m.useGuilds(u, guilds)
+				case read:
+					m.guilds = guilds
+					u.Set(m.Guilds, guilds)
+					if u.Peek(m.Guild) == at {
+						u.Set(m.Channels, channels)
+					}
+				}
+				u.Set(m.HomeUnread, incoming(u.Peek(m.Contacts))+mentions)
 			}
-			if m.guildsStale || m.readStale {
-				m.reread()
+			// Events of another account's session may wait too.
+			if m.guildsStale || m.readStale || m.peopleStale {
+				m.reread(u)
 			}
 		})
 	}()
 }
 
-// useRead shows the unread marks as they were read again: of the servers,
-// of the shown channels and of the direct messages.
-func (m *Model) useRead(u ggui.UI, guilds []backend.Guild) {
-	m.guilds = guilds
-	u.Set(m.Guilds, guilds)
-	u.Set(m.Channels, m.session.Channels(u.Peek(m.Guild)))
-	m.countHome(u)
+// homeMentions counts what in the direct messages asks for the account.
+func homeMentions(s backend.Session) int {
+	n := 0
+	for _, c := range s.Channels(backend.Home) {
+		n += c.Mentions
+	}
+	return n
 }
 
 func (m *Model) countHome(u ggui.UI) {
-	n := incoming(u.Peek(m.Contacts))
-	for _, c := range m.session.Channels(backend.Home) {
-		n += c.Mentions
-	}
-	u.Set(m.HomeUnread, n)
+	u.Set(m.HomeUnread, incoming(u.Peek(m.Contacts))+homeMentions(m.session))
 }
 
 func (m *Model) refreshGuilds(u ggui.UI) {

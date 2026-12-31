@@ -32,8 +32,12 @@ type Contact struct {
 
 // SortContacts orders contacts by name.
 func SortContacts(cs []Contact) {
+	names := make(map[ID]string, len(cs))
+	for _, c := range cs {
+		names[c.User.ID] = strings.ToLower(c.User.Name)
+	}
 	slices.SortFunc(cs, func(a, b Contact) int {
-		return cmp.Or(strings.Compare(strings.ToLower(a.User.Name), strings.ToLower(b.User.Name)), cmp.Compare(a.User.ID, b.User.ID))
+		return cmp.Or(strings.Compare(names[a.User.ID], names[b.User.ID]), cmp.Compare(a.User.ID, b.User.ID))
 	})
 }
 

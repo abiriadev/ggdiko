@@ -55,6 +55,8 @@ type Session struct {
 	premium      bool
 	dress        dress
 	reads        int // how many times the servers were read
+	// contactReads counts Contacts.
+	contactReads int
 	now          func() time.Time
 	closed       bool
 	voices       voices

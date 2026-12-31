@@ -217,6 +217,25 @@ func TestEventsAreReadTogether(t *testing.T) {
 	}
 }
 
+// The friends of an account of many come and go all the time: that too is
+// read once or twice for many events, and the last of them is shown.
+func TestContactsAreReadTogether(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Settle(time.Second)
+	before := h.s.ContactReads()
+	for i := range 100 {
+		h.s.SetContacts(backend.Contact{User: backend.User{ID: 60000, Name: fmt.Sprint("wren", i)}, Relation: backend.RelationFriend})
+	}
+	h.wait("the last of them", func() bool {
+		cs := h.p.Read(h.m.Contacts)
+		return len(cs) == 1 && cs[0].User.Name == "wren99"
+	})
+	h.p.Settle(time.Second)
+	if n := h.s.ContactReads() - before; n > 10 {
+		t.Errorf("the contacts were read %d times", n)
+	}
+}
+
 func TestStickerThatCannotBeDrawnIsNamed(t *testing.T) {
 	p := ggui.NewProbe(stickerView(backend.Sticker{Name: "torn page", URL: "demo:torn", Lottie: true}, stickerSize), desktop)
 	defer p.Close()

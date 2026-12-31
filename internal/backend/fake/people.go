@@ -31,9 +31,17 @@ func (s *Session) SetProfile(p backend.Profile) {
 func (s *Session) Contacts() []backend.Contact {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.contactReads++
 	out := slices.Clone(s.contacts)
 	backend.SortContacts(out)
 	return out
+}
+
+// ContactReads is how often the contacts were read.
+func (s *Session) ContactReads() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.contactReads
 }
 
 // known finds an account among all the session holds. The lock is held.
