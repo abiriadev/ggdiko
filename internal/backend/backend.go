@@ -287,8 +287,10 @@ type Channel struct {
 	// CanManage is whether it may change the channel, and CanPermit
 	// whether it may change who can do what there.
 	CanManage, CanPermit bool
-	// CanPin is whether it may pin messages there.
-	CanPin bool
+	// CanPin is whether it may pin messages there, CanClear whether it may
+	// delete those of others and what they reacted with, and NoReactions
+	// is true where it may not add a reaction that is not there.
+	CanPin, CanClear, NoReactions bool
 	// ReadOnly is true where the account may read but not write, and
 	// CanWebhook where it may make webhooks, which following another
 	// server's announcements into the channel takes.
@@ -987,6 +989,12 @@ type Session interface {
 	Forward(ctx context.Context, to ID, msg Message) error
 	// Reactors are those who reacted to a message with an emoji.
 	Reactors(ctx context.Context, channel, message ID, emoji Emoji) ([]User, error)
+	// UnreactOf takes back the reaction of someone else.
+	UnreactOf(ctx context.Context, channel, message ID, emoji Emoji, user ID) error
+	// ClearReactions takes everyone's reactions with an emoji off a
+	// message, or with the zero Emoji all there are. It arrives as a
+	// ReactionsCleared.
+	ClearReactions(ctx context.Context, channel, message ID, emoji Emoji) error
 	// Pins are the pinned messages of a channel, the latest pinned first.
 	Pins(ctx context.Context, channel ID) ([]Message, error)
 	// Mentions are the latest messages that mention the account, the
@@ -1033,6 +1041,8 @@ type Session interface {
 	Commands(ctx context.Context, channel ID) ([]Command, error)
 	// RunCommand uses one, and waits for the bot as Interact does.
 	RunCommand(ctx context.Context, channel ID, c Command, answers Answers) error
+	// RunOnMessage uses one that is run on a message.
+	RunOnMessage(ctx context.Context, msg Message, c Command) error
 	// Complete asks the bot to complete what is typed in a field.
 	Complete(ctx context.Context, channel ID, c Command, answers Answers, field string) ([]Choice, error)
 	// Roles are the roles of a guild, the highest first.

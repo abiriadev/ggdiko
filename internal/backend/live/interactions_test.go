@@ -215,8 +215,11 @@ func TestCommands(t *testing.T) {
 		names = append(names, c.Name)
 	}
 	// Without the ones the account may not use here.
-	if got := strings.Join(names, ","); got != "tea,tag list,tag edit add" {
+	if got := strings.Join(names, ","); got != "tea,tag list,tag edit add,Report" {
 		t.Fatalf("commands = %s", got)
+	}
+	if list[2].OnMessage || !list[3].OnMessage {
+		t.Error("which is run on a message is not known")
 	}
 	if c := list[0]; c.App != "teabot" || c.AppIconURL == "" || len(c.Fields) != 3 || c.Fields[0].Kind != backend.FieldInteger || !c.Fields[0].Required || !c.Fields[1].Complete {
 		t.Errorf("tea = %+v", c)
@@ -239,6 +242,12 @@ func TestCommands(t *testing.T) {
 	options, _ = json.Marshal(last()["data"].(map[string]any)["options"])
 	if want := `[{"name":"edit","options":[{"name":"add","options":[{"name":"name","type":3,"value":"x"}],"type":1}],"type":2}]`; string(options) != want {
 		t.Errorf("options = %s", options)
+	}
+	if err := s.RunOnMessage(ctx, backend.Message{ID: 77, ChannelID: 1002}, list[3]); err != nil {
+		t.Fatal(err)
+	}
+	if data := last()["data"].(map[string]any); data["target_id"] != "77" || data["type"] != 3.0 || data["name"] != "Report" {
+		t.Errorf("sent %v", data)
 	}
 	if err := s.RunCommand(ctx, 1002, list[0], backend.Answers{"cups": {"two"}}); err == nil || err.Error() != "cups: not a whole number" {
 		t.Errorf("err = %v", err)

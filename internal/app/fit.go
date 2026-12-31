@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/widget"
 )
 
 // fitContent lays child out as wide as it is with nothing in it broken to
@@ -58,6 +59,33 @@ func (n *hungNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
 
 // Paint implements ggui.CustomNode.
 func (n *hungNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
+
+// oversized is child in the size given whatever its room is, reaching past
+// it by reach on all sides, and says it is narrower by short. The icon of
+// a menu's row is the one place for a widget in a menu, and ggui keeps what
+// it lays out there to an icon's size: this is a box that does not mind.
+func oversized(child ggui.Widget, size ggui.Size, reach, short float64) ggui.Widget {
+	return &oversizedBox{BoxWidget: widget.Box(child), size: size, reach: reach, short: short}
+}
+
+type oversizedBox struct {
+	*widget.BoxWidget
+	size         ggui.Size
+	reach, short float64
+}
+
+// Layout measures the box.
+func (b *oversizedBox) Layout(_ ggui.Constraints, env ggui.Env) ggui.Size {
+	ggui.MeasureWidget(b.BoxWidget, ggui.Tight(b.painted()), env)
+	return ggui.Sz(b.size.W-b.short, b.size.H)
+}
+
+func (b *oversizedBox) painted() ggui.Size { return ggui.Sz(b.size.W+2*b.reach, b.size.H+2*b.reach) }
+
+// Paint paints it in its own size.
+func (b *oversizedBox) Paint(dst *ggui.Canvas, r ggui.Rect) {
+	dst.Paint(b.BoxWidget, ggui.Rct(r.Origin.Sub(ggui.Pt(b.reach, b.reach)), b.painted()))
+}
 
 // gridCell is a cell of a cssGrid: how many of its twelve columns it
 // spans, what is in it, and the widest things in that which cannot be

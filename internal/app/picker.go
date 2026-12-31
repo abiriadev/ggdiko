@@ -171,9 +171,9 @@ const frequent = "Frequently Used"
 // firstEmoji are the emoji Discord counts as used by who has used none.
 var firstEmoji = []string{"thumbsup", "eyes", "laughing", "watermelon", "fork_and_knife", "yum", "weary", "tired_face", "poop", "100"}
 
-// frequentRows are the rows of the emoji used most, by how often each
-// was: a Unicode emoji under its first name, a server's under its ID.
-func frequentRows(uses map[string]int, custom []emojiGroup, folded bool) []pickerRow {
+// frequentEmoji are the emoji used most, by how often each was: a Unicode
+// emoji under its first name, a server's under its ID.
+func frequentEmoji(uses map[string]int, custom []emojiGroup) []pickerEmoji {
 	keys := slices.Collect(maps.Keys(uses))
 	slices.SortFunc(keys, func(a, b string) int {
 		if uses[a] != uses[b] {
@@ -200,6 +200,12 @@ func frequentRows(uses map[string]int, custom []emojiGroup, folded bool) []picke
 			}
 		}
 	}
+	return list
+}
+
+// frequentRows are the rows of the emoji used most.
+func frequentRows(uses map[string]int, custom []emojiGroup, folded bool) []pickerRow {
+	list := frequentEmoji(uses, custom)
 	list = list[:min(len(list), 4*pickerColumns)]
 	rows := []pickerRow{{Key: frequent, Heading: frequent, Folded: folded}}
 	for at := 0; at < len(list) && !folded; at += pickerColumns {

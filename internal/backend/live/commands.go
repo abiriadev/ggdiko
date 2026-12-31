@@ -217,7 +217,7 @@ func (s *Session) askCommands(ctx context.Context, channel backend.ID, guild dis
 		}
 		for _, raw := range index.Commands {
 			c := &rawCommand{raw: raw}
-			if err := json.Unmarshal(raw, c); err != nil || c.Type != discord.ChatInputCommand || known[c.ID] {
+			if err := json.Unmarshal(raw, c); err != nil || c.Type != discord.ChatInputCommand && c.Type != discord.MessageCommand || known[c.ID] {
 				continue
 			}
 			known[c.ID] = true
@@ -235,7 +235,7 @@ func (s *Session) askCommands(ctx context.Context, channel backend.ID, guild dis
 				}
 			}
 			for _, l := range c.leaves() {
-				cmd := backend.Command{ID: backend.ID(c.ID), Name: l.name(), Description: c.Description, App: app, AppIconURL: icon}
+				cmd := backend.Command{ID: backend.ID(c.ID), Name: l.name(), Description: c.Description, App: app, AppIconURL: icon, OnMessage: c.Type == discord.MessageCommand}
 				if n := len(l.path); n > 0 {
 					cmd.Description = l.path[n-1].Description
 				}
@@ -371,7 +371,20 @@ func (s *Session) RunCommand(ctx context.Context, channel backend.ID, c backend.
 	if err != nil {
 		return err
 	}
-	_, err = s.interact(ctx, discord.CommandInteractionType, backend.ID(app), channel, data, map[string]any{"analytics_location": "slash_ui"})
+	return s.runCommand(ctx, channel, app, data, "slash_ui")
+}
+
+func (s *Session) RunOnMessage(ctx context.Context, msg backend.Message, c backend.Command) error {
+	app, data, err := s.commandData(msg.ChannelID, c, nil, "")
+	if err != nil {
+		return err
+	}
+	data["target_id"] = msg.ID.String()
+	return s.runCommand(ctx, msg.ChannelID, app, data, "context_menu")
+}
+
+func (s *Session) runCommand(ctx context.Context, channel backend.ID, app discord.AppID, data map[string]any, from string) error {
+	_, err := s.interact(ctx, discord.CommandInteractionType, backend.ID(app), channel, data, map[string]any{"analytics_location": from})
 	if err != nil && !errors.Is(err, backend.ErrNoAnswer) {
 		// The bot may have changed the command: ask again the next time.
 		place := s.commandPlace(channel)

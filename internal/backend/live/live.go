@@ -433,7 +433,8 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			CanManage: may.Has(discord.PermissionManageChannels),
 			CanPermit: may.Has(discord.PermissionManageRoles),
 			CanPin:    may.Has(permissionPin),
-			ReadOnly:  known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
+			CanClear:  may.Has(discord.PermissionManageMessages), NoReactions: known && !may.Has(discord.PermissionAddReactions),
+			ReadOnly: known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
 		}
 		if out[i].Kind.Readable() {
 			out[i].Unread, out[i].Mentions = s.unreadIn(c)
@@ -748,6 +749,18 @@ func (s *Session) Reactors(ctx context.Context, channel, message backend.ID, emo
 		out[i] = s.user(u, guild)
 	}
 	return out, nil
+}
+
+func (s *Session) UnreactOf(ctx context.Context, channel, message backend.ID, emoji backend.Emoji, user backend.ID) error {
+	return s.state.Client.WithContext(ctx).DeleteUserReaction(discord.ChannelID(channel), discord.MessageID(message), discord.UserID(user), apiEmoji(emoji))
+}
+
+func (s *Session) ClearReactions(ctx context.Context, channel, message backend.ID, emoji backend.Emoji) error {
+	client := s.state.Client.WithContext(ctx)
+	if emoji == (backend.Emoji{}) {
+		return client.DeleteAllReactions(discord.ChannelID(channel), discord.MessageID(message))
+	}
+	return client.DeleteReactions(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji))
 }
 
 // presence is how an account the session hears of outside any guild, a

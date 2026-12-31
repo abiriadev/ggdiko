@@ -70,20 +70,20 @@ func (m *Model) savedEntries(msg backend.Message) []ui.MenuEntry {
 	var out []ui.MenuEntry
 	if kept.Message.ID.Valid() && kept.Due.IsZero() {
 		out = append(out, ui.MenuItem(mark, func(u ggui.UI) { m.UnsaveMessage(u, msg.ChannelID, msg.ID) }).
-			Leading(lucide.BookmarkMinus.Icon().Size(16)))
+			Leading(lucide.BookmarkMinus.Icon().Size(menuIcon)))
 	} else {
 		out = append(out, ui.MenuItem(mark, func(u ggui.UI) { m.SaveMessage(u, msg, time.Time{}) }).
-			Leading(lucide.Bookmark.Icon().Size(16)))
+			Leading(lucide.Bookmark.Icon().Size(menuIcon)))
 	}
 	if !kept.Due.IsZero() {
 		return append(out, ui.MenuItem(remind, func(u ggui.UI) { m.UnsaveMessage(u, msg.ChannelID, msg.ID) }).
-			Leading(lucide.AlarmClockOff.Icon().Size(16)))
+			Leading(glyph("clock", menuIcon)))
 	}
-	var times []ui.MenuEntry
+	times := []ui.MenuEntry{ui.MenuLabel("Remind Me")}
 	for _, t := range remindTimes(m.Now()) {
 		times = append(times, ui.MenuItem(t.label, func(u ggui.UI) { m.SaveMessage(u, msg, t.at) }))
 	}
-	return append(out, ui.Submenu(remind, times...).Leading(lucide.AlarmClock.Icon().Size(16)))
+	return append(out, ui.Submenu(remind, times...).Leading(glyph("clock", menuIcon)))
 }
 
 // keptOf is how a message is kept for later, if it is.

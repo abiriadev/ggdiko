@@ -732,7 +732,8 @@ func TestEditAndDelete(t *testing.T) {
 	// With nothing left in it, it is asked whether it is to go.
 	h.p.Set(h.m.EditDraft, "")
 	h.p.Do(h.m.SaveEdit)
-	h.see("Delete message?")
+	h.see("Are you sure you want to delete this message?")
+	h.shot("delete-message", desktop)
 	h.p.Tap("Delete")
 	h.wait("the message to go", func() bool { _, ok := find(mine.ID); return !ok })
 }
@@ -839,7 +840,13 @@ func TestReactions(t *testing.T) {
 	h.p.Tap(party.Name + " 1")
 	h.wait("the reaction to count", func() bool { n, me := count(party); return n == 2 && me })
 	h.shot("reactions", desktop)
-	// Who reacted, as Discord lists them.
+	// Who reacted is told under the pointer, and all of them in a dialog.
+	chip, _ := h.p.Find(party.Name + " 2")
+	h.p.Move(chip.Center())
+	h.see(":tada: reacted by June and Marlow")
+	h.shot("reaction-card", desktop)
+	h.p.Move(ggui.Pt(5, 5))
+	h.gone(":tada: reacted by June and Marlow")
 	h.p.Do(func(u ggui.UI) { h.m.reactionsDialog(u, last(), 1) })
 	h.see("juniper")
 	h.shot("reactions-dialog", desktop)
@@ -1116,7 +1123,16 @@ func TestSystemMessages(t *testing.T) {
 	h.p.Frame()
 	// A notice ends a run: the message after it has its author again.
 	msgs := h.p.Read(h.m.Messages)
-	if _, ok := h.p.FindText("Marlow pinned a message to this channel.  " + h.m.stamp(msgs[len(msgs)-2].Time)); !ok {
+	notice, ok := h.p.FindText("Marlow pinned a message to this channel.  ")
+	if !ok {
+		t.Fatal("the notice is not shown")
+	}
+	// Its time ends the line, as a text of its own that has a tooltip.
+	timed := false
+	for _, n := range h.p.Semantics().All() {
+		timed = timed || n.Name == h.m.stamp(msgs[len(msgs)-2].Time) && notice.Rect.Contains(n.Rect.Center())
+	}
+	if !timed {
 		t.Error("the notice is not shown with its time")
 	}
 	if shape := shapeOf(&msgs[len(msgs)-2], msgs[len(msgs)-1]); !shape.head {
@@ -1462,12 +1478,26 @@ func TestNewMessagesBar(t *testing.T) {
 func TestMessageMenu(t *testing.T) {
 	h := ready(t, desktop)
 	h.see("this client is written in Go on ggui")
+	// The third message, with a reaction to take off again.
+	h.p.Do(func(u ggui.UI) { h.m.ToggleReaction(u, u.Peek(h.m.Messages)[2], backend.Emoji{Name: "\U0001F389"}) })
+	h.wait("the reaction", func() bool { return len(h.p.Read(h.m.Messages)[2].Reactions) == 1 })
 	said, _ := h.p.FindText("this client is written in Go on ggui")
 	at := ggui.Pt(said.Rect.Origin.X+20, said.Rect.Origin.Y+6)
 	h.p.ClickButton(at, ggui.MouseButtonRight)
 	h.see("Mark Unread")
-	h.see("Copy Message ID")
+	h.see("Add Reaction")
 	h.shot("message-menu", desktop)
+	// With all there is it is longer than the window, and scrolls.
+	h.p.Scroll(ggui.Pt(at.X+40, 400), ggui.Pt(0, -400))
+	h.see("Remove All Reactions")
+	h.shot("message-menu-end", desktop)
+	h.p.Tap("Remove All Reactions")
+	h.wait("the reactions to go", func() bool { return len(h.p.Read(h.m.Messages)[2].Reactions) == 0 })
+	h.gone("Remove All Reactions")
+	said, _ = h.p.FindText("this client is written in Go on ggui") // back where it was
+	at = ggui.Pt(said.Rect.Origin.X+20, said.Rect.Origin.Y+6)
+	h.p.ClickButton(at, ggui.MouseButtonRight)
+	h.see("Copy Message ID")
 	h.p.Tap("Copy Message Link")
 	h.wait("the link", func() bool {
 		return strings.HasPrefix(ggui.CurrentClipboard().Read(), "https://discord.com/channels/"+fake.DemoGuild.String()+"/"+fake.DemoGeneral.String()+"/")
@@ -1477,6 +1507,55 @@ func TestMessageMenu(t *testing.T) {
 	h.p.Tap("Mark Unread")
 	h.wait("the unread mark", func() bool { return h.p.Read(h.m.Current).Unread && h.p.Read(h.m.Fresh).Valid() })
 	h.shot("marked-unread", desktop)
+}
+
+func TestMessageBarWithShift(t *testing.T) {
+	h := ready(t, desktop)
+	mine := h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoMe, Content: "one of my own"})
+	h.see("one of my own")
+	at, _ := h.p.FindText("one of my own")
+	h.p.Move(at.Rect.Center())
+	h.named("Edit")
+	if h.has("Copy Link") {
+		t.Fatal("the bar has more than it should without Shift")
+	}
+	h.shot("message-bar", desktop)
+	h.p.MoveWith(at.Rect.Center(), ggui.Mods{Shift: true})
+	h.named("Copy Link")
+	h.shot("message-bar-shift", desktop)
+	// What is asked about otherwise is done at once.
+	del, _ := h.p.Find("Delete")
+	h.p.ClickWith(del.Center(), ggui.Mods{Shift: true})
+	h.wait("the message to go", func() bool {
+		return !slices.ContainsFunc(h.p.Read(h.m.Messages), func(m backend.Message) bool { return m.ID == mine.ID })
+	})
+}
+
+func TestMessageMenuQuickReaction(t *testing.T) {
+	h := ready(t, desktop)
+	said, _ := h.p.FindText("this client is written in Go on ggui")
+	at := ggui.Pt(said.Rect.Origin.X+20, said.Rect.Origin.Y+6)
+	h.p.ClickButton(at, ggui.MouseButtonRight)
+	h.see("Add Reaction")
+	tile, ok := h.p.FindSemantics(ggui.RoleButton, "React :eyes:")
+	if !ok {
+		t.Fatal("no tile for the second emoji used most")
+	}
+	h.p.Move(tile.Rect.Center())
+	h.p.Frame()
+	h.shot("message-menu-quick", desktop)
+	h.p.Click(tile.Rect.Center())
+	h.wait("the reaction", func() bool {
+		for _, msg := range h.p.Read(h.m.Messages) {
+			for _, r := range msg.Reactions {
+				if r.Emoji.Name == "\U0001F440" && r.Me {
+					return true
+				}
+			}
+		}
+		return false
+	})
+	h.gone("Copy Text")
 }
 
 func TestInbox(t *testing.T) {

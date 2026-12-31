@@ -577,6 +577,26 @@ func (s *Session) React(ctx context.Context, channel, id backend.ID, emoji backe
 	return s.react(ctx, channel, id, emoji, s.me.ID, true)
 }
 
+func (s *Session) ClearReactions(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	all := emoji == (backend.Emoji{})
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	for i, m := range s.messages[channel] {
+		if m.ID == id {
+			s.messages[channel][i].Reactions = slices.DeleteFunc(slices.Clone(m.Reactions), func(r backend.Reaction) bool { return all || r.Emoji.Same(emoji) })
+		}
+	}
+	s.mu.Unlock()
+	s.emit(backend.ReactionsCleared{ChannelID: channel, MessageID: id, Emoji: emoji, All: all})
+	return nil
+}
+
 // Reactors makes up who reacted: the account if it did, and then the
 // others the demo knows, as many as the count.
 func (s *Session) Reactors(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) ([]backend.User, error) {
@@ -612,6 +632,10 @@ func (s *Session) Reactors(ctx context.Context, channel, id backend.ID, emoji ba
 
 func (s *Session) Unreact(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) error {
 	return s.react(ctx, channel, id, emoji, s.me.ID, false)
+}
+
+func (s *Session) UnreactOf(ctx context.Context, channel, id backend.ID, emoji backend.Emoji, user backend.ID) error {
+	return s.react(ctx, channel, id, emoji, user, false)
 }
 
 // Reacted adds or takes back the reaction of another account.

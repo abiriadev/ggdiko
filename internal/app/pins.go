@@ -1,8 +1,6 @@
 package app
 
 import (
-	"image/color"
-
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
@@ -159,10 +157,7 @@ func (m *Model) askPin(u ggui.UI, msg backend.Message, pin bool) {
 		}
 	}
 	d.under = widget.Text(say).Size(16).LineHeight(1.25).Color(subtleColor)
-	// The message is there to be read, not used.
-	quoted := quietMessage(m, msg)
-	d.body = widget.Box(widget.Scroll(widget.Padding(quoted, 12, 16))).MaxHeight(300).Radius(3).Fill(panelFill).
-		Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 2), Blur: 10, Color: color.NRGBA{A: 0x33}})
+	d.body = quotedMessage(m, msg)
 	act := ui.Button(yes, func(u ggui.UI) {
 		shown.Dismiss()
 		m.PinMessage(u, msg, pin)

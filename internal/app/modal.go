@@ -36,6 +36,8 @@ type modal struct {
 	near bool
 	// line draws a line over the buttons, for a body that scrolls.
 	line bool
+	// flush has more reach the lower edge.
+	flush bool
 	// foot stands under the line in place of the buttons.
 	foot ggui.Widget
 }
@@ -79,7 +81,7 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 			buttons[i] = widget.Expanded(b.Size(ui.ButtonLarge))
 		}
 		parts = append(parts, widget.Padding(widget.Row(buttons...).Gap(8), gap, 24, 24, 24))
-	} else {
+	} else if !d.flush {
 		parts = append(parts, widget.EmptyBox().Height(24))
 	}
 	width := d.width
@@ -114,9 +116,10 @@ func (m *Model) confirm(u ggui.UI, title string, text []widget.TextSpan, button 
 		title: title, near: true, body: widget.RichText(text...).Size(16).LineHeight(1.25),
 		buttons: []*ui.ButtonWidget{
 			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
-			ui.Button(button, func(u ggui.UI) {
+			ui.Button(button, func(ggui.UI) {
 				shown.Dismiss()
-				act(u)
+				// What a button in the dialog waits for ends with it.
+				m.port.Post(act)
 			}).Destructive(),
 		},
 	}.show(u)

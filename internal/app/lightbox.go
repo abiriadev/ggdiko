@@ -88,9 +88,12 @@ func mediaWith(m *Model, msg backend.Message, p backend.Picture, name, link stri
 	view := pictureWith(p, name, w, h, false, radius, func(u ggui.UI) { m.showMedia(u, msg, items, at) })
 	return ui.ContextMenuFunc(view, func() []ui.MenuEntry {
 		entries := messageEntries(m, msg)
-		if len(entries) > 0 {
-			entries = append(entries, ui.MenuSeparator())
+		if m.rightsTo(msg).react {
+			// Without the emoji at its head: a menu taller than the window
+			// is cut off in ggui v0.47.0, and this one is the longest.
+			entries = entries[1:]
 		}
+		entries = append(entries, ui.MenuSeparator())
 		return append(entries, mediaEntries(m, items[at])...)
 	})
 }
@@ -98,10 +101,10 @@ func mediaWith(m *Model, msg backend.Message, p backend.Picture, name, link stri
 // mediaEntries are what a menu offers for a picture.
 func mediaEntries(m *Model, it media) []ui.MenuEntry {
 	return []ui.MenuEntry{
-		ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(16)),
-		ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(16)),
-		ui.MenuItem("Copy Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(16)),
-		ui.MenuItem("Open Link", func(ggui.UI) { _ = platform.OpenURL(it.link) }).Leading(lucide.ExternalLink.Icon().Size(16)),
+		ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(menuIcon)),
+		ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(menuIcon)),
+		ui.MenuItem("Copy Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(menuIcon)),
+		ui.MenuItem("Open Link", func(ggui.UI) { _ = platform.OpenURL(it.link) }).Leading(lucide.ExternalLink.Icon().Size(menuIcon)),
 	}
 }
 

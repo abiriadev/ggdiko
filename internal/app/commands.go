@@ -14,14 +14,17 @@ import (
 type commandList struct {
 	channel backend.ID
 	loading bool
-	list    []backend.Command
+	// list are those written in the composer, and onMessage those run on a
+	// message from its menu. known is whether they were told of.
+	list, onMessage []backend.Command
+	known           bool
 }
 
 // loadCommands asks for the shown channel's commands, once a draft begins
 // with a slash.
 func (m *Model) loadCommands(u ggui.UI) {
 	id := u.Peek(m.Channel)
-	if now := u.Peek(m.Commands); now.channel == id && (now.loading || len(now.list) > 0) {
+	if now := u.Peek(m.Commands); now.channel == id && (now.loading || now.known) {
 		return
 	}
 	u.Set(m.Commands, commandList{channel: id, loading: true})
@@ -29,10 +32,18 @@ func (m *Model) loadCommands(u ggui.UI) {
 	m.attempt(func(ctx context.Context, s backend.Session) (err error) {
 		list, err = s.Commands(ctx, id)
 		return err
-	}, func(u ggui.UI, _ error) {
+	}, func(u ggui.UI, err error) {
 		// Without them a slash is a plain message's, as on Discord.
 		if u.Peek(m.Commands).channel == id {
-			u.Set(m.Commands, commandList{channel: id, list: list})
+			got := commandList{channel: id, known: err == nil}
+			for _, c := range list {
+				if c.OnMessage {
+					got.onMessage = append(got.onMessage, c)
+				} else {
+					got.list = append(got.list, c)
+				}
+			}
+			u.Set(m.Commands, got)
 		}
 	})
 }

@@ -16,7 +16,6 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
-	"github.com/abiriadev/ggdiko/internal/emoji"
 	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
@@ -93,6 +92,7 @@ func sameDay(a, b time.Time) bool {
 func messageList(m *Model) ggui.Widget {
 	return ggui.Remount(m.Channel, func(b ggui.Build, _ backend.ID) ggui.Widget {
 		port := b.Port()
+		clear(m.pickers)
 
 		// A row is built once and kept while its message and its shape
 		// stay the same, so a new message costs one row, not the list.
@@ -576,7 +576,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	}
 	extras, after := append(inviteViews(m, msg), messageExtras(m, msg)...), []ggui.Widget(nil)
 	if !worded && !msg.Edited.IsZero() && len(extras) > 0 {
-		extras = append(extras, editedLine())
+		extras = append(extras, editedLine(m, msg))
 	}
 	if n := messageFoot(m, msg); msg.Forwarded {
 		// What was said to a message that passes one on is not part of what
@@ -648,7 +648,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			header = append(header, after(ui.Tooltip(lucide.BellOff.Icon().Size(16).Color(stampColor), "This was a @silent message."), 4))
 		}
 		// The time is smaller than the name: it is let down to its line.
-		header = append(header, widget.Padding(stampText(m.stamp(msg.Time)), 2, 0, 0, room))
+		header = append(header, widget.Padding(m.dated(stampText(m.stamp(msg.Time)), msg.Time), 2, 0, 0, room))
 		named := widget.Box(widget.Row(header...).Align(widget.AlignCenter)).Height(m.shape.FontSize * lineSpace)
 		row = widget.Padding(widget.Row(
 			widget.Padding(opensProfile(m, msg.Author, livingFace(msg.Author, avatarSize, hover)), 2, 0, 0, 0),
@@ -681,7 +681,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			top += 18
 		}
 		stamp := func() ggui.Widget {
-			return widget.Align(widget.Box(widget.Align(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2)).Right()).
+			return widget.Align(widget.Box(widget.Align(m.dated(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2), msg.Time)).Right()).
 				Size(left+compactInset-compactHang-4, 22)).Left().Top()
 		}
 		at := stamp
@@ -693,7 +693,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		// The time of a message under another's name shows while the pointer
 		// is over it, in the room of the picture.
 		row = widget.Stack(row).Over(ggui.If(hover, func() ggui.Widget {
-			return widget.Align(widget.Box(widget.Align(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2)).Right()).Width(left + avatarSize)).Left().Top()
+			return widget.Align(widget.Box(widget.Align(m.dated(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2), msg.Time)).Right()).Width(left + avatarSize)).Left().Top()
 		}), ggui.EdgeInsets{Top: 2})
 	}
 	if msg.MentionsMe {
@@ -786,7 +786,8 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	default:
 		spans = append(spans, widget.Span(msg.System))
 	}
-	line := widget.RichText(append(spans, widget.Span("  "+m.stamp(msg.Time)).Size(12).Weight(ggui.WeightMedium).Color(stampColor))...).
+	line := widget.RichText(append(spans, widget.Span("  ").Size(12),
+		widget.WidgetSpan(m.dated(stampText(m.stamp(msg.Time)), msg.Time)).Alt(m.stamp(msg.Time)))...).
 		Size(size).LineHeight(lineSpace).Color(noticeColor).Selectable()
 	left, markWidth, words := m.shape.pad(), float64(avatarSize), m.shape.messageInset()
 	gap := left
@@ -813,7 +814,7 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	hover := ggui.State(false)
 	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))
 	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
-	row = widget.Padding(row, 0, rowGutter, 0, 0)
+	row = widget.Padding(withActions(m, msg, row), 0, rowGutter, 0, 0)
 	return m.apart(row, shape)
 }
 
@@ -999,6 +1000,37 @@ func (m *Model) stamp(t time.Time) string {
 	return t.Format("1/2/06, " + clock)
 }
 
+// dated tells under the pointer when exactly something was, of what says
+// it in short.
+func (m *Model) dated(short ggui.Widget, at time.Time) ggui.Widget {
+	return ui.Tooltip(short, wrapped(at.Local().Format("Monday, January 2, 2006 at "+m.shape.clock()), dateLine)).Delay(dateDelay)
+}
+
+const (
+	// dateLine is how many letters of a date go on a line of its tooltip,
+	// which Discord has 200 wide.
+	dateLine = 25
+	// dateDelay is how long the pointer rests on a time before that.
+	dateDelay = time.Second
+)
+
+// wrapped is text broken into lines of no more than most letters.
+func wrapped(text string, most int) string {
+	line, out := 0, ""
+	for i, word := range strings.Fields(text) {
+		switch n := len([]rune(word)); {
+		case i == 0:
+			line = n
+		case line+1+n > most:
+			out, line = out+"\n", n
+		default:
+			out, line = out+" ", line+1+n
+		}
+		out += word
+	}
+	return out
+}
+
 // picture is an account's or a server's image, round or rounded, or its
 // initials while there is none.
 func picture(url, name string, size, radius float64) ggui.Widget {
@@ -1144,143 +1176,6 @@ func plainLine(m *Model, line string, name func(backend.MentionKind, backend.ID)
 		}
 		return ""
 	})
-}
-
-// barIcon is the size of a mark on the bar of what can be done with a
-// message.
-const barIcon = 20
-
-// barButton and barButtonSize are how a button on that bar looks.
-var (
-	barButton = ui.NewVariant("bar", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: rowHover, Label: subtleColor, HoverLabel: strongColor}
-	})
-	barButtonSize = ui.NewVariant("bar", func(*theme.Theme) ui.ButtonSize {
-		return ui.ButtonSize{Height: 28, Square: true, Radius: 6, IconSize: barIcon}
-	})
-)
-
-// withActions gives a message's row what can be done with it: a bar of
-// buttons while the pointer is over it, and the same in a context menu.
-func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
-	reply := func(u ggui.UI) { m.StartReply(u, msg) }
-	edit := func(u ggui.UI) { m.StartEdit(u, msg) }
-
-	hover := ggui.State(false)
-	// The bar stays while its picker is open, wherever the pointer goes.
-	picking := ggui.State(false)
-	shown := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(picking) })
-	bar := ggui.If(shown, func() ggui.Widget {
-		button := func(name string, icon ggui.Widget, action ggui.Action) ggui.Widget {
-			return ui.Tooltip(ui.ButtonWith(icon, action).Variant(barButton).Size(barButtonSize).Name(name), name)
-		}
-		var buttons []ggui.Widget
-		for _, name := range quickReactions[:3] {
-			e := backend.Emoji{Name: name}
-			buttons = append(buttons, ui.Tooltip(
-				ui.ButtonWith(glyphPicture(name, barIcon), func(u ggui.UI) { m.ToggleReaction(u, msg, e) }).
-					Variant(barButton).Size(barButtonSize).Name("React "+name),
-				":"+emoji.Name(name)+":\nClick to react",
-			))
-		}
-		picker := pickerButton(m, glyph("emoji", barIcon), "Add Reaction", picking, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
-			m.ToggleReaction(u, msg, e)
-		}}).Side(widget.PopupBottom)
-		picker.Trigger().Variant(barButton).Size(barButtonSize)
-		buttons = append(buttons,
-			widget.Padding(widget.EmptyBox().Size(1, 24).Fill(cardLine), 0, 4),
-			ui.Tooltip(picker, "Add Reaction"),
-		)
-		// One's own is edited, anyone else's answered: the rest is in the
-		// menu, as under the other button.
-		if msg.Author.ID == m.self {
-			buttons = append(buttons, button("Edit", glyph("pencil", barIcon), edit))
-		} else {
-			buttons = append(buttons, button("Reply", lucide.Reply.Icon().Size(barIcon), reply))
-		}
-		buttons = append(buttons, button("Forward", lucide.Forward.Icon().Size(barIcon), func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
-		}))
-		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(barIcon), messageEntries(m, msg)...).Name("More")
-		more.Trigger().Variant(barButton).Size(barButtonSize)
-		more.Popup().OnClose(func() { ggui.RunAction(ggui.SetTo(picking, false)) })
-		buttons = append(buttons, ui.Tooltip(widget.Within(more).OnDown(func(ggui.PointerEvent) {
-			ggui.RunAction(ggui.SetTo(picking, true))
-		}), "More"))
-		return widget.Box(widget.Row(buttons...)).Pad(2).Radius(8).Fill(theme.Card).Border(1, barLine).
-			Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 1), Blur: 4, Color: color.NRGBA{A: 0x24}})
-	})
-	hovered := widget.Within(
-		widget.Stack(row).Over(nudged(widget.Align(bar).Right().Top(), 0, -25), ggui.EdgeInsets{Right: 14}),
-	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
-
-	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry { return messageEntries(m, msg) })
-}
-
-// confirmDelete asks before a message is taken away.
-func (m *Model) confirmDelete(u ggui.UI, msg backend.Message) {
-	u.Present(ui.AlertDialog("Delete message?", "This cannot be undone.").
-		Confirm("Delete", func(u ggui.UI) { m.DeleteMessage(u, msg) }).Destructive())
-}
-
-// messageEntries are what a message's menu offers.
-func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
-	reply := func(u ggui.UI) { m.StartReply(u, msg) }
-	edit := func(u ggui.UI) { m.StartEdit(u, msg) }
-	remove := func(u ggui.UI) { m.confirmDelete(u, msg) }
-	copyText := func(ggui.UI) { ggui.CurrentClipboard().Write(msg.Content) }
-	reactions := make([]ui.MenuEntry, len(quickReactions))
-	for i, name := range quickReactions {
-		emoji := backend.Emoji{Name: name}
-		reactions[i] = ui.MenuItem(name, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) })
-	}
-	// In the order of Discord's menu.
-	entries := []ui.MenuEntry{
-		ui.Submenu("Add Reaction", reactions...).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)),
-		ui.MenuSeparator(),
-	}
-	if msg.Author.ID == m.self {
-		entries = append(entries, ui.MenuItem("Edit Message", edit).Leading(lucide.Pencil.Icon().Size(16)))
-	}
-	if len(msg.Reactions) > 0 {
-		entries = append(entries, ui.MenuItem("View Reactions", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.reactionsDialog(u, msg, 0) })
-		}).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16)))
-	}
-	entries = append(entries, ui.MenuItem("Reply", reply).Leading(lucide.Reply.Icon().Size(16)))
-	entries = append(entries, ui.MenuItem("Forward", func(ggui.UI) {
-		m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
-	}).Leading(lucide.Forward.Icon().Size(16)))
-	kind := m.kindOf(msg.ChannelID)
-	if !msg.Thread.ID.Valid() && (kind == backend.KindText || kind == backend.KindAnnouncement) {
-		entries = append(entries, ui.MenuItem("Create Thread", func(u ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, msg) })
-		}).Leading(lucide.MessagesSquare.Icon().Size(16)))
-	}
-	entries = append(entries, ui.MenuSeparator())
-	if msg.Content != "" {
-		entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))
-	}
-	if m.mayPin(msg.ChannelID) {
-		label, pin := "Pin Message", true
-		if msg.Pinned {
-			label, pin = "Unpin Message", false
-		}
-		entries = append(entries, ui.MenuItem(label, func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.askPin(u, msg, pin) })
-		}).Leading(lucide.Pin.Icon().Size(16)))
-	}
-	entries = append(entries, m.savedEntries(msg)...)
-	entries = append(entries,
-		ui.MenuItem("Mark Unread", func(u ggui.UI) { m.MarkUnread(u, msg) }).Leading(lucide.MessageCircleDashed.Icon().Size(16)),
-		ui.MenuItem("Copy Message Link", func(u ggui.UI) {
-			ggui.CurrentClipboard().Write(messageLink(u.Peek(m.Guild), msg.ChannelID, msg.ID))
-		}).Leading(lucide.Link.Icon().Size(16)),
-	)
-	if msg.Author.ID == m.self {
-		entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Delete Message", remove).Leading(lucide.Trash.Icon().Size(16)).Destructive())
-	}
-	return m.withID(entries, "Copy Message ID", msg.ID)
 }
 
 // messageLink is the address of a message, as Discord writes it.

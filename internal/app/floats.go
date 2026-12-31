@@ -23,8 +23,8 @@ func (p look) menus() ui.MenuStyle {
 	return ui.MenuStyle{
 		Border: veil(p.border), Text: text, Icon: p.subtle,
 		Description: ggui.TextStyle{Size: 12, LineHeight: 16.0 / 12, Color: p.muted},
-		Highlight:   veil(p.subtleVeil), Destructive: p.dangerText,
-		RowPad: ggui.Insets(8), RowRadius: layout.Px(2), IconSize: layout.Px(20), IconGap: layout.Px(8),
+		Destructive: p.dangerText,
+		RowPad:      ggui.Insets(8), RowRadius: layout.Px(2), IconSize: layout.Px(20), IconGap: layout.Px(8),
 		InsetSeparator: true, SeparatorColor: veil(p.border), SeparatorGap: layout.Px(8),
 		Marks: ui.MenuMarksControl, SubmenuGap: 4,
 	}

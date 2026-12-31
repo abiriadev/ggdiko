@@ -1,12 +1,10 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"image/color"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -17,7 +15,6 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
-	"github.com/abiriadev/ggdiko/internal/emoji"
 	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
@@ -565,9 +562,6 @@ func cmp(a, b string) string {
 	return b
 }
 
-// quickReactions are the emoji offered without a picker.
-var quickReactions = []string{"\U0001F44D", "\u2764\uFE0F", "\U0001F602", "\U0001F389", "\U0001F62E", "\U0001F622", "\U0001F64F", "\U0001F440"}
-
 // emojiGlyph draws a reaction's emoji at about size points.
 func emojiGlyph(e backend.Emoji, size float64) ggui.Widget {
 	if !e.ID.Valid() {
@@ -588,53 +582,6 @@ func emojiName(e backend.Emoji) string {
 	return e.Name
 }
 
-// reactionsView is the row of a message's reactions: each a chip with
-// its count, lit when the account is among them, that a tap toggles.
-func reactionsView(m *Model, msg backend.Message) ggui.Widget {
-	chips := make([]ggui.Widget, len(msg.Reactions))
-	for i, r := range msg.Reactions {
-		emoji := r.Emoji
-		var fill, border, ink color.Color = pollTile, color.Transparent, subtleColor
-		if r.Me {
-			fill, border, ink = mentionFill, blurple, reactedColor
-		}
-		chip := widget.Box(widget.Row(
-			reactionPicture(emoji),
-			widget.Text(fmt.Sprint(r.Count)).Size(16).LineHeight(1).Weight(ggui.WeightSemibold).Color(ink).NoWrap(),
-		).Gap(6).Align(widget.AlignCenter)).Pad(0, 6).Height(reactionHeight).Radius(8).Fill(fill).Border(1, border)
-		at := i
-		chips[i] = ui.ContextMenuFunc(ui.Tooltip(ui.ButtonWith(chip, func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) }).
-			Ghost().Pad(0).Radius(8).Name(fmt.Sprintf("%s %d", emojiName(emoji), r.Count)), reactionWords(emoji, r.Count)),
-			func() []ui.MenuEntry {
-				return []ui.MenuEntry{ui.MenuItem("View Reactions", func(ggui.UI) {
-					m.port.Post(func(u ggui.UI) { m.reactionsDialog(u, msg, at) })
-				}).Leading(lucide.FaceSlightlySmilingPlus.Icon().Size(16))}
-			})
-	}
-	if m != nil && !msg.Private {
-		more := pickerButton(m, glyph("emoji", 18), "Add another reaction", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
-			m.ToggleReaction(u, msg, e)
-		}}).Side(widget.PopupRight)
-		more.Trigger().Variant(moreReactions).Size(moreReactionsSize)
-		chips = append(chips, ui.Tooltip(more, "Add Reaction"))
-	}
-	return widget.Padding(widget.Wrap(chips...).Gap(4).RunGap(4), 2, 0, 2, 0)
-}
-
-// reactionHeight is how tall a reaction under a message is.
-const reactionHeight = 30
-
-// moreReactions and moreReactionsSize are how the button after the
-// reactions looks, which adds one.
-var (
-	moreReactions = ui.NewVariant("more-reactions", func(t *theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Fill: pollTile, Hover: hoveredFill.In(t), Label: subtleColor, HoverLabel: strongColor}
-	})
-	moreReactionsSize = ui.NewVariant("more-reactions", func(*theme.Theme) ui.ButtonSize {
-		return ui.ButtonSize{Height: reactionHeight, Pad: ggui.Insets(0, 8), Radius: 8, IconSize: 18}
-	})
-)
-
 // reactionPicture is a reaction's emoji in its pill.
 func reactionPicture(e backend.Emoji) ggui.Widget { return pictureOf(e, 20) }
 
@@ -648,78 +595,4 @@ func pictureOf(e backend.Emoji, size float64) ggui.Widget {
 		Size(size, size).Fit(ggui.FitContain).Alt(name).
 		Placeholder(widget.EmptyBox().Size(size, size)).
 		Fallback(widget.Text(name).Size(12).Color(theme.MutedFg).NoWrap())
-}
-
-// reactionWords is what is said of a reaction under the pointer.
-func reactionWords(e backend.Emoji, count int) string {
-	name := ":" + e.Name + ":"
-	if !e.ID.Valid() {
-		name = ":" + strings.ReplaceAll(emoji.Name(e.Name), " ", "_") + ":"
-	}
-	return name + "\n" + countOf(count, "reaction")
-}
-
-// reactionsDialog lists who reacted to a message: its reactions on the
-// left, and on the right those who gave the chosen one.
-func (m *Model) reactionsDialog(u ggui.UI, msg backend.Message, at int) {
-	s := m.session
-	if s == nil || len(msg.Reactions) == 0 {
-		return
-	}
-	type state struct {
-		loading bool
-		err     string
-		users   []backend.User
-	}
-	chosen := ggui.State(min(max(at, 0), len(msg.Reactions)-1))
-	tabs := make([]ggui.Widget, len(msg.Reactions))
-	for i, r := range msg.Reactions {
-		tabs[i] = ui.ButtonWith(widget.Row(
-			emojiGlyph(r.Emoji, 18),
-			widget.Text(fmt.Sprint(r.Count)).Size(14).Weight(ggui.WeightMedium).NoWrap(),
-		).Gap(8).Align(widget.AlignCenter), ggui.SetTo(chosen, i)).Ghost().Start().Radius(8).
-			BindSelected(ggui.Equal(chosen, i)).Name("Reactions " + emojiName(r.Emoji))
-	}
-	who := ggui.View(chosen, func(i int) ggui.Widget {
-		return ggui.Component(func(ggui.Build) ggui.Widget {
-			got := ggui.State(state{loading: true}).WithEqual(func(a, b state) bool { return false })
-			ggui.RunAction(func(u ggui.UI) {
-				u.Async(msg.Reactions[i].Emoji, func(ctx context.Context, e backend.Emoji) ([]backend.User, error) {
-					ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-					defer cancel()
-					return s.Reactors(ctx, msg.ChannelID, msg.ID, e)
-				}, func(u ggui.UI, users []backend.User, err error) {
-					next := state{users: users}
-					if err != nil {
-						next.err = "Could not load who reacted: " + err.Error()
-					}
-					u.Set(got, next)
-				})
-			})
-			return ggui.View(got, func(st state) ggui.Widget {
-				switch {
-				case st.loading:
-					return widget.Row(ui.Spinner().Size(14).Name("Loading reactions"), ui.Caption("Loading...")).Gap(8)
-				case st.err != "":
-					return widget.Text(st.err).Size(13).Color(theme.Destructive)
-				}
-				rows := make([]ggui.Widget, len(st.users))
-				for i, who := range st.users {
-					rows[i] = widget.Row(
-						picture(who.AvatarURL, who.Name, 32, 16),
-						widget.Column(
-							widget.Text(who.Name).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
-							widget.Text(who.Username).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
-						).Gap(0),
-					).Gap(10).Align(widget.AlignCenter)
-				}
-				return widget.Scroll(widget.Column(rows...).Gap(12).Stretch())
-			})
-		})
-	})
-	u.Present(ui.Dialog("Reactions", widget.Box(widget.Row(
-		widget.Box(widget.Scroll(widget.Column(tabs...).Gap(4).Stretch())).Width(96),
-		ui.Divider().Vertical(),
-		widget.Expanded(who),
-	).Gap(16).Stretch()).Height(320)).Name("Reactions").Width(480))
 }

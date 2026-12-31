@@ -164,6 +164,9 @@ type Command struct {
 	App         string
 	AppIconURL  string
 	Fields      []Field
+	// OnMessage is true for one that is run on a message, from the
+	// message's menu, rather than written in the composer.
+	OnMessage bool
 }
 
 // Missing is the first field that must have an answer and has none.

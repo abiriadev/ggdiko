@@ -277,6 +277,8 @@ type Model struct {
 	// and InvitesSeen counts the answers about them.
 	invited     map[string]loaded[backend.Discovered]
 	InvitesSeen *ggui.StateValue[int]
+	// pickers open the picker of a shown message, by its ID.
+	pickers map[backend.ID]*ggui.StateValue[bool]
 	// Saved are the messages kept for later: bookmarks and reminders.
 	Saved *ggui.StateValue[[]backend.Saved]
 	// Changes counts the changes of the servers, for what shows more of
@@ -422,6 +424,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
 	m.invited, m.InvitesSeen = map[string]loaded[backend.Discovered]{}, ggui.State(0)
+	m.pickers = map[backend.ID]*ggui.StateValue[bool]{}
 	m.Saved = ggui.State([]backend.Saved(nil)).WithEqual(func(a, b []backend.Saved) bool { return false })
 	m.Changes = ggui.State(0)
 	m.FriendDraft = ggui.State("")

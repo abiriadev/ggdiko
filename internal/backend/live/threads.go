@@ -52,6 +52,10 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 		// A thread is as its channel says.
 		may := s.rights(parent.GuildID)
 		out.CanPin = may.has(*parent, permissionPin)
+		out.CanClear = may.has(*parent, discord.PermissionManageMessages)
+		if there, known := may.in(*parent); known {
+			out.NoReactions = !there.Has(discord.PermissionAddReactions)
+		}
 		out.CanManage = may.has(*parent, discord.PermissionManageThreads)
 	}
 	out.Locked = c.ThreadMetadata != nil && c.ThreadMetadata.Locked

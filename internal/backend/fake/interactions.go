@@ -106,6 +106,10 @@ func (s *Session) SubmitForm(ctx context.Context, f backend.Form, answers backen
 	return s.interacted(ctx, Interaction{Name: f.Title, Answers: answers})
 }
 
+func (s *Session) RunOnMessage(ctx context.Context, msg backend.Message, c backend.Command) error {
+	return s.interacted(ctx, Interaction{Name: c.Name, Values: []string{msg.ID.String()}})
+}
+
 func (s *Session) RunCommand(ctx context.Context, channel backend.ID, c backend.Command, answers backend.Answers) error {
 	if err := s.interacted(ctx, Interaction{Name: "/" + c.Name, Answers: answers}); err != nil {
 		return err

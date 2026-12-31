@@ -111,8 +111,13 @@ func ledBody(m *Model, msg backend.Message, lead ggui.Widget, marks ...string) g
 
 // editedLine is the note that a message without words was edited, which
 // stands under what it has.
-func editedLine() ggui.Widget {
-	return widget.Padding(widget.Text("(edited)").Size(10).LineHeight(1).Color(stampColor).NoWrap(), 5, 0)
+func editedLine(m *Model, msg backend.Message) ggui.Widget {
+	return widget.Padding(widget.Row(editedMark(m, msg)), 5, 0)
+}
+
+// editedMark is that note, which tells when it was under the pointer.
+func editedMark(m *Model, msg backend.Message) ggui.Widget {
+	return m.dated(widget.Text("(edited)").Size(10).LineHeight(1).Color(stampColor).NoWrap(), msg.Edited)
 }
 
 // markupBlocks draws src, formatted, as the text of a card.
@@ -176,7 +181,10 @@ func isText(b markup.Block) bool {
 }
 
 func (b *bodyBuilder) editedSpan() widget.TextSpan {
-	return widget.Span(" (edited)").Size(10).Color(stampColor)
+	if b.m == nil {
+		return widget.Span(" (edited)").Size(10).Color(stampColor)
+	}
+	return widget.WidgetSpan(widget.Padding(editedMark(b.m, b.msg), 0, 0, 0, 3)).Alt(" (edited)")
 }
 
 // lineSpace is the height of a line of text for its size, as Discord has
@@ -402,14 +410,34 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.Emoji:
 			out = append(out, b.emoji(n, style))
 		case markup.Timestamp:
-			sp := b.styled(formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, b.m.Now(), b.m.shape.clock()), style, revealed)
-			if !style.spoiler || revealed {
-				sp = sp.Background(timeFill)
-			}
-			out = append(out, sp.Pad(2, 0).Radius(3))
+			out = append(out, b.moment(time.Unix(int64(n.ID), 0), n.Format, style, revealed))
 		}
 	}
 	return out
+}
+
+// moment is a time named in a message, in the words of the reader's clock,
+// which tells the whole of it under the pointer.
+func (b *bodyBuilder) moment(at time.Time, format string, style inlineStyle, revealed bool) widget.TextSpan {
+	text := formatTimestamp(at, format, b.m.Now(), b.m.shape.clock())
+	if style.spoiler && !revealed {
+		return b.styled(text, style, revealed).Pad(2, 0).Radius(3)
+	}
+	size := b.textSize()
+	if style.size > 0 {
+		size = style.size
+	}
+	words := widget.Text(text).Size(size).LineHeight(lineSpace).NoWrap()
+	if style.bold {
+		words = words.Weight(ggui.WeightBold)
+	}
+	if style.italic {
+		words = words.Italic()
+	}
+	if style.color != nil {
+		words = words.Color(style.color)
+	}
+	return widget.WidgetSpan(b.m.dated(widget.Box(words).Pad(0, 2).Radius(3).Fill(timeFill), at)).Alt(text)
 }
 
 // words appends text, drawn in style, with its emoji as pictures.
