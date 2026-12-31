@@ -847,7 +847,7 @@ func TestReactions(t *testing.T) {
 	h.shot("reaction-card", desktop)
 	h.p.Move(ggui.Pt(5, 5))
 	h.gone(":tada: reacted by June and Marlow")
-	h.p.Do(func(u ggui.UI) { h.m.reactionsDialog(u, last(), 1) })
+	h.p.Do(func(u ggui.UI) { h.m.reactionsDialog(u, last(), party, false) })
 	h.see("juniper")
 	h.shot("reactions-dialog", desktop)
 	h.p.Key("escape")

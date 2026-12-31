@@ -692,23 +692,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		})
 	case backend.Reacted:
 		m.reacted(u, ev.ChannelID, ev.MessageID, func(rs []backend.Reaction) []backend.Reaction {
-			at := slices.IndexFunc(rs, func(r backend.Reaction) bool { return r.Emoji.Same(ev.Emoji) })
-			switch {
-			case ev.Added && at < 0:
-				return append(rs, backend.Reaction{Emoji: ev.Emoji, Count: 1, Me: ev.Mine})
-			case ev.Added:
-				rs[at].Count++
-				rs[at].Me = rs[at].Me || ev.Mine
-			case at >= 0:
-				rs[at].Count--
-				if ev.Mine {
-					rs[at].Me = false
-				}
-				if rs[at].Count <= 0 {
-					return slices.Delete(rs, at, at+1)
-				}
-			}
-			return rs
+			return backend.Tally(rs, ev)
 		})
 	case backend.ReactionsCleared:
 		m.reacted(u, ev.ChannelID, ev.MessageID, func(rs []backend.Reaction) []backend.Reaction {

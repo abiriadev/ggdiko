@@ -486,6 +486,45 @@ type Reaction struct {
 	Count int
 	// Me is true when the account is one of them.
 	Me bool
+	// Supers is how many super reactions there are besides, and MySuper
+	// whether one is the account's.
+	Supers  int
+	MySuper bool
+	// Colors are the first of the emoji's colors, as "#rrggbb", which color
+	// its super reactions.
+	Colors [3]string
+}
+
+// Tally is reactions with one more or one less, as ev tells it.
+func Tally(all []Reaction, ev Reacted) []Reaction {
+	all = slices.Clone(all)
+	at := slices.IndexFunc(all, func(r Reaction) bool { return r.Emoji.Same(ev.Emoji) })
+	if at < 0 {
+		if !ev.Added {
+			return all
+		}
+		at = len(all)
+		all = append(all, Reaction{Emoji: ev.Emoji})
+	}
+	r := &all[at]
+	count, mine, by := &r.Count, &r.Me, -1
+	if ev.Super {
+		count, mine = &r.Supers, &r.MySuper
+	}
+	if ev.Added {
+		by = 1
+		if ev.Super && ev.Colors != ([3]string{}) {
+			r.Colors = ev.Colors
+		}
+	}
+	*count = max(*count+by, 0)
+	if ev.Mine {
+		*mine = ev.Added
+	}
+	if r.Count+r.Supers == 0 {
+		return slices.Delete(all, at, at+1)
+	}
+	return all
 }
 
 // Reply is the message another one answers, as far as it is shown above
@@ -850,6 +889,9 @@ type Reacted struct {
 	Mine bool
 	// Added is false for a reaction taken back.
 	Added bool
+	// Super is true for a super reaction, whose emoji has Colors.
+	Super  bool
+	Colors [3]string
 }
 
 // ReactionsCleared is every reaction of a message taken away, or with a
@@ -1001,7 +1043,7 @@ type Session interface {
 	// Forward passes a message on to another channel, as it is.
 	Forward(ctx context.Context, to ID, msg Message) error
 	// Reactors are those who reacted to a message with an emoji.
-	Reactors(ctx context.Context, channel, message ID, emoji Emoji) ([]User, error)
+	Reactors(ctx context.Context, channel, message ID, emoji Emoji, super bool) ([]User, error)
 	// UnreactOf takes back the reaction of someone else.
 	UnreactOf(ctx context.Context, channel, message ID, emoji Emoji, user ID) error
 	// ClearReactions takes everyone's reactions with an emoji off a

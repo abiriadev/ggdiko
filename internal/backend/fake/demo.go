@@ -188,7 +188,7 @@ func Demo(at time.Time) *Session {
 	s.Seed(DemoNews, backend.Message{Author: DemoFriend, Time: t.Add(time.Minute), Content: "what do you think?", Reactions: []backend.Reaction{
 		{Emoji: backend.Emoji{Name: "\U0001F44D"}, Count: 3, Me: true},
 		{Emoji: backend.Emoji{Name: "\U0001F389"}, Count: 1},
-		{Emoji: backend.Emoji{ID: 4001, Name: "ggui"}, Count: 12},
+		{Emoji: backend.Emoji{ID: 4001, Name: "ggui"}, Count: 12, Supers: 2, Colors: [3]string{"#3f6fd8", "#1c2a4a", "#dfe6f5"}},
 	}})
 
 	seedBots(s, func(msg backend.Message) {

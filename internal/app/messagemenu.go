@@ -333,7 +333,7 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 		out = append(out, ui.Submenu("Add Reaction", reactions...).Leading(icon("emoji")))
 	}
 	if len(msg.Reactions) > 0 {
-		out = append(out, ui.MenuItem("View Reactions", later(func(u ggui.UI) { m.reactionsDialog(u, msg, 0) })).Leading(icon("reactions-view")))
+		out = append(out, ui.MenuItem("View Reactions", later(func(u ggui.UI) { m.reactionsDialog(u, msg, backend.Emoji{}, false) })).Leading(icon("reactions-view")))
 	}
 	out = append(out, ui.MenuSeparator())
 	if may.edit {

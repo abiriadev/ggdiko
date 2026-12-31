@@ -175,6 +175,12 @@ func newMockDiscord(t *testing.T) *mockDiscord {
 			"user_id": meID, "channel_id": textID, "guild_id": guildID, "message_id": r.PathValue("message"), "emoji": emoji,
 		})
 	}
+	mux.HandleFunc("GET /api/v9/channels/{id}/messages/{message}/reactions/{emoji}", func(w http.ResponseWriter, r *http.Request) {
+		m.note(r)
+		m.reactions <- "GET " + r.PathValue("emoji") + " type=" + r.URL.Query().Get("type")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[]"))
+	})
 	mux.HandleFunc("PUT /api/v9/channels/{id}/messages/{message}/reactions/{emoji}/{who}", reaction)
 	mux.HandleFunc("DELETE /api/v9/channels/{id}/messages/{message}/reactions/{emoji}/{who}", reaction)
 	mux.HandleFunc("PATCH /api/v9/channels/{id}/messages/{message}", func(w http.ResponseWriter, r *http.Request) {
@@ -880,7 +886,13 @@ func TestReactions(t *testing.T) {
 	events := make(chan backend.Event, 16)
 	s.Subscribe(func(ev backend.Event) { events <- ev })
 	msg := m.add("101", "marlow", "react to this")
-	msg["reactions"] = []any{map[string]any{"count": 2, "me": false, "emoji": map[string]any{"id": "55", "name": "blob"}}}
+	msg["reactions"] = []any{
+		map[string]any{"count": 2, "me": false, "emoji": map[string]any{"id": "55", "name": "blob"}},
+		map[string]any{
+			"count": 5, "count_details": map[string]any{"burst": 2, "normal": 3}, "me": false, "me_burst": true,
+			"burst_colors": []any{"#417022"}, "emoji": map[string]any{"id": nil, "name": "\U0001F384"},
+		},
+	}
 	m.dispatch("MESSAGE_CREATE", msg)
 	id, _ := strconv.ParseUint(msg["id"].(string), 10, 64)
 
@@ -914,7 +926,8 @@ func TestReactions(t *testing.T) {
 		}
 	}
 	blob := backend.Emoji{ID: 55, Name: "blob"}
-	if got := next("the message").Reactions; len(got) != 1 || got[0] != (backend.Reaction{Emoji: blob, Count: 2}) {
+	if got := next("the message").Reactions; len(got) != 2 || got[0] != (backend.Reaction{Emoji: blob, Count: 2}) ||
+		got[1] != (backend.Reaction{Emoji: backend.Emoji{Name: "\U0001F384"}, Count: 3, Supers: 2, MySuper: true, Colors: [3]string{"#417022"}}) {
 		t.Fatalf("reactions of the new message = %+v", got)
 	}
 
@@ -948,6 +961,28 @@ func TestReactions(t *testing.T) {
 	}
 	if got := reacted("the removal"); got.Emoji != thumb || !got.Mine || got.Added {
 		t.Fatalf("after taking it back = %+v", got)
+	}
+
+	// Super reactions are counted apart, and colored.
+	super := map[string]any{
+		"user_id": "77", "channel_id": textID, "guild_id": guildID, "message_id": fmt.Sprint(id),
+		"emoji": map[string]any{"id": "55", "name": "blob"}, "type": 1, "burst": true,
+		"burst_colors": []any{"#4c704f", "#5f903e", "#417022", "#601e17"},
+	}
+	m.dispatch("MESSAGE_REACTION_ADD", super)
+	colors := [3]string{"#4c704f", "#5f903e", "#417022"}
+	if got := reacted("a super reaction"); !got.Super || !got.Added || got.Mine || got.Colors != colors {
+		t.Fatalf("a super reaction = %+v", got)
+	}
+	m.dispatch("MESSAGE_REACTION_REMOVE", super)
+	if got := reacted("a super reaction taken back"); !got.Super || got.Added {
+		t.Fatalf("a super reaction taken back = %+v", got)
+	}
+	if _, err := s.Reactors(ctx, 1002, backend.ID(id), blob, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-m.reactions; got != "GET blob:55 type=1" {
+		t.Fatalf("request = %q", got)
 	}
 }
 

@@ -606,7 +606,7 @@ func (s *Session) ClearReactions(ctx context.Context, channel, id backend.ID, em
 
 // Reactors makes up who reacted: the account if it did, and then the
 // others the demo knows, as many as the count.
-func (s *Session) Reactors(ctx context.Context, channel, id backend.ID, emoji backend.Emoji) ([]backend.User, error) {
+func (s *Session) Reactors(ctx context.Context, channel, id backend.ID, emoji backend.Emoji, super bool) ([]backend.User, error) {
 	if err := s.wait(ctx); err != nil {
 		return nil, err
 	}
@@ -624,11 +624,15 @@ func (s *Session) Reactors(ctx context.Context, channel, id backend.ID, emoji ba
 			if r.Emoji != emoji {
 				continue
 			}
-			if r.Me {
+			count, mine := r.Count, r.Me
+			if super {
+				count, mine = r.Supers, r.MySuper
+			}
+			if mine {
 				out = append(out, s.me)
 			}
 			for _, u := range []backend.User{DemoFriend, DemoBot} {
-				if len(out) < r.Count {
+				if len(out) < count {
 					out = append(out, u)
 				}
 			}
@@ -667,27 +671,16 @@ func (s *Session) react(ctx context.Context, channel, id backend.ID, emoji backe
 		if m.ID != id {
 			continue
 		}
-		rs := slices.Clone(m.Reactions)
-		at := slices.IndexFunc(rs, func(r backend.Reaction) bool { return r.Emoji.Same(emoji) })
-		switch {
-		case add && at < 0:
-			rs = append(rs, backend.Reaction{Emoji: emoji, Count: 1, Me: mine})
-			changed = true
-		case add && !(mine && rs[at].Me):
-			rs[at].Count++
-			rs[at].Me = rs[at].Me || mine
-			changed = true
-		case !add && at >= 0 && !(mine && !rs[at].Me):
-			rs[at].Count--
-			if mine {
-				rs[at].Me = false
-			}
-			if rs[at].Count <= 0 {
-				rs = slices.Delete(rs, at, at+1)
-			}
-			changed = true
+		told := backend.Reacted{ChannelID: channel, MessageID: id, Emoji: emoji, Mine: mine, Added: add}
+		at := slices.IndexFunc(m.Reactions, func(r backend.Reaction) bool { return r.Emoji.Same(emoji) })
+		has := at >= 0 && m.Reactions[at].Count > 0
+		// The account has one reaction of an emoji at most.
+		if changed = has || add; mine {
+			changed = (has && m.Reactions[at].Me) != add
 		}
-		m.Reactions = rs
+		if changed {
+			m.Reactions = backend.Tally(m.Reactions, told)
+		}
 		s.messages[channel][i] = m
 		found = true
 	}
@@ -700,6 +693,20 @@ func (s *Session) react(ctx context.Context, channel, id backend.ID, emoji backe
 		s.emit(backend.Reacted{ChannelID: channel, MessageID: id, Emoji: emoji, Mine: mine, Added: add})
 	}
 	return nil
+}
+
+// SuperReacted adds or takes back the super reaction of another account,
+// whose emoji has the colors.
+func (s *Session) SuperReacted(channel, id backend.ID, emoji backend.Emoji, colors [3]string, add bool) {
+	ev := backend.Reacted{ChannelID: channel, MessageID: id, Emoji: emoji, Added: add, Super: true, Colors: colors}
+	s.mu.Lock()
+	for i, m := range s.messages[channel] {
+		if m.ID == id {
+			s.messages[channel][i].Reactions = backend.Tally(m.Reactions, ev)
+		}
+	}
+	s.mu.Unlock()
+	s.emit(ev)
 }
 
 // SetMembers replaces a guild's member list.

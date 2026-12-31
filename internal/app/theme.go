@@ -449,6 +449,8 @@ var (
 	// codeFill is the ground of code, and codeLine the line around it.
 	codeFill = theme.Var("code")
 	codeLine = theme.Var("code-line")
+	// reactionEdge is around a reaction under the pointer.
+	reactionEdge = thin(0x94949c, 0x0a)
 	// reactedColor is the count of a reaction the account gave.
 	reactedColor = theme.Var("reacted-text")
 )

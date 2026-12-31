@@ -34,7 +34,7 @@ func livelyEmoji(m *Model, e backend.Emoji, pic ggui.Widget) ggui.Widget {
 	}
 	open := ggui.State(false)
 	pressable := widget.Pointer(pic).Cursor(ggui.CursorShapePointer).OnTap(ggui.SetTo(open, true))
-	named := hoverPop(m, pressable, 0, func(func()) ggui.Widget { return tipCard(pictureOf(e, 48), emojiCode(e), "Click to learn more") })
+	named := hoverPop(m, pressable, 0, popDelay, func(func()) ggui.Widget { return tipCard(pictureOf(e, 48), emojiCode(e), "Click to learn more") })
 	card := ggui.View(open, func(on bool) ggui.Widget {
 		if !on {
 			return ggui.Empty()

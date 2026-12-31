@@ -238,10 +238,11 @@ func (s *Session) handle(ev any) {
 		}
 	case *gateway.MessageReactionAddEvent:
 		s.emit(backend.Reacted{ChannelID: backend.ID(ev.ChannelID), MessageID: backend.ID(ev.MessageID),
-			Emoji: emojiOf(ev.Emoji), Mine: backend.ID(ev.UserID) == s.Me().ID, Added: true})
+			Emoji: emojiOf(ev.Emoji), Mine: backend.ID(ev.UserID) == s.Me().ID, Added: true,
+			Super: ev.Burst, Colors: firstColors(ev.BurstColors)})
 	case *gateway.MessageReactionRemoveEvent:
 		s.emit(backend.Reacted{ChannelID: backend.ID(ev.ChannelID), MessageID: backend.ID(ev.MessageID),
-			Emoji: emojiOf(ev.Emoji), Mine: backend.ID(ev.UserID) == s.Me().ID})
+			Emoji: emojiOf(ev.Emoji), Mine: backend.ID(ev.UserID) == s.Me().ID, Super: ev.Burst})
 	case *gateway.MessageReactionRemoveAllEvent:
 		s.emit(backend.ReactionsCleared{ChannelID: backend.ID(ev.ChannelID), MessageID: backend.ID(ev.MessageID), All: true})
 	case *gateway.MessageReactionRemoveEmojiEvent:
@@ -717,12 +718,15 @@ func (s *Session) Edit(ctx context.Context, channel, message backend.ID, content
 	return s.message(*msg), nil
 }
 
-// reacted announces a message whose reactions changed. The state has
-// counted the change into the message it keeps; one it does not keep is
-// not shown either.
 // emojiOf is an emoji as Discord names one in a reaction.
 func emojiOf(e discord.Emoji) backend.Emoji {
 	return backend.Emoji{ID: idOf(e.ID), Name: e.Name, Animated: e.Animated}
+}
+
+// firstColors are the first three of the colors of a super reaction.
+func firstColors(all []string) (out [3]string) {
+	copy(out[:], all)
+	return out
 }
 
 // idOf converts one of Discord's IDs. A JSON null decodes to a sentinel
@@ -749,8 +753,13 @@ func (s *Session) Unreact(ctx context.Context, channel, message backend.ID, emoj
 	return s.state.Client.WithContext(ctx).Unreact(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji))
 }
 
-func (s *Session) Reactors(ctx context.Context, channel, message backend.ID, emoji backend.Emoji) ([]backend.User, error) {
-	users, err := s.state.Client.WithContext(ctx).Reactions(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji), 100)
+func (s *Session) Reactors(ctx context.Context, channel, message backend.ID, emoji backend.Emoji, super bool) ([]backend.User, error) {
+	client := s.state.Client.WithContext(ctx)
+	ask := client.Reactions
+	if super {
+		ask = client.BurstReactions
+	}
+	users, err := ask(discord.ChannelID(channel), discord.MessageID(message), apiEmoji(emoji), 100)
 	if err != nil {
 		return nil, err
 	}
@@ -1330,7 +1339,9 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	for _, r := range msg.Reactions {
 		out.Reactions = append(out.Reactions, backend.Reaction{
 			Emoji: emojiOf(r.Emoji),
-			Count: r.Count, Me: r.Me,
+			// Discord counts both kinds together there.
+			Count: r.Count - r.CountDetails.Burst, Me: r.Me,
+			Supers: r.CountDetails.Burst, MySuper: r.MeBurst, Colors: firstColors(r.BurstColors),
 		})
 	}
 	switch ref := msg.ReferencedMessage; {
