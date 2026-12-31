@@ -202,6 +202,10 @@ type Model struct {
 	Folded *ggui.StateValue[map[backend.ID]bool]
 	// SearchHints is whether what the search field offers is open.
 	SearchHints *ggui.StateValue[bool]
+	// hintAt is which of what it offers is chosen, or less than zero, and
+	// searched what was looked for in each server.
+	hintAt      *ggui.StateValue[int]
+	searched    map[backend.ID][]string
 	SearchDraft *ggui.StateValue[string]
 	Search      *ggui.StateValue[Search]
 	// searches numbers the searches, to tell the latest.
@@ -218,6 +222,8 @@ type Model struct {
 	composer ggui.FocusRef
 	// searchAt focuses the search field of the header.
 	searchAt ggui.FocusRef
+	// searchInput is that field, for what moves its caret from outside.
+	searchInput *widget.TextInputWidget
 	// What the keyboard opens as well as the pointer: the pins, the inbox,
 	// and the panel of the composer at each of its tabs.
 	pinsOpen, inboxOpen               *ggui.StateValue[bool]
@@ -347,6 +353,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.SearchHints = ggui.State(false)
+	m.hintAt = ggui.State(-1)
+	m.searched = map[backend.ID][]string{}
 	m.pinsOpen, m.inboxOpen = ggui.State(false), ggui.State(false)
 	m.gifsOpen, m.stickersOpen, m.emojiOpen = ggui.State(false), ggui.State(false), ggui.State(false)
 	m.SearchDraft = ggui.State("")

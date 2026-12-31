@@ -692,6 +692,13 @@ type SearchQuery struct {
 	Mentions ID
 	// Has asks for messages with something: "image", "link", "file"...
 	Has string
+	// AuthorType asks for who wrote it: "user", "bot" or "webhook".
+	AuthorType string
+	// Pinned, "true" or "false", asks whether it is pinned.
+	Pinned string
+	// After and Before keep to the messages between two IDs, which are
+	// also moments. Zero is no bound.
+	After, Before ID
 	// Order is which results come first.
 	Order SearchOrder
 	// Offset is how many results to skip.
@@ -738,7 +745,7 @@ type Saved struct {
 // It is a comparable value, so that queries can be told apart with ==:
 // each list is written with commas between its values.
 type SearchMore struct {
-	Authors, Mentions, Channels, Has string
+	Authors, Mentions, Channels, Has, AuthorTypes string
 }
 
 // Add puts one more value at the end of a list of SearchMore.

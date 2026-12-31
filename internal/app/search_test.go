@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -15,6 +16,7 @@ import (
 func TestParseSearch(t *testing.T) {
 	known := []backend.User{{ID: 5, Name: "Ann Lee", Username: "ann"}}
 	channels := []backend.Channel{{ID: 9, Name: "general"}}
+	day := func(d int) time.Time { return time.Date(2026, time.December, d, 0, 0, 0, 0, time.Local) }
 	for text, want := range map[string]backend.SearchQuery{
 		"":                      {},
 		"hello  there":          {Content: "hello there"},
@@ -26,6 +28,11 @@ func TestParseSearch(t *testing.T) {
 		"from:ann from:77 has:image has:link in:general": {
 			Author: 5, Channel: 9, Has: "image", More: backend.SearchMore{Authors: "77", Has: "link"},
 		},
+		"before:2026-12-30 after:2026-12-24": {Before: backend.IDAt(day(30)), After: backend.IDAt(day(25))},
+		"during:2026-12-30 x":                {Content: "x", After: backend.IDAt(day(30)), Before: backend.IDAt(day(31))},
+		"authorType:bot authorType:user pinned:true has:forward": {
+			AuthorType: "bot", Pinned: "true", Has: "snapshot", More: backend.SearchMore{AuthorTypes: "user"},
+		},
 		"https://example.com/a from:": {Content: "https://example.com/a from:"},
 	} {
 		got, err := parseSearch(text, 1, known, channels)
@@ -33,7 +40,7 @@ func TestParseSearch(t *testing.T) {
 			t.Errorf("parseSearch(%q) = %+v, %v; want %+v", text, got, err, want)
 		}
 	}
-	for _, bad := range []string{"from:nobody", "in:nowhere", "has:nothing"} {
+	for _, bad := range []string{"from:nobody", "in:nowhere", "has:nothing", "before:noon", "authorType:cat", "pinned:maybe"} {
 		if _, err := parseSearch(bad, 1, known, channels); err == nil {
 			t.Errorf("parseSearch(%q) did not fail", bad)
 		}
@@ -128,8 +135,13 @@ func TestSearchField(t *testing.T) {
 	h.shot("search-from", desktop)
 	// The filters all in one place.
 	h.p.Tap("Filters")
-	h.see("Sent by the selected user")
+	h.see("Sent by any of the selected users")
 	h.shot("search-dialog", desktop)
+	h.p.Scroll(ggui.Pt(desktop.W/2, desktop.H/2), ggui.Pt(0, -50))
+	h.p.Tap("Add date")
+	h.p.Scroll(ggui.Pt(desktop.W/2, desktop.H/2), ggui.Pt(0, -50))
+	h.named("How date 1 counts")
+	h.shot("search-dialog-date", desktop)
 	h.p.Tap("Clear Filters")
 	h.p.Tap("Apply Filters")
 	// Clearing the field closes the results.
@@ -161,6 +173,8 @@ func TestSearchHints(t *testing.T) {
 		{"x from:", false, "From User=2"},
 		{"in:gen", false, "In Channel=1"},
 		{"has:i", false, "Message Contains=1"},
+		{"authorType:", false, "Author Type=3"},
+		{"x before:", false, "=0"},
 		{"zzz", false, "=2"},
 	} {
 		if got := titles(c.text, c.home); got != c.want {
@@ -170,4 +184,38 @@ func TestSearchHints(t *testing.T) {
 	if got := searchHints("x from:a", false, known, channels)[0].rows[0].text; got != "x from:ann " {
 		t.Errorf("taken, the field holds %q", got)
 	}
+}
+
+// The arrows choose among what the field offers, and what was searched for
+// is offered again.
+func TestSearchKeys(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Search")
+	h.p.Text("has:")
+	h.see("Message Contains")
+	h.shot("search-has", desktop)
+	h.p.Key("down")
+	h.p.Key("down")
+	h.p.Key("enter")
+	h.wait("the search for links", func() bool { s := h.p.Read(h.m.Search); return s.Asked && !s.Loading && s.Query.Has == "link" })
+	h.shot("search-results", desktop)
+	h.search("no such words")
+	h.shot("search-none", desktop)
+	h.p.Tap("Clear search")
+	h.p.Tap("Search")
+	h.see("History")
+	h.see("no such words")
+	h.shot("search-history", desktop)
+	h.p.Tap("Clear the history")
+	h.wait("the history to go", func() bool { _, ok := h.p.FindText("no such words"); return !ok })
+	// What a row stands for is typed on.
+	h.p.Tap("From a specific user")
+	h.p.Text("mar")
+	if got := h.p.Read(h.m.SearchDraft); got != "from:mar" && got != "from: mar" {
+		t.Errorf("the field holds %q after a filter and its value", got)
+	}
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.SearchDraft, "") })
+	h.p.Text("before:")
+	h.shot("search-day", desktop)
+	h.named("The day")
 }

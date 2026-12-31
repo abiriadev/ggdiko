@@ -48,6 +48,14 @@ func matches(m backend.Message, q backend.SearchQuery) bool {
 			return false
 		}
 	}
+	kind := "user"
+	if m.Author.Bot {
+		kind = "bot"
+	}
+	if q.AuthorType != "" && kind != q.AuthorType && !slices.Contains(q.More.List(q.More.AuthorTypes), kind) ||
+		q.Before.Valid() && m.ID >= q.Before || m.ID < q.After {
+		return false
+	}
 	by := q.More.List(q.More.Authors)
 	return hasKind(m, q.Has) && mentions(m, q) && (!q.Author.Valid() || m.Author.ID == q.Author || slices.Contains(by, m.Author.ID.String())) &&
 		strings.Contains(strings.ToLower(m.Content), strings.ToLower(q.Content))

@@ -33,6 +33,8 @@ type modal struct {
 	near bool
 	// line draws a line over the buttons, for a body that scrolls.
 	line bool
+	// foot stands under the line in place of the buttons.
+	foot ggui.Widget
 }
 
 // show opens the dialog.
@@ -58,7 +60,9 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	if d.more != nil {
 		parts = append(parts, d.more)
 	}
-	if len(d.buttons) > 0 {
+	if d.foot != nil {
+		parts = append(parts, ui.Divider(), widget.Padding(d.foot, 24))
+	} else if len(d.buttons) > 0 {
 		gap := 24.0
 		if d.line {
 			parts = append(parts, ui.Divider())

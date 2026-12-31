@@ -57,7 +57,11 @@ func (s *Session) Search(ctx context.Context, q backend.SearchQuery) (backend.Se
 	set("has", q.Has, q.Has != "")
 	set("author_id", q.Author.String(), q.Author.Valid())
 	set("mentions", q.Mentions.String(), q.Mentions.Valid())
-	for key, list := range map[string]string{"has": q.More.Has, "author_id": q.More.Authors, "mentions": q.More.Mentions} {
+	set("author_type", q.AuthorType, q.AuthorType != "")
+	set("pinned", q.Pinned, q.Pinned != "")
+	set("min_id", q.After.String(), q.After.Valid())
+	set("max_id", q.Before.String(), q.Before.Valid())
+	for key, list := range map[string]string{"has": q.More.Has, "author_id": q.More.Authors, "mentions": q.More.Mentions, "author_type": q.More.AuthorTypes} {
 		for _, v := range q.More.List(list) {
 			query.Add(key, v)
 		}

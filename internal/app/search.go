@@ -22,10 +22,13 @@ import (
 
 // The sizes of the search, as Discord's are measured.
 const (
-	searchWidth      = 418
+	searchWidth      = 418 // beside the line at its edge
 	searchFieldWidth = 244
 	searchHintsWidth = 356
 	searchHintRow    = 44
+	searchHintLine   = 28
+	searchHintsMost  = 573
+	searchKept       = 5 // how many searches of a server are offered again
 )
 
 // Search is what the search pane shows.
@@ -62,6 +65,7 @@ func (m *Model) SubmitSearch(u ggui.UI) {
 		u.Set(m.Search, Search{})
 		return
 	}
+	m.keepSearch(guild, strings.TrimSpace(u.Peek(m.SearchDraft)))
 	// The order chosen is kept from one search to the next.
 	q.Order = u.Peek(m.Search).Query.Order
 	u.Set(m.ShowSearch, true)
@@ -74,6 +78,14 @@ func (m *Model) SubmitSearch(u ggui.UI) {
 		q.Channel = channel
 	}
 	m.search(u, Search{Query: q})
+}
+
+// keepSearch notes what was searched for in a server, for the field to
+// offer it again, the latest first.
+func (m *Model) keepSearch(guild backend.ID, text string) {
+	kept := slices.DeleteFunc(slices.Clone(m.searched[guild]), func(have string) bool { return have == text })
+	kept = append([]string{text}, kept...)
+	m.searched[guild] = kept[:min(len(kept), searchKept)]
 }
 
 // SearchPage asks for a page of the results, counted from one.
@@ -167,7 +179,13 @@ func (m *Model) OpenMessage(u ggui.UI, msg backend.Message) {
 }
 
 // searchHas are the values Discord takes after "has:".
-var searchHas = []string{"link", "embed", "file", "image", "video", "sound", "sticker", "poll"}
+var searchHas = []string{"image", "video", "link", "file", "embed", "sound", "poll", "sticker", "forward"}
+
+// searchAuthors are those it takes after "authorType:".
+var searchAuthors = []string{"user", "bot", "webhook"}
+
+// searchDay is how a day is written in a search.
+const searchDay = "2006-01-02"
 
 // parseSearch reads a search as it is typed: words to look for, and
 // filters among them, "from:ann in:general has:image mentions:me". A name
@@ -226,12 +244,44 @@ func parseSearch(text string, me backend.ID, known []backend.User, channels []ba
 		case "has":
 			kind := strings.ToLower(value)
 			if !slices.Contains(searchHas, kind) {
-				return q, errors.New("\"has:\" takes one of " + strings.Join(searchHas, ", ") + ".")
+				return q, errors.New("\"has:\" takes one of " + strings.Join(searchHas, ", "))
+			}
+			if kind == "forward" {
+				kind = "snapshot" // as Discord has it
 			}
 			if q.Has != "" {
 				q.More.Has = q.More.Add(q.More.Has, kind)
 			} else {
 				q.Has = kind
+			}
+		case "before", "after", "during", "on":
+			day, wrong := time.ParseInLocation(searchDay, value, time.Local)
+			if wrong != nil {
+				return q, errors.New("\"" + key + ":\" takes a day, as 2026-12-31.")
+			}
+			// A day ends as the next one begins.
+			from, to := backend.IDAt(day), backend.IDAt(day.AddDate(0, 0, 1))
+			switch strings.ToLower(key) {
+			case "before":
+				q.Before = from
+			case "after":
+				q.After = to
+			default:
+				q.After, q.Before = from, to
+			}
+		case "authortype":
+			kind := strings.ToLower(value)
+			if !slices.Contains(searchAuthors, kind) {
+				return q, errors.New("\"authorType:\" takes one of " + strings.Join(searchAuthors, ", "))
+			}
+			if q.AuthorType != "" {
+				q.More.AuthorTypes = q.More.Add(q.More.AuthorTypes, kind)
+			} else {
+				q.AuthorType = kind
+			}
+		case "pinned":
+			if q.Pinned = strings.ToLower(value); q.Pinned != "true" && q.Pinned != "false" {
+				return q, errors.New("\"pinned:\" takes true or false")
 			}
 		default:
 			// A colon in a word, as in an address.
@@ -288,10 +338,13 @@ func searchToken(key, value string) string {
 
 // searchHint is one row of what the search field offers.
 type searchHint struct {
-	icon   *icons.Widget
-	face   ggui.Widget // in place of the icon: a picture
-	title  string
-	key    string // what is typed for it, as "from:"
+	icon  string // the mark before it
+	face  string // the picture of whom it names, and who that is
+	who   string
+	room  backend.ChannelKind // the kind of the channel it names, if in
+	title string
+	key   string // what is typed for it, as "from:"
+	// detail is what follows: the value of the filter, or what it takes.
 	detail string
 	// text is what the field holds once the row is taken, and run whether
 	// it is searched for at once.
@@ -299,18 +352,79 @@ type searchHint struct {
 	run  bool
 	// more opens the dialog of filters instead.
 	more bool
+	// tall is whether the filter stands on a line of its own under the
+	// title.
+	tall bool
+}
+
+// name is how the row is said.
+func (h searchHint) name() string {
+	if h.title != "" && !h.run {
+		return h.title
+	}
+	return strings.TrimSpace(h.key + " " + h.detail)
 }
 
 // searchHintGroup is some rows under a heading.
 type searchHintGroup struct {
 	title string
 	rows  []searchHint
+	// day is what the field holds before the day that is chosen from a
+	// calendar, in place of rows.
+	day string
+	// kept is whether these are earlier searches, which can be forgotten.
+	kept bool
+	// first is whether Enter takes the first row.
+	first bool
 }
 
-// searchHas says what each value after "has:" finds.
-var searchHasNames = map[string]string{
-	"link": "Link", "embed": "Embed", "file": "File", "image": "Image", "video": "Video",
-	"sound": "Sound", "sticker": "Sticker", "poll": "Poll",
+// tall is how high the group is, with its heading.
+func (g searchHintGroup) tall() float64 {
+	if g.day != "" {
+		return 338
+	}
+	out := 0.0
+	if g.title != "" {
+		out = 29
+	}
+	for i, h := range g.rows {
+		if i > 0 && g.title != "" || g.title != "" {
+			out += 4
+		}
+		if h.tall {
+			out += searchHintRow
+		} else {
+			out += searchHintLine
+		}
+	}
+	return out
+}
+
+// searchHasNames says what each value after "has:" finds, and
+// searchHasIcons are their marks.
+var (
+	searchHasNames = map[string]string{
+		"link": "Link", "embed": "Embed", "file": "File", "image": "Image", "video": "Video",
+		"sound": "Sound", "sticker": "Sticker", "poll": "Poll", "forward": "Forward",
+	}
+	searchHasIcons = map[string]*icons.Glyph{
+		"link": lucide.Link, "embed": lucide.AppWindow, "file": lucide.File, "image": lucide.Image, "video": lucide.Video,
+		"sound": lucide.Volume2, "forward": lucide.Forward, "bot": lucide.Bot, "webhook": lucide.Webhook,
+		"from:": nil, "in:": lucide.Hash, "has:": lucide.Paperclip, "mentions:": lucide.AtSign,
+		"more": lucide.SlidersHorizontal, "search": lucide.Search,
+	}
+)
+
+// searchMark is the mark before a row of what the field offers.
+func searchMark(name string) ggui.Widget {
+	if icon := searchHasIcons[name]; icon != nil {
+		return icon.Icon().Size(20).Color(subtleColor)
+	}
+	switch name {
+	case "from:", "user":
+		name = "user"
+	}
+	return glyph(name, 20).Color(subtleColor)
 }
 
 // searchHints is what the field offers for what is typed in it: the
@@ -321,8 +435,8 @@ func searchHints(text string, home bool, known []backend.User, channels []backen
 	head, last := text[:cut], text[cut:]
 	with := func(token string) string { return head + token + " " }
 	has := func(s, part string) bool { return strings.Contains(strings.ToLower(s), strings.ToLower(part)) }
-	users := func(title, key, part string, limit int) searchHintGroup {
-		g := searchHintGroup{title: title}
+	users := func(title, key, part string, limit int, tall bool) searchHintGroup {
+		g := searchHintGroup{title: title, first: !tall}
 		seen := map[backend.ID]bool{}
 		for _, who := range known {
 			if len(g.rows) == limit {
@@ -334,14 +448,14 @@ func searchHints(text string, home bool, known []backend.User, channels []backen
 			seen[who.ID] = true
 			name := cmp(who.Username, who.Name)
 			g.rows = append(g.rows, searchHint{
-				face: picture(who.AvatarURL, who.Name, 20, 10), icon: lucide.User.Icon(),
-				title: who.Name, key: key + ":", detail: name, text: with(searchToken(key, name)), run: true,
+				icon: key + ":", face: who.AvatarURL, who: who.Name, title: who.Name, key: key + ":", detail: name,
+				text: with(searchToken(key, name)), run: true, tall: tall,
 			})
 		}
 		return g
 	}
-	rooms := func(part string, limit int) searchHintGroup {
-		g := searchHintGroup{title: "In Channel"}
+	rooms := func(part string, limit int, first bool) searchHintGroup {
+		g := searchHintGroup{title: "In Channel", first: first}
 		for _, c := range channels {
 			if len(g.rows) == limit {
 				break
@@ -349,19 +463,15 @@ func searchHints(text string, home bool, known []backend.User, channels []backen
 			if !c.Kind.Readable() || part != "" && !has(c.Name, part) {
 				continue
 			}
-			g.rows = append(g.rows, searchHint{
-				icon: lucide.Hash.Icon(), key: "in:", detail: c.Name, text: with(searchToken("in", c.Name)), run: true,
-			})
+			g.rows = append(g.rows, searchHint{icon: "in:", room: c.Kind, key: "in:", detail: c.Name, text: with(searchToken("in", c.Name)), run: true})
 		}
 		return g
 	}
-	kinds := func(part string) searchHintGroup {
-		g := searchHintGroup{title: "Message Contains"}
-		for _, v := range searchHas {
-			if part == "" || strings.HasPrefix(v, strings.ToLower(part)) {
-				g.rows = append(g.rows, searchHint{
-					icon: lucide.Paperclip.Icon(), key: "has:", detail: strings.ToLower(searchHasNames[v]), text: with("has:" + v), run: true,
-				})
+	values := func(title, key, part string, all []string) searchHintGroup {
+		g := searchHintGroup{title: title, first: true}
+		for _, v := range all {
+			if strings.HasPrefix(v, strings.ToLower(part)) {
+				g.rows = append(g.rows, searchHint{icon: v, key: key + ":", detail: v, text: with(key + ":" + v), run: true})
 			}
 		}
 		return g
@@ -370,34 +480,45 @@ func searchHints(text string, home bool, known []backend.User, channels []backen
 	var out []searchHintGroup
 	switch key = strings.ToLower(key); {
 	case filter && key == "from":
-		out = append(out, users("From User", "from", strings.Trim(value, `"@`), 6))
+		out = append(out, users("From User", "from", strings.Trim(value, `"@`), 10, false))
 	case filter && key == "mentions":
-		out = append(out, users("Mentions User", "mentions", strings.Trim(value, `"@`), 6))
+		out = append(out, users("Mentions User", "mentions", strings.Trim(value, `"@`), 10, false))
 	case filter && key == "in" && !home:
-		out = append(out, rooms(strings.Trim(value, `"#`), 6))
+		out = append(out, rooms(strings.Trim(value, `"#`), 10, true))
 	case filter && key == "has":
-		out = append(out, kinds(value))
+		out = append(out, values("Message Contains", "has", value, searchHas))
+	case filter && key == "authortype":
+		out = append(out, values("Author Type", "authorType", value, searchAuthors))
+	case filter && key == "pinned":
+		out = append(out, values("Pinned", "pinned", value, []string{"true", "false"}))
+	case filter && value == "" && (key == "before" || key == "after" || key == "during" || key == "on"):
+		return []searchHintGroup{{day: head + key + ":"}}
 	case last == "":
 		g := searchHintGroup{title: "Filters", rows: []searchHint{
-			{icon: lucide.User.Icon(), title: "From a specific user", key: "from:", detail: "user", text: text + "from:"},
-			{icon: lucide.Hash.Icon(), title: "Sent in a specific channel", key: "in:", detail: "channel", text: text + "in:"},
-			{icon: lucide.Paperclip.Icon(), title: "Includes a specific type of data", key: "has:", detail: "link, embed or file", text: text + "has:"},
-			{icon: lucide.AtSign.Icon(), title: "Mentions a specific user", key: "mentions:", detail: "user", text: text + "mentions:"},
-			{icon: lucide.SlidersHorizontal.Icon(), title: "More filters", detail: "all of them in one place", more: true},
+			{title: "From a specific user", key: "from:", detail: "user"},
+			{title: "Sent in a specific channel", key: "in:", detail: "channel"},
+			{title: "Includes a specific type of data", key: "has:", detail: "link, embed or file"},
+			{title: "Mentions a specific user", key: "mentions:", detail: "user"},
+			{icon: "more", title: "More filters", detail: "dates, author type, and more", more: true, tall: true},
 		}}
+		for i, h := range g.rows {
+			if !h.more {
+				g.rows[i].icon, g.rows[i].text, g.rows[i].tall = h.key, text+h.key, true
+			}
+		}
 		if home {
 			g.rows = slices.Delete(g.rows, 1, 2)
 		}
 		return []searchHintGroup{g}
 	default:
 		out = append(out, searchHintGroup{rows: []searchHint{
-			{icon: lucide.Search.Icon(), key: "Search for", detail: strings.TrimSpace(text), text: text, run: true},
-			{icon: lucide.SlidersHorizontal.Icon(), title: "Add search filters", more: true},
-		}}, users("From User", "from", last, 3))
+			{icon: "search", key: "Search for", detail: strings.TrimSpace(text), text: text, run: true},
+			{icon: "more", title: "Add search filters", more: true},
+		}}, users("From User", "from", last, 3, true))
 		if !home {
-			out = append(out, rooms(last, 3))
+			out = append(out, rooms(last, 3, false))
 		}
-		out = append(out, users("Mentions User", "mentions", last, 3))
+		out = append(out, users("Mentions User", "mentions", last, 3, true))
 	}
 	return slices.DeleteFunc(out, func(g searchHintGroup) bool { return len(g.rows) == 0 })
 }
@@ -405,7 +526,10 @@ func searchHints(text string, home bool, known []backend.User, channels []backen
 // searchField is the field of the header to search with. What can be
 // typed in it opens under it.
 func searchField(m *Model, width ggui.Source[float64]) ggui.Widget {
-	open := ggui.SetTo(m.SearchHints, true)
+	open := func(u ggui.UI) {
+		u.Set(m.SearchHints, true)
+		u.Set(m.hintAt, -1)
+	}
 	place := ggui.Derived(func(r ggui.Read) string {
 		guild := r.Get(m.Guild)
 		for _, g := range r.Get(m.Guilds) {
@@ -420,10 +544,19 @@ func searchField(m *Model, width ggui.Source[float64]) ggui.Widget {
 		return "Search"
 	})
 	field := ggui.View(place, func(place string) ggui.Widget {
-		return hinted(hintColor, m.searchAt.Attach(ui.TextField(m.SearchDraft).Ghost().Name("Search").Key("search").Placeholder(place).
+		input := ui.TextField(m.SearchDraft).Ghost().Name("Search").Key("search").Placeholder(place).
 			Style(ggui.TextStyle{Size: 14, Weight: ggui.WeightMedium}).
 			OnChange(func(string) { ggui.RunAction(open) }).
-			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })))
+			OnKey(func(ev ggui.KeyEvent) bool {
+				taken := false
+				if ev.Kind == ggui.KeyPress {
+					ggui.RunAction(func(u ggui.UI) { taken = m.searchKey(u, ev.Key) })
+				}
+				return taken
+			}).
+			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })
+		m.searchInput = input.Input()
+		return hinted(hintColor, m.searchAt.Attach(input))
 	})
 	// The glass gives way to what clears the field once there is something.
 	end := ggui.View(ggui.NotEqual(m.SearchDraft, ""), func(typed bool) ggui.Widget {
@@ -447,78 +580,193 @@ func searchField(m *Model, width ggui.Source[float64]) ggui.Widget {
 		Side(widget.PopupBottom).Align(widget.PopupEnd).Gap(8)
 }
 
+// hintsNow is what the search field offers now.
+func (m *Model) hintsNow(u ggui.UI) []searchHintGroup {
+	guild, text := u.Peek(m.Guild), u.Peek(m.SearchDraft)
+	return m.hintsOf(guild, text, people(u.Peek(m.Members), u.Peek(m.Messages)), u.Peek(m.Channels))
+}
+
+// hintsOf is what the search field offers for a text, with what was
+// searched for before under the filters.
+func (m *Model) hintsOf(guild backend.ID, text string, known []backend.User, channels []backend.Channel) []searchHintGroup {
+	out := searchHints(text, guild == backend.Home, known, channels)
+	if kept := m.searched[guild]; strings.TrimSpace(text) == "" && len(kept) > 0 {
+		g := searchHintGroup{title: "History", kept: true}
+		for _, was := range kept {
+			g.rows = append(g.rows, searchHint{icon: "search", detail: was, text: was, run: true})
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// searchKey has the arrows choose among what the field offers, and Enter
+// take what is chosen.
+func (m *Model) searchKey(u ggui.UI, key ggui.KeyboardKey) bool {
+	if !u.Peek(m.SearchHints) {
+		return false
+	}
+	groups := m.hintsNow(u)
+	var rows []searchHint
+	for _, g := range groups {
+		rows = append(rows, g.rows...)
+	}
+	at := u.Peek(m.hintAt)
+	if at < 0 && len(groups) > 0 && groups[0].first {
+		at = 0
+	}
+	switch key {
+	case ggui.KeyArrowDown:
+		at++
+	case ggui.KeyArrowUp:
+		at--
+	case ggui.KeyEnter, ggui.KeyNumpadEnter, ggui.KeyTab:
+		if at < 0 || at >= len(rows) {
+			return false
+		}
+		m.takeHint(u, rows[at])
+		return true
+	default:
+		return false
+	}
+	if len(rows) == 0 {
+		return false
+	}
+	u.Set(m.hintAt, (at+len(rows))%len(rows))
+	return true
+}
+
+// takeHint does what a row the search field offers is for.
+func (m *Model) takeHint(u ggui.UI, h searchHint) {
+	u.Set(m.hintAt, -1)
+	switch {
+	case h.more:
+		u.Set(m.SearchHints, false)
+		m.port.Post(m.searchFilters)
+	case h.run:
+		u.Set(m.SearchDraft, h.text)
+		m.SubmitSearch(u)
+	default:
+		// The value is typed next.
+		u.Set(m.SearchDraft, h.text)
+		m.searchAt.Focus()
+		m.port.Post(func(ggui.UI) {
+			if m.searchInput != nil {
+				m.searchInput.Select(len(h.text), len(h.text))
+			}
+		})
+	}
+}
+
 // searchHintsView is what opens under the search field.
 func searchHintsView(m *Model) ggui.Widget {
-	type offer struct {
-		text string
-		home bool
-	}
-	shown := ggui.Derived(func(r ggui.Read) offer { return offer{r.Get(m.SearchDraft), r.Get(m.Guild) == backend.Home} })
+	forgot := ggui.State(0)
 	groups := ggui.Derived(func(r ggui.Read) []searchHintGroup {
-		o := r.Get(shown)
-		return searchHints(o.text, o.home, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels))
+		r.Get(forgot)
+		return m.hintsOf(r.Get(m.Guild), r.Get(m.SearchDraft), people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels))
 	})
-	row := func(h searchHint) ggui.Widget {
-		var lead ggui.Widget = h.icon.Size(20).Color(theme.MutedFg)
-		if h.face != nil {
-			lead = h.face
+	row := func(h searchHint, at int, first bool) ggui.Widget {
+		// Under a filter there is but the value of it to say.
+		plain := func(text string) *widget.TextWidget {
+			return widget.Text(text).Style(line18).NoWrap().Ellipsis()
 		}
-		lead = widget.Box(widget.Center(lead)).Size(20, 20)
-		key := widget.Span(h.key).Weight(ggui.WeightSemibold)
-		detail := widget.RichText(key, widget.Span(" "+h.detail)).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis()
+		key := widget.Span(h.key + " ").Weight(ggui.WeightSemibold)
+		under := widget.RichText(key, widget.Span(h.detail).Weight(ggui.WeightMedium)).Size(14).LineHeight(18.0 / 14).Color(subtleColor).NoWrap().Ellipsis()
+		if h.key == "" {
+			under = widget.RichText(widget.Span(h.detail).Weight(ggui.WeightMedium)).Size(14).LineHeight(18.0 / 14).Color(subtleColor).NoWrap().Ellipsis()
+		}
+		mark := searchMark(h.icon)
 		var words ggui.Widget
 		switch {
-		case h.key == "Search for":
-			words = widget.RichText(widget.Span(h.key+" "), widget.Span(h.detail).Weight(ggui.WeightSemibold)).Size(14).NoWrap().Ellipsis()
-		case h.title == "":
-			words = detail
-		case h.key == "" && h.detail == "":
-			words = widget.Text(h.title).Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
-		case h.key == "":
-			words = widget.Column(
-				widget.Text(h.title).Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
-				widget.Text(h.detail).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis(),
-			).Gap(0)
-		default:
-			words = widget.Column(widget.Text(h.title).Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(), detail).Gap(0)
-		}
-		name := strings.TrimSpace(cmp(h.title, h.key+" "+h.detail))
-		if h.title != "" && h.run {
-			name = h.key + " " + h.detail
-		}
-		height := float64(searchHintRow)
-		if h.title == "" || h.key == "" && h.detail == "" || h.key == "Search for" {
-			height = 32
-		}
-		return widget.Box(ui.ButtonWith(widget.Row(lead, widget.Expanded(words)).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
-			switch {
-			case h.more:
-				u.Set(m.SearchHints, false)
-				m.searchFilters(u)
-			case h.run:
-				u.Set(m.SearchDraft, h.text)
-				m.SubmitSearch(u)
-			default:
-				u.Set(m.SearchDraft, h.text)
+		case h.tall && h.who != "":
+			words = widget.Column(widget.Row(picture(h.face, h.who, 16, 8), widget.Flexible(plain(h.title).Color(strongColor))).Gap(4).Align(widget.AlignCenter), under)
+		case h.tall:
+			words = widget.Column(plain(h.title).Color(strongColor), under)
+		case h.who != "":
+			mark = picture(h.face, h.who, 20, 10)
+			words = widget.Row(plain(h.title).Weight(ggui.WeightSemibold), widget.Flexible(plain(h.detail).Color(subtleColor))).Gap(4)
+		case h.icon == "in:":
+			words = widget.Row(plain("in:").Weight(ggui.WeightSemibold), widget.Padding(inked(h.room, 16, theme.Fg), 0, 2, 0, 4), widget.Flexible(plain(h.detail).Weight(ggui.WeightBold))).Align(widget.AlignCenter)
+			if first {
+				mark = widget.Center(inked(h.room, 20, subtleColor))
+				words = plain(h.detail)
 			}
-		}).Ghost().Start().Pad(0, 8).Radius(8).Name(name)).Height(height)
+		case h.key == "Search for":
+			words = widget.RichText(widget.Span(h.key+" ").Weight(ggui.WeightMedium), widget.Span(h.detail).Weight(ggui.WeightBold)).Size(14).LineHeight(18.0 / 14).NoWrap().Ellipsis()
+		case h.title != "":
+			words = plain(h.title)
+		case h.key == "":
+			words = plain(h.detail).Weight(ggui.WeightBold)
+		default:
+			words = plain(h.detail)
+		}
+		height := float64(searchHintLine)
+		if h.tall {
+			height = searchHintRow
+		}
+		fill := ggui.Map(m.hintAt, func(now int) color.Color {
+			if now == at || now < 0 && first && at == 0 {
+				return rowTint
+			}
+			return color.Transparent
+		})
+		return widget.Within(widget.Box(ui.ButtonWith(widget.Row(widget.Box(widget.Center(mark)).Size(20, 20), widget.Expanded(words)).Gap(8).Align(widget.AlignCenter),
+			func(u ggui.UI) { m.takeHint(u, h) }).Variant(bareRow).Start().Pad(0, 8).Radius(8).Name(h.name())).Height(height).Radius(8).BindFill(fill)).
+			OnHover(func(over bool) {
+				if over {
+					ggui.RunAction(ggui.SetTo(m.hintAt, at))
+				}
+			})
 	}
-	return widget.Box(ggui.View(groups, func(groups []searchHintGroup) ggui.Widget {
-		var rows []ggui.Widget
+	return ggui.View(groups, func(groups []searchHintGroup) ggui.Widget {
+		var parts []ggui.Widget
+		height, at := 24.0, 0
 		for i, g := range groups {
 			if i > 0 {
-				rows = append(rows, widget.Padding(ui.Divider(), 8, 0))
+				parts = append(parts, widget.Padding(ui.Divider(), 8, 0))
+				height += 17
 			}
+			height += g.tall()
+			if g.day != "" {
+				parts = append(parts, widget.Padding(searchCalendar(m, g.day), 0, 29))
+				continue
+			}
+			var rows []ggui.Widget
 			if g.title != "" {
-				rows = append(rows, widget.Padding(
-					widget.Text(g.title).Size(12).Weight(ggui.WeightMedium).Color(theme.MutedFg), 4, 8, 8, 8))
+				head := []ggui.Widget{widget.Expanded(widget.Text(g.title).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightSemibold).Color(subtleColor))}
+				if g.kept {
+					head = append(head, ui.ButtonWith(glyph("trash", 20), func(u ggui.UI) {
+						delete(m.searched, u.Peek(m.Guild))
+						u.Set(forgot, u.Peek(forgot)+1)
+						m.searchAt.Focus()
+					}).Variant(headerIcon).Size(tool24).Name("Clear the history"))
+				}
+				rows = append(rows, widget.Box(widget.Row(head...).Align(widget.AlignCenter)).Height(29).Pad(0, 8))
 			}
 			for _, h := range g.rows {
-				rows = append(rows, row(h))
+				rows = append(rows, row(h, at, g.first))
+				at++
 			}
+			gap := 4.0
+			if g.title == "" {
+				gap = 0
+			}
+			parts = append(parts, widget.Padding(widget.Column(rows...).Gap(gap).Stretch(), 0, 8))
 		}
-		return widget.Column(rows...).Gap(4).Stretch()
-	})).Width(searchHintsWidth).Pad(12, 8).Radius(8).Fill(theme.Popover).Border(1, theme.Border)
+		return widget.Box(widget.Scroll(widget.Padding(widget.Column(parts...).Stretch(), 12, 0))).
+			Width(searchHintsWidth).Height(min(height+2, searchHintsMost)).Radius(8).Clip().Fill(theme.Popover).Border(1, theme.Border)
+	})
+}
+
+// searchCalendar is where the day of a filter is chosen. head is what the
+// field holds before it.
+func searchCalendar(m *Model, head string) ggui.Widget {
+	day := ggui.Bind(func(ggui.Read) time.Time { return time.Time{} }, func(u ggui.UI, at time.Time) {
+		if !at.IsZero() {
+			m.takeHint(u, searchHint{text: head + at.Format(searchDay) + " ", run: true})
+		}
+	})
+	return widget.Center(ui.Calendar(day).Name("The day").DisabledDate(func(at time.Time) bool { return at.After(m.Now()) }))
 }
 
 // searchFilters opens the filters of a search all in one place. What is
@@ -555,64 +803,159 @@ func (m *Model) searchFilters(u ggui.UI) {
 		}
 	}
 	named := func(v string) string { return names[v] }
+	authors, pinned := ggui.State(all(was.AuthorType, was.More.AuthorTypes)), ggui.State([]string(nil))
+	if was.Pinned != "" {
+		pinned = ggui.State([]string{was.Pinned})
+	}
+	for i, kind := range u.Peek(has) {
+		if kind == "snapshot" {
+			u.Peek(has)[i] = "forward"
+		}
+	}
+	// The days, each with whether it is that one, or before or after it.
+	type day struct {
+		how string
+		at  time.Time
+	}
+	dates := []day(nil)
+	for _, w := range searchWords(u.Peek(m.SearchDraft)) {
+		key, value, _ := strings.Cut(w, ":")
+		if at, err := time.ParseInLocation(searchDay, value, time.Local); err == nil && (key == "before" || key == "after" || key == "during" || key == "on") {
+			if key == "on" {
+				key = "during"
+			}
+			dates = append(dates, day{key, at})
+		}
+	}
+	days := ggui.State(dates).WithEqual(slices.Equal[[]day])
 	section := func(title, note string, field ggui.Widget) ggui.Widget {
 		return widget.Column(
-			widget.Text(title).Size(16).Weight(ggui.WeightMedium),
-			widget.Text(note).Size(14).Color(theme.MutedFg),
-			widget.EmptyBox().Height(4),
+			widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor),
+			widget.Padding(widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor), 5, 0, 8, 0),
 			field,
-		).Gap(2).Stretch()
+		).Stretch()
 	}
 	pick := func(value *ggui.StateValue[[]string], options []string, name, place string) ggui.Widget {
 		return ui.ComboboxMultiple(value).Options(options).Format(named).Name(name).Placeholder(place)
 	}
+	kinds := func(value *ggui.StateValue[[]string], options []string, name, place string) ggui.Widget {
+		return ui.ComboboxMultiple(value).Options(options).Name(name).Placeholder(place).Format(func(v string) string {
+			return cmp(searchHasNames[v], capital(v))
+		})
+	}
 	example := "ex. " + cmp(u.Peek(m.Me).Username, "someone")
-	parts := []ggui.Widget{section("From", "Sent by the selected user", pick(from, who, "From", example))}
+	parts := []ggui.Widget{section("From", "Sent by any of the selected users", pick(from, who, "From", example))}
 	if !home {
 		place := "ex. a channel"
 		if len(where) > 0 {
 			place = "ex. " + names[where[0]]
 		}
-		parts = append(parts, section("In", "Sent in the selected channel", pick(in, where, "In", place)))
+		parts = append(parts, section("In", "Sent in any of the selected channels", pick(in, where, "In", place)))
 	}
+	hows := []string{"before", "during", "after"}
+	dateRows := ggui.View(days, func(list []day) ggui.Widget {
+		var rows []ggui.Widget
+		change := func(u ggui.UI, i int, to func(*day)) {
+			now := slices.Clone(u.Peek(days))
+			to(&now[i])
+			u.Set(days, now)
+		}
+		for i, d := range list {
+			n := strconv.Itoa(i + 1)
+			how := ggui.Bind(func(ggui.Read) string { return d.how }, func(u ggui.UI, v string) { change(u, i, func(d *day) { d.how = v }) })
+			at := ggui.Bind(func(ggui.Read) time.Time { return d.at }, func(u ggui.UI, v time.Time) {
+				if !v.IsZero() {
+					change(u, i, func(d *day) { d.at = v })
+				}
+			})
+			rows = append(rows, widget.Row(
+				widget.Box(ui.Select(how).Options(hows).Format(capital).Name("How date "+n+" counts").MinWidth(120)).Width(120),
+				widget.Expanded(ui.DatePicker(at).Name("Date "+n).Format(func(t time.Time) string { return t.Format("Jan 2, 2006") })),
+				ui.ButtonWith(glyph("trash", 24), func(u ggui.UI) {
+					u.Set(days, slices.Delete(slices.Clone(u.Peek(days)), i, i+1))
+				}).Variant(headerIcon).Size(tool32).Name("Remove date "+n),
+			).Gap(8).Align(widget.AlignCenter))
+		}
+		rows = append(rows, ui.Button("Add date", func(u ggui.UI) {
+			now := m.Now().Local()
+			today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+			u.Set(days, append(slices.Clone(u.Peek(days)), day{"before", today}))
+		}).Secondary().Size(ui.ButtonLarge).Leading(lucide.Plus.Icon().Size(20)).Name("Add date"))
+		return widget.Column(rows...).Gap(12).Stretch()
+	})
 	parts = append(parts,
-		section("Has", "Includes the selected type of data",
-			ui.ComboboxMultiple(has).Options(searchHas).Name("Has").Placeholder("Any content").Format(func(v string) string {
-				return cmp(searchHasNames[v], v)
-			})),
-		section("Mentions", "Mentions the selected user", pick(mentions, who, "Mentions", example)),
+		section("Has", "Includes any of the selected types of data", kinds(has, searchHas, "Has", "Any content")),
+		section("Mentions", "Mentions any of the selected users", pick(mentions, who, "Mentions", example)),
+		section("Date", "When the message was sent", dateRows),
+		section("Author Type", "Sent by any of the selected types of author", kinds(authors, searchAuthors, "Author Type", "ex. Bot")),
+		section("Pinned", "If the message is pinned or not", kinds(pinned, []string{"true", "false"}, "Pinned", "ex. True")),
 	)
 	var dialog ggui.OverlayHandle
+	lists := []*ggui.StateValue[[]string]{from, in, has, mentions, authors, pinned}
 	clear := func(u ggui.UI) {
-		for _, s := range []*ggui.StateValue[[]string]{from, in, has, mentions} {
+		for _, s := range lists {
 			u.Set(s, nil)
 		}
+		u.Set(days, nil)
 	}
-	apply := func(u ggui.UI) {
+	// written is what the field is to hold for what is chosen.
+	written := func(get func(*ggui.StateValue[[]string]) []string, days []day) string {
 		text := []string{}
 		if was.Content != "" {
 			text = append(text, was.Content)
 		}
-		add := func(key string, values []string) {
-			for _, value := range values {
+		for i, key := range []string{"from", "in", "has", "mentions", "authorType", "pinned"} {
+			for _, value := range get(lists[i]) {
 				text = append(text, searchToken(key, cmp(names[value], value)))
 			}
 		}
-		add("from", u.Peek(from))
-		add("in", u.Peek(in))
-		add("has", u.Peek(has))
-		add("mentions", u.Peek(mentions))
+		for _, d := range days {
+			text = append(text, d.how+":"+d.at.Format(searchDay))
+		}
+		return strings.Join(text, " ")
+	}
+	peek := func(s *ggui.StateValue[[]string]) []string { return u.Peek(s) }
+	before := written(peek, dates)
+	same := ggui.Derived(func(r ggui.Read) bool {
+		return written(func(s *ggui.StateValue[[]string]) []string { return r.Get(s) }, r.Get(days)) == before
+	})
+	count := ggui.Derived(func(r ggui.Read) int {
+		n := len(r.Get(days))
+		for _, s := range lists {
+			n += len(r.Get(s))
+		}
+		return n
+	})
+	apply := func(u ggui.UI) {
+		text := written(func(s *ggui.StateValue[[]string]) []string { return u.Peek(s) }, u.Peek(days))
 		dialog.Dismiss()
-		u.Set(m.SearchDraft, strings.Join(text, " "))
+		u.Set(m.SearchDraft, text)
 		m.SubmitSearch(u)
 	}
-	dialog = u.Present(ui.Dialog("Filters", widget.Column(parts...).Gap(20).Stretch()).Name("Filters").Width(480).
-		Footer(widget.Row(
-			ui.Button("Clear Filters", clear).Link().Name("Clear Filters"),
+	dialog = modal{title: "Filters",
+		more: widget.Padding(widget.Column(ui.Divider(),
+			widget.Box(widget.Scroll(widget.Padding(widget.Column(parts...).Gap(20).Stretch(), 24))).Height(438)).Stretch(), 24, 0, 0, 0),
+		foot: widget.Row(
+			ggui.View(count, func(n int) ggui.Widget {
+				label := "Clear Filters"
+				if n > 0 {
+					label += " (" + strconv.Itoa(n) + ")"
+				}
+				return ui.Button(label, clear).Link().Size(ui.ButtonLarge).Pad(0).Name("Clear Filters").Disabled(n == 0)
+			}),
 			widget.Expanded(widget.EmptyBox()),
-			ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary(),
-			ui.Button("Apply Filters", apply).Name("Apply Filters"),
-		).Gap(8).Align(widget.AlignCenter)))
+			ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary().Size(ui.ButtonLarge),
+			ui.Button("Apply Filters", apply).Name("Apply Filters").BindDisabled(same).Size(ui.ButtonLarge),
+		).Gap(8).Align(widget.AlignCenter),
+	}.show(u)
+}
+
+// capital is a word with its first letter large.
+func capital(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // grouped writes a count with commas between its thousands.
@@ -661,7 +1004,8 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 			if over {
 				shown = 1
 			}
-			return widget.Opacity(ui.Button("Jump", show).Secondary().Size(ui.ButtonSmall).Name("Jump to message"), shown)
+			return widget.Opacity(ui.ButtonWith(widget.Text("Jump").Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium), show).
+				Variant(jumpLook).Pad(4).Radius(3).Name("Jump to message"), shown)
 		}),
 	).Gap(8).Align(widget.AlignCenter)
 	parts := []ggui.Widget{head}
@@ -675,18 +1019,23 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 	).Gap(16).Align(widget.AlignStart)
 	box := widget.Box(row).Pad(8, 16)
 	if framed {
-		box = widget.Box(row).Pad(12, 16).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+		box = widget.Box(row).Pad(9, 17).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
 	}
 	return widget.Within(widget.Pointer(box).Cursor(ggui.CursorShapePointer).OnTap(show)).
 		OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 }
+
+// jumpLook is the look of the way to a message among others.
+var jumpLook = ui.NewVariant("jump", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: t.Sidebar, Hover: t.Sidebar, Label: t.Fg}
+})
 
 // searchPane is what a search found: how much, the ways to narrow and
 // order it, the messages under the channels they are in, and the pages.
 func searchPane(m *Model) ggui.Widget {
 	order := ggui.Bind(func(r ggui.Read) backend.SearchOrder { return r.Get(m.Search).Query.Order }, m.SearchSort)
 	tool := func(icon *icons.Widget, label string) ggui.Widget {
-		return widget.Row(icon.Size(16), widget.Text(label).Size(14).Weight(ggui.WeightMedium)).Gap(6).Align(widget.AlignCenter)
+		return widget.Row(icon.Size(16), widget.Text(label).Size(14).Weight(ggui.WeightMedium)).Gap(4).Align(widget.AlignCenter)
 	}
 	sort := ui.MenuWith(tool(lucide.ArrowUpDown.Icon(), "Sort"),
 		ui.MenuRadio("Newest", order, backend.SearchNewest),
@@ -708,7 +1057,7 @@ func searchPane(m *Model) ggui.Widget {
 		return grouped(s.Total) + " Results"
 	})
 	head := widget.Box(widget.Row(
-		widget.Expanded(widget.TextOf(count).Size(16).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()),
+		widget.Expanded(widget.TextOf(count).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
 		ui.ButtonWith(tool(lucide.SlidersHorizontal.Icon(), "Filters"), m.searchFilters).Secondary().Size(ui.ButtonSmall).Name("Filters"),
 		sort,
 	).Gap(8).Align(widget.AlignCenter)).Height(48).Pad(0, 16)
@@ -729,29 +1078,46 @@ func searchPane(m *Model) ggui.Widget {
 		case s.Err != "":
 			return note("The search did not work", s.Err)
 		case len(s.Msgs) == 0:
-			return note("No results found", "Nothing matches what you looked for.")
+			return widget.Center(widget.Column(
+				widget.SVGFrom(art("no-results")).Size(142, 142),
+				widget.Box(widget.Text("We searched far and wide. Unfortunately, no results were found.").Size(16).LineHeight(1.5).
+					Weight(ggui.WeightMedium).Align(0.5)).Width(290),
+			).Gap(50).Align(widget.AlignCenter))
 		}
+		var channels []backend.Channel
+		ggui.RunAction(func(u ggui.UI) { channels = u.Peek(m.Channels) })
 		var rows []ggui.Widget
 		var in backend.ID
 		for _, msg := range s.Msgs {
 			if s.Query.Guild != backend.Home && msg.ChannelID != in {
 				in = msg.ChannelID
-				icon := lucide.Hash.Icon()
-				if m.session != nil && m.session.ShowThread(in) {
-					icon = lucide.MessageCircle.Icon()
+				kind, under := backend.KindText, ""
+				if i := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.ID == in }); i >= 0 {
+					kind = channels[i].Kind
+					if j := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.Kind == backend.KindCategory && c.ID == channels[i].ParentID }); j >= 0 {
+						under = channels[j].Name
+					}
+				} else if m.session != nil && m.session.ShowThread(in) {
+					kind = backend.KindThread
 				}
 				top := 12.0
 				if len(rows) == 0 {
 					top = 0
 				}
-				rows = append(rows, widget.Padding(widget.Row(
-					icon.Size(16).Color(theme.MutedFg),
-					widget.Expanded(widget.Text(m.channelName(in)).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
-				).Gap(6).Align(widget.AlignCenter), top, 0, 0, 0))
+				parts := []ggui.Widget{
+					inked(kind, 16, theme.Fg),
+					widget.Expanded(widget.Text(m.channelName(in)).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
+				}
+				if under != "" {
+					// The category it is under stands at the end.
+					parts = append(parts, glyph("folder", 12).Color(theme.Fg),
+						widget.Text(under).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).NoWrap())
+				}
+				rows = append(rows, widget.Padding(widget.Row(parts...).Gap(4).Align(widget.AlignCenter), top, 0, 0, 0))
 			}
 			rows = append(rows, searchCard(m, msg, func(u ggui.UI) { m.OpenMessage(u, msg) }, markWords(s.Query.Content)...))
 		}
-		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 16))
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 16, 24, 16, 16))
 	})
 	page := ggui.Bind(func(r ggui.Read) int { return r.Get(m.Search).Page() }, m.SearchPage)
 	pages := ggui.Map(m.Search, func(s Search) int { return s.Pages() })
@@ -765,7 +1131,7 @@ func searchPane(m *Model) ggui.Widget {
 			ui.Divider(),
 			widget.Expanded(results),
 			pager,
-		).Stretch()).Width(searchWidth).Fill(theme.Card),
+		).Stretch()).Width(searchWidth).Fill(theme.Sidebar),
 	).Stretch()
 }
 
