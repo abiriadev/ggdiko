@@ -77,10 +77,7 @@ func (m *Model) scheduleDialog(u ggui.UI) {
 		return time.Date(d.Year(), d.Month(), d.Day(), mins/60, mins%60, 0, 0, now.Location())
 	}
 	past := ggui.Derived(func(r ggui.Read) bool { return !chosen(r.Get(day), r.Get(minutes)).After(m.Now()) })
-	clock := "3:04 PM"
-	if m.shape.Hour24 {
-		clock = "15:04"
-	}
+	clock := m.shape.clock()
 	var dialog ggui.OverlayHandle
 	field := func(title string, w ggui.Widget) ggui.Widget {
 		return widget.Column(widget.Text(title).Size(16).Weight(ggui.WeightMedium), w).Gap(8).Stretch()

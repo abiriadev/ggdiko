@@ -85,7 +85,7 @@ func (m *Model) userPages() []settingsPage {
 				"underline links reduced motion gifs animated emoji stickers",
 			sections(m.accessibilityPage)},
 		{pageSystem, "Experience", lucide.Keyboard.Icon, "keyboard", "system keybinds keyboard shortcuts", sections(m.systemPage)},
-		{pageTime, "Experience", lucide.Languages.Icon, "", "language time format 12-hour 24-hour clock", sections(m.timePage)},
+		{pageTime, "Experience", lucide.Languages.Icon, "", "language time format auto 12-hour 24-hour clock", sections(m.timePage)},
 		{pageActivity, "Games & Apps", lucide.Gamepad2.Icon, "activity", "activity privacy share game status", sections(m.activityPage)},
 		{pageDeveloper, noGroup, lucide.Code.Icon, "", "developer mode id copy", sections(m.developerPage)},
 	}
@@ -329,7 +329,7 @@ func settingsFace(m *Model, edit ggui.Action) ggui.Widget {
 			face(me, 48),
 			widget.Expanded(widget.Column(
 				widget.Text(me.Name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-				widget.Row(widget.Text("Edit Profiles").Size(14).Color(channelColor).NoWrap(), lucide.Pencil.Icon().Size(12).Color(channelColor)).Gap(4).Align(widget.AlignCenter),
+				widget.Row(widget.Text("Edit Profiles").Size(14).Color(channelColor).NoWrap(), glyph("pencil", 12).Color(channelColor)).Gap(4).Align(widget.AlignCenter),
 			).Gap(2).Stretch()),
 		).Gap(12).Align(widget.AlignCenter), edit).Ghost().Start().Pad(0).Radius(8).Name("Edit Profiles")
 	})
@@ -707,6 +707,7 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 		),
 		section("Color & Contrast",
 			chosen("Role Colors", "Choose how you would like role colors to be displayed.", roleColors, []int{0, 1, 2}, roles),
+			m.related(pageAppearance, "palette", "Change your app theme"),
 		),
 		section("Reduced Motion",
 			switchSetting("Enable Reduced Motion", "Reduce the amount and intensity of animations, hover effects, and other moving effects.", still),
@@ -1011,15 +1012,18 @@ func keyCaps(chord string) ggui.Widget {
 }
 
 func (m *Model) timePage() []ggui.Widget {
-	hour24 := shapeField(m, func(s Shape) bool { return s.Hour24 }, func(s *Shape, v bool) { s.Hour24 = v })
-	format := func(v bool) string {
-		if v {
-			return "24-hour"
+	const auto, hour12, hour24 = "Auto", "12-hour", "24-hour"
+	clock := shapeField(m, func(s Shape) string {
+		switch {
+		case s.Hour24:
+			return hour24
+		case s.Hour12:
+			return hour12
 		}
-		return "12-hour"
-	}
+		return auto
+	}, func(s *Shape, v string) { s.Hour24, s.Hour12 = v == hour24, v == hour12 })
 	return []ggui.Widget{
-		setting("Time format", "", radioList("Time format", hour24, []bool{false, true}, format)),
+		setting("Time format", "", radioList("Time format", clock, []string{auto, hour12, hour24}, func(v string) string { return v })),
 	}
 }
 

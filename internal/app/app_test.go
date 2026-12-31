@@ -31,6 +31,8 @@ import (
 func TestMain(m *testing.M) {
 	// The pictures of services are Discord's: the tests draw their own.
 	connectionArtBase = "demo:"
+	// Times look the same wherever the tests run.
+	placeHour24 = false
 	uitest.Main(m)
 }
 

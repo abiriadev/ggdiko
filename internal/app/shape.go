@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -43,8 +46,9 @@ type Shape struct {
 	// GroupGap is the room between one author's run of messages and the
 	// next.
 	GroupGap float64
-	// Hour24 writes times on a clock of 24 hours.
-	Hour24 bool
+	// Hour24 writes times on a clock of 24 hours and Hour12 on one of 12.
+	// With neither, it is the clock of the place the computer is set to.
+	Hour24, Hour12 bool
 	// SendButton shows a button that sends, beside the composer.
 	SendButton bool
 	// PlainNames leaves the colors of roles out of names, and RoleDots
@@ -165,8 +169,31 @@ func (s Shape) membersWidth() float64 {
 
 // clock is the layout a time of day is written in.
 func (s Shape) clock() string {
-	if s.Hour24 {
+	if s.Hour24 || !s.Hour12 && placeHour24 {
 		return "15:04"
 	}
 	return "3:04 PM"
+}
+
+// placeHour24 is whether the place the computer is set to has a clock of
+// 24 hours. Tests set it.
+var placeHour24 = func() bool {
+	for _, name := range []string{"LC_ALL", "LC_TIME", "LANG"} {
+		if locale := os.Getenv(name); locale != "" {
+			return usesHour24(locale)
+		}
+	}
+	return false
+}()
+
+// usesHour24 is whether the place of a locale, as "de_DE.UTF-8", writes
+// times on a clock of 24 hours. One without a place is taken for American,
+// as the words of the client are.
+func usesHour24(locale string) bool {
+	locale, _, _ = strings.Cut(locale, ".")
+	_, place, _ := strings.Cut(locale, "_")
+	place, _, _ = strings.Cut(place, "@")
+	return place != "" && !slices.Contains([]string{
+		"AU", "BD", "CA", "CO", "EG", "IN", "JO", "KR", "MX", "MY", "NZ", "PH", "PK", "SA", "US",
+	}, place) || locale == "fr_CA"
 }

@@ -88,10 +88,7 @@ func (m *Model) eventWhen(e backend.GuildEvent) string {
 	if e.Live {
 		return "Active now"
 	}
-	clock := "3:04 PM"
-	if m.shape.Hour24 {
-		clock = "15:04"
-	}
+	clock := m.shape.clock()
 	now, at := m.Now(), e.Start.Local()
 	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location()) }
 	switch days := int(day(at).Sub(day(now.Local())).Hours()/24 + 0.5); {
@@ -177,10 +174,7 @@ func (m *Model) newEventDialog(u ggui.UI, guild backend.ID, after ggui.Action) {
 	chosen := func(d time.Time, mins int) time.Time {
 		return time.Date(d.Year(), d.Month(), d.Day(), mins/60, mins%60, 0, 0, now.Location())
 	}
-	clock := "3:04 PM"
-	if m.shape.Hour24 {
-		clock = "15:04"
-	}
+	clock := m.shape.clock()
 	field := func(title string, w ggui.Widget) ggui.Widget {
 		return widget.Column(widget.Text(title).Size(14).Weight(ggui.WeightMedium), w).Gap(6).Stretch()
 	}

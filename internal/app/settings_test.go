@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/ui"
@@ -344,4 +345,34 @@ func TestSettingsSections(t *testing.T) {
 	h.shot("settings-blocked", desktop)
 	h.p.Tap("Unblock Spam Bot")
 	h.see("You don't have any blocked users")
+}
+
+func TestTimeFormat(t *testing.T) {
+	for locale, want := range map[string]bool{
+		"": false, "C.UTF-8": false, "en_US.UTF-8": false, "ko_KR.UTF-8": false, "de_DE.UTF-8": true, "de_DE@euro": true, "fr_CA": true,
+	} {
+		if got := usesHour24(locale); got != want {
+			t.Errorf("%q: 24 hours = %v, want %v", locale, got, want)
+		}
+	}
+	h := ready(t, desktop)
+	h.p.Tap("Settings")
+	h.p.Tap(pageTime)
+	if s := h.p.Read(h.m.Shape); s.Hour24 || s.Hour12 {
+		t.Error("the clock is not left to the place at first")
+	}
+	h.p.Tap("24-hour")
+	h.wait("a clock of 24 hours", func() bool { return h.p.Read(h.m.Shape).clock() == "15:04" })
+	h.p.Tap("12-hour")
+	h.wait("a clock of 12 hours", func() bool { s := h.p.Read(h.m.Shape); return s.Hour12 && s.clock() == "3:04 PM" })
+	h.shot("settings-time", desktop)
+	h.p.Tap("Auto")
+	h.wait("the place's clock", func() bool { s := h.p.Read(h.m.Shape); return !s.Hour24 && !s.Hour12 })
+	h.p.Tap(pageAccessibility)
+	h.p.Settle(time.Second)
+	h.p.Tap("Section Color & Contrast")
+	h.p.Settle(time.Second)
+	h.shot("settings-contrast", desktop)
+	h.p.Tap("Go to " + pageAppearance)
+	h.wait("the page about looks", func() bool { return h.p.Read(h.m.settingsAt) == pageAppearance })
 }
