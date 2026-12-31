@@ -612,7 +612,13 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			u.Set(m.LoginErr, "Discord signed this session out. Sign in again.")
 			return
 		}
+		was := u.Peek(m.Conn)
 		u.Set(m.Conn, ev.State)
+		if ev.State == backend.Connected && was != backend.Connected {
+			// What was asked for while the connection was down never went
+			// out: the members of the shown channel are asked for again.
+			m.refreshMembers(u)
+		}
 	}
 }
 

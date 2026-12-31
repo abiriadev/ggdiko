@@ -9,6 +9,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/utils/handler"
 	"github.com/diamondburned/arikawa/v3/utils/ws"
 	"github.com/diamondburned/ningen/v3"
+	"log/slog"
 )
 
 // gatewayURL is where the gateway is. The web client does not ask Discord
@@ -46,5 +47,9 @@ func newState(token string, tags *tagBook) *ningen.State {
 	gw := gateway.FromWebsocketGateway(ws.NewGateway(socket, &gateway.DefaultGatewayOpts), gateway.State{Identifier: id})
 	sess := session.NewWithGateway(gw, handler.New())
 	sess.Client = newAPIClient(token, p, tags)
-	return ningen.FromState(state.NewFromSession(sess, defaultstore.New()))
+	st := ningen.FromState(state.NewFromSession(sess, defaultstore.New()))
+	// A list of members that could not be asked for is asked for again
+	// once the connection is back.
+	st.MemberState.OnError = func(err error) { slog.Debug("the member list", "err", err) }
+	return st
 }

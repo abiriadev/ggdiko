@@ -120,7 +120,9 @@ func (s *Session) askMembers() {
 			if err == nil {
 				continue
 			}
-			slog.Warn("asking for members", "err", err)
+			// While the connection is down: they are asked for again with
+			// the next message that wants them.
+			slog.Debug("asking for members", "err", err)
 			s.mu.Lock()
 			for _, id := range batch {
 				delete(s.asked[guild], id)

@@ -97,7 +97,13 @@ func notifyEntries(m *Model, guild, channel backend.ID, now backend.Notify) []ui
 	if !channel.Valid() && now == backend.NotifyDefault {
 		now = backend.NotifyAll
 	}
-	at := ggui.Bind(func(ggui.Read) backend.Notify { return now }, func(u ggui.UI, n backend.Notify) { m.SetNotify(u, guild, channel, n) })
+	// The mark moves at once; the menu is made again with what Discord
+	// then says.
+	chosen := ggui.State(now)
+	at := ggui.Bind(func(r ggui.Read) backend.Notify { return r.Get(chosen) }, func(u ggui.UI, n backend.Notify) {
+		u.Set(chosen, n)
+		m.SetNotify(u, guild, channel, n)
+	})
 	levels := []backend.Notify{backend.NotifyAll, backend.NotifyMentions, backend.NotifyNothing}
 	if channel.Valid() && guild != backend.Home {
 		levels = append([]backend.Notify{backend.NotifyDefault}, levels...)

@@ -149,7 +149,13 @@ func (s *Session) handle(ev any) {
 	case *gateway.UserGuildSettingsUpdateEvent:
 		s.emit(backend.GuildsChanged{})
 	case *ws.BackgroundErrorEvent:
-		slog.Warn("discord gateway", "err", ev.Err)
+		if unknown := (ws.UnknownEventError{}); errors.As(ev.Err, &unknown) {
+			// Discord sends a user account many events the library has no
+			// name for; none of them is missed here.
+			slog.Debug("discord gateway", "err", ev.Err)
+		} else {
+			slog.Warn("discord gateway", "err", ev.Err)
+		}
 	case *ningen.ConnectedEvent:
 		s.emit(backend.ConnChanged{State: backend.Connected})
 	case *ningen.DisconnectedEvent:
