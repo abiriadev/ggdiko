@@ -379,6 +379,10 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 			if !style.spoiler || revealed {
 				sp = sp.Background(codeFill).Border(1, codeLine)
 			}
+			if b.size > 0 {
+				// Its frame reaches a little past the line it is in.
+				sp = sp.Style(ggui.TextStyle{LineHeight: (b.size*cardLineSpace + 1) / size})
+			}
 			out = append(out, sp)
 		case markup.UserMention:
 			out = append(out, b.person(n, style, revealed))
@@ -506,6 +510,10 @@ func (b *bodyBuilder) mention(n markup.Inline, kind backend.MentionKind, sigil, 
 // card of the account as its name over a message does.
 func (b *bodyBuilder) person(n markup.Inline, style inlineStyle, revealed bool) widget.TextSpan {
 	name, ok := b.msg.MentionName(backend.MentionUser, backend.ID(n.ID))
+	if !ok && b.size > 0 {
+		// Discord does not say who is meant in a card, and does not ask.
+		return mentionChip(b.styled("<@"+backend.ID(n.ID).String()+">", style, revealed), style, revealed)
+	}
 	if !ok || (style.spoiler && !revealed) || b.m == nil {
 		return b.mention(n, backend.MentionUser, "@", "unknown-user", style, revealed)
 	}

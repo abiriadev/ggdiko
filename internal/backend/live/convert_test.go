@@ -202,3 +202,10 @@ func TestSafetyNoticeEmbed(t *testing.T) {
 		t.Errorf("embed = %+v", got)
 	}
 }
+
+func TestPictureOfDeleted(t *testing.T) {
+	const id = 3 << 22
+	if got, want := pictureOf(discord.User{ID: id, Discriminator: "0000"}), "https://cdn.discordapp.com/embed/avatars/3.png?size=128"; got != want {
+		t.Errorf("the picture is %q, want %q", got, want)
+	}
+}

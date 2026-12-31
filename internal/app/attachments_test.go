@@ -9,6 +9,7 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
 	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
@@ -143,4 +144,12 @@ func TestGridWidths(t *testing.T) {
 			}
 		}
 	}
+}
+
+// An account that a card mentions and that is not known goes by its number.
+func TestUnknownInCard(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoRandom)
+	h.s.Receive(fake.DemoRandom, backend.Message{Author: fake.DemoBot, Embeds: []backend.Embed{{Description: "gone: <@4242424242>"}}})
+	h.see("gone: <@4242424242>")
 }

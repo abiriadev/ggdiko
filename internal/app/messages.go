@@ -12,7 +12,6 @@ import (
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/chat"
-	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -1166,8 +1165,8 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 	picking := ggui.State(false)
 	shown := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(picking) })
 	bar := ggui.If(shown, func() ggui.Widget {
-		button := func(name string, icon *icons.Widget, action ggui.Action) ggui.Widget {
-			return ui.Tooltip(ui.ButtonWith(icon.Size(barIcon), action).Variant(barButton).Size(barButtonSize).Name(name), name)
+		button := func(name string, icon ggui.Widget, action ggui.Action) ggui.Widget {
+			return ui.Tooltip(ui.ButtonWith(icon, action).Variant(barButton).Size(barButtonSize).Name(name), name)
 		}
 		var buttons []ggui.Widget
 		for _, name := range quickReactions[:3] {
@@ -1178,7 +1177,7 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 				":"+emoji.Name(name)+":\nClick to react",
 			))
 		}
-		picker := pickerButton(m, lucide.FaceSlightlySmilingPlus.Icon().Size(barIcon), "Add Reaction", picking, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
+		picker := pickerButton(m, glyph("emoji", barIcon), "Add Reaction", picking, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
 			m.ToggleReaction(u, msg, e)
 		}}).Side(widget.PopupBottom)
 		picker.Trigger().Variant(barButton).Size(barButtonSize)
@@ -1189,11 +1188,11 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 		// One's own is edited, anyone else's answered: the rest is in the
 		// menu, as under the other button.
 		if msg.Author.ID == m.self {
-			buttons = append(buttons, button("Edit", lucide.Pencil.Icon(), edit))
+			buttons = append(buttons, button("Edit", glyph("pencil", barIcon), edit))
 		} else {
-			buttons = append(buttons, button("Reply", lucide.Reply.Icon(), reply))
+			buttons = append(buttons, button("Reply", lucide.Reply.Icon().Size(barIcon), reply))
 		}
-		buttons = append(buttons, button("Forward", lucide.Forward.Icon(), func(ggui.UI) {
+		buttons = append(buttons, button("Forward", lucide.Forward.Icon().Size(barIcon), func(ggui.UI) {
 			m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
 		}))
 		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(barIcon), messageEntries(m, msg)...).Name("More")

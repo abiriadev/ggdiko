@@ -1416,6 +1416,15 @@ func (s *Session) mentions(msg discord.Message) []backend.Mention {
 	return out
 }
 
+// pictureOf is the address of an account's picture. One that was deleted
+// has a number of zeros, and a picture by its ID as those without one have.
+func pictureOf(u discord.User) string {
+	if u.Discriminator == "0000" {
+		u.Discriminator = "0"
+	}
+	return sized(u.AvatarURLWithType(discord.PNGImage), 128)
+}
+
 // user converts a Discord user, shown as the guild knows them when the
 // state already holds their membership there. It never asks Discord.
 func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
@@ -1423,7 +1432,7 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 		ID:          backend.ID(u.ID),
 		Name:        u.DisplayOrUsername(),
 		Username:    u.Username,
-		AvatarURL:   sized(u.AvatarURLWithType(discord.PNGImage), 128),
+		AvatarURL:   pictureOf(u),
 		Bot:         u.Bot,
 		VerifiedBot: u.Bot && u.PublicFlags&discord.VerifiedBot != 0,
 	}
