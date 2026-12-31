@@ -114,13 +114,13 @@ func inviteViews(m *Model, msg backend.Message) []ggui.Widget {
 }
 
 func smallLine(text string) *widget.TextWidget {
-	return widget.Text(text).Size(14).LineHeight(18.0 / 14).Color(theme.MutedFg)
+	return widget.Text(text).Size(14).LineHeight(18.0 / 14).Color(subtleColor)
 }
 
 // askedInvite has the place of a card while Discord is asked.
 func askedInvite() ggui.Widget {
 	return widget.Box(widget.Column(
-		smallLine("Resolving Invite").Weight(ggui.WeightMedium),
+		smallLine("Resolving Invite").Weight(ggui.WeightMedium).Color(theme.MutedFg),
 		widget.EmptyBox().Size(48, 48).Radius(12).Fill(cardLine),
 	).Gap(12)).Width(goneInviteWidth).Pad(15).Radius(8).Fill(theme.Card).Border(1, cardLine)
 }
@@ -140,10 +140,10 @@ func goneInvite(own bool, why string) ggui.Widget {
 	icon := widget.Box(widget.Center(lucide.Mail.Icon().Size(26).Color(red))).Size(48, 48).Radius(12).
 		Fill(thin(0xd22d39, 0x1f)).Border(1, thin(0xd22d39, 0x1f))
 	return widget.Box(widget.Column(
-		smallLine(title).Weight(ggui.WeightMedium),
+		smallLine(title).Weight(ggui.WeightMedium).Color(theme.MutedFg),
 		widget.Row(icon, widget.Expanded(widget.Column(
 			widget.Text(name).Size(16).LineHeight(20.0/16).Weight(ggui.WeightMedium).Color(red),
-			widget.Text(advice).Size(14).LineHeight(16.0/14).Color(theme.MutedFg).NoWrap().Ellipsis(),
+			widget.Text(advice).Size(14).LineHeight(16.0/14).Color(subtleColor).NoWrap().Ellipsis(),
 		).Gap(4))).Gap(16).Align(widget.AlignCenter),
 	).Gap(12).Stretch()).Width(goneInviteWidth).Pad(15).Radius(8).Fill(theme.Card).Border(1, cardLine)
 }
