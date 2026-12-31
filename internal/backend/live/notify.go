@@ -19,13 +19,10 @@ func (s *Session) foreign(msg *discord.Message) bool {
 	return err == nil && msg.Author.ID != me.ID && !s.state.UserIsBlocked(msg.Author.ID)
 }
 
-// mentionsMe is whether another's message mentions the account: by name,
-// by a role it has or with everyone, where the server's settings do not
-// leave the last two out.
+// mentionsMe is whether a message mentions the account: by name, by a
+// role it has or with everyone, where the server's settings do not leave
+// the last two out. One's own may, as Discord has it.
 func (s *Session) mentionsMe(msg *discord.Message) bool {
-	if !s.foreign(msg) {
-		return false
-	}
 	me, err := s.state.Cabinet.Me()
 	if err != nil {
 		return false

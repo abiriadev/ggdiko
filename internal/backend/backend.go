@@ -40,6 +40,8 @@ type User struct {
 	Username  string
 	AvatarURL string
 	Bot       bool
+	// VerifiedBot is a bot that Discord has verified.
+	VerifiedBot bool
 	// Color is the color of the name in the server it is shown in, as
 	// 0xRRGGBB, or 0 for none. RoleIcon is the picture of the highest
 	// role there that has one: an address, or an emoji, or "".
@@ -342,12 +344,21 @@ type EmbedField struct {
 // Embed is a card under a message: the preview of a link, or what a bot
 // composed.
 type Embed struct {
-	Provider    string
+	Provider string
+	// ProviderURL, AuthorURL and URL are where the site's name, the
+	// author's and the title lead, or "".
+	ProviderURL string
 	Author      string
+	AuthorURL   string
 	Title       string
 	URL         string
 	Description string
 	Footer      string
+	// AuthorIcon and FooterIcon are the little pictures before the two, or
+	// "".
+	AuthorIcon, FooterIcon string
+	// Time stands after the footer, if it is not zero.
+	Time time.Time
 	// Color is the card's accent as 0xRRGGBB, or 0 for none.
 	Color uint32
 	// Image is the card's large picture and Thumbnail its small one. A
@@ -355,12 +366,16 @@ type Embed struct {
 	Image     Picture
 	Thumbnail Picture
 	Video     bool
-	Fields    []EmbedField
+	// More are the pictures beside Image, for a link to several.
+	More   []Picture
+	Fields []EmbedField
 }
 
 // Equal reports whether two embeds show the same.
 func (e Embed) Equal(o Embed) bool {
-	return e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
+	return e.ProviderURL == o.ProviderURL && e.AuthorURL == o.AuthorURL && e.AuthorIcon == o.AuthorIcon &&
+		e.FooterIcon == o.FooterIcon && e.Time.Equal(o.Time) && slices.Equal(e.More, o.More) &&
+		e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
 		e.Description == o.Description && e.Footer == o.Footer && e.Color == o.Color &&
 		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video && slices.Equal(e.Fields, o.Fields)
 }
@@ -537,6 +552,20 @@ const (
 	MaxUploads    = 10
 )
 
+// Notice is what a notice in a channel is about.
+type Notice int
+
+const (
+	NoticeOther Notice = iota
+	NoticeJoin
+	NoticeLeave
+	NoticeBoost
+	NoticePin
+	NoticeCall
+	NoticeEdit
+	NoticeThread
+)
+
 // Message is one message of a channel.
 type Message struct {
 	ID        ID
@@ -550,6 +579,8 @@ type Message struct {
 	// channel in place of something its author wrote ("Ann pinned a
 	// message."): the whole sentence, the author's name included.
 	System string
+	// Notice is what such a notice is about.
+	Notice Notice
 	Time   time.Time
 	Edited time.Time // zero unless edited
 	// Nonce is what Send was given, on the echo of a message this client
@@ -595,6 +626,13 @@ type Message struct {
 	Origin Origin
 }
 
+// silentFlag is what Discord marks a message with that was sent without a
+// notification.
+const silentFlag = 1 << 12
+
+// Silent reports whether the message was sent without a notification.
+func (m Message) Silent() bool { return m.Flags&silentFlag != 0 }
+
 // Origin is the message a forward passes on.
 type Origin struct {
 	GuildID, ChannelID, MessageID ID
@@ -605,7 +643,7 @@ type Origin struct {
 // Equal reports whether two messages show the same.
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
-		m.Content == o.Content && m.System == o.System && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
+		m.Content == o.Content && m.System == o.System && m.Notice == o.Notice && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&

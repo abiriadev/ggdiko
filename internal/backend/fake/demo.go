@@ -156,7 +156,7 @@ func Demo(at time.Time) *Session {
 	news(backend.Message{Author: DemoFriend, Content: "a picture and a file", Attachments: []backend.Attachment{
 		{Name: "sunset.png", URL: "https://example.com/sunset.png", ContentType: "image/png", Size: 482133,
 			Picture: backend.Picture{URL: "demo:sunset", Width: 1600, Height: 900}},
-		{Name: "notes.txt", URL: "https://example.com/notes.txt", ContentType: "text/plain", Size: 1834},
+		{Name: "notes.txt", URL: "demo:notes.txt", ContentType: "text/plain", Size: 1834},
 	}})
 	news(backend.Message{Author: DemoMe, Attachments: []backend.Attachment{
 		{Name: "SPOILER_ending.png", URL: "https://example.com/ending.png", ContentType: "image/png", Size: 90211,

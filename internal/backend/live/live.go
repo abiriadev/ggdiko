@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -1032,7 +1033,7 @@ func (s *Session) Close() error {
 // systemText is the sentence of a message that is Discord's notice about
 // the channel, or "" for a message its author wrote. name is how an
 // account reads.
-func systemText(author string, msg discord.Message, name func(discord.User) string) string {
+func systemText(author, server string, msg discord.Message, name func(discord.User) string) string {
 	other := ""
 	if len(msg.Mentions) > 0 {
 		other = name(msg.Mentions[0].User)
@@ -1057,15 +1058,67 @@ func systemText(author string, msg discord.Message, name func(discord.User) stri
 	case discord.ChannelPinnedMessage:
 		return author + " pinned a message to this channel."
 	case discord.GuildMemberJoinMessage:
-		return author + " joined the server."
+		return greeting(author, msg.ID.Time())
 	case discord.NitroBoostMessage, discord.NitroTier1Message, discord.NitroTier2Message, discord.NitroTier3Message:
-		return author + " boosted the server."
+		text := author + " just boosted the server"
+		if times, err := strconv.Atoi(msg.Content); err == nil && times > 1 {
+			text += " " + strconv.Itoa(times) + " times"
+		}
+		text += "!"
+		if level := int(msg.Type - discord.NitroBoostMessage); level > 0 && server != "" {
+			text += " " + server + " has achieved Level " + strconv.Itoa(level) + "!"
+		}
+		return text
 	case discord.ChannelFollowAddMessage:
 		return author + " added " + msg.Content + " to this channel."
 	case discord.ThreadCreatedMessage:
 		return author + " started a thread: " + msg.Content
 	}
 	return ""
+}
+
+// noticeOf is what a notice of Discord's is about.
+func noticeOf(t discord.MessageType) backend.Notice {
+	switch t {
+	case discord.GuildMemberJoinMessage, discord.RecipientAddMessage, discord.ChannelFollowAddMessage:
+		return backend.NoticeJoin
+	case discord.RecipientRemoveMessage:
+		return backend.NoticeLeave
+	case discord.NitroBoostMessage, discord.NitroTier1Message, discord.NitroTier2Message, discord.NitroTier3Message:
+		return backend.NoticeBoost
+	case discord.ChannelPinnedMessage:
+		return backend.NoticePin
+	case discord.CallMessage:
+		return backend.NoticeCall
+	case discord.ChannelNameChangeMessage, discord.ChannelIconChangeMessage:
+		return backend.NoticeEdit
+	case discord.ThreadCreatedMessage:
+		return backend.NoticeThread
+	}
+	return backend.NoticeOther
+}
+
+// greetings are how Discord says that someone, %s, joined a server.
+var greetings = [...]string{
+	"%s joined the party.",
+	"%s is here.",
+	"Welcome, %s. We hope you brought pizza.",
+	"A wild %s appeared.",
+	"%s just landed.",
+	"%s just slid into the server.",
+	"%s just showed up!",
+	"Welcome %s. Say hi!",
+	"%s hopped into the server.",
+	"Everyone welcome %s!",
+	"Glad you're here, %s.",
+	"Good to see you, %s.",
+	"Yay you made it, %s!",
+}
+
+// greeting is the one of greetings that Discord shows for a time: every
+// client has the same for the same message.
+func greeting(author string, at time.Time) string {
+	return strings.Replace(greetings[at.UnixMilli()%int64(len(greetings))], "%s", author, 1)
 }
 
 // message converts a Discord message.
@@ -1133,7 +1186,12 @@ func (s *Session) message(msg discord.Message) backend.Message {
 	named.Content = out.Text() + embedText(msg.Embeds)
 	out.Mentions = s.mentions(named)
 	out.MentionsMe = s.mentionsMe(&msg)
-	out.System = systemText(out.Author.Name, msg, func(u discord.User) string { return s.user(u, msg.GuildID).Name })
+	server := ""
+	if g, err := s.state.Cabinet.Guild(msg.GuildID); err == nil {
+		server = g.Name
+	}
+	out.Notice = noticeOf(msg.Type)
+	out.System = systemText(out.Author.Name, server, msg, func(u discord.User) string { return s.user(u, msg.GuildID).Name })
 	if msg.Type == discord.ChannelNameChangeMessage && msg.GuildID.IsValid() {
 		// In a server it is a thread that was named again, or a forum's post.
 		what := "channel name"
@@ -1159,7 +1217,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 			out.System = out.Author.Name + "'s poll " + out.PollResult.Question + " has closed."
 			continue
 		}
-		out.Embeds = append(out.Embeds, embed(e))
+		out.Embeds = addEmbed(out.Embeds, embed(e))
 	}
 	for _, r := range msg.Reactions {
 		out.Reactions = append(out.Reactions, backend.Reaction{
@@ -1285,11 +1343,12 @@ func (s *Session) mentions(msg discord.Message) []backend.Mention {
 // state already holds their membership there. It never asks Discord.
 func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 	out := backend.User{
-		ID:        backend.ID(u.ID),
-		Name:      u.DisplayOrUsername(),
-		Username:  u.Username,
-		AvatarURL: sized(u.AvatarURLWithType(discord.PNGImage), 128),
-		Bot:       u.Bot,
+		ID:          backend.ID(u.ID),
+		Name:        u.DisplayOrUsername(),
+		Username:    u.Username,
+		AvatarURL:   sized(u.AvatarURLWithType(discord.PNGImage), 128),
+		Bot:         u.Bot,
+		VerifiedBot: u.Bot && u.PublicFlags&discord.VerifiedBot != 0,
 	}
 	// What the account itself says goes before what was read of it earlier.
 	t, ok := tagOf(u.PrimaryGuild)
@@ -1410,6 +1469,20 @@ func attachment(a discord.Attachment) backend.Attachment {
 	return out
 }
 
+// addEmbed puts e after the others, or its picture beside theirs: a link to
+// several pictures comes as an embed for each, all with one address, and
+// Discord shows them as one.
+func addEmbed(list []backend.Embed, e backend.Embed) []backend.Embed {
+	alone := backend.Embed{URL: e.URL, Image: e.Image, Color: e.Color}
+	if n := len(list); n > 0 && e.URL != "" && e.Image.URL != "" && e.Equal(alone) {
+		if to := &list[n-1]; to.URL == e.URL && to.Image.URL != "" && !to.Video {
+			to.More = append(to.More, e.Image)
+			return list
+		}
+	}
+	return append(list, e)
+}
+
 func embed(e discord.Embed) backend.Embed {
 	out := backend.Embed{
 		Title: e.Title, URL: e.URL, Description: e.Description,
@@ -1419,17 +1492,24 @@ func embed(e discord.Embed) backend.Embed {
 		// A GIF is its picture: who keeps it is of no interest.
 		e.Title, out.Title, e.Provider, e.Color = "", "", nil, 0
 	}
-	if e.Color > 0 {
+	// White is no color of a card's: Discord draws the line it has for
+	// none.
+	if e.Color > 0 && e.Color != 0xffffff {
 		out.Color = uint32(e.Color) & 0xffffff
 	}
 	if e.Provider != nil {
-		out.Provider = e.Provider.Name
+		out.Provider, out.ProviderURL = e.Provider.Name, e.Provider.URL
 	}
 	if e.Author != nil {
-		out.Author = e.Author.Name
+		out.Author, out.AuthorURL = e.Author.Name, e.Author.URL
+		out.AuthorIcon = cmp.Or(e.Author.ProxyIcon, e.Author.Icon)
 	}
 	if e.Footer != nil {
 		out.Footer = e.Footer.Text
+		out.FooterIcon = cmp.Or(e.Footer.ProxyIcon, e.Footer.Icon)
+	}
+	if e.Timestamp.IsValid() {
+		out.Time = e.Timestamp.Time()
 	}
 	if e.Image != nil {
 		out.Image = picture(e.Image.Proxy, e.Image.URL, e.Image.Width, e.Image.Height)
@@ -1443,8 +1523,14 @@ func embed(e discord.Embed) backend.Embed {
 	// The preview of a bare picture or video carries it as a thumbnail;
 	// here it is the card's picture.
 	bare := e.Type == discord.ImageEmbed || e.Type == discord.GIFVEmbed || (e.Type == discord.VideoEmbed && e.Title == "")
-	if bare && out.Image.URL == "" {
+	// An article's is its large picture too, and so is a video's, which
+	// tells all there is to tell: Discord leaves out the words with it.
+	large := e.Type == discord.ArticleEmbed || e.Type == discord.VideoEmbed
+	if (bare || large) && out.Image.URL == "" {
 		out.Image, out.Thumbnail = out.Thumbnail, backend.Picture{}
+	}
+	if e.Type == discord.VideoEmbed && e.Title != "" {
+		out.Description = ""
 	}
 	// Discord's own notices about the account ("safety_policy_notice",
 	// "safety_system_notification") come as fields for its client to lay

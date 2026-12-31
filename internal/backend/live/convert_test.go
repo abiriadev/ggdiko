@@ -56,6 +56,31 @@ func TestEmbedConversion(t *testing.T) {
 		t.Errorf("rich embed = %+v\nwant %+v", rich, want)
 	}
 
+	// An article has its thumbnail large, a video too and no words with
+	// it, and white is no color.
+	thumb := &discord.EmbedThumbnail{URL: "https://example.com/t.png", Width: 1200, Height: 630}
+	article := embed(discord.Embed{Type: discord.ArticleEmbed, Title: "News", Description: "words", Thumbnail: thumb, Color: 0xffffff})
+	if article.Image.URL != thumb.URL || article.Thumbnail.URL != "" || article.Description != "words" || article.Color != 0 {
+		t.Errorf("article embed = %+v", article)
+	}
+	video := embed(discord.Embed{Type: discord.VideoEmbed, Title: "Tea", Description: "words", Thumbnail: thumb, Video: &discord.EmbedVideo{}})
+	if video.Image.URL != thumb.URL || !video.Video || video.Description != "" {
+		t.Errorf("video embed = %+v", video)
+	}
+
+	// A link to several pictures comes as an embed for each.
+	var list []backend.Embed
+	for _, name := range []string{"a", "b", "c"} {
+		e := backend.Embed{URL: "https://example.com/post", Image: backend.Picture{URL: name}}
+		if name == "a" {
+			e.Title = "Post"
+		}
+		list = addEmbed(list, e)
+	}
+	if len(list) != 1 || len(list[0].More) != 2 {
+		t.Errorf("three pictures of a link = %+v", list)
+	}
+
 	// A bare picture's preview shows its thumbnail as the picture.
 	bare := embed(discord.Embed{
 		Type: discord.ImageEmbed, URL: "https://example.com/p.png",
@@ -147,11 +172,14 @@ func TestSystemText(t *testing.T) {
 		{discord.Message{Type: discord.RecipientRemoveMessage, Mentions: []discord.GuildUser{self}}, "ann left the group."},
 		{discord.Message{Type: discord.ChannelNameChangeMessage, Content: "plans"}, "ann changed the group name: plans"},
 		{discord.Message{Type: discord.ChannelPinnedMessage}, "ann pinned a message to this channel."},
-		{discord.Message{Type: discord.GuildMemberJoinMessage}, "ann joined the server."},
+		{discord.Message{ID: 1169993382467219570, Type: discord.GuildMemberJoinMessage}, "Everyone welcome ann!"},
+		{discord.Message{ID: 1170731578377375834, Type: discord.GuildMemberJoinMessage}, "ann joined the party."},
+		{discord.Message{Type: discord.NitroBoostMessage}, "ann just boosted the server!"},
+		{discord.Message{Type: discord.NitroTier2Message, Content: "3"}, "ann just boosted the server 3 times! Maple Lodge has achieved Level 2!"},
 	}
 	for _, tt := range tests {
 		tt.msg.Author = ann
-		if got := systemText("ann", tt.msg, name); got != tt.want {
+		if got := systemText("ann", "Maple Lodge", tt.msg, name); got != tt.want {
 			t.Errorf("type %d: %q, want %q", tt.msg.Type, got, tt.want)
 		}
 	}
