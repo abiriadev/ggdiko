@@ -30,6 +30,8 @@ github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/ggstaxx/ggau v0.4.0 h1:9xRMO1SLRsGSHXJSj1vpe8Be+Hg0XRlaDL32jOC4tOw=
 github.com/ggstaxx/ggau v0.4.0/go.mod h1:pY9ZQLkE69wzcU1YR7R6wYybyLLnCdVw6owkrAL3+F4=
+github.com/ggstaxx/ggcode v0.1.2-0.20261231013615-0d3e3117c526 h1:UjtvP9KWamoX06Blo3hZeNmtsrb4h93r4WASPXdNDyY=
+github.com/ggstaxx/ggcode v0.1.2-0.20261231013615-0d3e3117c526/go.mod h1:PgdYwYZYyEOPNFEecIM7wgnpEnAASE4uwTcN2n0NYT0=
 github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71 h1:Zd7ahu40q4dAZub+Eede6hsvTXvDedJFeylkEu2E0EY=
 github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71/go.mod h1:TmLAOFxfQqPQILjC8oWDyocT6NeyQbueWKMUk5ypm+g=
 github.com/ggstaxx/ggvd v0.0.0-20261229142247-8cdc6343a86a h1:N0O7V6ohkHlXvB/zdd9RcWEfKJNZBjffU9l/9CUMyj4=

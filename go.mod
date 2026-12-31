@@ -9,6 +9,7 @@ require (
 	github.com/diamondburned/ningen/v3 v3.0.1-0.20260306213430-5a08d3a709b4
 	github.com/disgoorg/godave v0.3.0
 	github.com/ggstaxx/ggau v0.4.0
+	github.com/ggstaxx/ggcode v0.1.2-0.20261231013615-0d3e3117c526
 	github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71
 	github.com/ggstaxx/ggvd v0.0.0-20261229142247-8cdc6343a86a
 	github.com/gorilla/websocket v1.5.3

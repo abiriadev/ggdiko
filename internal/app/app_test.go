@@ -1673,3 +1673,36 @@ func TestReplyLineAndClosedPoll(t *testing.T) {
 	}
 	h.named("View Poll")
 }
+
+// Code in a language its block names is colored; other code is plain.
+func TestCodeIsColored(t *testing.T) {
+	if _, ok := codeLanguage("go"); !ok {
+		t.Fatal("Go is not a language the client colors")
+	}
+	// The short names Discord's own client knows them by.
+	for _, name := range []string{"js", "ts", "py", "sh", "rs", "cpp", "yml", "JSON", "c"} {
+		if _, ok := codeLanguage(name); !ok {
+			t.Errorf("%s is not a language the client colors", name)
+		}
+	}
+	if _, ok := codeLanguage("nonsense"); ok {
+		t.Error("nonsense is a language")
+	}
+	if _, ok := codeLanguage(""); ok {
+		t.Error("a block that names no language is colored")
+	}
+	h := ready(t, desktop)
+	channel := h.p.Read(h.m.Channel)
+	start := time.Now()
+	h.s.Receive(channel, backend.Message{Author: fake.DemoFriend, Content: "```go\n// greet says hello\nfunc greet(name string) string {\n\treturn \"hello, \" + name\n}\n```\n```rust\nfn main() { let x: u32 = 42; println!(\"{x}\"); }\n```\n```py\ndef area(r):\n    return 3.14 * r ** 2  # roughly\n```"})
+	h.wait("the message", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		return len(msgs) > 0 && strings.Contains(msgs[len(msgs)-1].Content, "greet")
+	})
+	h.p.Frame()
+	h.p.Frame()
+	t.Logf("three blocks colored in %v", time.Since(start).Round(time.Millisecond))
+	h.shot("code-colored", desktop)
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, ThemeLight) })
+	h.shot("code-colored-light", desktop)
+}

@@ -1,7 +1,12 @@
 package app
 
 import (
+	"sync"
+
 	"fmt"
+	"github.com/ggstaxx/ggcode"
+	"github.com/ggstaxx/ggcode/syntax"
+	"github.com/ggstaxx/ggcode/treesitter"
 	"image/color"
 	"regexp"
 	"strconv"
@@ -436,14 +441,50 @@ func emojiURL(id backend.ID, animated bool) string {
 }
 
 // codeBlock draws a fenced block: its code in the monospaced font on a
-// surface of its own, scrolling sideways rather than wrapping.
+// surface of its own, scrolling sideways rather than wrapping. Code in a
+// language the block names and the client knows is colored by what its
+// parts are.
 func codeBlock(block markup.Block) ggui.Widget {
 	// A tab has no glyph: it is drawn as the four spaces it usually
 	// stands for.
 	text := strings.ReplaceAll(block.Text, "\t", "    ")
-	code := widget.Text(text).Font(ggui.DefaultMonoFont()).Size(13).NoWrap().Selectable()
-	return widget.Box(widget.Scroll(code).Horizontal()).Pad(8, 12).Radius(6).
-		Fill(codeFill).Border(1, theme.Border)
+	framed := func(code ggui.Widget) ggui.Widget {
+		return widget.Box(widget.Scroll(code).Horizontal()).Pad(8, 12).Radius(6).
+			Fill(codeFill).Border(1, theme.Border)
+	}
+	lang, ok := codeLanguage(block.Lang)
+	if !ok || text == "" {
+		return framed(widget.Text(text).Font(ggui.DefaultMonoFont()).Size(13).NoWrap().Selectable())
+	}
+	return ggui.Component(func(b ggui.Build) ggui.Widget {
+		// A short block is read at once, a long one off the window's
+		// thread; either way it is plain until it is read.
+		live := ggcode.NewLive(b.Port(), ggcode.LiveOptions{SyncBudget: 20 * time.Millisecond})
+		b.OnCleanup(live.Close)
+		live.SetLanguage(lang)
+		live.SetText(syntax.String(text))
+		spans := ggui.Derived(func(r ggui.Read) []widget.TextSpan {
+			_ = r.Get(live.Revision())
+			if out := ggcode.TextSpans(text, live.Current(), ggcode.ThemePalette(theme.Of(r.Env()))); out != nil {
+				return out
+			}
+			return []widget.TextSpan{widget.Span(text)}
+		})
+		return framed(widget.RichText().BindSpans(spans).Font(ggui.DefaultMonoFont()).Size(13).NoWrap().Selectable())
+	})
+}
+
+// codeLanguages are the languages code is colored in.
+var codeLanguages = sync.OnceValue(treesitter.Registry)
+
+// codeLanguage is the language a code block names after its fence, if it
+// is one the client colors.
+func codeLanguage(name string) (syntax.Language, bool) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return nil, false
+	}
+	return codeLanguages().Resolve(syntax.DocumentSpec{Language: name})
 }
 
 // formatTimestamp writes a <t:...> token's moment in the style its letter
