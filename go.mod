@@ -10,13 +10,13 @@ require (
 	github.com/disgoorg/godave v0.3.0
 	github.com/ggstaxx/ggau v0.4.0
 	github.com/ggstaxx/ggcode v0.1.2-0.20261231013615-0d3e3117c526
+	github.com/ggstaxx/ggfx v0.24.0
 	github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71
-	github.com/ggstaxx/ggvd v0.0.0-20261229142247-8cdc6343a86a
+	github.com/ggstaxx/ggvd v0.0.0-20261231160138-a4f0b8851bb7
+	github.com/ggstaxx/ggwd v0.12.2
 	github.com/gorilla/websocket v1.5.3
-	github.com/ironpark/ggfx v0.22.0
-	github.com/ironpark/ggui v0.46.0
-	github.com/ironpark/ggui/icons/lucide v0.0.0-20261230065926-1b380ecce2d4
-	github.com/ironpark/ggwd v0.11.1
+	github.com/ironpark/ggui v0.47.0
+	github.com/ironpark/ggui/icons/lucide v0.0.0-20261231144425-2a710d7588d1
 	github.com/ironpark/keychain v0.1.1
 	github.com/thomas-vilte/dave-go v0.6.2
 	github.com/twmb/murmur3 v1.1.8
@@ -40,7 +40,7 @@ require (
 	github.com/ironpark/svgx v0.6.0 // indirect
 	github.com/jfreymuth/pulse v0.1.3 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
-	github.com/kolesa-team/go-webp/v2 v2.1.0 // indirect
+	github.com/kolesa-team/go-webp/v2 v2.2.0 // indirect
 	github.com/molecule-man/go-brrr v1.2.0 // indirect
 	github.com/pion/opus v0.2.1-0.20261218211600-c483aaeea2a2 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
@@ -61,4 +61,6 @@ replace github.com/diamondburned/arikawa/v3 => github.com/abiriadev/arikawa/v3 v
 
 replace github.com/diamondburned/ningen/v3 => github.com/abiriadev/ningen/v3 v3.0.1-0.20261231041146-ddc1e8e2834c
 
-replace github.com/ironpark/ggui => github.com/abiriadev/ggui v0.17.2-0.20261231094842-011261ad4382
+// Until https://github.com/ggstaxx/gglottie/pull/1 is merged: gglottie on
+// ggui v0.47.0.
+replace github.com/ggstaxx/gglottie => github.com/ggstaxx/gglottie v0.0.0-20261231153557-c82f47ae22d8

@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ggstaxx/ggwd"
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui/chat"
 	"github.com/ironpark/ggui/widget"
-	"github.com/ironpark/ggwd"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/emoji"
