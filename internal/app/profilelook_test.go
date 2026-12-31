@@ -17,6 +17,7 @@ func TestThemedLook(t *testing.T) {
 	top, bottom := rgb(0xffe0c2), rgb(0xffb067)
 	near("what is behind", betweenColors(top, bottom, true), rgb(0xffca99))
 	near("the button", buttonColor(top), rgb(0x6a5339))
+	near("what is raised", highColor(top, bottom, true), rgb(0xfff6ee))
 	l := themedLook(top, bottom, 1)
 	if !l.light {
 		t.Error("a pale profile is written on in light")

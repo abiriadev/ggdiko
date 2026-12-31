@@ -16,6 +16,7 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
@@ -618,13 +619,16 @@ func newProfileState(who backend.User) *ggui.StateValue[profileState] {
 // profileMenus say which menus of a profile are open. They outlive the
 // buttons, which are made anew as more of the profile gets here: a menu
 // opened before that stays open.
-type profileMenus struct{ more, moderate *ggui.StateValue[bool] }
+type profileMenus struct{ friend, more, moderate *ggui.StateValue[bool] }
 
-func newProfileMenus() profileMenus { return profileMenus{ggui.State(false), ggui.State(false)} }
+func newProfileMenus() profileMenus {
+	return profileMenus{friend: ggui.State(false), more: ggui.State(false), moderate: ggui.State(false)}
+}
 
 // The sizes of a profile, as Discord's own window of one is measured.
 const (
 	profileWidth        = 962
+	profileHeight       = 720 // or the window's, if that is lower
 	profileCard         = 400
 	profileBannerHeight = 140
 	profileFace120      = 120
@@ -649,7 +653,7 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: color.RGBA{A: 0xb3},
-		Build: func(func()) ggui.Widget { return widget.Padding(widget.Center(view), 48, 24) },
+		Build: func(func()) ggui.Widget { return widget.Padding(widget.Center(view), 0, 24) },
 	}))
 	m.loadProfile(s, guild, who, state, note, false)
 }
@@ -779,7 +783,7 @@ func memberNow(l backend.MemberList, id backend.ID) (backend.Member, bool) {
 // profileSection is a part of a profile under its small heading.
 func profileSection(title string, body ggui.Widget) ggui.Widget {
 	return widget.Column(
-		widget.Text(title).Size(12).Weight(ggui.WeightMedium).Color(strongColor),
+		widget.Text(title).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(subtleColor),
 		body,
 	).Gap(8).Stretch()
 }
@@ -801,24 +805,26 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			profileBanner(p, profileBannerHeight),
 			widget.EmptyBox().Height(76),
 		).Stretch()).Over(widget.Align(widget.Padding(face, 80-profileRing, 0, 0, 32-profileRing)).Left().Top()).
-			Over(widget.Align(profileSaying(m, st)).Left().Top())
+			Over(widget.Align(profileSaying(m, st, look)).Left().Top())
 
 		handle := []ggui.Widget{widget.Text(p.User.Username).Size(14).NoWrap()}
+		if p.Discrim != "" {
+			handle[0] = widget.Text(p.User.Username + "#" + p.Discrim).Size(14).NoWrap()
+		}
 		if p.Pronouns != "" {
 			handle = append(handle, widget.Padding(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Fg), 0, 1), widget.Text(p.Pronouns).Size(14).NoWrap())
 		}
 		// The server's tag and the badges follow the handle, as in Discord.
-		switch {
-		case p.User.Bot:
-			handle = append(handle, authorTag(m, p.User))
-		case p.User.Tag != "":
+		if !p.User.Bot && p.User.Tag != "" {
 			handle = append(handle, popoutTag(m, p.User))
 		}
-		handle = append(handle, profileBadges(p, 20))
-		parts := []ggui.Widget{widget.Column(
-			styledName(p.User.Name, p.NameStyle, nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light}),
-			widget.Wrap(handle...).Gap(6).RunGap(4).Align(widget.AlignCenter),
-		).Gap(0).Stretch()}
+		handle = append(handle, profileBadges(m, p, look, 20))
+		name, below := styledName(p.User.Name, p.NameStyle, nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light}), 0.0
+		if p.User.Bot {
+			// A bot's tag is by its name, and its handle a little lower.
+			name, below = widget.Row(widget.Flexible(name), authorTag(m, p.User)).Gap(4).Align(widget.AlignCenter), 8
+		}
+		parts := []ggui.Widget{widget.Column(name, widget.Wrap(handle...).Gap(6).RunGap(4).Align(widget.AlignCenter)).Gap(below).Stretch()}
 		switch {
 		case st.loading:
 			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
@@ -836,7 +842,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 						moderate = menu
 					}
 				}
-				return profileActions(m, p.User, relationIn(cs, p.User.ID), dismiss, moderate, menus.more)
+				return profileActions(m, p.User, relationIn(cs, p.User.ID), p.Banner, dismiss, moderate, menus)
 			}))
 		} else {
 			buttons := []ggui.Widget{ui.ButtonWith(widget.Row(
@@ -858,18 +864,19 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				Size(14).Color(theme.Destructive)).Pad(12).Radius(8).Fill(theme.Muted))
 		}
 		// When it came to Discord and, after the server's mark, to here.
-		since := []ggui.Widget{
-			widget.SVGFrom(art("discord")).Size(16, 16).Color(theme.Fg),
-			widget.Text(p.User.ID.Time().Local().Format("Jan 2, 2006")).Size(14).NoWrap(),
+		// Where there is no server there is no mark either.
+		date := func(mark ggui.Widget, at time.Time) ggui.Widget {
+			return widget.Row(mark, widget.Text(at.Local().Format("Jan 2, 2006")).Size(14).NoWrap()).Gap(4).Align(widget.AlignCenter)
 		}
+		var since ggui.Widget = widget.Text(p.User.ID.Time().Local().Format("Jan 2, 2006")).Size(14).NoWrap()
 		if !p.Joined.IsZero() {
-			since = append(since,
-				widget.Padding(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Fg), 0, 4),
-				picture(g.IconURL, g.Name, 16, 4),
-				widget.Text(p.Joined.Local().Format("Jan 2, 2006")).Size(14).NoWrap(),
-			)
+			since = widget.Row(
+				date(widget.SVGFrom(art("discord")).Size(16, 16).Color(subtleColor), p.User.ID.Time()),
+				widget.EmptyBox().Size(4, 4).Radius(2).Fill(subtleColor),
+				date(picture(g.IconURL, g.Name, 16, 4), p.Joined),
+			).Gap(8).Align(widget.AlignCenter)
 		}
-		parts = append(parts, profileSection("Member Since", widget.Row(since...).Gap(4).Align(widget.AlignCenter)))
+		parts = append(parts, profileSection("Member Since", since))
 		if !p.FriendsSince.IsZero() {
 			parts = append(parts, profileSection("Friends Since", widget.Text(p.FriendsSince.Local().Format("Jan 2, 2006")).Size(14).NoWrap()))
 		}
@@ -884,17 +891,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			parts = append(parts, profileSection("Connections", widget.Padding(connectionRows(p.Connections), 4, 0, 0, 0)))
 		}
 		if !self && loaded {
-			saved := p.Note
-			parts = append(parts, profileSection("Note (only visible to you)", ui.TextField(note).Name("Note").Placeholder("Click to add a note").
-				OnCommit(func(text string) {
-					if text == saved {
-						return
-					}
-					saved = text
-					m.do("The note was not saved", func(ctx context.Context, s backend.Session) error {
-						return s.SetNote(ctx, p.User.ID, text)
-					}, func(ggui.UI) { m.forgetProfile(p.User.ID) })
-				})))
+			parts = append(parts, profileSection("Note (only visible to you)", noteField(m, p, note)))
 		}
 		facts := widget.Padding(widget.Column(parts...).Gap(24).Stretch(), 4, 24, 32, 32)
 		// The card reaches to the foot of the window, and what the account
@@ -908,32 +905,18 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		// Beside the card: what the account is doing, and what it has in
 		// common with this one.
 		activity := func() ggui.Widget {
-			return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-				doing := p.Activity
-				if mem, ok := memberNow(l, p.User.ID); ok && doing == "" {
-					doing = mem.Activity
-				}
-				// Words of the account's own are no activity: they are in
-				// the bubble by its picture.
-				if kind, _ := doingKind(doing); doing != "" && kind != "" {
-					return widget.Box(widget.Row(
-						lucide.Gamepad2.Icon().Size(20).Color(theme.MutedFg),
-						widget.Expanded(widget.Text(doing).Size(14).Weight(ggui.WeightMedium).Color(strongColor)),
-					).Gap(12).Align(widget.AlignCenter)).Pad(16).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
-				}
-				none := []ggui.Widget{
-					widget.Text(p.User.Name + " doesn't have any activity to share here").Size(16).Weight(ggui.WeightMedium).Color(strongColor).Align(0.5),
-				}
-				if !self && !p.User.Bot {
-					none = append(none, ui.ButtonWith(widget.Row(
-						lucide.MessageCircle.Icon().Size(16), widget.Text("Message").NoWrap(),
-					).Gap(6).Align(widget.AlignCenter), func(u ggui.UI) {
-						dismiss()
-						m.MessageUser(u, p.User.ID)
-					}).Secondary().Name("Write to "+p.User.Name))
-				}
-				return widget.Padding(widget.Column(none...).Gap(16).Align(widget.AlignCenter), 96, 24, 24, 24)
-			})
+			none := []ggui.Widget{
+				widget.Text(p.User.Name + " doesn't have any activity to share here").Size(16).Weight(ggui.WeightMedium).Color(strongColor).Align(0.5),
+			}
+			if !self && !p.User.Bot {
+				none = append(none, ui.ButtonWith(widget.Row(
+					lucide.MessageCircle.Icon().Size(16), widget.Text("Message").NoWrap(),
+				).Gap(6).Align(widget.AlignCenter), func(u ggui.UI) {
+					dismiss()
+					m.MessageUser(u, p.User.ID)
+				}).Secondary().Name("Write to "+p.User.Name))
+			}
+			return activityPane(m, p, look, widget.Padding(widget.Column(none...).Gap(16).Align(widget.AlignCenter), 96, 24, 24, 24))
 		}
 		var tabs []string
 		var panes []func() ggui.Widget
@@ -1045,7 +1028,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		}
 		ground = look.under(ground, look.ground, 0, groundTall)
 		return look.over(widget.Box(widget.Stack(ground).Over(widget.Align(widget.Padding(shut, 8, 8, 0, 0)).Right().Top())).
-			MaxWidth(profileWidth).Radius(12).Clip().Fill(theme.Bg).Border(1, theme.Border))
+			MaxWidth(profileWidth).MaxHeight(profileHeight).Radius(12).Clip().Fill(theme.Bg).Border(1, theme.Border))
 	})
 }
 
@@ -1060,10 +1043,70 @@ var (
 	})
 )
 
+// addApp is the button that has a bot added to a server, on Discord's page
+// for that.
+func addApp(bot backend.ID) ggui.Widget {
+	page := "https://discord.com/oauth2/authorize?client_id=" + bot.String()
+	return ui.ButtonWith(widget.Row(
+		lucide.ArrowUpRight.Icon().Size(16), widget.Text("Add App").Size(14).Weight(ggui.WeightMedium).NoWrap(),
+	).Gap(4).Align(widget.AlignCenter), func(ggui.UI) { _ = platform.OpenURL(page) }).
+		Secondary().Size(ui.ButtonSmall).Radius(8).Name("Add App")
+}
+
+// copyEntries are what there is to copy of an account.
+func copyEntries(who backend.User, banner string) []ui.MenuEntry {
+	entry := func(name, text string) ui.MenuEntry {
+		return ui.MenuItem(name, func(ggui.UI) { ggui.CurrentClipboard().Write(text) })
+	}
+	out := []ui.MenuEntry{
+		entry("Copy User ID", who.ID.String()),
+		entry("Copy Profile Link", "https://discord.com/users/"+who.ID.String()),
+	}
+	if who.AvatarURL != "" {
+		out = append(out, entry("Copy Avatar Image Link", who.AvatarURL))
+	}
+	if banner != "" {
+		out = append(out, entry("Copy Banner Image Link", banner))
+	}
+	return out
+}
+
+// noteField is this account's own note about another: plain words until
+// the pointer is over them, that are written into where they stand.
+func noteField(m *Model, p backend.Profile, note *ggui.StateValue[string]) ggui.Widget {
+	over, saved := ggui.State(false), p.Note
+	field := widget.TextInput(note).Lines(1).Name("Note").
+		Style(ggui.TextStyle{Size: 14, LineHeight: 18.0 / 14}).
+		OnCommit(func(text string) {
+			if text == saved {
+				return
+			}
+			saved = text
+			m.do("The note was not saved", func(ctx context.Context, s backend.Session) error {
+				return s.SetNote(ctx, p.User.ID, text)
+			}, func(ggui.UI) { m.forgetProfile(p.User.ID) })
+		})
+	// An empty one is asked for in words that lean.
+	asks := ggui.View(ggui.Map(note, func(s string) bool { return s == "" }), func(empty bool) ggui.Widget {
+		if !empty {
+			return ggui.Empty()
+		}
+		return widget.Text("Click to add a note").Size(14).LineHeight(18.0 / 14).Italic().Color(theme.MutedFg).NoWrap()
+	})
+	edge := ggui.Map(over, func(over bool) color.Color {
+		if over {
+			return theme.InputBorder
+		}
+		return color.Transparent
+	})
+	box := widget.Box(widget.Stack(field).Over(widget.Align(asks).Left().Top())).Pad(4, 7).Radius(8).Border(1, color.Transparent).BindBorderColor(edge)
+	return widget.Transform(widget.Pointer(box).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })).Translate(-8, 0)
+}
+
 // profileActions are the buttons of a profile, by what the account is to
 // this one: to write to it, what there is to do about being friends, and
 // the rest under a menu, as Discord has them.
-func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func(), moderate ggui.Widget, open *ggui.StateValue[bool]) ggui.Widget {
+func profileActions(m *Model, who backend.User, r backend.Relation, banner string, dismiss func(), moderate ggui.Widget, menus profileMenus) ggui.Widget {
 	set := func(to backend.Relation) ggui.Action {
 		return func(u ggui.UI) { m.SetRelation(u, who.ID, to) }
 	}
@@ -1079,6 +1122,8 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 	// to it as the small button after.
 	stranger := r == backend.RelationNone && !who.Bot
 	switch {
+	case who.Bot && r != backend.RelationBlocked:
+		buttons = append(buttons, addApp(who.ID), icon("Message "+who.Name, lucide.MessageCircle.Icon(), write))
 	case stranger:
 		buttons = append(buttons, ui.ButtonWith(widget.Row(
 			lucide.UserPlus.Icon().Size(16), widget.Text("Add Friend").NoWrap(),
@@ -1089,29 +1134,32 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 			lucide.MessageCircle.Icon().Size(16), widget.Text("Message").NoWrap(),
 		).Gap(6).Align(widget.AlignCenter), write).Name("Message "+who.Name))
 	}
-	var more []ui.MenuEntry
+	// The menus open to the right of their buttons.
+	menu := func(glyph *icons.Widget, name string, open *ggui.StateValue[bool], entries ...ui.MenuEntry) ggui.Widget {
+		menu := ui.MenuWith(glyph.Size(16), entries...).Name(name + " " + who.Name)
+		menu.Trigger().Secondary().Size(ui.ButtonIcon)
+		menu.Popup().BindOpen(open).Side(widget.PopupRight).Gap(8)
+		return menu
+	}
 	switch r {
 	case backend.RelationNone:
 	case backend.RelationFriend:
-		more = append(more, ui.MenuItem("Remove Friend", func(ggui.UI) {
+		buttons = append(buttons, ui.Tooltip(menu(lucide.UserCheck.Icon(), "Friends with", menus.friend, ui.MenuItem("Remove Friend", func(ggui.UI) {
 			m.port.Post(func(u ggui.UI) { m.confirmUnfriend(u, who) })
-		}).Leading(lucide.UserMinus.Icon().Size(16)))
+		}).Destructive()), "Friend"))
 	case backend.RelationIncoming:
 		buttons = append(buttons, icon("Accept Friend Request", lucide.UserCheck.Icon(), set(backend.RelationFriend)))
 	case backend.RelationOutgoing:
 		buttons = append(buttons, icon("Cancel Friend Request", lucide.UserX.Icon(), set(backend.RelationNone)))
 	}
+	block := ui.MenuItem("Block", func(ggui.UI) {
+		m.port.Post(func(u ggui.UI) { m.confirmBlock(u, who) })
+	}).Destructive()
 	if r == backend.RelationBlocked {
-		more = append(more, ui.MenuItem("Unblock", set(backend.RelationNone)).Leading(lucide.Ban.Icon().Size(16)))
-	} else {
-		more = append(more, ui.MenuItem("Block", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.confirmBlock(u, who) })
-		}).Destructive().Leading(lucide.Ban.Icon().Size(16)))
+		block = ui.MenuItem("Unblock", set(backend.RelationNone))
 	}
-	menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), more...).Name("More about " + who.Name)
-	menu.Trigger().Secondary().Size(ui.ButtonIcon)
-	menu.Popup().BindOpen(open)
-	buttons = append(buttons, ui.Tooltip(menu, "More"))
+	buttons = append(buttons, ui.Tooltip(menu(lucide.Ellipsis.Icon(), "More about", menus.more,
+		block, ui.MenuSeparator(), ui.Submenu("Copy User Info", copyEntries(who, banner)...)), "More"))
 	if moderate != nil {
 		buttons = append(buttons, moderate)
 	}
@@ -1480,31 +1528,4 @@ func field(input ggui.Widget, height float64) ggui.Widget {
 	return widget.Within(widget.Box(widget.Row(widget.Expanded(input)).Align(widget.AlignCenter)).Height(height).Pad(0, 12).Radius(8).
 		Fill(inputFill).Border(1, theme.InputBorder).BindBorderColor(edge)).
 		OnFocus(func(on bool) { ggui.RunAction(ggui.SetTo(focused, on)) })
-}
-
-// profileBadges are the badges Discord gives a profile, each a little
-// picture that says what it is under the pointer.
-func profileBadges(p backend.Profile, size float64) ggui.Widget {
-	if len(p.Badges) == 0 {
-		return ggui.Empty()
-	}
-	// Discord shows six, and counts the rest; they sit in a faint pill.
-	const most = 6
-	shown, rest := p.Badges, []backend.Badge(nil)
-	if len(shown) > most+1 {
-		shown, rest = shown[:most], shown[most:]
-	}
-	out := make([]ggui.Widget, 0, len(shown)+1)
-	for _, b := range shown {
-		out = append(out, ui.Tooltip(widget.AsyncImage(b.IconURL).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt(b.Name), b.Name))
-	}
-	if len(rest) > 0 {
-		names := make([]string, len(rest))
-		for i, b := range rest {
-			names[i] = b.Name
-		}
-		out = append(out, ui.Tooltip(widget.Box(widget.Center(widget.Text("+"+strconv.Itoa(len(rest))).Size(14).NoWrap())).Height(size).Pad(0, 2),
-			strings.Join(names, ", ")))
-	}
-	return widget.Box(widget.Row(out...).Gap(2).Align(widget.AlignCenter)).Pad(1, 3).Radius(8).Fill(color.NRGBA{0xff, 0xff, 0xff, 0x29})
 }

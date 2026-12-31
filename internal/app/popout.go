@@ -8,7 +8,6 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
-	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
@@ -76,7 +75,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 				opens(profileFace(m, st, popoutFace, popoutRing, 16)), 61-popoutRing, 0, 0, 16-popoutRing,
 			)).Left().Top()).
 			Over(widget.Align(widget.Padding(popoutButtons(m, p, shut, menus.more), 8, 12, 0, 0)).Right().Top()).
-			Over(popoutSaying(m, st))
+			Over(popoutSaying(m, st, look))
 
 		// The names.
 		name := widget.Row(
@@ -102,7 +101,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			under = append(under, popoutTag(m, p.User))
 		}
 		if len(p.Badges) > 0 {
-			under = append(under, popoutBadgeRow(p))
+			under = append(under, widget.Box(badgeRow(m, p, popoutBadges, 20)).Height(24).Pad(0, 3))
 		}
 		names := widget.Column(name, widget.Wrap(under...).Gap(6).RunGap(2)).Stretch()
 		if p.User.Bot {
@@ -119,11 +118,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			).Pad(12).Radius(8).Fill(look.glass()).Border(1, theme.Border))
 		}
 		if p.User.Bot && !self {
-			app := "https://discord.com/oauth2/authorize?client_id=" + p.User.ID.String()
-			parts = append(parts, ui.ButtonWith(widget.Row(
-				lucide.Plus.Icon().Size(16), widget.Text("Add App").Size(14).Weight(ggui.WeightMedium).NoWrap(),
-			).Gap(4).Align(widget.AlignCenter), func(ggui.UI) { _ = platform.OpenURL(app) }).
-				Secondary().Size(ui.ButtonSmall).Radius(8).Name("Add App"))
+			parts = append(parts, addApp(p.User.ID))
 		}
 		if p.Bio != "" {
 			// Three lines of it, and the way to the rest.
@@ -136,7 +131,9 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		if len(p.Widgets) > 0 {
 			parts = append(parts, opens(gameCollection(m, p.Widgets, look.light)))
 		}
-		if doing, what := popoutDoing(m, st); what != "" {
+		if len(p.Activities) > 0 {
+			parts = append(parts, opens(popoutActivity(m, p.Activities, look)))
+		} else if doing, what := popoutDoing(m, st); what != "" {
 			parts = append(parts, widget.Box(widget.Column(
 				widget.Text(doing).Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap(),
 				widget.Text(what).Size(14).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
@@ -219,46 +216,59 @@ func popoutLine(l backend.MemberList, st profileState) string {
 	return doing
 }
 
-// popoutSaying is the bubble beside a card's picture with the words the
-// account has set for itself.
-func popoutSaying(m *Model, st profileState) ggui.Widget {
+// popoutSays is what the account says of itself, with the emoji it chose.
+func popoutSays(l backend.MemberList, st profileState) (backend.Emoji, string) {
+	if d := st.profile.Doing; d.Says != "" || d.Emoji.Name != "" {
+		return d.Emoji, d.Says
+	}
+	kind, line := doingKind(popoutLine(l, st))
+	if kind != "" {
+		return backend.Emoji{}, ""
+	}
+	return backend.Emoji{}, line
+}
+
+// sayingBubble is the bubble with an account's words by its picture, up to
+// wide. at says how far from the left and the top it stands, and dots where
+// those are that lead to it.
+func sayingBubble(m *Model, st profileState, look profileLook, size ggui.Size, wide float64, at ggui.Point, dots ...ggui.Rect) ggui.Widget {
 	return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-		line := popoutLine(l, st)
-		if kind, _ := doingKind(line); line == "" || kind != "" {
+		emoji, line := popoutSays(l, st)
+		if line == "" && emoji.Name == "" {
 			return ggui.Empty()
 		}
-		ground := theme.Secondary
-		dot := func(size float64) ggui.Widget {
-			return widget.Box(widget.EmptyBox()).Size(size, size).Radius(size/2).Fill(ground).Border(1, theme.Border)
+		var words []ggui.Widget
+		if emoji.Name != "" {
+			words = append(words, ownEmoji(emoji, 16))
 		}
-		bubble := widget.Box(widget.Text(line).Size(14).LineHeight(18.0/14).Color(strongColor).NoWrap().Ellipsis()).
-			Pad(8, 12).Radius(16).Fill(ground).Border(1, theme.Border).MaxWidth(179)
-		return widget.Stack(widget.EmptyBox().Size(popoutWidth, popoutHeader)).
-			Over(widget.Align(widget.Padding(dot(10), 83, 0, 0, 102)).Left().Top()).
-			Over(widget.Align(widget.Padding(dot(18), 88, 0, 0, 116)).Left().Top()).
-			Over(widget.Align(widget.Padding(bubble, 98, 0, 0, 105)).Left().Top())
+		if line != "" {
+			words = append(words, widget.Flexible(widget.Text(line).Size(14).LineHeight(18.0/14).NoWrap().Ellipsis()))
+		}
+		out := widget.Stack(widget.EmptyBox().Size(size.W, size.H))
+		put := func(w ggui.Widget, x, y float64) {
+			out = out.Over(widget.Align(widget.Padding(w, y, 0, 0, x)).Left().Top())
+		}
+		for _, d := range dots {
+			put(widget.EmptyBox().Size(d.Size.W, d.Size.H).Radius(d.Size.W/2).Fill(look.raised()).Border(1, theme.Border), d.Origin.X, d.Origin.Y)
+		}
+		put(widget.Box(widget.Hug(widget.Row(words...).Gap(4).Align(widget.AlignCenter))).Pad(8, 12).Radius(16).Fill(look.raised()).Border(1, theme.Border).MaxWidth(wide), at.X, at.Y)
+		return out
 	})
+}
+
+// popoutSaying is the bubble beside a card's picture with the words the
+// account has set for itself.
+func popoutSaying(m *Model, st profileState, look profileLook) ggui.Widget {
+	return sayingBubble(m, st, look, ggui.Sz(popoutWidth, popoutHeader), 179, ggui.Pt(105, 98),
+		ggui.Rct(ggui.Pt(102, 83), ggui.Sz(10, 10)), ggui.Rct(ggui.Pt(115, 90), ggui.Sz(18, 18)))
 }
 
 // profileSaying is the same bubble on the whole profile, where the card
 // is 400 wide and the picture 120: as measured, the bubble starts 172
 // from the card's left and 132 from its top.
-func profileSaying(m *Model, st profileState) ggui.Widget {
-	return ggui.View(m.Members, func(l backend.MemberList) ggui.Widget {
-		line := popoutLine(l, st)
-		if kind, _ := doingKind(line); line == "" || kind != "" {
-			return ggui.Empty()
-		}
-		ground := theme.Secondary
-		dot := func(size float64) ggui.Widget {
-			return widget.Box(widget.EmptyBox()).Size(size, size).Radius(size/2).Fill(ground).Border(1, theme.Border)
-		}
-		bubble := widget.Box(widget.Text(line).Size(14).LineHeight(18.0/14).Color(strongColor).NoWrap().Ellipsis()).
-			Pad(8, 12).Radius(16).Fill(ground).Border(1, theme.Border).MaxWidth(212)
-		return widget.Stack(widget.EmptyBox().Size(profileCard, 180)).
-			Over(widget.Align(widget.Padding(dot(10), 116, 0, 0, 168)).Left().Top()).
-			Over(widget.Align(widget.Padding(bubble, 132, 0, 0, 172)).Left().Top())
-	})
+func profileSaying(m *Model, st profileState, look profileLook) ggui.Widget {
+	return sayingBubble(m, st, look, ggui.Sz(profileCard, 180), 212, ggui.Pt(172, 132),
+		ggui.Rct(ggui.Pt(169, 117), ggui.Sz(10, 10)), ggui.Rct(ggui.Pt(182, 124), ggui.Sz(18, 18)))
 }
 
 // doingKind splits a line of what an account does into Discord's word for
@@ -298,27 +308,6 @@ func popoutTag(m *Model, u backend.User) ggui.Widget {
 	card := ggui.If(open, func() ggui.Widget { return tagCard(m, u.TagGuild, u.Tag, u.TagBadge, ggui.SetTo(open, false)) })
 	return widget.Popup(ui.ButtonWith(chip, ggui.SetTo(open, true)).Ghost().Pad(0).Radius(8).Name("Server tag "+u.Tag), card).
 		BindOpen(open).Side(widget.PopupRight).Gap(8)
-}
-
-// popoutBadgeRow are a card's badges: the first few, and how many more.
-func popoutBadgeRow(p backend.Profile) ggui.Widget {
-	shown := p.Badges
-	if len(shown) > popoutBadges {
-		shown = shown[:popoutBadges]
-	}
-	out := make([]ggui.Widget, 0, len(shown)+1)
-	for _, b := range shown {
-		out = append(out, ui.Tooltip(widget.AsyncImage(b.IconURL).Loader(loadImage).Size(20, 20).Fit(ggui.FitContain).Alt(b.Name), b.Name))
-	}
-	if more := len(p.Badges) - len(shown); more > 0 {
-		var names []string
-		for _, b := range p.Badges[len(shown):] {
-			names = append(names, b.Name)
-		}
-		out = append(out, ui.Tooltip(widget.Box(widget.Center(widget.Text(fmt.Sprintf("+%d", more)).Size(14).Color(strongColor).NoWrap())).Height(20).Pad(0, 2),
-			strings.Join(names, ", ")))
-	}
-	return widget.Box(widget.Row(out...).Gap(2).Align(widget.AlignCenter)).Height(24).Pad(0, 3)
 }
 
 // popoutShared is the line of what the account shares with this one: the

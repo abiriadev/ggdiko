@@ -592,7 +592,7 @@ func (ed *profileEdits) profile() ggui.Widget {
 				mine.profile.Status = self.Status
 				return profileFace(m, mine, profileFace120, profileRing, 20)
 			}), 80-profileRing, 0, 0, 32-profileRing)).Left().Top()).
-			Over(widget.Align(profileSaying(m, st)).Left().Top())
+			Over(widget.Align(profileSaying(m, st, look)).Left().Top())
 		if ed.premium {
 			head = head.Over(widget.Align(widget.Padding(overlay("Edit banner", ed.chooseBanner), 8)).Right().Top())
 		}
@@ -666,7 +666,7 @@ func (ed *profileEdits) card(p backend.Profile) ggui.Widget {
 	if len(ed.d.tags) > 0 && !ed.guild.Valid() {
 		handle = append(handle, ed.tagPill())
 	}
-	handle = append(handle, profileBadges(p, 20))
+	handle = append(handle, profileBadges(ed.m, p, ed.m.profileLook(p), 20))
 	var about ggui.Widget = widget.TextInput(ed.bio).Multiline().Lines(4).Name("About Me").Placeholder("Add your bio").Style(small).Filter(cut(190))
 	if locked {
 		about = widget.Text(cmpOr(p.Bio, "With Nitro you can have another bio in each server.")).Size(14).Color(theme.MutedFg)

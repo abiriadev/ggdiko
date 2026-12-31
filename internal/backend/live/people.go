@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -170,6 +171,7 @@ type profileAnswer struct {
 		Data json.RawMessage `json:"data"`
 	} `json:"widgets"`
 	Badges []struct {
+		ID          string `json:"id"`
 		Description string `json:"description"`
 		Icon        string `json:"icon"`
 	} `json:"badges"`
@@ -205,10 +207,21 @@ type profileAnswer struct {
 	} `json:"connected_accounts"`
 }
 
+// does puts on a profile what is heard of the account's presence: in the
+// guild, or among the friends.
+func (s *Session) does(p *backend.Profile, guild discord.GuildID, user discord.UserID) {
+	for _, in := range []discord.GuildID{0, guild} {
+		if now, err := s.state.PresenceStore.Presence(in, user); err == nil && now != nil {
+			p.Status, p.Activity = statusOf(now.Status), activityLine(now.Activities)
+			p.Doing, p.Activities = doingOf(now.Activities), activitiesOf(now.Activities)
+		}
+	}
+}
+
 func (s *Session) Glimpse(guild, user backend.ID) backend.Profile {
 	var out backend.Profile
 	id := discord.UserID(user)
-	out.Status, out.Activity, _ = s.presence(id)
+	s.does(&out, discord.GuildID(guild), id)
 	if user == s.me.ID {
 		out.Status = s.Self().Status
 	}
@@ -295,17 +308,12 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		out.FriendsSince = rel.Since.Time()
 	}
 	for _, b := range ans.Badges {
-		out.Badges = append(out.Badges, backend.Badge{Name: b.Description, IconURL: cdn + "badge-icons/" + b.Icon + ".png"})
+		out.Badges = append(out.Badges, backend.Badge{Key: strconv.Itoa(badgeNumber(b.ID)), Name: b.Description, IconURL: cdn + "badge-icons/" + b.Icon + ".png"})
 	}
 	for _, f := range ans.Friends {
 		out.Friends = append(out.Friends, s.user(f, 0))
 	}
-	out.Status, out.Activity, _ = s.presence(ans.User.ID)
-	if guild.Valid() {
-		if p, err := s.state.PresenceStore.Presence(discord.GuildID(guild), ans.User.ID); err == nil && p != nil {
-			out.Status, out.Activity = statusOf(p.Status), activityLine(p.Activities)
-		}
-	}
+	s.does(&out, discord.GuildID(guild), ans.User.ID)
 	if user == s.me.ID {
 		// Its own presence is not told to it: it knows what it shows.
 		out.Status = s.Self().Status

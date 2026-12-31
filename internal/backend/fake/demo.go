@@ -256,8 +256,14 @@ func Demo(at time.Time) *Session {
 		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
 		Mutual: []backend.MutualGuild{{ID: DemoGuild, Name: "Maple Lodge", IconURL: "demo:forest", Nick: "Mar"}}, MutualFriends: 1,
 		Banner: "demo:forest", Status: backend.StatusIdle, Activity: "Playing Go",
-		Theme:        [2]uint32{0x3ba5d9 | 1<<24, 0x8a3ffc | 1<<24},
-		Badges:       []backend.Badge{{Name: "Early Tea Drinker", IconURL: "demo:sunset"}},
+		Theme:  [2]uint32{0x3ba5d9 | 1<<24, 0x8a3ffc | 1<<24},
+		Badges: []backend.Badge{{Key: "1", Name: "Early Tea Drinker", IconURL: "demo:sunset"}, {Name: "Leaf Reader", IconURL: "demo:forest"}},
+		Doing:  backend.Doing{Kind: backend.DoingPlay, Name: "Go", Hint: "Playing Go", Emoji: backend.Emoji{Name: "\U0001f375"}, Says: "Steeping"},
+		Activities: []backend.Activity{
+			{Kind: backend.DoingPlay, Head: "Playing", Name: "Go", Details: "Opening: two stars", App: 9701, Since: at.Add(-20 * time.Minute)},
+			{Kind: backend.DoingListen, Head: "Listening to Spotify", Name: "Kettle Song", Details: "The Steepers, Rowan", Picture: "demo:ocean",
+				Since: at.Add(-2 * time.Minute), Until: at.Add(3 * time.Minute), Link: "https://example.com/kettle"},
+		},
 		Friends:      []backend.User{{ID: 104, Name: "Rowan", Username: "rowan.w"}},
 		FriendsSince: at.Add(-60 * 24 * time.Hour), Effect: 9801,
 		Widgets: []backend.Widget{
@@ -265,6 +271,12 @@ func Demo(at time.Time) *Session {
 			{Kind: backend.WidgetPlayed, Games: []backend.WidgetGame{{Game: 9702}, {Game: 9703}, {Game: 9701}, {Game: 9704}, {Game: 9705}}},
 		},
 	})
+	s.SetBadgeCards(DemoFriend.ID, map[string]backend.BadgeCard{
+		"1": {Of: "Tea Drinking", Title: "Kettle", Says: "Since 1/8/23", Picture: "demo:sunset"},
+	})
+	s.SetRecent(DemoFriend.ID,
+		backend.Activity{Kind: backend.DoingPlay, Name: "Night Train", App: 9705, Since: at.Add(-7 * time.Hour), Until: at.Add(-5 * time.Hour)},
+		backend.Activity{Kind: backend.DoingListen, Name: "Harbor Lights", Details: "The Steepers", Picture: "demo:night", Until: at.Add(-50 * time.Hour)})
 	s.SetGames(
 		backend.Game{ID: 9701, Name: "Leaf & Kettle", IconURL: "demo:forest", CoverURL: "demo:forest"},
 		backend.Game{ID: 9702, Name: "Lighthouse Keeper", IconURL: "demo:ocean", CoverURL: "demo:ocean"},

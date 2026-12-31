@@ -77,6 +77,9 @@ type Profile struct {
 	// as far as this account hears of it.
 	Status   Status
 	Activity string
+	// Doing is the same in its parts, and Activities all of it.
+	Doing      Doing
+	Activities []Activity
 	// Nick is its nickname in the server it is seen from, if any.
 	Nick string
 	// Joined is when it joined the server it is seen from, or zero.
@@ -212,9 +215,21 @@ type MutualGuild struct {
 	Nick string
 }
 
-// Badge is a badge of a profile: what it says, and its picture.
+// Badge is a badge of a profile: what it says, and its picture. Key is
+// what its BadgeCard goes by.
 type Badge struct {
-	Name, IconURL string
+	Key, Name, IconURL string
+}
+
+// BadgeCard is what a badge tells of itself under the pointer.
+type BadgeCard struct {
+	// Of is what the badge is of, where Title is how far one got in it:
+	// "Server Boosting" and "Gold".
+	Of, Title string
+	// Says is a line about it, such as since when.
+	Says string
+	// Picture is the address of its large picture.
+	Picture string
 }
 
 // RelationsChanged says Contacts differ from before.
@@ -337,6 +352,11 @@ type Showcase interface {
 	Games(ctx context.Context, ids []ID) ([]Game, error)
 	// Effect is the effect of a profile bought as id.
 	Effect(ctx context.Context, id ID) (ProfileEffect, error)
+	// BadgeCards are what an account's badges tell of themselves, by the
+	// Key of each.
+	BadgeCards(ctx context.Context, user ID) (map[string]BadgeCard, error)
+	// Recent is what an account did lately, the latest first.
+	Recent(ctx context.Context, user ID) ([]Activity, error)
 }
 
 // Dresser is how an account changes how it looks to others.

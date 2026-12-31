@@ -147,6 +147,40 @@ func TestProfileTabs(t *testing.T) {
 	h.shot("profile-friends", desktop)
 	h.p.Tap("More about Marlow")
 	h.see("Block")
+	h.see("Copy User Info")
+	h.shot("profile-more", desktop)
+	h.p.Key("escape")
+	// What there is to do about being friends is under a button of its own.
+	h.p.Tap("Friends with Marlow")
+	h.see("Remove Friend")
+}
+
+func TestProfileActivity(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.see("Steeping")
+	h.named("Activity")
+	h.p.Tap("Activity")
+	h.see("Recent activity")
+	for _, text := range []string{"Current activity", "Playing", "Opening: two stars", "Kettle Song", "The Steepers, Rowan", "Night Train", "5h ago", "Harbor Lights", "2d ago"} {
+		h.see(text)
+	}
+	h.shot("profile-activity", desktop)
+}
+
+// A badge tells of itself once Discord was asked, as the pointer is on it.
+func TestBadgeCard(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.see("Friends Since")
+	h.drawn("Early Tea Drinker")
+	at, _ := h.p.FindSemantics(ggui.RoleImage, "Early Tea Drinker")
+	h.p.Move(at.Rect.Center())
+	h.p.Advance(time.Second)
+	h.p.Advance(time.Second)
+	h.see("KETTLE")
+	h.see("Since 1/8/23")
+	h.shot("profile-badge", desktop)
 }
 
 func TestNewMessage(t *testing.T) {

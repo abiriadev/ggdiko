@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -15,6 +16,8 @@ type dress struct {
 	tags     []backend.ServerTag
 	games    []backend.Game
 	effects  map[backend.ID]backend.ProfileEffect
+	badges   map[backend.ID]map[string]backend.BadgeCard
+	recent   map[backend.ID][]backend.Activity
 }
 
 // SetGames says which games there are.
@@ -187,4 +190,42 @@ func (s *Session) Collectibles(ctx context.Context) ([]backend.Collectible, erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]backend.Collectible(nil), s.dress.bought...), s.SendErr
+}
+
+// SetBadgeCards sets what the badges of an account tell of themselves.
+func (s *Session) SetBadgeCards(user backend.ID, cards map[string]backend.BadgeCard) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dress.badges == nil {
+		s.dress.badges = map[backend.ID]map[string]backend.BadgeCard{}
+	}
+	s.dress.badges[user] = cards
+}
+
+func (s *Session) BadgeCards(ctx context.Context, user backend.ID) (map[string]backend.BadgeCard, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.dress.badges[user]), nil
+}
+
+// SetRecent sets what an account did lately.
+func (s *Session) SetRecent(user backend.ID, did ...backend.Activity) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dress.recent == nil {
+		s.dress.recent = map[backend.ID][]backend.Activity{}
+	}
+	s.dress.recent[user] = did
+}
+
+func (s *Session) Recent(ctx context.Context, user backend.ID) ([]backend.Activity, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.dress.recent[user]), nil
 }

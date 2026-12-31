@@ -354,7 +354,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 		names := widget.Column(
 			widget.Row(
 				widget.Flexible(widget.Text(p.User.Name).Size(20).Weight(ggui.WeightBold).Color(strongColor).NoWrap().Ellipsis()),
-				profileBadges(p, 18),
+				profileBadges(m, p, look, 18),
 			).Gap(8).Align(widget.AlignCenter),
 			widget.Text(p.User.Username).Size(14).NoWrap().Ellipsis(),
 			ggui.View(m.Self, func(self backend.Self) ggui.Widget {

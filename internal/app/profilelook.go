@@ -25,6 +25,8 @@ type profileLook struct {
 	// small card has them.
 	frame [2]color.RGBA
 	look  *theme.Theme
+	// high is the ground of what is raised over the card.
+	high color.RGBA
 	// light is whether the profile is written in dark on a light ground.
 	light bool
 }
@@ -69,6 +71,7 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 		ink, strong, label = white, rgb(0xfbfbfb), rgb(0xfbfbfb)
 		rest, hover, line = white(0x14), white(0x29), 0x1f
 	}
+	l.high = highColor(top, bottom, light)
 	press := buttonColor(top)
 	t := Theme(choice, scale)
 	for token, c := range map[theme.Color]color.Color{
@@ -88,11 +91,15 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 }
 
 // glass is the ground of a card within the profile.
-func (l profileLook) glass() color.NRGBA {
-	if l.themed && l.light {
-		return color.NRGBA{0xff, 0xff, 0xff, 0x3d}
+func (l profileLook) glass() color.Color { return boardGround(l.light) }
+
+// raised is the ground of what stands out of the profile, which nothing
+// shows through.
+func (l profileLook) raised() color.Color {
+	if l.themed {
+		return l.high
 	}
-	return thin(0x97979f, 0x29)
+	return theme.Card
 }
 
 // over puts a widget under the profile's look.
@@ -184,6 +191,21 @@ func betweenColors(a, b color.RGBA, light bool) color.RGBA {
 		return fromHSL(h, s, min(max(l, .8), 1))
 	}
 	return fromHSL(h, s, min(l, .1))
+}
+
+// highColor is the client's ground of what is raised, with a third of the
+// lighter color of a light profile in it, or of the darker of a dark one,
+// at its most colorful.
+func highColor(a, b color.RGBA, light bool) color.RGBA {
+	if luminance(a) < luminance(b) == light {
+		a = b
+	}
+	h, _, _ := hsl(a)
+	ground, tint := looks[ThemeDark].floating, fromHSL(h, 1, .05)
+	if light {
+		ground, tint = looks[ThemeLight].floating, fromHSL(h, 1, .9)
+	}
+	return mixed(ground, tint, .35)
 }
 
 // buttonColor is the first color of a profile darkened, or brightened,
