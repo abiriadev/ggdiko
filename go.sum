@@ -4,8 +4,8 @@ github.com/abiriadev/arikawa/v3 v3.6.1-0.20261230154940-dc536594faf9 h1:5e+B0GBc
 github.com/abiriadev/arikawa/v3 v3.6.1-0.20261230154940-dc536594faf9/go.mod h1:9MX3wV40TsekV7asxhQmZpWH0xyXz1lD1WuAykPkHfo=
 github.com/abiriadev/ggui v0.17.2-0.20261231004212-000740a8e043 h1:jS64PcfmUUWFz2gWz0EgBI9VSTnVl9cZJrV8OVuKSs0=
 github.com/abiriadev/ggui v0.17.2-0.20261231004212-000740a8e043/go.mod h1:Zt3N9WoMKIOXTCTUNAE6BTTv1Cndc6ueERUDx/WNuHs=
-github.com/abiriadev/ningen/v3 v3.0.1-0.20261230232124-fa98bb687d35 h1:e171guJ2cwf/M7zCo37P5kKSNOI7im2nQoE03zSZ9oY=
-github.com/abiriadev/ningen/v3 v3.0.1-0.20261230232124-fa98bb687d35/go.mod h1:JSqSCBN5MAI9yjAO6tZlSayXM9KWx+8q3EhhlkCuscM=
+github.com/abiriadev/ningen/v3 v3.0.1-0.20261231033743-c565b1ee0149 h1:Lzg53lZAtQ/dycwJIUp7RFUQRwocIRcbAOkxBXmieK0=
+github.com/abiriadev/ningen/v3 v3.0.1-0.20261231033743-c565b1ee0149/go.mod h1:JSqSCBN5MAI9yjAO6tZlSayXM9KWx+8q3EhhlkCuscM=
 github.com/andybalholm/brotli v1.2.7 h1:UgafRPGMam5ySHfRkhthMqOFA6IFoeF3D7mWIDLjG5A=
 github.com/andybalholm/brotli v1.2.7/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
 github.com/bdandy/go-errors v1.2.2 h1:WdFv/oukjTJCLa79UfkGmwX7ZxONAihKu4V0mLIs11Q=
