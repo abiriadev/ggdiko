@@ -22,6 +22,8 @@ type Talker struct {
 	Sharing bool
 	// Doing is what the account is doing besides.
 	Doing Doing
+	// Below is whether this account ranks above it in the server.
+	Below bool
 }
 
 // VoiceRoom is what is known of a voice channel besides who is in it.

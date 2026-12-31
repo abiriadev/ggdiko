@@ -1293,24 +1293,39 @@ func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 	post := func(do func(ggui.UI)) ggui.Action { return func(ggui.UI) { m.port.Post(do) } }
 	entries := []ui.MenuEntry{
 		ui.MenuItem("Profile", post(func(u ggui.UI) { m.ShowProfile(u, who) })),
-		ui.MenuItem("Mention", func(u ggui.UI) {
-			draft := u.Peek(m.Draft)
-			if draft != "" && !strings.HasSuffix(draft, " ") {
-				draft += " "
-			}
-			u.Set(m.Draft, draft+"@"+cmp(who.Username, who.Name)+" ")
-		}),
+		m.mentionEntry(who),
 	}
 	if who.ID == m.self {
 		return m.withID(entries, "Copy User ID", who.ID)
 	}
 	var r backend.Relation
 	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who.ID) })
-	set := func(to backend.Relation) ggui.Action { return func(u ggui.UI) { m.SetRelation(u, who.ID, to) } }
 	if r != backend.RelationBlocked {
 		entries = append(entries, ui.MenuItem("Message", func(u ggui.UI) { m.MessageUser(u, who.ID) }))
 	}
-	entries = append(entries, ui.MenuSeparator())
+	entries = append(append(entries, ui.MenuSeparator()), m.relationEntries(who)...)
+	return m.withID(entries, "Copy User ID", who.ID)
+}
+
+// mentionEntry puts a mention of an account into the draft.
+func (m *Model) mentionEntry(who backend.User) ui.MenuEntry {
+	return ui.MenuItem("Mention", func(u ggui.UI) {
+		draft := u.Peek(m.Draft)
+		if draft != "" && !strings.HasSuffix(draft, " ") {
+			draft += " "
+		}
+		u.Set(m.Draft, draft+"@"+cmp(who.Username, who.Name)+" ")
+	})
+}
+
+// relationEntries are to befriend an account or to end that, and to block
+// it.
+func (m *Model) relationEntries(who backend.User) []ui.MenuEntry {
+	post := func(do func(ggui.UI)) ggui.Action { return func(ggui.UI) { m.port.Post(do) } }
+	var entries []ui.MenuEntry
+	var r backend.Relation
+	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who.ID) })
+	set := func(to backend.Relation) ggui.Action { return func(u ggui.UI) { m.SetRelation(u, who.ID, to) } }
 	switch r {
 	case backend.RelationNone:
 		if !who.Bot {
@@ -1329,7 +1344,7 @@ func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 		entries = append(entries, ui.MenuItem("Block", post(func(u ggui.UI) { m.confirmBlock(u, who) })).
 			Destructive())
 	}
-	return m.withID(entries, "Copy User ID", who.ID)
+	return entries
 }
 
 // sendTo writes to an account in its direct messages, and shows them.

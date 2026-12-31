@@ -210,10 +210,6 @@ func unreadMark(c backend.Channel) ggui.Widget {
 	return widget.EmptyBox().Size(8, 8).Radius(4).Fill(strongColor)
 }
 
-// voiceChatWidth is how wide the messages of a voice channel are, beside
-// those in it.
-const voiceChatWidth = 380
-
 // channelMark is the mark of a channel of a kind in a list: Discord's
 // leaning hash for one of text.
 func channelMark(k backend.ChannelKind, size float64) ggui.Widget {
@@ -261,7 +257,7 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 
 // topicLine is a channel's topic on one line, with what it marks drawn as
 // in a message.
-func topicLine(m *Model, topic string) ggui.Widget {
+func topicLine(m *Model, topic string) *widget.RichTextWidget {
 	b := &bodyBuilder{m: m}
 	spans := b.spans(nil, plainCode(markup.ParseInline(strings.Join(strings.Fields(topic), " "))), inlineStyle{}, true)
 	return widget.RichText(spans...).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
@@ -542,14 +538,7 @@ func channelPage(m *Model) ggui.Widget {
 					// show over what is written there.
 					return widget.Column(callScreens(m), widget.Expanded(chat)).Stretch()
 				}
-				// The talk fills the page; what is written shows beside
-				// it once asked for, as in Discord.
-				return widget.Row(
-					widget.Expanded(voiceStage(m)),
-					ggui.If(m.VoiceChat, func() ggui.Widget {
-						return widget.Row(ui.Divider().Vertical(), widget.Box(chat).Width(voiceChatWidth)).Stretch()
-					}),
-				).Stretch()
+				return voicePage(m, chat)
 			})
 		})
 	}).Else(func() ggui.Widget {
@@ -562,15 +551,18 @@ func channelPage(m *Model) ggui.Widget {
 	showMembers := ggui.Derived(func(r ggui.Read) bool {
 		return r.Get(m.ShowMembers) && r.Get(hasChannel) && !r.Get(searching) && !r.Get(kind).Speaks()
 	})
-	return widget.Column(
-		widget.Measured(header, room),
-		ui.Divider(),
-		widget.Expanded(widget.Row(
-			widget.Expanded(body),
-			ggui.If(searching, func() ggui.Widget { return searchPane(m) }),
-			ggui.If(showMembers, func() ggui.Widget { return membersPane(m) }),
-		).Stretch()),
-	).Stretch()
+	// A voice channel has its header over the call.
+	return ggui.If(ggui.Map(kind, backend.ChannelKind.Speaks), func() ggui.Widget { return body }).Else(func() ggui.Widget {
+		return widget.Column(
+			widget.Measured(header, room),
+			ui.Divider(),
+			widget.Expanded(widget.Row(
+				widget.Expanded(body),
+				ggui.If(searching, func() ggui.Widget { return searchPane(m) }),
+				ggui.If(showMembers, func() ggui.Widget { return membersPane(m) }),
+			).Stretch()),
+		).Stretch()
+	})
 }
 
 // membersPane lists who can see the shown channel, under the headings

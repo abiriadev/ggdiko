@@ -53,6 +53,11 @@ type Prefs struct {
 	NoBadge bool `json:"no_badge,omitempty"`
 	// Sound is how a call sounds.
 	Sound SoundPrefs `json:"sound,omitzero"`
+	// Heard is how others are heard, by their IDs, where that was
+	// changed, and NoNews the voice channels whose new messages do not
+	// show beside the call.
+	Heard  map[string]Heard `json:"heard,omitempty"`
+	NoNews []uint64         `json:"no_news,omitempty"`
 }
 
 // SoundPrefs are the choices about the sound of a call: the devices by
@@ -96,7 +101,8 @@ func (p *Prefs) setShape(s Shape) {
 func (p Prefs) equal(o Prefs) bool {
 	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers && p.SideWidth == o.SideWidth &&
 		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded) &&
-		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses)
+		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses) &&
+		maps.Equal(p.Heard, o.Heard) && slices.Equal(p.NoNews, o.NoNews)
 }
 
 // fixed puts Discord's own value in place of an odd one.

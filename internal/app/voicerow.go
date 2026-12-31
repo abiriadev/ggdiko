@@ -20,11 +20,6 @@ const inVoice = "In voice"
 // voiceMark is what stands before it.
 func voiceMark(size float64) ggui.Widget { return glyph("voice", size).Color(statusVoice) }
 
-// inCall is whether the account is in the call of a channel.
-func (m *Model) inCall(channel backend.ID) ggui.Source[bool] {
-	return ggui.Map(m.Call, func(c backend.Call) bool { return c.State != backend.CallNone && c.Channel == channel })
-}
-
 // inVoiceNow are those in the voice channels of the shown server.
 func (m *Model) inVoiceNow() ggui.Source[map[backend.ID]bool] {
 	return ggui.Derived(func(r ggui.Read) map[backend.ID]bool {
@@ -53,9 +48,11 @@ func (m *Model) inVoiceNow() ggui.Source[map[backend.ID]bool] {
 }
 
 // voiceInfo is what a voice channel has at the end of its row: how many
-// are in it of how many may be, or how long the account has been.
-func voiceInfo(m *Model, c backend.Channel, in bool) ggui.Widget {
-	if c.UserLimit > 0 {
+// are in it of how many may be, or how long the talk there has gone on.
+func voiceInfo(m *Model, r sideRow) ggui.Widget {
+	c := r.channel
+	switch {
+	case c.UserLimit > 0:
 		// The row stays while others come and go.
 		return ggui.View(ggui.Map(m.Voices, func(int) int {
 			if m.session == nil {
@@ -63,11 +60,13 @@ func voiceInfo(m *Model, c backend.Channel, in bool) ggui.Widget {
 			}
 			return len(m.session.Talkers(c.ID))
 		}), func(n int) ggui.Widget { return limitChip(n, c.UserLimit) })
+	case r.busy && !r.room.Since.IsZero():
+		return clockSince(m.Now, r.room.Since)
+	case r.in:
+		// Discord did not say yet since when: the account knows of itself.
+		return callTimer(m)
 	}
-	if !in {
-		return nil
-	}
-	return callTimer(m)
+	return nil
 }
 
 // limitChip is how many are in a voice channel, and how many may be.
@@ -88,11 +87,19 @@ var limitTint = color.NRGBA{0x96, 0x96, 0xa0, 0x33}
 
 // callTimer counts how long the account has been in its call.
 func callTimer(m *Model) ggui.Widget {
-	return ggui.Remount(m.callSince, func(b ggui.Build, since time.Time) ggui.Widget {
+	return ggui.View(m.callSince, func(since time.Time) ggui.Widget {
 		if since.IsZero() {
 			return ggui.Empty()
 		}
-		now := ggui.State(callTime(time.Since(since)))
+		return clockSince(time.Now, since)
+	})
+}
+
+// clockSince counts the time from a moment on.
+func clockSince(clock func() time.Time, since time.Time) ggui.Widget {
+	return ggui.Component(func(b ggui.Build) ggui.Widget {
+		at := func() string { return callTime(max(clock().Sub(since), 0)) }
+		now := ggui.State(at())
 		ctx, stop := context.WithCancel(context.Background())
 		b.OnCleanup(stop)
 		port := b.Port()
@@ -104,7 +111,7 @@ func callTimer(m *Model) ggui.Widget {
 				case <-ctx.Done():
 					return
 				case <-tick.C:
-					port.Post(ggui.SetTo(now, callTime(time.Since(since))))
+					port.Post(func(u ggui.UI) { u.Set(now, at()) })
 				}
 			}
 		}()

@@ -168,6 +168,29 @@ type Model struct {
 	// VoiceChat is whether a voice channel shows what is written in it
 	// beside the talk.
 	VoiceChat *ggui.StateValue[bool]
+	// VoiceNews counts what was written there while it was hidden, and
+	// CallNews are the latest of that, which show beside the call, but in
+	// the channels of NoNews. newsAt is when they go, and newsHeld
+	// whether the pointer keeps them.
+	VoiceNews *ggui.StateValue[int]
+	CallNews  *ggui.StateValue[[]backend.Message]
+	NoNews    *ggui.StateValue[map[backend.ID]bool]
+	newsAt    time.Time
+	newsHeld  bool
+	// StageFocus is the tile of the call that is large, if any, StageRow
+	// whether the others show under it, and ShowSilent whether those who
+	// share nothing have a tile beside those who do.
+	StageFocus           *ggui.StateValue[tileOf]
+	StageRow, ShowSilent *ggui.StateValue[bool]
+	// CallFull is whether the call has the whole screen, on fullCall.
+	CallFull *ggui.StateValue[bool]
+	fullCall ggui.OverlayHandle
+	// watchAsked is whose screen is on its way, and spoke when those in
+	// the call spoke last.
+	watchAsked *ggui.StateValue[backend.ID]
+	spoke      map[backend.ID]time.Time
+	// Heard is how others are heard, where that was changed.
+	Heard *ggui.StateValue[map[heardKey]Heard]
 	// chanOver is where a channel being dragged is over the list.
 	chanOver *ggui.StateValue[channelHover]
 	// accepted maps the completions put into drafts to Discord's tokens.
@@ -351,6 +374,14 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.SendAt = ggui.State(time.Time{})
 	m.chanOver = ggui.State(channelHover{})
 	m.VoiceChat = ggui.State(false)
+	m.VoiceNews = ggui.State(0)
+	m.CallNews = ggui.State([]backend.Message(nil)).WithEqual(equalMessages)
+	m.NoNews = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
+	m.StageFocus = ggui.State(tileOf{})
+	m.StageRow, m.ShowSilent, m.CallFull = ggui.State(true), ggui.State(true), ggui.State(false)
+	m.watchAsked = ggui.State(backend.ID(0))
+	m.spoke = map[backend.ID]time.Time{}
+	m.Heard = ggui.State(map[heardKey]Heard(nil)).WithEqual(maps.Equal[map[heardKey]Heard])
 	m.Pending = ggui.State([]backend.Upload(nil)).WithEqual(func(a, b []backend.Upload) bool {
 		return slices.EqualFunc(a, b, func(x, y backend.Upload) bool {
 			return x.Name == y.Name && x.Description == y.Description && x.Spoiler == y.Spoiler && len(x.Data) == len(y.Data) && (len(x.Data) == 0 || &x.Data[0] == &y.Data[0])
@@ -552,6 +583,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.Self, s.Self())
 	m.useOptions(u, s.Options())
 	m.tellSound(u)
+	m.tellHeard(u)
 	u.Set(m.Conn, backend.Connected)
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)
@@ -616,6 +648,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		if u.Peek(m.Channel) == ev.Message.ChannelID {
 			m.markRead(u)
 		}
+		m.tellNews(u, ev.Message)
 		m.notify(u, ev)
 		// A message ends its author's typing.
 		m.stopTyping(u, ev.Message.ChannelID, ev.Message.Author.ID)
@@ -688,6 +721,13 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 	case backend.FormOpened:
 		m.openForm(u, ev.Form)
 	case backend.VoiceChanged:
+		if call := u.Peek(m.Call); call.State != backend.CallNone && call.Guild == ev.GuildID {
+			for _, t := range m.session.Talkers(call.Channel) {
+				if t.Speaking {
+					m.spoke[t.User.ID] = time.Now()
+				}
+			}
+		}
 		if ev.GuildID == u.Peek(m.Guild) {
 			u.Set(m.Voices, u.Peek(m.Voices)+1)
 		}
@@ -797,6 +837,9 @@ func (m *Model) markRead(u ggui.UI) {
 	}
 	if id == m.heldUnread {
 		return // it was marked unread by hand
+	}
+	if m.chatHidden(u) {
+		return // what is written there does not show
 	}
 	m.withdraw(id)
 	m.session.MarkRead(id, log.msgs[len(log.msgs)-1].ID)
@@ -963,6 +1006,9 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	u.Set(m.Page, PageChat)
 	m.heldUnread = 0
 	if u.Peek(m.Channel) != id {
+		u.Set(m.VoiceChat, false)
+		u.Set(m.VoiceNews, 0)
+		u.Set(m.CallNews, nil)
 		m.CancelCompose(u)
 		u.Set(m.Editing, backend.Message{})
 		u.Set(m.EditDraft, "")

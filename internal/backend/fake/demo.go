@@ -99,6 +99,7 @@ func Demo(at time.Time) *Session {
 		backend.Talker{User: DemoFriend, Speaking: true, Sharing: true},
 		backend.Talker{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan", AvatarURL: "demo:forest"}, Muted: true},
 	)
+	s.SetRoom(DemoVoice, backend.VoiceRoom{Since: at.Add(-29*time.Minute - 41*time.Second), May: backend.MayAll})
 
 	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM, Activity: "Playing Go", Doing: demoDoing, Peer: DemoFriend, IconURL: DemoFriend.AvatarURL})
 	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM, Members: 3, Faces: [2]string{DemoFriend.AvatarURL, DemoBot.AvatarURL}})

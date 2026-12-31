@@ -38,6 +38,18 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 			}
 		}
 		slices.Sort(p.Folded)
+		for id, off := range r.Get(m.NoNews) {
+			if off {
+				p.NoNews = append(p.NoNews, uint64(id))
+			}
+		}
+		slices.Sort(p.NoNews)
+		for k, h := range r.Get(m.Heard) {
+			if p.Heard == nil {
+				p.Heard = map[string]Heard{}
+			}
+			p.Heard[k.String()] = h
+		}
 		p.setShape(r.Get(m.Shape))
 		return p
 	}).WithEqual(Prefs.equal)
@@ -75,6 +87,29 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 		folded[backend.ID(id)] = true
 	}
 	u.Set(m.Folded, folded)
+	quiet := map[backend.ID]bool{}
+	for _, id := range p.NoNews {
+		quiet[backend.ID(id)] = true
+	}
+	u.Set(m.NoNews, quiet)
+	heard := map[heardKey]Heard{}
+	for s, h := range p.Heard {
+		if k, ok := parseHeard(s); ok {
+			heard[k] = Heard{More: min(max(h.More, -100), 100), Muted: h.Muted}
+		}
+	}
+	u.Set(m.Heard, heard)
+	m.tellHeard(u)
+}
+
+// tellHeard has the session let others be heard as chosen.
+func (m *Model) tellHeard(u ggui.UI) {
+	if m.session == nil {
+		return
+	}
+	for k, h := range u.Peek(m.Heard) {
+		m.session.SetTalkerSound(k.user, k.screen, h.sound())
+	}
 }
 
 // tellSound has the session's calls sound as chosen.

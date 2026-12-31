@@ -96,7 +96,7 @@ func channelPane(m *Model) ggui.Widget {
 			}
 			channels = unfolded(m, channels, r.Get(m.Folded), at)
 		}
-		return sideRows(m, channels)
+		return sideRows(m, channels, r.Get(m.Call))
 	}).WithEqual(slices.Equal)
 	heights := rowHeights[sideRow]{of: func(row sideRow) float64 { return row.height(m.shape) }, gap: 2}
 	listed := func(at func(ggui.Read) (float64, float64)) ggui.Widget {
@@ -104,7 +104,7 @@ func channelPane(m *Model) ggui.Widget {
 			if row.talker.User.ID.Valid() {
 				return talkerRow(m, row.channel.ID, row.talker)
 			}
-			return channelRow(m, row.channel, shownKey, row.last)
+			return channelRow(m, row, shownKey)
 		})
 	}
 	// offset is how far the channels are scrolled, and offsetOf the server
@@ -369,12 +369,13 @@ func (m *Model) closeDM(u ggui.UI, c backend.Channel) {
 	}, "Leave Group", shut)
 }
 
-// openChannel shows a channel of the list; a voice channel is joined as it
-// is shown.
+// openChannel shows a channel of the list. A voice channel is joined, and
+// shown once the account is in it, as Discord does.
 func (m *Model) openChannel(u ggui.UI, c backend.Channel) {
 	if c.Kind.Speaks() {
 		if call := u.Peek(m.Call); call.Channel != c.ID || call.State == backend.CallNone {
 			m.JoinCall(u, c.ID)
+			return
 		}
 	}
 	m.SelectChannel(u, c.ID)
@@ -388,6 +389,15 @@ type sideRow struct {
 	// channel.
 	last   bool
 	talker backend.Talker
+	// room is what is known of a voice channel, where somebody is in it,
+	// busy, or it has a status; in is whether the account is.
+	room     backend.VoiceRoom
+	busy, in bool
+}
+
+// lined is whether the row has a second line, for a status.
+func (r sideRow) lined() bool {
+	return r.room.Status != "" || r.in && r.room.May.Has(backend.MaySetVoiceStatus)
 }
 
 func (r sideRow) key() string {
@@ -412,20 +422,36 @@ func (r sideRow) height(s Shape) float64 {
 	case r.channel.Kind == backend.KindThread:
 		return 2*(s.rowPad()+2) + 18
 	}
+	if r.lined() {
+		return s.rowHeight() + 16
+	}
 	return s.rowHeight()
 }
 
 // sideRows turns a guild's channels, sorted as the backend sorts them, into
 // the rows of the list.
-func sideRows(m *Model, channels []backend.Channel) []sideRow {
+func sideRows(m *Model, channels []backend.Channel, call backend.Call) []sideRow {
 	rows := make([]sideRow, 0, len(channels))
 	for i, c := range channels {
 		// The last thread of a channel ends the line they hang on.
-		rows = append(rows, sideRow{channel: c, last: i+1 == len(channels) || channels[i+1].Kind != backend.KindThread})
-		if c.Kind.Speaks() && m.session != nil {
-			in := m.session.Talkers(c.ID)
-			for i, t := range in {
-				rows = append(rows, sideRow{channel: backend.Channel{ID: c.ID, Kind: c.Kind}, talker: t, last: i == len(in)-1})
+		row := sideRow{channel: c, last: i+1 == len(channels) || channels[i+1].Kind != backend.KindThread}
+		row.room, row.busy = m.roomAt(c)
+		row.in = call.State != backend.CallNone && call.Channel == c.ID && c.Kind.Speaks()
+		rows = append(rows, row)
+		if row.busy {
+			// Those who share a screen are first.
+			talkers := m.session.Talkers(c.ID)
+			slices.SortStableFunc(talkers, func(a, b backend.Talker) int {
+				switch {
+				case a.Sharing == b.Sharing:
+					return 0
+				case a.Sharing:
+					return -1
+				}
+				return 1
+			})
+			for i, t := range talkers {
+				rows = append(rows, sideRow{channel: backend.Channel{ID: c.ID, Kind: c.Kind}, talker: t, last: i == len(talkers)-1})
 			}
 		}
 	}
@@ -550,7 +576,8 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 }
 
 // channelRow is one channel, or one conversation of the direct messages.
-func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last bool) ggui.Widget {
+func channelRow(m *Model, r sideRow, shownKey ggui.Source[string]) ggui.Widget {
+	c, last := r.channel, r.last
 	if c.Kind == backend.KindCategory {
 		return categoryRow(m, c)
 	}
@@ -567,15 +594,12 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	if c.Kind == backend.KindThread {
 		return threadRow(m, c, shown, open, menu, last)
 	}
-	if c.Kind.Speaks() {
-		return ggui.View(m.inCall(c.ID), func(in bool) ggui.Widget { return speakRow(m, c, shown, open, menu, in) })
-	}
-	return speakRow(m, c, shown, open, menu, false)
+	return speakRow(m, r, shown, open, menu)
 }
 
-// speakRow is the row of a channel that is no thread; in is whether the
-// account is in its call.
-func speakRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Action, menu func(ggui.Widget) ggui.Widget, in bool) ggui.Widget {
+// speakRow is the row of a channel that is no thread.
+func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, menu func(ggui.Widget) ggui.Widget) ggui.Widget {
+	c := r.channel
 	text := widget.Text(c.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
 	name := widget.Expanded(text)
 	// The icon keeps its color under the pointer, where the name is lit;
@@ -583,7 +607,7 @@ func speakRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Ac
 	quiet := c.Muted && c.Mentions == 0
 	var icon ggui.Widget = ggui.View(shown, func(on bool) ggui.Widget {
 		switch {
-		case in:
+		case r.busy || r.in:
 			return inked(c.Kind, 20, goodColor)
 		case on:
 			return channelMark(c.Kind, 20)
@@ -606,14 +630,15 @@ func speakRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Ac
 	// the pointer.
 	hover := ggui.State(false)
 	acts := ggui.Combine(hover, shown, func(a, b bool) bool { return a || b })
+	if r.busy {
+		acts = ggui.Combine(hover, shown, func(a, _ bool) bool { return a }) // a clock is there else
+	}
 	var tools []ggui.Widget
 	invite := "Invite to Channel"
 	if c.Kind.Speaks() {
 		invite = "Invite to Voice"
-		tools = append(tools, ui.Tooltip(ui.ButtonWith(lucide.MessageCircle.Icon().Size(16), func(u ggui.UI) {
-			m.SelectChannel(u, c.ID)
-			u.Set(m.VoiceChat, true)
-		}).Variant(rowTool).Size(tool24).Name("Open the chat of "+c.Name), "Open Chat"))
+		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("chat", 16), func(u ggui.UI) { m.openVoiceChat(u, c.ID) }).
+			Variant(rowTool).Size(tool24).Name("Open the chat of "+c.Name), "Open Chat"))
 	}
 	if c.CanInvite {
 		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("invite", 16), func(u ggui.UI) { m.inviteDialog(u, c) }).
@@ -628,14 +653,19 @@ func speakRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Ac
 	if len(tools) > 0 {
 		parts = append(parts, ggui.If(acts, func() ggui.Widget { return widget.EmptyBox().Width(room) }))
 	}
-	if info := voiceInfo(m, c, in); info != nil {
+	if info := voiceInfo(m, r); info != nil {
 		// What can be done takes its place.
 		parts = append(parts, ggui.If(ggui.Map(acts, func(on bool) bool { return !on }), func() ggui.Widget { return info }))
 	}
 	if c.Mentions > 0 {
 		parts = append(parts, mentionBadge(c.Mentions))
 	}
-	row := listRow(c.Name, shown, in || c.Unread && !quiet, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(0, 8)
+	var content ggui.Widget = widget.Row(parts...).Gap(8).Align(widget.AlignCenter)
+	if r.lined() {
+		content = widget.Box(widget.Column(widget.Box(content).Height(m.shape.rowHeight()-2),
+			widget.Padding(roomLine(m, c, r.room, r.in), 0, 0, 2, 28)).Stretch()).Height(r.height(m.shape))
+	}
+	row := listRow(c.Name, shown, r.in || c.Unread && !quiet, content, open).Pad(0, 8)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}
@@ -648,7 +678,7 @@ func speakRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Ac
 		}
 		over := ggui.If(acts, func() ggui.Widget { return widget.Row(tools...) })
 		out = widget.Within(
-			widget.Stack(out).Over(widget.Align(over).Right(), ggui.EdgeInsets{Right: right}),
+			widget.Stack(out).Over(widget.Align(widget.Box(over).Height(m.shape.rowHeight())).Right().Top(), ggui.EdgeInsets{Right: right}),
 		).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	}
 	if c.Unread && c.Mentions == 0 && !quiet {
@@ -738,6 +768,13 @@ func (m *Model) titleEntries(c backend.Channel) []ui.MenuEntry {
 	return m.withID(entries, "Copy Channel ID", c.ID)
 }
 
+// openVoiceChat shows what is written in a voice channel, without joining
+// it.
+func (m *Model) openVoiceChat(u ggui.UI, channel backend.ID) {
+	m.SelectChannel(u, channel)
+	m.showVoiceChat(u, true)
+}
+
 // channelEntries are what the menu of a channel in the list offers, in
 // the order of Discord's.
 func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
@@ -763,10 +800,11 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 		entries = append(entries, ui.MenuItem("Copy Link", copies(where)), ui.MenuSeparator())
 		if c.Kind.Speaks() {
 			// What is written beside the talk, without joining it.
-			entries = append(entries, m.posted("Open Chat", func(u ggui.UI) {
-				m.SelectChannel(u, c.ID)
-				u.Set(m.VoiceChat, true)
-			}), ui.MenuSeparator())
+			entries = append(entries, m.posted("Open Chat", func(u ggui.UI) { m.openVoiceChat(u, c.ID) }))
+			if room, _ := m.roomAt(c); room.May.Has(backend.MaySetVoiceStatus) {
+				entries = append(entries, m.posted("Set Channel Status", func(u ggui.UI) { m.statusDialog(u, c) }))
+			}
+			entries = append(entries, ui.MenuSeparator())
 		}
 	}
 	if c.Kind != backend.KindThread {

@@ -282,9 +282,11 @@ func (s *Session) talker(guild discord.GuildID, vs discord.VoiceState, speaking 
 		out.User = s.me
 	case vs.Member != nil && vs.Member.User.ID.IsValid():
 		out.User = s.member(*vs.Member, guild)
+		out.Below = s.aboveMember(guild, vs.UserID, vs.Member.RoleIDs)
 	case guild.IsValid():
 		if m, err := s.state.Cabinet.Member(guild, vs.UserID); err == nil {
 			out.User = s.member(*m, guild)
+			out.Below = s.aboveMember(guild, vs.UserID, m.RoleIDs)
 		}
 	default:
 		if ch, err := s.state.Cabinet.Channel(vs.ChannelID); err == nil {

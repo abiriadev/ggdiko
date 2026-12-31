@@ -18,6 +18,9 @@ const modalWidth = 480.0
 // and at the foot the buttons, which share the width.
 type modal struct {
 	title string
+	// head stands in the place of the title, which then only names the
+	// dialog.
+	head ggui.Widget
 	// under is the line below the title, and body what the dialog is
 	// about; either may be nil.
 	under, body ggui.Widget
@@ -49,6 +52,9 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 		right = 60
 	}
 	parts := []ggui.Widget{widget.Padding(widget.Column(head...).Gap(8).Stretch(), 24, right, 0, 24)}
+	if d.head != nil {
+		parts[0] = d.head
+	}
 	if d.body != nil {
 		over := 24.0
 		if d.near {
@@ -80,7 +86,7 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	if width == 0 {
 		width = modalWidth
 	}
-	var box ggui.Widget = widget.Box(widget.HugY(widget.Column(parts...).Stretch())).Width(width).Radius(12).Fill(theme.Card).
+	var box ggui.Widget = widget.Box(widget.HugY(widget.Column(parts...).Stretch())).Width(width).Radius(12).Clip().Fill(theme.Card).
 		Border(1, theme.Border).Shadow(dialogShadow)
 	if !d.quiet {
 		shut := ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).

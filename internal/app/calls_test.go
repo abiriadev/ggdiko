@@ -33,13 +33,17 @@ func TestVoiceChannel(t *testing.T) {
 		t.Fatal("a call is shown before any was joined")
 	}
 
-	// A voice channel is joined as it is shown: those in it on tiles, and
-	// beside them what is written there.
+	// A voice channel is joined where the page stays, and shown once it is
+	// pressed again: those in it on tiles.
 	// The channel is far down the list: bring it up from under the
 	// account's panel first.
 	h.p.Scroll(ggui.Pt(200, 400), ggui.Pt(0, -300))
 	h.p.Tap("General")
 	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
+	if got := h.p.Read(h.m.Channel); got == fake.DemoVoice {
+		t.Fatal("joining a voice channel leaves the page")
+	}
+	h.p.Tap("General")
 	if got := h.s.Call(); got.Channel != fake.DemoVoice || h.p.Read(h.m.Channel) != fake.DemoVoice {
 		t.Fatalf("in the call of %v, showing %v", got.Channel, h.p.Read(h.m.Channel))
 	}
@@ -66,29 +70,45 @@ func TestVoiceChannel(t *testing.T) {
 	h.s.SetTalkers(fake.DemoVoice, append(h.s.Talkers(fake.DemoVoice), backend.Talker{User: backend.User{ID: 105, Name: "Hazel"}})...)
 	h.wait("the newcomer", func() bool { return h.has("Hazel") })
 
+	// What is written lies over a call this narrow: it is put away.
+	h.p.Tap("Close Chat")
+	h.wait("no chat", func() bool { return h.has("Show Chat") && !h.has("Welcome to #General!") })
+
 	// One there shares a screen: it is watched, and no longer.
 	h.wait("a screen to watch", func() bool { return h.has("Watch the screen of Marlow") })
 	h.p.Tap("Watch the screen of Marlow")
 	h.wait("the screen", func() bool {
-		return h.has("Stop watching the screen of Marlow") && h.s.Screen(fake.DemoFriend.ID) != nil
+		return h.has("Stop Watching") && h.has("Screen of Marlow") && h.s.Screen(fake.DemoFriend.ID) != nil
 	})
 	if h.has("Watch the screen of Marlow") {
 		t.Error("a screen that is watched is still offered")
 	}
 	// The account shares its own, unless the user chooses nothing.
 	h.s.SetShareErr(backend.ErrNothingChosen)
-	h.p.Tap("Share your screen")
+	h.p.Tap("Share Your Screen")
+	h.wait("the asking", func() bool { return h.s.ShareTries() == 1 })
 	h.p.Settle(300 * time.Millisecond)
 	if h.s.Call().Sharing || h.has("could not be shared") {
 		t.Error("choosing nothing shares, or is told of as a failure")
 	}
 	h.s.SetShareErr(nil)
-	h.p.Tap("Share your screen")
-	h.wait("the account's screen", func() bool { return h.s.Call().Sharing && h.has("Your screen") })
+	h.p.Tap("Share Your Screen")
+	h.wait("the account's screen", func() bool { return h.s.Call().Sharing && h.has("Your screen, small") })
 	h.shot("screens", desktop)
-	h.p.Tap("Stop sharing")
-	h.wait("no longer shared", func() bool { return !h.s.Call().Sharing && !h.has("Your screen") })
-	h.p.Tap("Stop watching the screen of Marlow")
+	// Its own screen does not take from the one that is large, and can be
+	// the large one itself.
+	if !h.has("Screen of Marlow") || h.has("Your screen") {
+		t.Error("the account's own screen takes from the one that is watched")
+	}
+	h.tile("screen of June", ggui.MouseButtonLeft)
+	h.wait("the own screen large", func() bool {
+		return h.has("Your screen") && h.has("Screen of Marlow, small") && !h.has("Screen of Marlow")
+	})
+	h.tile("screen of Marlow", ggui.MouseButtonLeft)
+	h.wait("the other large again", func() bool { return h.has("Screen of Marlow") })
+	h.p.Tap("Stop Streaming")
+	h.wait("no longer shared", func() bool { return !h.s.Call().Sharing && !h.has("Your screen, small") })
+	h.p.Tap("Stop Watching")
 	h.wait("no longer watched", func() bool { return len(h.s.Call().Watching) == 0 && h.has("Watch the screen of Marlow") })
 	// The one who shares stops.
 	h.s.SetSharing(fake.DemoVoice, fake.DemoFriend.ID, false)

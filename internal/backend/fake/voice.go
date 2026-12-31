@@ -28,6 +28,8 @@ type voices struct {
 	shareErr error
 	// shareSound is whether the screen was last shared with sound.
 	shareSound bool
+	// shareTries counts how often a screen was to be shared.
+	shareTries int
 	rooms      map[backend.ID]backend.VoiceRoom
 	heard      map[heardAs]backend.TalkerSound
 	viewers    map[backend.ID][]backend.User // of the screens, by who shares
@@ -255,12 +257,20 @@ func (s *Session) show(user backend.ID) {
 	s.voices.screens[user] = testScreen(len(s.voices.screens) * 40)
 }
 
+// ShareTries is how often a screen was to be shared.
+func (s *Session) ShareTries() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.voices.shareTries
+}
+
 func (s *Session) ShareScreen(ctx context.Context, sound bool) error {
 	if err := s.wait(ctx); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	s.voices.shareSound = sound
+	s.voices.shareTries++
 	call, err := s.voices.call, s.voices.shareErr
 	if err == nil && call.State != backend.CallOn {
 		err = errors.New("fake: in no call")

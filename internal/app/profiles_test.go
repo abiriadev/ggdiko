@@ -171,7 +171,14 @@ func TestColorsRoundTrip(t *testing.T) {
 func TestTagAndAccountCards(t *testing.T) {
 	h := ready(t, desktop)
 	h.named("Server tag TEA")
-	h.p.Tap("Server tag TEA")
+	// That of a message: the first is of one in the voice channel, far down
+	// the list of channels.
+	for _, f := range h.p.FindAll("") {
+		if f.Label == "Server tag TEA" && f.Rect.Origin.X > sideWidth {
+			h.p.Click(f.Center())
+			break
+		}
+	}
 	h.see("Server Tag")
 	h.see("A quiet place by the lake.")
 	h.named("Go to Server")
