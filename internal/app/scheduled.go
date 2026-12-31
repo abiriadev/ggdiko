@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/ironpark/ggui"
@@ -128,7 +127,7 @@ func scheduledList(m *Model, empty ggui.Widget, list func([]ggui.Widget) ggui.Wi
 		type state struct {
 			loading bool
 			err     string
-			items   []backend.Scheduled
+			items   []scheduledIn
 		}
 		got := ggui.State(state{loading: true}).WithEqual(func(a, b state) bool { return false })
 		load := func(u ggui.UI) {
@@ -136,11 +135,12 @@ func scheduledList(m *Model, empty ggui.Widget, list func([]ggui.Widget) ggui.Wi
 			if s == nil {
 				return
 			}
-			u.Async(struct{}{}, func(ctx context.Context, _ struct{}) ([]backend.Scheduled, error) {
+			u.Async(struct{}{}, func(ctx context.Context, _ struct{}) ([]scheduledIn, error) {
 				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 				defer cancel()
-				return s.Scheduled(ctx)
-			}, func(u ggui.UI, items []backend.Scheduled, err error) {
+				items, err := s.Scheduled(ctx)
+				return placed(s, items), err
+			}, func(u ggui.UI, items []scheduledIn, err error) {
 				next := state{items: items}
 				if err != nil {
 					next.err = "Could not load the scheduled messages: " + err.Error()
@@ -160,7 +160,7 @@ func scheduledList(m *Model, empty ggui.Widget, list func([]ggui.Widget) ggui.Wi
 			}
 			rows := make([]ggui.Widget, len(s.items))
 			for i, it := range s.items {
-				rows[i] = inboxCard(m, m.guildOf(it.ChannelID), it.ChannelID,
+				rows[i] = inboxCard(m, it.guild, it.ChannelID,
 					widget.Column(ui.Divider(), widget.Padding(widget.Text(it.Content).Size(16).LineHeight(1.375), 12, 16)).Stretch(),
 					widget.Text("Sends "+m.stamp(it.At)).Style(line18).Color(subtleColor).NoWrap(),
 					ui.Tooltip(inboxTool(glyph("trash", 16).Color(theme.Destructive), func(ggui.UI) {
@@ -174,14 +174,31 @@ func scheduledList(m *Model, empty ggui.Widget, list func([]ggui.Widget) ggui.Wi
 	})
 }
 
-// guildOf is the server a channel is in, or home for a conversation.
-func (m *Model) guildOf(channel backend.ID) backend.ID {
-	if m.session != nil {
-		for _, g := range m.session.Guilds() {
-			if slices.ContainsFunc(m.session.Channels(g.ID), func(c backend.Channel) bool { return c.ID == channel }) {
-				return g.ID
-			}
+// scheduledIn is a message waiting to be sent, and the server it goes to,
+// home for a conversation.
+type scheduledIn struct {
+	backend.Scheduled
+	guild backend.ID
+}
+
+// placed finds the servers of messages. It looks through every channel, and
+// so is not for the UI thread.
+func placed(s backend.Session, items []backend.Scheduled) []scheduledIn {
+	if len(items) == 0 {
+		return nil
+	}
+	of := map[backend.ID]backend.ID{}
+	for _, g := range s.Guilds() {
+		for _, c := range s.Channels(g.ID) {
+			of[c.ID] = g.ID
 		}
 	}
-	return backend.Home
+	out := make([]scheduledIn, len(items))
+	for i, it := range items {
+		out[i] = scheduledIn{it, backend.Home}
+		if g, ok := of[it.ChannelID]; ok {
+			out[i].guild = g
+		}
+	}
+	return out
 }

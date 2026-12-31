@@ -59,22 +59,18 @@ func (m *Model) useRoom(p switchPlace) {
 // placesBefore are the places to go to before anything is typed: the
 // channels shown before this one, those that mention the account, and
 // those with something new, each kind under a heading.
-func placesBefore(s backend.Session, visited []switchPlace, here backend.ID) []switchPlace {
-	if s == nil {
-		return nil
-	}
+func placesBefore(known placeBook, visited []switchPlace, here backend.ID) []switchPlace {
 	var before, mentions, unread []switchPlace
 	listed := map[backend.ID]bool{here: true}
-	all := everyPlace(s)
 	for _, v := range visited {
-		for _, p := range all {
+		for _, p := range known.places {
 			if p.channel.ID == v.channel.ID && !listed[p.channel.ID] {
 				listed[p.channel.ID] = true
 				before = append(before, p)
 			}
 		}
 	}
-	for _, p := range all {
+	for _, p := range known.places {
 		switch {
 		case listed[p.channel.ID]:
 		case p.channel.Mentions > 0:
@@ -96,36 +92,50 @@ func placesBefore(s backend.Session, visited []switchPlace, here backend.ID) []s
 	return out[:min(len(out), switcherMost)]
 }
 
-// everyPlace is every channel that can be shown, the direct messages
-// first.
-func everyPlace(s backend.Session) []switchPlace {
-	var out []switchPlace
-	for _, g := range append([]backend.Guild{{ID: backend.Home, Name: "Direct Messages"}}, s.Guilds()...) {
+// placeBook is what the quick switcher looks through: every channel that
+// can be shown, the direct messages first, and the servers. It is read once
+// as the switcher opens: in an account of a hundred servers reading it
+// takes longer than a frame may.
+type placeBook struct {
+	places []switchPlace
+	guilds []backend.Guild
+}
+
+func readPlaces(s backend.Session) placeBook {
+	if s == nil {
+		return placeBook{}
+	}
+	out := placeBook{guilds: s.Guilds()}
+	for _, g := range append([]backend.Guild{{ID: backend.Home, Name: "Direct Messages"}}, out.guilds...) {
 		all := s.Channels(g.ID)
+		named := map[backend.ID]string{}
 		for _, c := range all {
-			if !c.Kind.Opens() {
-				continue
+			named[c.ID] = c.Name
+		}
+		for _, c := range all {
+			if c.Kind.Opens() {
+				out.places = append(out.places, switchPlace{guild: g, channel: c, category: named[c.ParentID]})
 			}
-			p := switchPlace{guild: g, channel: c}
-			for _, over := range all {
-				if c.ParentID.Valid() && over.ID == c.ParentID {
-					p.category = over.Name
-				}
-			}
-			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// readPlaces reads them off the UI thread. It is nil until that is done.
+func (m *Model) readPlaces() *ggui.StateValue[*placeBook] {
+	known, s := ggui.State((*placeBook)(nil)), m.session
+	go func() {
+		all := readPlaces(s)
+		m.port.Post(ggui.SetTo(known, &all))
+	}()
+	return known
 }
 
 // switchPlaces are the places a query names, the best first. A query
 // begins with "@" for people only, "#" for a channel to write in, "!" for
 // one to talk in and "*" for a server, as Discord's does, and the list
 // says so over it. friends are those of the account.
-func switchPlaces(s backend.Session, query string, here backend.ID, friends ...backend.Contact) []switchPlace {
-	if s == nil {
-		return nil
-	}
+func switchPlaces(all placeBook, query string, here backend.ID, friends ...backend.Contact) []switchPlace {
 	query = strings.ToLower(strings.TrimSpace(query))
 	var kind byte
 	if query != "" && strings.IndexByte("@#!*", query[0]) >= 0 {
@@ -164,7 +174,7 @@ func switchPlaces(s backend.Session, query string, here backend.ID, friends ...b
 		found = append(found, scored{p, score})
 	}
 	known := map[backend.ID]bool{}
-	for _, p := range everyPlace(s) {
+	for _, p := range all.places {
 		of := byte('#')
 		switch {
 		case p.guild.ID == backend.Home:
@@ -185,7 +195,7 @@ func switchPlaces(s backend.Session, query string, here backend.ID, friends ...b
 		}
 	}
 	if kind == 0 || kind == '*' {
-		for _, g := range s.Guilds() {
+		for _, g := range all.guilds {
 			add(switchPlace{guild: g}, g.Unread, g.Mentions)
 		}
 	}
@@ -239,11 +249,16 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 	}
 	query, at, scrolled := ggui.State(""), ggui.State(0), ggui.State(0.0)
 	here, shown, friends, visited := u.Peek(m.Guild), u.Peek(m.Channel), u.Peek(m.Contacts), slices.Clone(m.visited)
-	places := ggui.Map(query, func(q string) []switchPlace {
-		if strings.TrimSpace(q) == "" {
-			return placesBefore(m.session, visited, shown)
+	known := m.readPlaces()
+	places := ggui.Derived(func(r ggui.Read) []switchPlace {
+		q, all := r.Get(query), r.Get(known)
+		switch {
+		case all == nil:
+			return nil
+		case strings.TrimSpace(q) == "":
+			return placesBefore(*all, visited, shown)
 		}
-		return switchPlaces(m.session, q, here, friends...)
+		return switchPlaces(*all, q, here, friends...)
 	})
 	var overlay ggui.OverlayHandle
 	shut := func() {
@@ -295,9 +310,13 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 	type listed struct {
 		places []switchPlace
 		at     int
+		read   bool
 	}
-	now := ggui.Derived(func(r ggui.Read) listed { return listed{r.Get(places), r.Get(at)} }).WithEqual(func(a, b listed) bool { return false })
+	now := ggui.Derived(func(r ggui.Read) listed { return listed{r.Get(places), r.Get(at), r.Get(known) != nil} }).WithEqual(func(a, b listed) bool { return false })
 	list := ggui.View(now, func(s listed) ggui.Widget {
+		if !s.read {
+			return ggui.Empty()
+		}
 		if len(s.places) == 0 {
 			return widget.Box(widget.Center(widget.Text("Can't seem to find what you're looking for?").Size(16).Color(theme.MutedFg))).Height(switcherList)
 		}

@@ -597,8 +597,9 @@ func membersPane(m *Model) ggui.Widget {
 // memberList lists who can see the shown channel.
 func memberList(m *Model) ggui.Widget {
 	// Each row lives as long as its member is listed: what the list hears
-	// of others, and of this one, leaves an open card of it open.
-	rows := widget.EachKeyed(ggui.Map(m.Members, func(l backend.MemberList) []backend.MemberRow { return l.Rows }),
+	// of others, and of this one, leaves an open card of it open. Only
+	// those near what is in view are made: a server may have thousands.
+	rows := widget.VirtualList(ggui.Map(m.Members, func(l backend.MemberList) []backend.MemberRow { return l.Rows }),
 		func(r backend.MemberRow) string {
 			if r.Section != "" {
 				return "section/" + r.Section
@@ -630,7 +631,7 @@ func memberList(m *Model) ggui.Widget {
 			return ui.ContextMenuFunc(popup, func() []ui.MenuEntry {
 				return m.userEntries(now().Member.User)
 			})
-		}).Gap(2).Else(func() ggui.Widget { return widget.Padding(ui.Caption("No members to show yet."), 16) })
+		}).EstimatedExtent(42).Gap(2).Else(func() ggui.Widget { return widget.Padding(ui.Caption("No members to show yet."), 16) })
 	list := sideScroll(widget.Scroll(widget.Padding(rows, 0, 8, 12, 8)))
 	return widget.Row(
 		ui.Divider().Vertical(),

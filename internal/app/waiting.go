@@ -104,22 +104,18 @@ var (
 	})
 )
 
-// waitingRows are the channels that wait in a list of rows gap apart, the
-// first of them at lead, whose heights are known once laid out.
-func waitingRows(channels []*backend.Channel, heights []*ggui.StateValue[ggui.Size], gap float64, lead func(ggui.Read) float64) ggui.Source[[]waiting] {
+// waitingRows are the channels that wait in a list that begins under lead.
+func waitingRows(rows ggui.Source[[]sideRow], h rowHeights[sideRow], lead ggui.Source[ggui.Size]) ggui.Source[[]waiting] {
 	return ggui.Derived(func(r ggui.Read) []waiting {
 		var out []waiting
-		y := lead(r)
-		for i, size := range heights {
-			h := r.Get(size).H
-			if h < 0 {
-				return nil // not laid out yet
-			}
-			if c := channels[i]; c != nil && (c.Mentions > 0 || c.Unread && !c.Muted) {
-				out = append(out, waiting{y, y + h, c.Mentions > 0})
-			}
-			if h > 0 {
-				y += h + gap
+		over, items := r.Get(lead).H, r.Get(rows)
+		if over == 0 {
+			return nil // not laid out yet
+		}
+		for i, top := range h.tops(items)[:len(items)] {
+			row := items[i]
+			if c := row.channel; !row.talker.User.ID.Valid() && c.Kind != backend.KindCategory && (c.Mentions > 0 || c.Unread && !c.Muted) {
+				out = append(out, waiting{over + top, over + top + h.of(row), c.Mentions > 0})
 			}
 		}
 		return out

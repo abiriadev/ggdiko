@@ -144,34 +144,26 @@ func (m *Model) openTalker(u ggui.UI, key string) {
 	}
 }
 
-// talkerRows are the rows under a voice channel: who is in it.
-func talkerRows(m *Model, c backend.Channel) []ggui.Widget {
-	if m.session == nil {
-		return nil
+// talkerRow is one who is in a voice channel, under it.
+func talkerRow(m *Model, channel backend.ID, t backend.Talker) ggui.Widget {
+	var ring color.Color = theme.Sidebar
+	if t.Speaking {
+		ring = statusOnline
 	}
-	var out []ggui.Widget
-	for _, t := range m.session.Talkers(c.ID) {
-		var ring color.Color = theme.Sidebar
-		if t.Speaking {
-			ring = statusOnline
-		}
-		face := widget.Box(picture(t.User.AvatarURL, t.User.Name, 24, 12)).Pad(2).Radius(14).Fill(ring)
-		parts := []ggui.Widget{face, widget.Expanded(widget.Text(t.User.Name).Size(14).NoWrap().Ellipsis())}
-		if t.Sharing {
-			parts = append(parts, lucide.MonitorUp.Icon().Size(14).Color(theme.Destructive))
-		}
-		switch {
-		case t.Deafened:
-			parts = append(parts, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
-		case t.Muted:
-			parts = append(parts, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
-		}
-		key := talkerKey + c.ID.String() + ":" + t.User.ID.String()
-		row := ui.ButtonWith(widget.Row(parts...).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { m.openTalker(u, key) }).
-			Variant(rowQuiet).Start().Pad(2, 8, 2, 28).Radius(8).Name(t.User.Name)
-		out = append(out, row)
+	face := widget.Box(picture(t.User.AvatarURL, t.User.Name, 24, 12)).Pad(2).Radius(14).Fill(ring)
+	parts := []ggui.Widget{face, widget.Expanded(widget.Text(t.User.Name).Size(14).NoWrap().Ellipsis())}
+	if t.Sharing {
+		parts = append(parts, lucide.MonitorUp.Icon().Size(14).Color(theme.Destructive))
 	}
-	return out
+	switch {
+	case t.Deafened:
+		parts = append(parts, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
+	case t.Muted:
+		parts = append(parts, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
+	}
+	key := talkerKey + channel.String() + ":" + t.User.ID.String()
+	return ui.ButtonWith(widget.Row(parts...).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { m.openTalker(u, key) }).
+		Variant(rowQuiet).Start().Pad(2, 8, 2, 28).Radius(8).Name(t.User.Name)
 }
 
 // callBar is the call the account is in, over its name: where it is, and

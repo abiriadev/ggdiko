@@ -64,7 +64,10 @@ func (m *Model) unreadPlaces() []unreadPlace {
 	}
 	add(backend.Guild{ID: backend.Home, Name: "Direct Messages"})
 	for _, g := range m.guilds {
-		add(g)
+		// Only a server with something unread is asked for its channels.
+		if (g.Unread || g.Mentions > 0) && len(out) < inboxChannels {
+			add(g)
+		}
 	}
 	return out
 }

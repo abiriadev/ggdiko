@@ -13,7 +13,7 @@ func TestSwitchPlaces(t *testing.T) {
 	h := ready(t, desktop)
 	names := func(q string) []string {
 		var out []string
-		for _, p := range switchPlaces(h.s, q, fake.DemoGuild) {
+		for _, p := range switchPlaces(readPlaces(h.s), q, fake.DemoGuild) {
 			out = append(out, p.name())
 		}
 		return out
@@ -21,12 +21,12 @@ func TestSwitchPlaces(t *testing.T) {
 	if got := names("gen"); len(got) == 0 || got[0] != "general" {
 		t.Errorf("gen finds %q", got)
 	}
-	for _, p := range switchPlaces(h.s, "@", fake.DemoGuild) {
+	for _, p := range switchPlaces(readPlaces(h.s), "@", fake.DemoGuild) {
 		if p.guild.ID != backend.Home {
 			t.Errorf("@ finds %q of a server", p.name())
 		}
 	}
-	for _, p := range switchPlaces(h.s, "*", fake.DemoGuild) {
+	for _, p := range switchPlaces(readPlaces(h.s), "*", fake.DemoGuild) {
 		if p.channel.ID.Valid() {
 			t.Errorf("* finds the channel %q", p.name())
 		}
@@ -64,7 +64,7 @@ func TestPlacesBefore(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoRandom) })
 	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoGeneral) })
-	got := placesBefore(h.s, h.m.visited, fake.DemoGeneral)
+	got := placesBefore(readPlaces(h.s), h.m.visited, fake.DemoGeneral)
 	if len(got) == 0 || got[0].channel.ID != fake.DemoRandom || got[0].head != "Previous Channels" {
 		t.Fatalf("offered %+v", got)
 	}
@@ -77,12 +77,12 @@ func TestPlacesBefore(t *testing.T) {
 		}
 	}
 	// The mark over a list is that of what is looked for.
-	if got := switchPlaces(h.s, "*", 0); len(got) == 0 || got[0].head != "Searching Servers" {
+	if got := switchPlaces(readPlaces(h.s), "*", 0); len(got) == 0 || got[0].head != "Searching Servers" {
 		t.Errorf("servers: %+v", got)
 	}
 	// A friend without a conversation is found by the name of the account.
 	friend := backend.Contact{User: backend.User{ID: 77, Name: "Wren", Username: "wren_w"}, Relation: backend.RelationFriend}
-	if got := switchPlaces(h.s, "@wren_", 0, friend); len(got) != 1 || got[0].friend.ID != 77 {
+	if got := switchPlaces(readPlaces(h.s), "@wren_", 0, friend); len(got) != 1 || got[0].friend.ID != 77 {
 		t.Errorf("friends: %+v", got)
 	}
 }

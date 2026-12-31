@@ -25,42 +25,35 @@ const (
 // forwardPlaces are where a message can be passed on to that a query
 // names: the direct messages, then the channels one can write in, the
 // shown server's first.
-func forwardPlaces(s backend.Session, query string, here backend.ID) []switchPlace {
+func forwardPlaces(all placeBook, query string, here backend.ID) []switchPlace {
 	query = strings.ToLower(strings.TrimSpace(query))
 	var out []switchPlace
-	add := func(g backend.Guild, c backend.Channel) {
-		if len(out) < forwardListed && !c.ReadOnly && (query == "" || strings.Contains(strings.ToLower(c.Name), query)) {
-			out = append(out, switchPlace{guild: g, channel: c})
-		}
-	}
-	guilds := s.Guilds()
-	slices.SortStableFunc(guilds, func(a, b backend.Guild) int {
-		switch {
-		case a.ID == here && b.ID != here:
-			return -1
-		case b.ID == here && a.ID != here:
-			return 1
-		}
-		return 0
-	})
-	for _, c := range s.Channels(backend.Home) {
-		add(backend.Guild{ID: backend.Home, Name: "Direct Messages"}, c)
-	}
-	for _, g := range guilds {
-		for _, c := range s.Channels(g.ID) {
-			if c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement || c.Kind == backend.KindThread {
-				add(g, c)
+	add := func(of func(switchPlace) bool) {
+		for _, p := range all.places {
+			if len(out) == forwardListed {
+				return
+			}
+			if of(p) && !p.channel.ReadOnly && (query == "" || strings.Contains(strings.ToLower(p.channel.Name), query)) {
+				out = append(out, p)
 			}
 		}
 	}
+	writes := func(p switchPlace) bool {
+		k := p.channel.Kind
+		return k == backend.KindText || k == backend.KindAnnouncement || k == backend.KindThread
+	}
+	add(func(p switchPlace) bool { return p.guild.ID == backend.Home })
+	if here != backend.Home {
+		add(func(p switchPlace) bool { return p.guild.ID == here && writes(p) })
+	}
+	add(func(p switchPlace) bool { return p.guild.ID != backend.Home && p.guild.ID != here && writes(p) })
 	return out
 }
 
 // forwardDialog passes a message on, as Discord's Forward To does: where
 // to is picked from a list, and a message of one's own may go with it.
 func (m *Model) forwardDialog(u ggui.UI, msg backend.Message) {
-	s := m.session
-	if s == nil {
+	if m.session == nil {
 		return
 	}
 	here := u.Peek(m.Guild)
@@ -98,8 +91,19 @@ func (m *Model) forwardDialog(u ggui.UI, msg backend.Message) {
 			return nil
 		}, nil)
 	}
-	list := ggui.View(query, func(q string) ggui.Widget {
-		places := forwardPlaces(s, q, here)
+	known := m.readPlaces()
+	list := ggui.View(ggui.Derived(func(r ggui.Read) *[]switchPlace {
+		all, q := r.Get(known), r.Get(query)
+		if all == nil {
+			return nil
+		}
+		out := forwardPlaces(*all, q, here)
+		return &out
+	}), func(found *[]switchPlace) ggui.Widget {
+		if found == nil {
+			return ggui.Empty() // not read yet
+		}
+		places := *found
 		if len(places) == 0 {
 			return widget.Padding(ui.Caption("No results found."), 8, 0)
 		}
