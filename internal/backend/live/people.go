@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -140,8 +141,12 @@ type profileAnswer struct {
 		Banner   discord.Hash `json:"banner"`
 		Accent   *uint32      `json:"accent_color"`
 		// Theme is the two colors of a profile that has a theme.
-		Theme []uint32 `json:"theme_colors"`
+		Theme  []uint32 `json:"theme_colors"`
+		Effect *wornSKU `json:"profile_effect"`
 	} `json:"user_profile"`
+	Widgets []struct {
+		Data json.RawMessage `json:"data"`
+	} `json:"widgets"`
 	Badges []struct {
 		Description string `json:"description"`
 		Icon        string `json:"icon"`
@@ -161,6 +166,7 @@ type profileAnswer struct {
 		Pronouns string       `json:"pronouns"`
 		Banner   discord.Hash `json:"banner"`
 		Theme    []uint32     `json:"theme_colors"`
+		Effect   *wornSKU     `json:"profile_effect"`
 	} `json:"guild_member_profile"`
 	MutualGuilds []struct {
 		ID   discord.GuildID `json:"id"`
@@ -252,6 +258,19 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	}
 	if t := themeOf(ans.MemberProfile.Theme); t != [2]uint32{} {
 		out.Theme, out.Accent = t, t[0]
+	}
+	for _, e := range []*wornSKU{ans.UserProfile.Effect, ans.MemberProfile.Effect} {
+		if e != nil {
+			out.Effect = backend.ID(e.SKU)
+		}
+	}
+	for _, w := range ans.Widgets {
+		if w, ok := widgetOf(w.Data); ok {
+			out.Widgets = append(out.Widgets, w)
+		}
+	}
+	if rel, ok := s.state.RelationshipState.FullRelationship(ans.User.ID); ok && rel.Type == discord.FriendRelationship {
+		out.FriendsSince = rel.Since.Time()
 	}
 	for _, b := range ans.Badges {
 		out.Badges = append(out.Badges, backend.Badge{Name: b.Description, IconURL: cdn + "badge-icons/" + b.Icon + ".png"})

@@ -103,6 +103,9 @@ func demoPicture(name string) image.Image {
 	if name == "ring" {
 		return demoRing()
 	}
+	if name == "petals" {
+		return demoPetals()
+	}
 	palettes := map[string][2]color.RGBA{
 		"sunset": {{0xff, 0x8a, 0x3d, 0xff}, {0x5b, 0x2a, 0x86, 0xff}},
 		"forest": {{0x9b, 0xd7, 0x70, 0xff}, {0x1d, 0x4d, 0x3a, 0xff}},
@@ -152,6 +155,28 @@ func demoMoving(name string) (image.Image, error) {
 		return nil, err
 	}
 	return widget.DecodeFrames(file.Bytes())
+}
+
+// demoPetals draws the demo's profile effect: petals along its edges and
+// nothing in its middle, at the shape Discord's effects have.
+func demoPetals() image.Image {
+	const w, h = 225, 440
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := range 44 {
+		// Where a petal is comes of its number, the same each time.
+		x, y := float64(i*37%28), float64(i*61%h)
+		if i%2 == 0 {
+			x = w - x
+		}
+		for dy := -5; dy <= 5; dy++ {
+			for dx := -7; dx <= 7; dx++ {
+				if px, py := float64(dx)/7, float64(dy)/5; px*px+py*py <= 1 {
+					img.SetRGBA(int(x)+dx, int(y)+dy, color.RGBA{0xe6, uint8(0x80 + i%5*12), 0xb0, 0xe6})
+				}
+			}
+		}
+	}
+	return img
 }
 
 // demoRing draws the demo's avatar decoration: a ring with nothing in

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,6 +24,13 @@ func (h *harness) see(text string) {
 func (h *harness) named(name string) {
 	h.t.Helper()
 	h.wait("the widget "+name, func() bool { _, ok := h.p.Find(name); return ok })
+}
+
+// drawn waits for a picture to be there, and for a few frames more.
+func (h *harness) drawn(alt string) {
+	h.t.Helper()
+	h.wait("the picture "+alt, func() bool { _, ok := h.p.FindSemantics(ggui.RoleImage, alt); return ok })
+	h.p.Settle(50 * time.Millisecond)
 }
 
 func (h *harness) relation(id backend.ID) backend.Relation {
@@ -84,6 +92,11 @@ func TestProfile(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
 	h.see("tea club")
+	// Its board is what shows first, with the games it put there.
+	h.see("Leaf & Kettle")
+	h.see("Looking for tips")
+	h.see("Friends Since")
+	h.drawn("Profile effect")
 	h.shot("profile", desktop)
 	h.p.Tap("Message Marlow")
 	h.wait("the conversation", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDMFriend })
@@ -116,6 +129,7 @@ func TestProfilePopout(t *testing.T) {
 	h.p.Tap("Profile of Marlow")
 	h.named("Message @Marlow")
 	h.see("tea club")
+	h.see("Game Collection")
 	h.shot("profile-popout", desktop)
 	h.p.Tap("Message @Marlow")
 	h.p.Text("hello there")
@@ -243,4 +257,25 @@ func TestMostly(t *testing.T) {
 	if got := mostly(image.NewRGBA(image.Rect(0, 0, 8, 8))); got != (color.RGBA{0, 0, 0, 255}) {
 		t.Errorf("mostly of nothing = %v, want black", got)
 	}
+}
+
+// An effect's layers come and go as they are timed.
+func TestEffectLayersAreTimed(t *testing.T) {
+	var got []bool
+	playLayer(context.Background(), backend.EffectLayer{Start: time.Millisecond, Length: time.Millisecond}, func(v bool) { got = append(got, v) })
+	if !slices.Equal(got, []bool{true, false}) {
+		t.Errorf("a layer that starts late and plays once went %v", got)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	got = nil
+	playLayer(ctx, backend.EffectLayer{Length: time.Millisecond, Pause: time.Millisecond, Loop: true}, func(v bool) {
+		if got = append(got, v); len(got) == 4 {
+			stop()
+		}
+	})
+	if !slices.Equal(got, []bool{false, true, false, true}) {
+		t.Errorf("a layer that loops after a pause went %v", got)
+	}
+	// One that loops without a rest never goes.
+	playLayer(context.Background(), backend.EffectLayer{Length: time.Millisecond, Loop: true}, func(bool) { t.Error("a layer that loops on its own was hidden") })
 }

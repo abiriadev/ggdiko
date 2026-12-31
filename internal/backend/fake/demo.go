@@ -255,10 +255,27 @@ func Demo(at time.Time) *Session {
 		Joined: at.Add(-90 * 24 * time.Hour), Roles: s.Roles(DemoGuild), Below: true,
 		Mutual: []backend.MutualGuild{{ID: DemoGuild, Name: "Maple Lodge", IconURL: "demo:forest", Nick: "Mar"}}, MutualFriends: 1,
 		Banner: "demo:forest", Status: backend.StatusIdle, Activity: "Playing Go",
-		Theme:   [2]uint32{0x3ba5d9 | 1<<24, 0x8a3ffc | 1<<24},
-		Badges:  []backend.Badge{{Name: "Early Tea Drinker", IconURL: "demo:sunset"}},
-		Friends: []backend.User{{ID: 104, Name: "Rowan", Username: "rowan.w"}},
+		Theme:        [2]uint32{0x3ba5d9 | 1<<24, 0x8a3ffc | 1<<24},
+		Badges:       []backend.Badge{{Name: "Early Tea Drinker", IconURL: "demo:sunset"}},
+		Friends:      []backend.User{{ID: 104, Name: "Rowan", Username: "rowan.w"}},
+		FriendsSince: at.Add(-60 * 24 * time.Hour), Effect: 9801,
+		Widgets: []backend.Widget{
+			{Kind: backend.WidgetFavorite, Games: []backend.WidgetGame{{Game: 9701, Comment: "One more leaf, then bed.", Tags: []string{"expert", "looking_for_tips"}}}},
+			{Kind: backend.WidgetPlayed, Games: []backend.WidgetGame{{Game: 9702}, {Game: 9703}, {Game: 9701}, {Game: 9704}, {Game: 9705}}},
+		},
 	})
+	s.SetGames(
+		backend.Game{ID: 9701, Name: "Leaf & Kettle", IconURL: "demo:forest", CoverURL: "demo:forest"},
+		backend.Game{ID: 9702, Name: "Lighthouse Keeper", IconURL: "demo:ocean", CoverURL: "demo:ocean"},
+		backend.Game{ID: 9703, Name: "Dusk Rally", IconURL: "demo:sunset", CoverURL: "demo:sunset"},
+		backend.Game{ID: 9704, Name: "Gopher Garden"},
+		backend.Game{ID: 9705, Name: "Night Train", IconURL: "demo:night", CoverURL: "demo:night"},
+	)
+	s.SetEffect(9801, backend.ProfileEffect{Name: "Petals", StillURL: "demo:petals", Layers: []backend.EffectLayer{{URL: "demo:petals", Loop: true}}})
+	s.SetServerTags(
+		backend.ServerTag{Guild: DemoGuild, Name: "Maple Lodge", IconURL: "demo:forest", Text: "TEA", Badge: "demo:sunset"},
+		backend.ServerTag{Guild: DemoLongGuild, Name: "\ud55c\uae00 \uc11c\ubc84", Text: "GOPH", Badge: "demo:ocean"},
+	)
 
 	did := func(ago time.Duration, e backend.AuditEntry) backend.AuditEntry {
 		e.ID = backend.IDAt(at.Add(-ago))

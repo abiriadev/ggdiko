@@ -105,6 +105,63 @@ type Profile struct {
 	Connections []Connection
 	// NameStyle is how it has its name drawn, if it chose so.
 	NameStyle NameStyle
+	// FriendsSince is when the two became friends, or zero.
+	FriendsSince time.Time
+	// Effect is the moving picture laid over the profile, by the ID of
+	// what was bought, or zero: Showcase tells what it is.
+	Effect ID
+	// Widgets are what the account put on its board.
+	Widgets []Widget
+}
+
+// WidgetKind is what a widget of a profile's board shows.
+type WidgetKind int
+
+const (
+	// WidgetFavorite is the one game the account likes best, WidgetCurrent
+	// those it plays now, WidgetPlayed those it likes and WidgetWanted
+	// those it wants to play.
+	WidgetFavorite WidgetKind = iota
+	WidgetCurrent
+	WidgetPlayed
+	WidgetWanted
+)
+
+// Widget is a card of a profile's board.
+type Widget struct {
+	Kind  WidgetKind
+	Games []WidgetGame
+}
+
+// WidgetGame is a game on a widget, with what the account says of it: in
+// its words, and in tags as Discord names them, "looking_for_tips".
+type WidgetGame struct {
+	Game    ID
+	Comment string
+	Tags    []string
+}
+
+// Game is a game as Discord knows it: its icon, and its cover, which is
+// three wide to four high.
+type Game struct {
+	ID                      ID
+	Name, IconURL, CoverURL string
+}
+
+// ProfileEffect is a moving picture laid over a profile: its layers, the
+// lowest first, and the one still picture that stands for them.
+type ProfileEffect struct {
+	Name     string
+	StillURL string
+	Layers   []EffectLayer
+}
+
+// EffectLayer is a picture of an effect: shown from Start on for Length,
+// and if it loops again after each Pause.
+type EffectLayer struct {
+	URL                  string
+	Start, Length, Pause time.Duration
+	Loop                 bool
 }
 
 // Connection is an account elsewhere shown on a profile.
@@ -244,8 +301,17 @@ type ServerTag struct {
 	Text, Badge string
 }
 
+// Showcase looks up what profiles show by ID.
+type Showcase interface {
+	// Games are the games with the IDs, those Discord knows, in no order.
+	Games(ctx context.Context, ids []ID) ([]Game, error)
+	// Effect is the effect of a profile bought as id.
+	Effect(ctx context.Context, id ID) (ProfileEffect, error)
+}
+
 // Dresser is how an account changes how it looks to others.
 type Dresser interface {
+	Showcase
 	// ServerTags are the tags the account can wear, in the order it keeps
 	// its servers.
 	ServerTags() []ServerTag

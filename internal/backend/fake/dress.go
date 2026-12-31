@@ -13,6 +13,53 @@ type dress struct {
 	profiles map[backend.ID]backend.OwnProfile
 	bought   []backend.Collectible
 	tags     []backend.ServerTag
+	games    []backend.Game
+	effects  map[backend.ID]backend.ProfileEffect
+}
+
+// SetGames says which games there are.
+func (s *Session) SetGames(games ...backend.Game) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dress.games = games
+}
+
+// SetEffect says what the profile effect with an ID is.
+func (s *Session) SetEffect(id backend.ID, e backend.ProfileEffect) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dress.effects == nil {
+		s.dress.effects = map[backend.ID]backend.ProfileEffect{}
+	}
+	s.dress.effects[id] = e
+}
+
+func (s *Session) Games(ctx context.Context, ids []backend.ID) ([]backend.Game, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []backend.Game
+	for _, g := range s.dress.games {
+		if slices.Contains(ids, g.ID) {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+
+func (s *Session) Effect(ctx context.Context, id backend.ID) (backend.ProfileEffect, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.ProfileEffect{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.dress.effects[id]
+	if !ok {
+		return e, errors.New("fake: no such effect")
+	}
+	return e, nil
 }
 
 // SetServerTags gives the account servers whose tags it can wear.

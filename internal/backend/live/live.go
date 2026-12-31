@@ -67,6 +67,9 @@ type Session struct {
 	calls   calls
 	// offered are the tags the account's servers have for their members.
 	offered map[discord.GuildID]serverTag
+	// games and effects are those looked up, which do not change.
+	games   map[backend.ID]backend.Game
+	effects map[backend.ID]backend.ProfileEffect
 }
 
 var _ backend.Session = (*Session)(nil)

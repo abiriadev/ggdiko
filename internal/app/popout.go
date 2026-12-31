@@ -134,6 +134,9 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			}
 			parts = append(parts, widget.Column(bio...).Gap(8).Stretch())
 		}
+		if len(p.Widgets) > 0 {
+			parts = append(parts, opens(gameCollection(m, p.Widgets, look.light)))
+		}
 		if doing, what := popoutDoing(m, st); what != "" {
 			parts = append(parts, widget.Box(widget.Column(
 				widget.Text(doing).Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap(),
@@ -332,21 +335,34 @@ func popoutShared(p backend.Profile, self bool) ggui.Widget {
 		}
 		return fmt.Sprintf("%d %ss", n, one)
 	}
-	var parts []ggui.Widget
+	words := func(text string) ggui.Widget {
+		return widget.Text(text).Size(12).LineHeight(16.0 / 12).Color(subtleColor).NoWrap()
+	}
+	// The pictures are of the friends, or without one of the servers.
+	var parts, faces []ggui.Widget
 	if p.MutualFriends > 0 {
-		parts = append(parts, widget.Text(count(p.MutualFriends, "Mutual Friend")).Size(14).Color(subtleColor).NoWrap())
+		for _, f := range p.Friends[:min(len(p.Friends), 3)] {
+			faces = append(faces, picture(f.AvatarURL, f.Name, 16, 8))
+		}
+		part := []ggui.Widget{words(count(p.MutualFriends, "Mutual Friend"))}
+		if len(faces) > 0 {
+			part = append([]ggui.Widget{widget.Row(faces...).Gap(-3)}, part...)
+		}
+		parts = append(parts, widget.Row(part...).Gap(4).Align(widget.AlignCenter))
 	}
 	if n := len(p.Mutual); n > 0 {
+		part := []ggui.Widget{words(count(n, "Mutual Server"))}
 		if len(parts) > 0 {
-			parts = append(parts, widget.Box(widget.EmptyBox().Size(4, 4).Radius(2).Fill(subtleColor)).Pad(0, 1))
+			parts = append(parts, widget.EmptyBox().Size(4, 4).Radius(2).Fill(subtleColor))
+		} else {
+			for _, g := range p.Mutual[:min(n, 3)] {
+				faces = append(faces, picture(g.IconURL, g.Name, 16, 5))
+			}
+			part = append([]ggui.Widget{widget.Row(faces...).Gap(-3)}, part...)
 		}
-		var icons []ggui.Widget
-		for _, g := range p.Mutual[:min(n, 3)] {
-			icons = append(icons, picture(g.IconURL, g.Name, 16, 5))
-		}
-		parts = append(parts, widget.Row(icons...).Gap(-4), widget.Text(count(n, "Mutual Server")).Size(14).Color(subtleColor).NoWrap())
+		parts = append(parts, widget.Row(part...).Gap(4).Align(widget.AlignCenter))
 	}
-	return widget.Align(widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Pad(4, 0)).Left()
+	return widget.Align(widget.Box(widget.Row(parts...).Gap(6).Align(widget.AlignCenter)).Pad(4, 0)).Left()
 }
 
 // longBio is whether what an account says of itself is more than a card
