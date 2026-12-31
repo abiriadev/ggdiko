@@ -1,9 +1,16 @@
 package app
 
 import (
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/ggstaxx/ggfx"
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -98,5 +105,59 @@ func TestDoingLine(t *testing.T) {
 	}
 	if h.has("Playing Go") {
 		t.Error("the list says Playing before the game, which Discord leaves to the icon")
+	}
+}
+
+// TestNameEffects draws a name in every effect: each has to put more on
+// the ground than the plain name does, or other colors.
+func TestNameEffects(t *testing.T) {
+	const wide, tall, scale = 260, 48, 2
+	for _, light := range []bool{false, true} {
+		ground, look := rgb(0x121214), "dark"
+		if light {
+			ground, look = rgb(0xffffff), "light"
+		}
+		draw := func(w ggui.Widget) *image.RGBA {
+			p := ggui.NewProbe(widget.Box(widget.Center(w)).Size(wide, tall).Fill(ground), ggui.Sz(wide, tall))
+			defer p.Close()
+			p.SetScale(scale)
+			img := ggfx.NewImage(wide*scale, tall*scale)
+			defer img.Deallocate()
+			p.Draw(img)
+			out := image.NewRGBA(img.Bounds())
+			img.ReadPixels(out.Pix)
+			return out
+		}
+		inks := func(img *image.RGBA) int {
+			seen := map[color.RGBA]bool{}
+			for y := range tall * scale {
+				for x := range wide * scale {
+					seen[img.RGBAAt(x, y)] = true
+				}
+			}
+			return len(seen)
+		}
+		plain := inks(draw(styledName("Wandering Fox", backend.NameStyle{Effect: nameSolid, Colors: []uint32{0x3b82f6}},
+			nameType{size: 24, lines: 1, light: light})))
+		for _, e := range nameEffectChoices {
+			if e.id == nameSolid {
+				continue
+			}
+			img := draw(styledName("Wandering Fox", backend.NameStyle{Effect: e.id, Colors: e.colors[0]}, nameType{size: 24, lines: 1, light: light}))
+			got := inks(img)
+			if got <= plain {
+				t.Errorf("%s on %s has %d colors, the plain name %d", e.name, look, got, plain)
+			}
+			if dir := os.Getenv("GGDIKO_RENDER_DIR"); dir != "" {
+				f, err := os.Create(filepath.Join(dir, "name-"+look+"-"+e.name+".png"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := png.Encode(f, img); err != nil {
+					t.Fatal(err)
+				}
+				f.Close()
+			}
+		}
 	}
 }

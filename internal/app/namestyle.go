@@ -124,7 +124,6 @@ func styledName(name string, st backend.NameStyle, l nameType) ggui.Widget {
 	white := rgb(0xffffff)
 	h, sat, light := hsl(main)
 	at := func(l float64) color.RGBA { return fromHSL(h, sat, min(max(l, 0), 1)) }
-	light1 := at(light * 1.2)
 	switch st.Effect {
 	case nameGradient, nameGlow:
 		stops := make([]ggui.GradientStop, len(colors))
@@ -144,31 +143,23 @@ func styledName(name string, st backend.NameStyle, l nameType) ggui.Widget {
 		cycle := max(float64(len([]rune(name)))*l.size*.56, 38)
 		return &inkedName{TextWidget: l.text(name, st.Font, white), fill: runs(append(colors, main), cycle)}
 	case nameNeon:
-		return &inkedName{
-			TextWidget: l.text(name, st.Font, white),
-			edge:       l.text(name, st.Font, fromHSL(h, min(1, sat*1.2), min(.6, light+.1))), width: (1 + .04*l.size) / 2,
-			// A shadow's blur is twice what the spread of it is.
-			glow: widget.Blur(l.text(name, st.Font, main), (4+.12*l.size)/2),
-		}
+		return l.text(name, st.Font, white).
+			Outline((1+.04*l.size)/2, fromHSL(h, min(1, sat*1.2), min(.6, light+.1))).
+			Shadow(ggui.ShadowStyle{Blur: 4 + .12*l.size, Color: main})
 	case nameToon:
 		// Discord shows the first quarter of a run four times as tall as
 		// the name, which it moves through under the pointer.
-		return &inkedName{
-			TextWidget: l.text(name, st.Font, white),
-			edge:       l.text(name, st.Font, at(max(.12, light*.4))), width: (1.6 + .04*l.size) / 2,
-			fill: func(dst *ggui.Canvas, r ggui.Rect) {
-				light2 := at(light * 1.6)
-				dst.FillGradientRect(r, ggui.LinearGradient(math.Pi/2,
-					ggui.GradientStop{Color: white}, ggui.GradientStop{Color: light2, Offset: .32},
-					ggui.GradientStop{Color: light1, Offset: .6}, ggui.GradientStop{Color: main, Offset: 1}))
-			},
-		}
+		return l.text(name, st.Font, white).
+			Outline((1.6+.04*l.size)/2, at(max(.12, light*.4))).
+			Gradient(ggui.LinearGradient(math.Pi/2,
+				ggui.GradientStop{Color: white}, ggui.GradientStop{Color: at(light * 1.6), Offset: .32},
+				ggui.GradientStop{Color: at(light * 1.2), Offset: .6}, ggui.GradientStop{Color: main, Offset: 1}))
 	case namePop:
-		return &inkedName{
-			TextWidget: l.text(name, st.Font, white),
-			edge:       l.text(name, st.Font, at(light*.2)), width: (1.2 + .04*l.size) / 2,
-			under: l.text(name, st.Font, main), drop: .08 * l.size,
-		}
+		// What lies behind is the letters with their outline, lower.
+		line := (1.2 + .04*l.size) / 2
+		return l.text(name, st.Font, white).
+			Outline(line, at(light*.2)).
+			Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, .08*l.size), Spread: line, Color: main})
 	case nameGummy:
 		spans := make([]widget.TextSpan, 0, len(name))
 		n := 0
@@ -209,58 +200,17 @@ func runs(colors []color.RGBA, cycle float64) func(*ggui.Canvas, ggui.Rect) {
 	}
 }
 
-// inkedName is a name filled with more than a color: the text itself, and
-// what is painted around it. Only the text is laid out, read and pointed
-// at.
+// inkedName is a name filled with what depends on how large it is, which
+// a Gradient of its text cannot: one that runs to a corner, or one that
+// comes round again every so far. Only the text is laid out, read and
+// pointed at.
 type inkedName struct {
 	*widget.TextWidget
-	// fill paints what shows through the letters, or is nil for their
-	// own color.
+	// fill paints what shows through the letters.
 	fill func(dst *ggui.Canvas, r ggui.Rect)
-	// edge is the text in the color of its outline, which reaches width
-	// past the letters.
-	edge  ggui.Widget
-	width float64
-	// under is the text and its outline as they lie behind, lower by
-	// drop, and glow the
-	// light around it.
-	under ggui.Widget
-	drop  float64
-	glow  ggui.Widget
-}
-
-func (n *inkedName) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
-	for _, w := range []ggui.Widget{n.edge, n.under, n.glow} {
-		if w != nil {
-			ggui.MeasureWidget(w, c, env)
-		}
-	}
-	return n.TextWidget.Layout(c, env)
 }
 
 func (n *inkedName) Paint(dst *ggui.Canvas, r ggui.Rect) {
-	moved := func(dx, dy float64) ggui.Rect { return ggui.Rct(ggui.Pt(r.Origin.X+dx, r.Origin.Y+dy), r.Size) }
-	if n.glow != nil {
-		dst.Paint(n.glow, r)
-	}
-	// An outline is the text all around itself.
-	outline := func(w ggui.Widget, drop float64) {
-		const steps = 12
-		for i := range steps {
-			sin, cos := math.Sincos(2 * math.Pi * float64(i) / steps)
-			dst.Paint(w, moved(n.width*cos, n.width*sin+drop))
-		}
-	}
-	if n.under != nil {
-		outline(n.under, n.drop)
-	}
-	if n.edge != nil {
-		outline(n.edge, 0)
-	}
-	if n.fill == nil {
-		dst.Paint(n.TextWidget, r)
-		return
-	}
 	dst.Mask(r, func(dst *ggui.Canvas) { dst.Paint(n.TextWidget, r) }, func(dst *ggui.Canvas) { n.fill(dst, r) })
 }
 
