@@ -122,7 +122,7 @@ func threadsButton(m *Model) ggui.Widget {
 		default:
 			return ggui.Empty()
 		}
-		open := ggui.State(false)
+		open := m.ThreadsOpen
 		popover := ui.PopoverWith(lucide.MessagesSquare.Icon().Size(20).Color(subtleColor), ggui.If(open, func() ggui.Widget {
 			// As Discord's: its name, a field to find a thread by its
 			// name, and what starts one.

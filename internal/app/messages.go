@@ -495,17 +495,37 @@ func withDay(msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
 // systemRow draws Discord's notice about the channel: a mark where the
 // picture would be, and the sentence.
 func systemRow(m *Model, msg backend.Message) ggui.Widget {
-	mark := widget.Box(widget.Center(lucide.ArrowRight.Icon().Size(16).Color(theme.MutedFg))).Width(avatarSize)
-	parts := []ggui.Widget{widget.Wrap(
-		widget.Text(msg.System).Size(14).Color(theme.MutedFg),
-		ui.Caption(m.stamp(msg.Time)).NoWrap(),
-	).Gap(8)}
 	if msg.Thread.ID.Valid() {
-		parts = append(parts, threadChip(m, msg.Thread))
+		return threadStartRow(m, msg)
 	}
+	mark := widget.Box(widget.Center(lucide.ArrowRight.Icon().Size(16).Color(theme.MutedFg))).Width(avatarSize)
 	return widget.Padding(widget.Row(
 		mark,
-		widget.Expanded(widget.Column(parts...).Gap(4).Stretch()),
+		widget.Expanded(widget.Wrap(
+			widget.Text(msg.System).Size(14).Color(theme.MutedFg),
+			ui.Caption(m.stamp(msg.Time)).NoWrap(),
+		).Gap(8)),
+	).Gap(messageInset-avatarSize).Align(widget.AlignCenter), 8, 16, 2, 16)
+}
+
+// threadStartRow is the notice of a thread that was started, as Discord
+// words it: who started it, its name, which opens it, and the way to
+// all the threads of the channel.
+func threadStartRow(m *Model, msg backend.Message) ggui.Widget {
+	strong := func(text, name string, act ggui.Action) widget.TextSpan {
+		return widget.Span(text).Weight(ggui.WeightMedium).Color(strongColor).Name(name).OnTap(func() { ggui.RunAction(act) })
+	}
+	who := widget.Span(msg.Author.Name).Weight(ggui.WeightMedium).Color(nameInk(msg.Author))
+	plain := func(text string) widget.TextSpan { return widget.Span(text).Color(theme.MutedFg) }
+	line := widget.RichText(
+		who, plain(" started a thread: "),
+		strong(msg.Thread.Name, "Open thread "+msg.Thread.Name, func(u ggui.UI) { m.OpenThread(u, msg.Thread.ID) }),
+		plain(". See all "), strong("threads", "See all threads", ggui.SetTo(m.ThreadsOpen, true)), plain(". "),
+		widget.Span(m.stamp(msg.Time)).Size(12).Weight(ggui.WeightMedium).Color(theme.MutedFg),
+	).Size(textSize).LineHeight(1.375)
+	mark := widget.Box(widget.Center(widget.SVGFrom(art("thread")).Size(18, 18).Color(theme.MutedFg))).Width(avatarSize)
+	return widget.Padding(widget.Row(
+		mark, widget.Expanded(line),
 	).Gap(messageInset-avatarSize).Align(widget.AlignCenter), 8, 16, 2, 16)
 }
 

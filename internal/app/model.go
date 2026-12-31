@@ -172,6 +172,9 @@ type Model struct {
 	// ShowSearch is whether the search pane is open, SearchDraft what is
 	// typed in its field, and Search what it found.
 	ShowSearch *ggui.StateValue[bool]
+	// ThreadsOpen is whether the list of the shown channel's threads is
+	// open.
+	ThreadsOpen *ggui.StateValue[bool]
 	// HideMuted are the servers whose muted channels are not listed.
 	HideMuted *ggui.StateValue[map[backend.ID]bool]
 	// Folded are the categories whose channels are put away.
@@ -287,6 +290,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Jumped = ggui.State(jump{})
 	m.Marked = ggui.State(backend.ID(0))
 	m.ShowSearch = ggui.State(false)
+	m.ThreadsOpen = ggui.State(false)
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.SearchHints = ggui.State(false)

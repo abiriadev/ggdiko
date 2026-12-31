@@ -36,7 +36,7 @@ func TestInviteTarget(t *testing.T) {
 func TestInvite(t *testing.T) {
 	h := ready(t, desktop)
 	h.open(fake.DemoRandom)
-	h.p.Tap("Invite People")
+	h.p.Tap("Invite to Server")
 	h.see("https://discord.gg/not-a-real-invite-1")
 	h.see("This link expires after 1 day, and any number of people can use it.")
 	h.shot("invite", desktop)
@@ -75,7 +75,7 @@ func TestInvite(t *testing.T) {
 func TestInviteFails(t *testing.T) {
 	h := ready(t, desktop)
 	h.s.SendErr = errors.New("no more invites")
-	h.p.Tap("Invite People")
+	h.p.Tap("Invite to Server")
 	h.see("The link was not made: no more invites")
 	h.s.SendErr = nil
 	h.p.Tap("Make New Link")
@@ -93,7 +93,7 @@ func TestInviteOnlyWhereAllowed(t *testing.T) {
 	}
 	for _, guild := range []backend.ID{fake.DemoLongGuild, backend.Home} {
 		h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, guild) })
-		h.wait("the button to go", func() bool { _, ok := h.p.Find("Invite People"); return !ok })
+		h.wait("the button to go", func() bool { _, ok := h.p.Find("Invite to Server"); return !ok })
 	}
 }
 

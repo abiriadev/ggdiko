@@ -86,7 +86,7 @@ func inviteButton(m *Model) ggui.Widget {
 	return ggui.If(can, func() ggui.Widget {
 		return ui.Tooltip(ui.ButtonWith(lucide.UserPlus.Icon().Size(20).Color(subtleColor), func(u ggui.UI) {
 			m.inviteDialog(u, inviteTarget(u.Peek(m.Channels), u.Peek(m.Channel)))
-		}).Ghost().Size(ui.ButtonIconSmall).Name("Invite People"), "Invite People")
+		}).Ghost().Size(ui.ButtonIconSmall).Name("Invite to Server"), "Invite to Server")
 	})
 }
 
@@ -96,7 +96,7 @@ func (m *Model) inviteEntries(guild backend.ID) []ui.MenuEntry {
 	if m.session == nil || !inviteTarget(m.session.Channels(guild), 0).ID.Valid() {
 		return nil
 	}
-	return []ui.MenuEntry{ui.MenuItem("Invite People", func(ggui.UI) {
+	return []ui.MenuEntry{ui.MenuItem("Invite to Server", func(ggui.UI) {
 		m.port.Post(func(u ggui.UI) {
 			if m.session != nil {
 				m.inviteDialog(u, inviteTarget(m.session.Channels(guild), u.Peek(m.Channel)))

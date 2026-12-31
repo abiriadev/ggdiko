@@ -1706,3 +1706,38 @@ func TestCodeIsColored(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, ThemeLight) })
 	h.shot("code-colored-light", desktop)
 }
+
+// TestServerLooks renders the channels with their banner and threads, the
+// members with their statuses, and the notice of a thread that started.
+func TestServerLooks(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.AddThread(fake.DemoDev, backend.Thread{Channel: backend.Channel{ID: 1031, Name: "Second thoughts", Joined: true}})
+	h.s.SetMembers(fake.DemoGuild, backend.MemberList{Online: 4, Total: 5, Rows: []backend.MemberRow{
+		{Section: "Online", Count: 4},
+		{Member: backend.Member{User: fake.DemoMe, Status: backend.StatusOnline}},
+		{Member: backend.Member{User: fake.DemoFriend, Status: backend.StatusIdle, Activity: "Brewing"}},
+		{Member: backend.Member{User: backend.User{ID: 7001, Name: "Quill"}, Status: backend.StatusDND}},
+		{Section: "Offline", Count: 1},
+		{Member: backend.Member{User: backend.User{ID: 7002, Name: "Fern"}, Status: backend.StatusOffline}},
+	}})
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, System: "Marlow started a thread: Release checklist",
+		Thread: backend.ThreadRef{ID: fake.DemoThread, Name: "Release checklist"}})
+	h.wait("the members", func() bool { return len(h.p.Read(h.m.Members).Rows) == 6 })
+	h.see("Second thoughts")
+	h.named("Open thread Release checklist")
+	h.named("See all threads")
+	// The plate of a member stays under the pointer.
+	row, ok := h.p.Find("Profile of Marlow")
+	if !ok {
+		t.Fatal("no row of the member")
+	}
+	h.p.Move(row.Center())
+	h.p.Frame()
+	h.shot("server-looks", desktop)
+
+	h.p.Tap("See all threads")
+	h.wait("the threads", func() bool { return h.p.Read(h.m.ThreadsOpen) })
+	h.p.Key("Escape")
+	h.p.Tap("Open thread Release checklist")
+	h.wait("the thread", func() bool { return h.p.Read(h.m.Channel) == fake.DemoThread })
+}

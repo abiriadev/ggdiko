@@ -1,7 +1,9 @@
 package app
 
 import (
+	"image/color"
 	"maps"
+	"math"
 	"slices"
 
 	"github.com/ironpark/ggui"
@@ -43,31 +45,17 @@ func listRow(name string, shown ggui.Source[bool], unread bool, content ggui.Wid
 }
 
 // bannerHeight is how tall a server's banner is over its channels.
-const bannerHeight = 120
+const bannerHeight = 130
 
 // channelPane is the shown server's name and its channels.
 func channelPane(m *Model) ggui.Widget {
-	guildName := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
-		if id == backend.Home {
-			return "Direct Messages"
-		}
-		for _, g := range gs {
-			if g.ID == id {
-				return g.Name
-			}
-		}
-		return ""
-	})
+	// The server's name is the button of its menu, as in Discord.
 	header := widget.Box(
 		widget.Row(
-			// The server's menu opens beside its name.
-			widget.Expanded(widget.Row(
-				widget.Flexible(widget.TextOf(guildName).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
-				serverButton(m),
-			).Gap(2).Align(widget.AlignCenter)),
+			widget.Expanded(widget.Align(serverButton(m)).Left()),
 			inviteButton(m),
-		).Gap(2).Align(widget.AlignCenter),
-	).Height(headerHeight).Pad(0, 8, 0, 16)
+		).Gap(4).Align(widget.AlignCenter),
+	).Height(headerHeight).Pad(8)
 
 	// Over the direct messages is what finds a conversation: the quick
 	// switcher, as in Discord.
@@ -87,6 +75,10 @@ func channelPane(m *Model) ggui.Widget {
 		return r.Get(m.Channel).String()
 	})
 	atHome := ggui.Equal(m.Guild, backend.Home)
+	// offset is how far the channels are scrolled, and offsetOf the server
+	// it is of: another server's begin at their top.
+	offset := ggui.State(0.0)
+	var offsetOf backend.ID
 	list := ggui.View(atHome, func(home bool) ggui.Widget {
 		type shown struct {
 			channels []backend.Channel
@@ -139,6 +131,10 @@ func channelPane(m *Model) ggui.Widget {
 			if home {
 				return widget.Scroll(body)
 			}
+			if s.guild.ID != offsetOf {
+				offsetOf = s.guild.ID
+				ggui.RunAction(ggui.SetTo(offset, 0))
+			}
 			// A server's banner is over its channels, as in Discord.
 			banner := ggui.View(ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
 				for _, g := range gs {
@@ -154,17 +150,35 @@ func channelPane(m *Model) ggui.Widget {
 				return widget.AsyncImage(url).Loader(loadImage).Height(bannerHeight).Fit(ggui.FitCover).
 					Placeholder(widget.Box(widget.EmptyBox()).Height(bannerHeight).Fill(theme.Muted)).Alt("Server banner")
 			})
-			return widget.Scroll(widget.Column(banner, body).Stretch())
+			return widget.Scroll(widget.Column(banner, body).Stretch()).BindOffset(offset)
 		})
 	})
 
+	// A server's banner begins at the top, behind its name, as in Discord:
+	// the name takes a ground of its own once the banner is scrolled away.
+	bannered := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) bool {
+		return slices.ContainsFunc(gs, func(g backend.Guild) bool { return g.ID == id && g.BannerURL != "" })
+	})
+	server := ggui.View(bannered, func(has bool) ggui.Widget {
+		if !has {
+			return widget.Column(header, ui.Divider(), widget.Expanded(list)).Stretch()
+		}
+		away := ggui.Map(offset, func(o float64) bool { return o > bannerHeight-headerHeight })
+		ground := ggui.View(away, func(away bool) ggui.Widget {
+			if away {
+				return widget.Column(widget.Expanded(widget.Box(widget.EmptyBox()).Fill(theme.Sidebar)), ui.Divider()).Stretch()
+			}
+			// A shade keeps the name readable over a light picture.
+			return widget.Box(widget.EmptyBox()).Gradient(ggui.LinearGradient(math.Pi/2,
+				ggui.Stops(color.NRGBA{0, 0, 0, 0x73}, color.NRGBA{0, 0, 0, 0})...))
+		})
+		return widget.Stack(list).Over(widget.Align(widget.Stack(header).Under(ground)).Top())
+	})
 	pane := widget.Row(
 		ui.Divider().Vertical(),
-		widget.Expanded(widget.Column(
-			ggui.If(atHome, func() ggui.Widget { return find }).Else(func() ggui.Widget { return header }),
-			ui.Divider(),
-			widget.Expanded(list),
-		).Stretch()),
+		widget.Expanded(ggui.If(atHome, func() ggui.Widget {
+			return widget.Column(find, ui.Divider(), widget.Expanded(list)).Stretch()
+		}).Else(func() ggui.Widget { return server })),
 	).Stretch()
 	// Discover belongs to no server, and has a column of its own.
 	discovering := ggui.Equal(m.Page, PageDiscover)
@@ -204,12 +218,14 @@ func (m *Model) openChannel(u ggui.UI, c backend.Channel) {
 // channel.
 func channelRows(m *Model, channels []backend.Channel, shownKey ggui.Source[string]) []ggui.Widget {
 	rows := make([]ggui.Widget, 0, len(channels))
-	for _, c := range channels {
+	for i, c := range channels {
 		if c.Kind == backend.KindCategory {
 			rows = append(rows, categoryRow(m, c))
 			continue
 		}
-		rows = append(rows, channelRow(m, c, shownKey))
+		// The last thread of a channel ends the line they hang on.
+		last := i+1 == len(channels) || channels[i+1].Kind != backend.KindThread
+		rows = append(rows, channelRow(m, c, shownKey, last))
 		if c.Kind.Speaks() {
 			rows = append(rows, talkerRows(m, c)...)
 		}
@@ -282,7 +298,7 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 }
 
 // channelRow is one channel, or one conversation of the direct messages.
-func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.Widget {
+func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last bool) ggui.Widget {
 	key := c.ID.String()
 	shown := ggui.Equal(shownKey, key)
 	open := func(u ggui.UI) { m.openChannel(u, c) }
@@ -304,20 +320,17 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 		return menu(listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(12).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8))
 	}
 
-	var icon ggui.Widget = channelIcon(c.Kind).Size(20)
-	left := 8.0
 	if c.Kind == backend.KindThread {
-		// Under its channel.
-		icon, left = channelIcon(c.Kind).Size(16), 28
+		return threadRow(m, c, shown, open, menu, last)
 	}
-	parts := []ggui.Widget{icon, name}
+	parts := []ggui.Widget{channelMark(c.Kind, 20), name}
 	switch {
 	case c.Mentions > 0:
 		parts = append(parts, mentionBadge(c.Mentions))
 	case c.Muted:
 		parts = append(parts, lucide.BellOff.Icon().Size(14))
 	}
-	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8, m.shape.rowPad(), left)
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}
@@ -338,6 +351,29 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string]) ggui.
 		// Something unread shows as a mark at the list's edge.
 		mark := widget.EmptyBox().Size(4, 8).Radius(2).Fill(strongColor)
 		out = widget.Stack(out).Over(widget.Align(mark).Left(), ggui.EdgeInsets{Left: -8})
+	}
+	return out
+}
+
+// threadRow is a thread under its channel, as Discord draws one: its name
+// alone, smaller, hung on a line that comes down from the channel.
+func threadRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Action, menu func(ggui.Widget) ggui.Widget, last bool) ggui.Widget {
+	parts := []ggui.Widget{widget.Expanded(widget.Text(c.Name).Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis())}
+	if c.Mentions > 0 {
+		parts = append(parts, mentionBadge(c.Mentions))
+	}
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad()+1, 8)
+	line := func() ggui.Widget { return widget.Expanded(widget.Box(widget.EmptyBox()).Width(2).Fill(replySpine)) }
+	elbow, below := "thread-tee", line()
+	if last {
+		elbow, below = "thread-elbow", widget.Expanded(widget.EmptyBox())
+	}
+	spine := widget.Column(line(), widget.SVGFrom(art(elbow)).Size(10, 16).Color(replySpine), below)
+	// The line reaches over the gap between the rows.
+	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(widget.Align(spine).Left(), ggui.EdgeInsets{Left: 16, Top: -2})
+	if c.Unread && c.Mentions == 0 {
+		mark := widget.EmptyBox().Size(4, 8).Radius(2).Fill(strongColor)
+		out = out.Over(widget.Align(mark).Left(), ggui.EdgeInsets{Left: -8})
 	}
 	return out
 }

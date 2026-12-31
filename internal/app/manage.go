@@ -64,7 +64,7 @@ func serverButton(m *Model) ggui.Widget {
 	shown := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) backend.Guild {
 		for _, g := range gs {
 			if g.ID == id {
-				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May, Notify: g.Notify, Owned: g.Owned}
+				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May, Notify: g.Notify, Owned: g.Owned, Community: g.Community}
 			}
 		}
 		return backend.Guild{}
@@ -94,9 +94,18 @@ func serverButton(m *Model) ggui.Widget {
 		if !g.Owned {
 			entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
 		}
-		menu := ui.MenuWith(lucide.ChevronDown.Icon().Size(14).Color(strongColor), entries...).Name("Server Menu")
-		menu.Trigger().Ghost().Size(ui.ButtonIconExtraSmall)
-		return ui.Tooltip(menu, "Server Menu")
+		face := []ggui.Widget{
+			widget.Flexible(widget.Text(g.Name).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
+			widget.Padding(lucide.ChevronDown.Icon().Size(16).Color(strongColor), 0, 0, 0, 2),
+		}
+		if g.Community {
+			// A server that may be found wears a badge before its name.
+			badge := widget.Box(widget.Center(lucide.Globe.Icon().Size(12).Color(theme.Sidebar))).Size(18, 18).Radius(9).Fill(strongColor)
+			face = append([]ggui.Widget{widget.Padding(badge, 0, 8, 0, 0)}, face...)
+		}
+		menu := ui.MenuWith(widget.Row(face...).Align(widget.AlignCenter), entries...).Name("Server Menu")
+		menu.Trigger().Ghost().Pad(6, 8).Radius(8)
+		return menu
 	})
 }
 
