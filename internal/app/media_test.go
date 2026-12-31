@@ -38,7 +38,7 @@ func (h *harness) last() backend.Message {
 func TestStickers(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, "half written") })
-	h.p.Tap("Stickers")
+	h.p.Tap("Open sticker picker")
 	h.named("Sticker sunset")
 	h.shot("sticker-picker", desktop)
 	h.p.Tap("Sticker sunset")
@@ -75,7 +75,7 @@ func TestPremiumPickers(t *testing.T) {
 	if got := names(); got != "This Server/still" {
 		t.Errorf("without Nitro: %q", got)
 	}
-	h.p.Tap("Stickers")
+	h.p.Tap("Open sticker picker")
 	h.named("Sticker sunset")
 	if h.has("Sticker from afar") {
 		t.Error("a sticker of another server is offered without Nitro")
@@ -86,11 +86,11 @@ func TestPremiumPickers(t *testing.T) {
 	if got := names(); !strings.HasPrefix(got, "This Server/still This Server/moving ") || !strings.HasSuffix(got, "/hangul") {
 		t.Errorf("with Nitro: %q", got)
 	}
-	h.p.Tap("Stickers")
+	h.p.Tap("Open sticker picker")
 	h.named("Sticker from afar")
 	h.p.Tap("Sticker from afar")
 	h.wait("the sticker", func() bool { st := h.last().Stickers; return len(st) == 1 && st[0].Name == "from afar" })
-	h.p.Tap("Emoji")
+	h.p.Tap("Add Emoji")
 	h.named(":hangul:")
 	h.shot("picker-premium", desktop)
 	h.p.Tap(":hangul:")
@@ -231,7 +231,7 @@ func TestLottieFilesAreKept(t *testing.T) {
 
 func TestGIFs(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("GIFs")
+	h.p.Tap("Open GIF picker")
 	h.named("GIF Waves")
 	h.shot("gif-picker", desktop)
 	h.p.Tap("Search GIFs")
@@ -248,7 +248,7 @@ func TestGIFs(t *testing.T) {
 	}
 	h.p.Settle(time.Second)
 	h.shot("gif", desktop)
-	h.p.Tap("GIFs")
+	h.p.Tap("Open GIF picker")
 	h.named("GIF Waves")
 	h.p.Tap("Search GIFs")
 	h.p.TypeText(ggui.Mods{}, 0, "nothing like it")
@@ -397,7 +397,7 @@ func TestFilePaths(t *testing.T) {
 // one kind to another.
 func TestPickerTabs(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("GIFs")
+	h.p.Tap("Open GIF picker")
 	h.named("GIF Waves")
 	h.shot("gif-picker", desktop)
 	h.p.Tap("Stickers tab")
@@ -459,4 +459,69 @@ func TestMediaViewer(t *testing.T) {
 	h.named("Zoom In")
 	h.p.Click(ggui.Pt(40, 400))
 	h.wait("the viewer to close", func() bool { return !h.has("Zoom In") })
+}
+
+// A file to be sent can be covered, called something else and described,
+// and whoever is answered left untold.
+func TestModifyAttachment(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Set(h.m.ShowMembers, false)
+	var pic bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 300, 200))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i / 900)
+	}
+	if err := png.Encode(&pic, img); err != nil {
+		t.Fatal(err)
+	}
+	h.p.Do(func(u ggui.UI) { h.m.PasteImage(u, pic.Bytes()) })
+	h.p.Tap("Spoiler Attachment image.png")
+
+	h.see("SPOILER")
+	h.shot("upload-spoiler", desktop)
+	h.p.Tap("Modify Attachment image.png")
+	h.see("Modify Attachment")
+	h.shot("upload-modify", desktop)
+	h.typed("Filename", "tea.png")
+	h.typed("Description (Alt Text)", "a cup")
+	h.p.Tap("Mark as spoiler")
+	h.p.Tap("Save")
+	f := h.p.Read(h.m.Pending)[0]
+	if f.Name != "tea.png" || f.Description != "a cup" || f.Spoiler {
+		t.Fatalf("the file is %q, %q, covered %v", f.Name, f.Description, f.Spoiler)
+	}
+	msgs := h.p.Read(h.m.Messages)
+	h.p.Do(func(u ggui.UI) { h.m.StartReply(u, msgs[len(msgs)-1]) })
+	h.p.Frame()
+	h.p.Tap("Mention ON")
+	h.named("Mention OFF")
+}
+
+// The count of letters shows once few are left, and a message with too
+// many is not sent.
+func TestLetterCount(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Set(h.m.Draft, strings.Repeat("tea time ", 210)+"ok")
+	h.see("108")
+	h.shot("letters-left", desktop)
+	h.p.Set(h.m.Draft, strings.Repeat("a", 2005))
+	h.see("-5")
+	h.p.Do(h.m.Send)
+	if got := h.p.Read(h.m.Draft); len(got) != 2005 {
+		t.Errorf("the draft has %d letters left", len(got))
+	}
+}
+
+func TestSoon(t *testing.T) {
+	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, time.UTC) }
+	// The 31st is a Thursday.
+	for now, want := range map[time.Time][]time.Time{
+		at(31, 11): {at(32, 9), at(31, 13), at(35, 9)},
+		at(31, 15): {at(32, 9), at(32, 13), at(35, 9)},
+		at(27, 8):  {at(28, 9), at(27, 9)}, // tomorrow is the Monday
+	} {
+		if got := soon(now); !slices.Equal(got, want) {
+			t.Errorf("at %v: %v, want %v", now, got, want)
+		}
+	}
 }

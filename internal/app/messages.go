@@ -107,7 +107,7 @@ func messageList(m *Model) ggui.Widget {
 		// the channel changes: the list measures only what is new in it.
 		var opened opening
 		var first ggui.Widget
-		end := widget.EmptyBox().Height(16)
+		end := widget.EmptyBox().Height(24)
 		entries := ggui.Derived(func(r ggui.Read) []chat.MessageEntry {
 			msgs := r.Get(m.Messages)
 			atStart := r.Get(m.History).AtStart
@@ -202,7 +202,7 @@ func messageList(m *Model) ggui.Widget {
 			}
 			return nil
 		})
-		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
+		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
 			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28})
 	})
 }
@@ -532,7 +532,16 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if shape.hidden {
 		return m.withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
 	}
-	body := messageText(m, messageBody(m, msg))
+	text := messageText(m, messageBody(m, msg))
+	body := text
+	if msg.Author.ID == m.self {
+		body = ggui.View(ggui.Map(m.Editing, func(now backend.Message) bool { return now.ID == msg.ID }), func(on bool) ggui.Widget {
+			if on {
+				return editBox(m)
+			}
+			return text
+		})
+	}
 	extras, after := messageExtras(m, msg), []ggui.Widget(nil)
 	if n := messageFoot(m, msg); msg.Forwarded {
 		// What was said to a message that passes one on is not part of what
@@ -1076,14 +1085,17 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry { return messageEntries(m, msg) })
 }
 
+// confirmDelete asks before a message is taken away.
+func (m *Model) confirmDelete(u ggui.UI, msg backend.Message) {
+	u.Present(ui.AlertDialog("Delete message?", "This cannot be undone.").
+		Confirm("Delete", func(u ggui.UI) { m.DeleteMessage(u, msg) }).Destructive())
+}
+
 // messageEntries are what a message's menu offers.
 func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 	reply := func(u ggui.UI) { m.StartReply(u, msg) }
 	edit := func(u ggui.UI) { m.StartEdit(u, msg) }
-	remove := func(u ggui.UI) {
-		u.Present(ui.AlertDialog("Delete message?", "This cannot be undone.").
-			Confirm("Delete", func(u ggui.UI) { m.DeleteMessage(u, msg) }).Destructive())
-	}
+	remove := func(u ggui.UI) { m.confirmDelete(u, msg) }
 	copyText := func(ggui.UI) { ggui.CurrentClipboard().Write(msg.Content) }
 	reactions := make([]ui.MenuEntry, len(quickReactions))
 	for i, name := range quickReactions {

@@ -459,7 +459,7 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 		}
 	}
 	for _, f := range out.Files {
-		a := backend.Attachment{Name: f.Name, URL: "demo:file/" + f.Name, Size: int64(len(f.Data))}
+		a := backend.Attachment{Name: f.Name, URL: "demo:file/" + f.Name, Size: int64(len(f.Data)), Spoiler: f.Spoiler}
 		switch strings.ToLower(path.Ext(f.Name)) {
 		case ".png", ".jpg", ".jpeg", ".gif", ".webp":
 			a.ContentType = "image/" + strings.TrimPrefix(strings.ToLower(path.Ext(f.Name)), ".")

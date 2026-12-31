@@ -477,6 +477,8 @@ type Outgoing struct {
 	Nonce string
 	// ReplyTo, when valid, is the message this one answers.
 	ReplyTo ID
+	// Quiet leaves whoever is answered untold.
+	Quiet bool
 	// Files are sent with the message as its attachments.
 	Files []Upload
 	// Sticker, when valid, is sent with the message. Files are not then.
@@ -544,6 +546,10 @@ const (
 type Upload struct {
 	Name string
 	Data []byte
+	// Description is what a picture shows, for those who do not see it,
+	// and Spoiler covers the file until it is asked for.
+	Description string
+	Spoiler     bool
 }
 
 // MaxUploadSize is the largest file Discord takes from an account that

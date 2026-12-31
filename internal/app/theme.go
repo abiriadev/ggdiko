@@ -192,12 +192,16 @@ func thin(c uint32, a uint8) color.NRGBA {
 // own are the colors the theme has no token for, by the names the
 // variables below go by.
 func (p look) own() map[string]color.RGBA {
+	placeholder := rgb(0x6c6d76)
+	if p.chat.R > 0x80 {
+		placeholder = rgb(0x84858d)
+	}
 	return map[string]color.RGBA{
 		"link": p.link, "spoiler": p.spoiler, "mention-text": p.mentionText, "mention": p.mention,
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
-		"thumb": p.thumb, "crown": p.crown,
+		"thumb": p.thumb, "crown": p.crown, "placeholder": placeholder,
 		"reacted-text": p.reactedText, "stamp": p.stamp, "day-ink": p.dayInk, "notice": p.notice, "quote-bar": p.quoteBar, "overlay": p.overlay,
 	}
 }
@@ -349,6 +353,8 @@ var (
 	rowHover = thin(0x94949c, 0x1f)
 	// panelFill is the account's panel, which floats over the channels.
 	panelFill = theme.Var("panel")
+	// placeholderColor is of the words in an empty message field.
+	placeholderColor = theme.Var("placeholder")
 	// mentionedBar is the line down the edge of a message that mentions the
 	// account.
 	mentionedBar = theme.Var("mentioned-bar")

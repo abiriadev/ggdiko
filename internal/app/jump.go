@@ -122,15 +122,15 @@ func rowFill(m *Model, msg backend.Message, hover ggui.Source[bool]) ggui.Source
 	return ggui.Derived(func(r ggui.Read) color.Color {
 		over := r.Get(hover)
 		switch {
-		case r.Get(m.Marked) == msg.ID && over:
+		case (r.Get(m.Marked) == msg.ID || r.Get(m.Replying).ID == msg.ID) && over:
 			return markedHovered
-		case r.Get(m.Marked) == msg.ID:
+		case r.Get(m.Marked) == msg.ID, r.Get(m.Replying).ID == msg.ID:
 			return markedFill
 		case msg.MentionsMe && over:
 			return mentionedHovered
 		case msg.MentionsMe:
 			return mentionedFill
-		case over:
+		case over, r.Get(m.Editing).ID == msg.ID:
 			return rowHover
 		}
 		return color.RGBA{}

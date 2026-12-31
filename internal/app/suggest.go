@@ -267,16 +267,18 @@ func detailOf(s Suggestion) string {
 }
 
 // InsertEmoji puts an emoji at the end of the draft, as the picker does.
-func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) {
+func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) { m.insertEmoji(u, m.Draft, e) }
+
+func (m *Model) insertEmoji(u ggui.UI, to *ggui.StateValue[string], e backend.Emoji) {
 	s := emojiSuggestion(e)
 	if s.Token != s.Text {
 		m.accepted[s.Text] = s.Token
 	}
-	draft := u.Peek(m.Draft)
+	draft := u.Peek(to)
 	if draft != "" && !strings.HasSuffix(draft, " ") && !strings.HasSuffix(draft, "\n") {
 		draft += " "
 	}
-	u.Set(m.Draft, draft+s.Text+" ")
+	u.Set(to, draft+s.Text+" ")
 }
 
 // shownAtoms are the atoms of the draft, where the client's shape has

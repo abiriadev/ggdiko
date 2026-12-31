@@ -7,8 +7,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"github.com/diamondburned/arikawa/v3/utils/json/option"
 	"github.com/diamondburned/arikawa/v3/utils/sendpart"
 	"log/slog"
+	"mime/multipart"
 	"path"
 	"regexp"
 	"slices"
@@ -611,15 +613,57 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 	data := api.SendMessageData{Content: out.Content, Nonce: out.Nonce}
 	if out.ReplyTo.Valid() {
 		data.Reference = &discord.MessageReference{MessageID: discord.MessageID(out.ReplyTo)}
+		if out.Quiet {
+			data.AllowedMentions = &api.AllowedMentions{
+				Parse:       []api.AllowedMentionType{api.AllowUserMention, api.AllowRoleMention, api.AllowEveryoneMention},
+				RepliedUser: option.False,
+			}
+		}
 	}
-	for _, f := range out.Files {
-		data.Files = append(data.Files, sendpart.File{Name: f.Name, Reader: bytes.NewReader(f.Data)})
+	var notes []fileNote
+	for i, f := range out.Files {
+		name := f.Name
+		if f.Spoiler {
+			name = "SPOILER_" + name
+		}
+		data.Files = append(data.Files, sendpart.File{Name: name, Reader: bytes.NewReader(f.Data)})
+		if f.Description != "" {
+			notes = append(notes, fileNote{ID: strconv.Itoa(i), Filename: name, Description: f.Description})
+		}
 	}
-	msg, err := s.state.Client.WithContext(ctx).SendMessageComplex(discord.ChannelID(channel), data)
+	client := s.state.Client.WithContext(ctx)
+	if len(notes) > 0 {
+		var msg discord.Message
+		err := sendpart.POST(client.Client, notedMessage{data, notes}, &msg, api.EndpointChannels+channel.String()+"/messages")
+		if err != nil {
+			return backend.Message{}, err
+		}
+		return s.message(msg), nil
+	}
+	msg, err := client.SendMessageComplex(discord.ChannelID(channel), data)
 	if err != nil {
 		return backend.Message{}, err
 	}
 	return s.message(*msg), nil
+}
+
+// fileNote is what is said of a file that is sent, by its place among
+// them.
+type fileNote struct {
+	ID          string `json:"id"`
+	Filename    string `json:"filename"`
+	Description string `json:"description"`
+}
+
+// notedMessage is a message with something said of its files, for which
+// arikawa's has no room.
+type notedMessage struct {
+	api.SendMessageData
+	Attachments []fileNote `json:"attachments"`
+}
+
+func (m notedMessage) WriteMultipart(body *multipart.Writer) error {
+	return sendpart.Write(body, m, m.Files)
 }
 
 func (s *Session) Forward(ctx context.Context, to backend.ID, msg backend.Message) error {

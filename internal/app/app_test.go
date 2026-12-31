@@ -670,16 +670,17 @@ func TestEditAndDelete(t *testing.T) {
 		t.Fatal("editing a message of another author")
 	}
 
-	// An edit borrows the composer and gives the draft back.
+	// An edit is written in the message's place, and leaves the draft.
 	h.p.Set(h.m.Draft, "half typed")
 	h.p.Do(func(u ggui.UI) { h.m.StartEdit(u, mine) })
 	h.p.Frame()
-	if got := h.p.Read(h.m.Draft); got != mine.Content {
-		t.Fatalf("draft while editing = %q, want the message", got)
+	if got := h.p.Read(h.m.EditDraft); got != mine.Content || h.p.Read(h.m.Draft) != "half typed" {
+		t.Fatalf("the edit has %q, want the message", got)
 	}
+	h.named("Edit message")
 	h.shot("editing", desktop)
-	h.p.Set(h.m.Draft, "rewritten")
-	h.p.Tap("Send")
+	h.p.Set(h.m.EditDraft, "rewritten")
+	h.p.Key("Enter")
 	h.wait("the edit", func() bool {
 		msg, _ := find(mine.ID)
 		return msg.Content == "rewritten" && !msg.Edited.IsZero()
@@ -691,8 +692,9 @@ func TestEditAndDelete(t *testing.T) {
 	// A cancelled edit changes nothing.
 	h.p.Do(func(u ggui.UI) { h.m.StartEdit(u, mine) })
 	h.p.Frame()
-	h.p.Set(h.m.Draft, "never mind")
-	h.p.Tap("Cancel edit")
+	h.p.Set(h.m.EditDraft, "never mind")
+	h.p.Key("Escape")
+	h.gone("Edit message")
 	if got := h.p.Read(h.m.Draft); got != "half typed" {
 		t.Fatalf("draft after a cancelled edit = %q", got)
 	}
@@ -706,9 +708,11 @@ func TestEditAndDelete(t *testing.T) {
 	if h.p.Read(h.m.Editing).ID != mine.ID {
 		t.Fatalf("EditLast edits %v, want %v", h.p.Read(h.m.Editing).ID, mine.ID)
 	}
-	h.p.Do(h.m.CancelCompose)
-
-	h.p.Do(func(u ggui.UI) { h.m.DeleteMessage(u, mine) })
+	// With nothing left in it, it is asked whether it is to go.
+	h.p.Set(h.m.EditDraft, "")
+	h.p.Do(h.m.SaveEdit)
+	h.see("Delete message?")
+	h.p.Tap("Delete")
 	h.wait("the message to go", func() bool { _, ok := find(mine.ID); return !ok })
 }
 
@@ -882,12 +886,20 @@ func TestTypingIndicator(t *testing.T) {
 	h.wait("a notice for the next message", func() bool { return h.s.TypingCount() == 3 })
 }
 
+func typingLine(names []string) string {
+	var line strings.Builder
+	for _, p := range typingParts(names) {
+		line.WriteString(p.text)
+	}
+	return line.String()
+}
+
 func TestTypingLine(t *testing.T) {
 	for want, names := range map[string][]string{
 		"":                             nil,
 		"a is typing...":               {"a"},
 		"a and b are typing...":        {"a", "b"},
-		"a, b and c are typing...":     {"a", "b", "c"},
+		"a, b, and c are typing...":    {"a", "b", "c"},
 		"Several people are typing...": {"a", "b", "c", "d"},
 	} {
 		if got := typingLine(names); got != want {
@@ -1084,7 +1096,7 @@ func TestEmojiPickerInComposer(t *testing.T) {
 	if _, ok := h.p.Find("Search emoji"); ok {
 		t.Fatal("the picker is open before it is asked for")
 	}
-	h.p.Tap("Emoji")
+	h.p.Tap("Add Emoji")
 	h.wait("the picker", func() bool { _, ok := h.p.Find("grinning face"); return ok })
 	h.shot("emoji-picker", desktop)
 
@@ -1163,7 +1175,8 @@ func TestAttachAndSendFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{path}})
-	h.p.Tap("Attach files")
+	h.p.Set(h.m.ShowMembers, false) // for the two cards to have room
+	h.p.Tap("More message options")
 	h.see("Create Thread")
 	h.shot("attach-menu", desktop)
 	h.p.Tap("Upload a File")
@@ -1171,13 +1184,13 @@ func TestAttachAndSendFiles(t *testing.T) {
 	// A picture pasted into the composer joins it.
 	h.p.Do(func(u ggui.UI) { h.m.PasteImage(u, []byte("png")) })
 	h.p.Frame()
-	if _, ok := h.p.Find("Remove image.png"); !ok {
+	if _, ok := h.p.Find("Remove Attachment image.png"); !ok {
 		t.Fatal("the pasted picture is not listed")
 	}
 	h.shot("pending-files", desktop)
 
 	// One is taken off again; the other goes with no text at all.
-	h.p.Tap("Remove image.png")
+	h.p.Tap("Remove Attachment image.png")
 	h.p.Frame()
 	if got := h.p.Read(h.m.Pending); len(got) != 1 || got[0].Name != "notes.txt" {
 		t.Fatalf("pending = %+v", got)
@@ -1504,7 +1517,7 @@ func TestPolls(t *testing.T) {
 	h.see("Select one answer")
 
 	// A poll of one's own.
-	h.p.Tap("Attach files")
+	h.p.Tap("More message options")
 	h.p.Tap("Create Poll")
 	h.see("0 / 300")
 	h.p.Tap("Question")
@@ -1525,8 +1538,9 @@ func TestPolls(t *testing.T) {
 
 func TestScheduleMessage(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("Attach files")
+	h.p.Tap("More message options")
 	h.p.Tap("Schedule Message")
+	h.p.Tap("Custom...")
 	h.named("Date")
 	h.shot("schedule", desktop)
 	h.p.Tap("Set Schedule")
@@ -1708,14 +1722,13 @@ func TestComposerAtoms(t *testing.T) {
 	// Edited, the message has Discord's tokens, which show the same way.
 	h.p.Do(func(u ggui.UI) { h.m.EditLast(u) })
 	h.p.Frame()
-	draft := h.p.Read(h.m.Draft)
+	draft := h.p.Read(h.m.EditDraft)
 	if atoms := h.m.draftAtoms(draft); len(atoms) != 1 || atoms[0].Text != "@Marlow" || draft[atoms[0].Start:atoms[0].End] != "<@"+fake.DemoFriend.ID.String()+">" {
 		t.Fatalf("atoms of %q: %+v", draft, atoms)
 	}
 	h.shot("composer-atoms-edit", desktop)
-	h.p.Tap("Message")
 	h.p.Key("End", "Backspace", "Backspace", "Backspace", "Backspace")
-	if got := h.p.Read(h.m.Draft); got != "tea with " {
+	if got := h.p.Read(h.m.EditDraft); got != "tea with " {
 		t.Fatalf("draft after the mention went = %q", got)
 	}
 }

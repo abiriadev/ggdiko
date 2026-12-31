@@ -423,6 +423,6 @@ func pickerButton(m *Model, face ggui.Widget, name string, open *ggui.StateValue
 	}
 	popover := ui.PopoverWith(face, ggui.If(open, func() ggui.Widget { return expressionPicker(m, first, p) })).
 		BindOpen(open).Name(name).Side(widget.PopupTop).Align(widget.PopupEnd).Width(pickerWidth).Pad(0)
-	popover.Trigger().Ghost().Size(ui.ButtonIconSmall)
+	popover.Trigger().Variant(composeTool).Size(tool32)
 	return popover
 }

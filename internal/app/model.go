@@ -169,7 +169,12 @@ type Model struct {
 	// rewrites; either has a zero ID when there is none, and at most one
 	// has not.
 	Replying *ggui.StateValue[backend.Message]
-	Editing  *ggui.StateValue[backend.Message]
+	// ReplyPing is whether whoever is answered is told, and EditDraft the
+	// new text of the message being edited.
+	ReplyPing *ggui.StateValue[bool]
+	mayPing   bool // whether that can be chosen
+	EditDraft *ggui.StateValue[string]
+	Editing   *ggui.StateValue[backend.Message]
 
 	// Jumped is the latest jump to a message, and Marked the message it
 	// marks, for a moment.
@@ -260,8 +265,6 @@ type Model struct {
 	notified map[backend.ID]backend.ID
 	// self is the account's ID, for code with no UI handle to read Me.
 	self backend.ID
-	// stashed is the draft set aside while a message is edited.
-	stashed string
 	// profiles are the profiles Discord gave, kept to show again at once.
 	profiles map[profileKey]keptProfile
 	// profileAsks are what waits for each profile that was asked for.
@@ -300,6 +303,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Rings:       ggui.State([]backend.Ring(nil)).WithEqual(equalRings),
 		Voices:      ggui.State(0),
 		Typing:      ggui.State([]string(nil)).WithEqual(slices.Equal[[]string]),
+		ReplyPing:   ggui.State(true),
+		EditDraft:   ggui.State(""),
 		Replying:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 		Editing:     ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 	}
@@ -318,7 +323,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.VoiceChat = ggui.State(false)
 	m.Pending = ggui.State([]backend.Upload(nil)).WithEqual(func(a, b []backend.Upload) bool {
 		return slices.EqualFunc(a, b, func(x, y backend.Upload) bool {
-			return x.Name == y.Name && len(x.Data) == len(y.Data) && (len(x.Data) == 0 || &x.Data[0] == &y.Data[0])
+			return x.Name == y.Name && x.Description == y.Description && x.Spoiler == y.Spoiler && len(x.Data) == len(y.Data) && (len(x.Data) == 0 || &x.Data[0] == &y.Data[0])
 		})
 	})
 	m.Jumped = ggui.State(jump{})
@@ -360,7 +365,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
 		draft := r.Get(m.Draft)
 		if known := r.Get(m.Commands); isCommand(draft) && known.channel == r.Get(m.Channel) && len(known.list) > 0 {
-			if draft == r.Get(m.suggestOff) || r.Get(m.Editing).ID.Valid() {
+			if draft == r.Get(m.suggestOff) {
 				return nil
 			}
 			if list := suggestCommands(draft, known.list); len(list) > 0 {
@@ -538,7 +543,6 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.FriendNote, "")
 	u.Set(m.FriendAnswer, FriendAnswer{})
 	m.resetSearch(u)
-	m.stashed = ""
 }
 
 func (m *Model) handle(u ggui.UI, ev backend.Event) {
@@ -1005,10 +1009,8 @@ func (m *Model) Send(u ggui.UI) {
 	}
 	// One who answers has read what was new.
 	u.Set(m.Fresh, 0)
-	if editing := u.Peek(m.Editing); editing.ID.Valid() {
-		if content != "" {
-			m.saveEdit(u, editing, content)
-		}
+	if letters(content) > m.most() {
+		u.Set(m.SendErr, "Message is too long.")
 		return
 	}
 	if isCommand(text) {
@@ -1047,6 +1049,7 @@ func (m *Model) deliver(u ggui.UI, out backend.Outgoing, draft string) {
 	// The next key typed tells the channel again.
 	delete(m.typed, id)
 	replying := u.Peek(m.Replying)
+	out.Quiet = replying.ID.Valid() && m.mayPing && !u.Peek(m.ReplyPing)
 	u.Set(m.Replying, backend.Message{})
 	m.nonce++
 	out.Nonce, out.ReplyTo = strconv.FormatInt(time.Now().UnixNano(), 10)+strconv.Itoa(m.nonce), replying.ID
@@ -1090,21 +1093,23 @@ func (m *Model) StartReply(u ggui.UI, msg backend.Message) {
 		return
 	}
 	m.CancelCompose(u)
+	// The account does not tell itself, and in a direct message the other
+	// is told in any case.
+	m.mayPing = u.Peek(m.Guild) != backend.Home && msg.Author.ID != m.self
+	u.Set(m.ReplyPing, true)
 	u.Set(m.Replying, msg)
+	m.port.Post(m.focusDraft)
 }
 
-// StartEdit puts one of the account's messages into the draft to be
-// rewritten. What was being typed is set aside until the edit is over.
+// StartEdit has one of the account's messages rewritten where it is.
 func (m *Model) StartEdit(u ggui.UI, msg backend.Message) {
 	if m.session == nil || msg.ChannelID != u.Peek(m.Channel) || msg.Author.ID != u.Peek(m.Me).ID {
 		return
 	}
-	m.CancelCompose(u)
-	m.stashed = u.Peek(m.Draft)
 	m.edited, m.editedGuild = msg, u.Peek(m.Guild)
 	m.editedPeople = people(u.Peek(m.Members), u.Peek(m.Messages))
 	u.Set(m.Editing, msg)
-	u.Set(m.Draft, msg.Content)
+	u.Set(m.EditDraft, msg.Content)
 	u.Set(m.SendErr, "")
 }
 
@@ -1122,27 +1127,47 @@ func (m *Model) EditLast(u ggui.UI) bool {
 	return false
 }
 
-// Composing reports whether the draft answers or rewrites a message.
-func (m *Model) Composing(u ggui.UI) bool {
-	return u.Peek(m.Replying).ID.Valid() || u.Peek(m.Editing).ID.Valid()
-}
+// Composing reports whether the draft answers a message.
+func (m *Model) Composing(u ggui.UI) bool { return u.Peek(m.Replying).ID.Valid() }
 
-// CancelCompose makes the draft a plain new message again: it stops
-// answering, and an edit is dropped for the draft it had set aside.
-func (m *Model) CancelCompose(u ggui.UI) {
-	if u.Peek(m.Editing).ID.Valid() {
-		u.Set(m.Editing, backend.Message{})
-		u.Set(m.Draft, m.stashed)
-		m.stashed = ""
+// CancelCompose makes the draft a plain new message again.
+func (m *Model) CancelCompose(u ggui.UI) { u.Set(m.Replying, backend.Message{}) }
+
+// CancelEdit leaves the message being rewritten as it is, and gives the
+// message field the keys again.
+func (m *Model) CancelEdit(u ggui.UI) {
+	if !u.Peek(m.Editing).ID.Valid() {
+		return
 	}
-	u.Set(m.Replying, backend.Message{})
+	u.Set(m.Editing, backend.Message{})
+	u.Set(m.EditDraft, "")
+	m.port.Post(m.focusDraft)
 }
 
-// saveEdit sends an edit's new content. The composer goes back to the
-// draft it had at once; a failure is reported beside it.
+// SaveEdit sends the message being rewritten. One with nothing left in it
+// is to be deleted, if that is meant.
+func (m *Model) SaveEdit(u ggui.UI) {
+	msg := u.Peek(m.Editing)
+	if !msg.ID.Valid() {
+		return
+	}
+	content := expandMentions(strings.TrimSpace(u.Peek(m.EditDraft)), m.accepted)
+	switch {
+	case letters(content) > m.most():
+		u.Set(m.SendErr, "Message is too long.")
+	case content == "" && len(msg.Attachments) == 0:
+		m.CancelEdit(u)
+		m.confirmDelete(u, msg)
+	default:
+		m.saveEdit(u, msg, content)
+	}
+}
+
+// saveEdit sends an edit's new content. A failure is reported beside the
+// composer.
 func (m *Model) saveEdit(u ggui.UI, old backend.Message, content string) {
 	s, id := m.session, old.ChannelID
-	m.CancelCompose(u)
+	m.CancelEdit(u)
 	u.Set(m.SendErr, "")
 	if content == strings.TrimSpace(old.Content) {
 		return
@@ -1322,7 +1347,7 @@ func (m *Model) publishTyping(u ggui.UI) {
 // in a while. Call it when the draft changes.
 func (m *Model) NoteTyping(u ggui.UI) {
 	id := u.Peek(m.Channel)
-	if m.session == nil || !id.Valid() || isBlank(u.Peek(m.Draft)) || u.Peek(m.Editing).ID.Valid() {
+	if m.session == nil || !id.Valid() || isBlank(u.Peek(m.Draft)) {
 		return
 	}
 	if isCommand(u.Peek(m.Draft)) {
@@ -1341,22 +1366,6 @@ func (m *Model) NoteTyping(u ggui.UI) {
 		defer cancel()
 		return struct{}{}, s.Typing(ctx, id)
 	}, func(ggui.UI, struct{}, error) {})
-}
-
-// typingLine says who is typing: "A is typing...", "A and B are
-// typing...", or for a crowd that several people are.
-func typingLine(names []string) string {
-	switch len(names) {
-	case 0:
-		return ""
-	case 1:
-		return names[0] + " is typing..."
-	case 2:
-		return names[0] + " and " + names[1] + " are typing..."
-	case 3:
-		return names[0] + ", " + names[1] + " and " + names[2] + " are typing..."
-	}
-	return "Several people are typing..."
 }
 
 // refreshMembers reads the shown channel's member list again. Reading it
