@@ -59,8 +59,6 @@ func (m *Model) userPages() []settingsPage {
 	return []settingsPage{
 		{pageAccount, "", lucide.CircleUser.Icon, "account info display name username status custom status online idle do not disturb invisible",
 			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage(shut)...) }},
-		{pageProfiles, "", lucide.IdCard.Icon, "profiles display name pronouns avatar banner about me bio nickname decoration nameplate theme nitro",
-			func(ggui.Action) ggui.Widget { return m.profilesPage() }},
 		{pageMessaging, "", lucide.MessageCircle.Icon, "messaging permissions direct messages dm server members privacy",
 			sections(m.messagingPage)},
 		{pageNotifications, "", lucide.Bell.Icon, "notifications desktop sounds badge unread", sections(m.notificationsPage)},
@@ -95,7 +93,7 @@ func sectioned(sections ...ggui.Widget) ggui.Widget {
 
 // openSettings shows what can be chosen about the client itself.
 func (m *Model) openSettings(u ggui.UI) {
-	m.settingsWindow(u, settingsFace(m), m.userPages(), func(shut ggui.Action) ggui.Widget {
+	m.settingsWindow(u, settingsFace(m, func(ggui.UI) { m.port.Post(m.openProfiles) }), m.userPages(), func(shut ggui.Action) ggui.Widget {
 		return ui.ButtonWith(widget.Row(
 			lucide.LogOut.Icon().Size(20),
 			widget.Expanded(widget.Text("Log Out").Size(16).NoWrap()),
@@ -104,19 +102,6 @@ func (m *Model) openSettings(u ggui.UI) {
 			m.Logout(u)
 		}).Variant(rowDanger).Start().Radius(8).Pad(8).Name("Log Out")
 	})
-}
-
-// openProfiles opens the settings at the page the profile is changed on.
-func (m *Model) openProfiles(u ggui.UI) {
-	m.openSettings(u)
-	u.Set(m.settingsAt, pageProfiles)
-}
-
-// openServerProfile opens the settings where the account's profile in a
-// server is changed.
-func (m *Model) openServerProfile(u ggui.UI, guild backend.ID) {
-	m.profileFirst = guild
-	m.openProfiles(u)
 }
 
 // openVoice opens the settings at the page about voice.
@@ -216,16 +201,17 @@ var rowDanger = ui.NewVariant("row-danger", func(t *theme.Theme) ui.ButtonStyle 
 	return ui.ButtonStyle{Hover: t.Accent, Label: t.Destructive, HoverLabel: t.Destructive}
 })
 
-// settingsFace is the account over the pages of the settings.
-func settingsFace(m *Model) ggui.Widget {
+// settingsFace is the account over the pages of the settings, with the way
+// to its profile.
+func settingsFace(m *Model, edit ggui.Action) ggui.Widget {
 	return ggui.View(m.Me, func(me backend.User) ggui.Widget {
-		return widget.Row(
-			picture(me.AvatarURL, me.Name, 48, 24),
+		return ui.ButtonWith(widget.Row(
+			face(me, 48),
 			widget.Expanded(widget.Column(
 				widget.Text(me.Name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-				widget.Text(me.Username).Size(14).Color(channelColor).NoWrap().Ellipsis(),
+				widget.Row(widget.Text("Edit Profiles").Size(14).Color(channelColor).NoWrap(), lucide.Pencil.Icon().Size(12).Color(channelColor)).Gap(4).Align(widget.AlignCenter),
 			).Gap(2).Stretch()),
-		).Gap(12).Align(widget.AlignCenter)
+		).Gap(12).Align(widget.AlignCenter), edit).Ghost().Start().Pad(0).Radius(8).Name("Edit Profiles")
 	})
 }
 

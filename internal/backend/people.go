@@ -183,6 +183,11 @@ type NameStyle struct {
 	Colors       []uint32
 }
 
+// Equal reports whether the two draw a name the same.
+func (s NameStyle) Equal(o NameStyle) bool {
+	return s.Font == o.Font && s.Effect == o.Effect && slices.Equal(s.Colors, o.Colors)
+}
+
 // MutualGuild is a server two accounts are both in.
 type MutualGuild struct {
 	ID            ID
@@ -259,18 +264,23 @@ type OwnProfile struct {
 	// of the profile, each as 0xRRGGBB plus 1<<24, or 0 for none.
 	Accent uint32
 	Theme  [2]uint32
-	// Decoration and Nameplate are what the account wears, by the ID of
-	// what was bought, or zero.
-	Decoration, Nameplate ID
+	// Decoration, Nameplate and Effect are what the account wears, by the
+	// ID of what was bought, or zero.
+	Decoration, Nameplate, Effect ID
+	// Style is how its name is drawn.
+	Style NameStyle
 }
 
 // ProfileEdit changes an OwnProfile: what is nil stays as it is. A
-// picture of no bytes takes the picture away, and a color of 0 the color.
+// picture of no bytes takes the picture away, a color of 0 the color, a
+// zero ID what is worn, and a zero style the style.
 type ProfileEdit struct {
-	Name, Pronouns, Bio *string
-	Avatar, Banner      *[]byte
-	Accent              *uint32
-	Theme               *[2]uint32
+	Decoration, Nameplate *ID
+	Style                 *NameStyle
+	Name, Pronouns, Bio   *string
+	Avatar, Banner        *[]byte
+	Accent                *uint32
+	Theme                 *[2]uint32
 }
 
 // CollectibleKind is what something bought in Discord's shop is.
@@ -288,6 +298,8 @@ type Collectible struct {
 	Kind    CollectibleKind
 	Name    string
 	Picture string
+	// At is when it was bought.
+	At time.Time
 }
 
 // ServerTag is the tag of one of the account's servers, which the account
@@ -324,9 +336,6 @@ type Dresser interface {
 	EditProfile(ctx context.Context, guild ID, e ProfileEdit) error
 	// Collectibles are what the account bought to wear.
 	Collectibles(ctx context.Context) ([]Collectible, error)
-	// Wear puts a decoration or a nameplate on, and with a zero ID takes
-	// what is worn of the kind off.
-	Wear(ctx context.Context, kind CollectibleKind, id ID) error
 }
 
 // Animate is when stickers move.

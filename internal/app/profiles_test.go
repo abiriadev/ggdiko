@@ -10,14 +10,21 @@ import (
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
 
-func TestProfilesPage(t *testing.T) {
-	h := ready(t, desktop)
+// editor opens the editor of the account's profile.
+func (h *harness) editor() {
+	h.t.Helper()
+	h.p.Tap("Settings")
+	h.p.Tap("Edit Profiles")
+	h.named("Change Avatar")
+}
+
+func TestProfileEditor(t *testing.T) {
+	h := ready(t, ggui.Size{W: 1280, H: 760})
 	h.s.SetCollectibles(
 		backend.Collectible{ID: 71, Kind: backend.CollectibleDecoration, Name: "Gold Ring", Picture: "demo:ring"},
 		backend.Collectible{ID: 72, Kind: backend.CollectibleNameplate, Name: "Sunset", Picture: "demo:sunset"},
 	)
-	h.p.Tap("Settings")
-	h.page(pageProfiles)
+	h.editor()
 	h.named("Display Name")
 	if h.has("Save Changes") {
 		t.Fatal("the bar shows before anything changed")
@@ -29,73 +36,133 @@ func TestProfilesPage(t *testing.T) {
 		}
 		return p
 	}
+	save := func() {
+		t.Helper()
+		h.named("Save Changes")
+		h.p.Tap("Save Changes")
+		h.gone("Save Changes")
+		h.named("Change Avatar")
+	}
 
-	// What is written is saved together.
+	// What is written is saved together, and until then does not let the
+	// window go.
 	h.typed("Pronouns", "they/them")
 	h.named("Save Changes")
-	h.shot("profiles", desktop)
-	h.p.Tap("Save Changes")
+	h.shot("profiles", ggui.Size{W: 1280, H: 760})
+	h.p.Tap("Close profile editor")
+	h.named("Save Changes")
+	save()
 	h.wait("the profile", func() bool { p := own(backend.Home); return p.Pronouns == "they/them" })
-	h.gone("Save Changes")
 
-	// What was bought is worn at a tap, and taken off.
-	// reach scrolls the page until something is well inside it.
-	reach := func(name string) {
-		t.Helper()
-		h.named(name)
-		for range 80 {
-			f, ok := h.p.Find(name)
-			if ok && f.Rect.Size.H > 18 && f.Rect.Origin.Y > 120 && f.Rect.Origin.Y+f.Rect.Size.H < 600 {
-				return
-			}
-			by := -4.0
-			if ok && f.Rect.Origin.Y <= 120 {
-				by = 4
-			}
-			h.p.Scroll(ggui.Pt(500, 400), ggui.Pt(0, by))
-			h.p.Settle(20 * time.Millisecond)
-		}
-		t.Fatalf("%s cannot be scrolled to", name)
-	}
-	reach("Wear Gold Ring")
+	// What was bought is put on in a window of its own, and taken off.
+	h.p.Tap("Change Avatar Decoration")
+	h.named("Wear Gold Ring")
 	h.p.Tap("Wear Gold Ring")
-	h.shot("profiles-wear", desktop)
+	h.shot("profiles-wear", ggui.Size{W: 1280, H: 760})
+	h.p.Tap("Apply")
+	if own(backend.Home).Decoration != 0 {
+		t.Error("a decoration was worn before it was saved")
+	}
+	h.p.Settle(300 * time.Millisecond)
+	save()
 	h.wait("the decoration", func() bool { return own(backend.Home).Decoration == 71 && h.p.Read(h.m.Me).Decoration == "demo:ring" })
-	reach("No decoration")
-	h.p.Tap("No decoration")
+	at, _ := h.p.Find("Change Avatar Decoration")
+	h.p.Move(at.Center())
+	h.p.Tap("Remove Avatar Decoration")
+	save()
 	h.wait("no decoration", func() bool { return own(backend.Home).Decoration == 0 && h.p.Read(h.m.Me).Decoration == "" })
-	reach("Wear Sunset")
+	h.p.Tap("Change Nameplate")
+	h.named("Wear Sunset")
 	h.p.Tap("Wear Sunset")
-	h.wait("the nameplate", func() bool { return own(backend.Home).Nameplate == 72 })
+	h.shot("profiles-plate", ggui.Size{W: 1280, H: 760})
+	h.p.Tap("Apply")
+	h.p.Settle(300 * time.Millisecond)
 
-	// Without Nitro the theme cannot be typed; with it, it is saved.
+	// Without Nitro the banner is a color; with it, there is a theme and a
+	// style of the name.
+	h.p.Tap("Change Banner Color")
+	h.typed("Hex color code", "3ba55d")
+	h.p.Key("escape")
+	h.p.Settle(300 * time.Millisecond)
 	h.s.SetPremium(true)
-	// The page is opened anew: one read again in place would show its old
-	// fields until the new ones are there.
-	h.page(pageAccount)
-	h.page(pageProfiles)
-	h.named("Theme accent color")
-	reach("Banner Color")
-	h.typed("Banner Color", "#3ba55d")
-	reach("Theme accent color")
-	h.typed("Theme primary color", "#112233")
-	h.typed("Theme accent color", "#445566")
-	h.p.Tap("Save Changes")
-	h.wait("the theme", func() bool {
+	save()
+	h.wait("the nameplate and the color", func() bool {
 		p := own(backend.Home)
-		return p.Theme == [2]uint32{0x112233 | 1<<24, 0x445566 | 1<<24} && p.Accent == 0x3ba55d|1<<24
+		return p.Nameplate == 72 && p.Accent == 0x3ba55d|1<<24
+	})
+	for name, hex := range map[string]string{"Change Primary Color": "112233", "Change Accent Color": "445566"} {
+		h.p.Tap(name)
+		h.typed("Hex color code", hex)
+		h.shot("profiles-color", ggui.Size{W: 1280, H: 760})
+		h.p.Key("escape")
+		h.p.Settle(300 * time.Millisecond)
+	}
+	h.p.Tap("Change Display Name Style")
+	h.named("Font Sakura")
+	h.p.Tap("Font Sakura")
+	h.p.Tap("Effect Prism")
+	h.shot("profiles-style", ggui.Size{W: 1280, H: 760})
+	h.p.Tap("Apply")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("profiles-themed", ggui.Size{W: 1280, H: 760})
+	save()
+	h.wait("the theme and the style", func() bool {
+		p := own(backend.Home)
+		return p.Theme == [2]uint32{0x112233 | 1<<24, 0x445566 | 1<<24} && p.Style.Font == 3 && p.Style.Effect == namePrism && len(p.Style.Colors) == 5
 	})
 
 	// A server has a profile of its own.
-	reach("Profile to change")
-	h.p.Do(func(u ggui.UI) { u.Set(h.m.profileAt, fake.DemoGuild) }) // its name is on the rail too
+	h.p.Tap("Profile to change")
+	h.p.Tap("Edit profile: Maple Lodge")
 	h.named("Server Nickname")
-	h.shot("profiles-server", desktop)
+	h.shot("profiles-server", ggui.Size{W: 1280, H: 760})
 	h.typed("Server Nickname", "Juniper")
-	h.p.Tap("Save Changes")
+	save()
 	h.wait("the nickname", func() bool { return own(fake.DemoGuild).Name == "Juniper" })
 	if own(backend.Home).Name == "Juniper" {
 		t.Error("the nickname of a server became the name everywhere")
+	}
+	h.p.Tap("Close profile editor")
+	h.gone("Change Avatar")
+}
+
+// The tag beside the name is chosen among those of the account's servers.
+func TestWearServerTag(t *testing.T) {
+	size := ggui.Size{W: 1280, H: 760}
+	h := ready(t, size)
+	h.editor()
+	h.p.Tap("Server Tag")
+	h.named("Wear the tag of Maple Lodge")
+	h.shot("profiles-tags", size)
+	h.typed("Search server tags", "goph")
+	h.gone("Wear the tag of Maple Lodge")
+	h.p.Tap("Search server tags")
+	h.p.Key("Ctrl+A")
+	h.p.Key("Backspace")
+	h.named("Wear the tag of Maple Lodge")
+	h.p.Tap("Wear the tag of Maple Lodge")
+	h.named("Save Changes")
+	h.shot("profiles-tag", size)
+	if h.p.Read(h.m.Me).Tag != "" {
+		t.Error("the tag was worn before it was saved")
+	}
+	h.p.Tap("Save Changes")
+	h.wait("the tag", func() bool { me := h.p.Read(h.m.Me); return me.Tag == "TEA" && me.TagGuild == fake.DemoGuild })
+	h.gone("Save Changes")
+	h.named("Server Tag")
+	h.p.Tap("Server Tag")
+	h.named("No Server Tag")
+	h.p.Tap("No Server Tag")
+	h.named("Save Changes")
+	h.p.Tap("Save Changes")
+	h.wait("no tag", func() bool { return h.p.Read(h.m.Me).Tag == "" })
+}
+
+func TestColorsRoundTrip(t *testing.T) {
+	for _, c := range []uint32{0, 0xffffff, 0x6e3acf, 0x3a4acf, 0x3ba55d, 0xff0000, 0x123456} {
+		if got := hsvOf(rgb(c)).number() & 0xffffff; got != c {
+			t.Errorf("%06x came back as %06x", c, got)
+		}
 	}
 }
 

@@ -325,12 +325,8 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	for _, c := range ans.Connections {
 		out.Connections = append(out.Connections, backend.Connection{Kind: c.Type, Name: c.Name, ID: c.ID, Verified: c.Verified})
 	}
-	if st := ans.User.DisplayNameStyles; st != nil {
-		out.NameStyle = backend.NameStyle{Font: st.FontID, Effect: st.EffectID}
-		for _, c := range st.Colors {
-			out.NameStyle.Colors = append(out.NameStyle.Colors, uint32(c)&0xffffff)
-		}
-	}
+	out.NameStyle = nameStyle(ans.User.DisplayNameStyles)
+
 	for _, g := range ans.MutualGuilds {
 		if known, err := s.state.Cabinet.Guild(g.ID); err == nil {
 			out.Mutual = append(out.Mutual, backend.MutualGuild{

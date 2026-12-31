@@ -19,6 +19,14 @@ type wornSKU struct {
 	SKU discord.Snowflake `json:"sku_id"`
 }
 
+// id is the ID of it, or zero.
+func (w *wornSKU) id() backend.ID {
+	if w == nil {
+		return 0
+	}
+	return backend.ID(w.SKU)
+}
+
 // widgetKinds are the widgets with games on them, by Discord's names.
 var widgetKinds = map[string]backend.WidgetKind{
 	"favorite_games": backend.WidgetFavorite, "current_games": backend.WidgetCurrent,

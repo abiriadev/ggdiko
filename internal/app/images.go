@@ -82,6 +82,10 @@ func touched(build func(over bool) ggui.Widget) ggui.Widget {
 
 // fetch opens the file at url, for the caller to close.
 func fetch(ctx context.Context, url string) (io.ReadCloser, error) {
+	if strings.HasPrefix(url, "data:") {
+		data, err := dataOf(url)
+		return io.NopCloser(bytes.NewReader(data)), err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err

@@ -152,11 +152,9 @@ type Model struct {
 	// settingsAt is the page the window of settings that was opened last
 	// shows.
 	settingsAt *ggui.StateValue[string]
-	// profileAt is whose profile the page of profiles changes: the one
+	// profileAt is whose profile the profile editor changes: the one
 	// everywhere, or a server's.
 	profileAt *ggui.StateValue[backend.ID]
-	// profileFirst is the one that page is to open at, once.
-	profileFirst backend.ID
 	// VoiceChat is whether a voice channel shows what is written in it
 	// beside the talk.
 	VoiceChat *ggui.StateValue[bool]

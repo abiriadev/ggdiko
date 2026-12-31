@@ -19,6 +19,7 @@ var nameFontFiles embed.FS
 // (9) and Sinistre (10) are drawn in the client's own font.
 var nameFontNames = map[int]string{
 	1: "bangers", 2: "biorhyme", 3: "cherrybomb", 4: "chicle", 6: "museomoderno", 8: "pixelify", 12: "zillaslab",
+	13: "playpensans", 14: "orbitron", 15: "newrocker", 16: "kalam",
 }
 
 var (
@@ -51,6 +52,8 @@ const (
 	nameSolid    = 1
 	nameGradient = 2
 	nameNeon     = 3
+	nameToon     = 4
+	namePop      = 5
 	namePrism    = 7
 	nameGummy    = 8
 )

@@ -90,7 +90,7 @@ func TestServerProfileFromMenu(t *testing.T) {
 	h.p.Key("escape")
 	h.gone("Server Nickname")
 	h.p.Tap("Settings")
-	h.page(pageProfiles)
+	h.p.Tap("Edit Profiles")
 	h.named("Display Name") // the next time it is the one everywhere
 }
 
