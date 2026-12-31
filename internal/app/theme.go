@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"math"
+	"slices"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/layout"
@@ -47,6 +48,13 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t.Radius = layout.Px(8)
 	})
 	for name, c := range p.own() {
+		t = t.SetColor(theme.Var(name), c)
+	}
+	at := slices.Index([]ThemeChoice{ThemeLight, ThemeAsh, ThemeDark, ThemeOnyx}, choice)
+	for name, inks := range codeInks {
+		t = t.SetColor(theme.Var(name), rgb(inks[max(at, 0)]))
+	}
+	for name, c := range veiled[choice].own() {
 		t = t.SetColor(theme.Var(name), c)
 	}
 	return p.floats(p.buttons(t)).Set(ggui.TextScaleKey, scale)
@@ -130,8 +138,54 @@ type look struct {
 	mention, mentionText               color.RGBA // a mention's chip
 	mentioned, mentionedBar            color.RGBA // a message that mentions the account, and the line down its edge
 	marked, rowHover                   color.RGBA // the message jumped to; the one under the pointer
-	code, reactedText                  color.RGBA // the ground of code; the count of a reaction the account gave
+	reactedText                        color.RGBA // the count of a reaction the account gave
 	thumb                              color.RGBA // of a scrollbar
+	notice                             color.RGBA // what a notice in a channel says
+	dayInk                             color.RGBA // the date where a day begins
+	stamp, quoteBar                    color.RGBA // the time of a message; the bar of a quote and the line up from a reply
+	overlay                            color.RGBA // a bar that floats over the messages
+}
+
+// veils are the colors of a theme that let through what they lie on.
+type veils struct {
+	code, codeLine   color.NRGBA // the ground of code, and the line around it
+	cardLine         color.NRGBA // the line around a card in the page
+	barLine          color.NRGBA // the line around the bar of a message's buttons, and around a button
+	hovered          color.NRGBA // a reaction or a button under the pointer
+	mentionedHovered color.NRGBA // a message that mentions the account, under the pointer
+	markedHovered    color.NRGBA // the message jumped to, under the pointer
+}
+
+// veiled are what the themes lay over their grounds, read from Discord's
+// stylesheets on 2026-12-31.
+var veiled = map[ThemeChoice]veils{
+	ThemeLight: {
+		code: thin(0x4d66e6, 0x0a), codeLine: thin(0x9696a0, 0x66), cardLine: thin(0x97979e, 0x47), barLine: thin(0x9696a0, 0x33),
+		hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xf7a500, 0x1f), markedHovered: thin(0x5a64f0, 0x33),
+	},
+	ThemeAsh:  darkVeils,
+	ThemeDark: darkVeils,
+	ThemeOnyx: {
+		code: thin(0x5966f2, 0x14), codeLine: thin(0x96969f, 0x3d), cardLine: thin(0x9696a0, 0x33), barLine: thin(0x9595a2, 0x29),
+		hovered: thin(0x9696a0, 0x33), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
+	},
+}
+
+var darkVeils = veils{
+	code: thin(0x5966f2, 0x14), codeLine: thin(0x9696a0, 0x33), cardLine: thin(0x94949c, 0x1f), barLine: thin(0x999999, 0x0a),
+	hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
+}
+
+func (v veils) own() map[string]color.NRGBA {
+	return map[string]color.NRGBA{
+		"code": v.code, "code-line": v.codeLine, "card-line": v.cardLine, "bar-line": v.barLine, "hovered": v.hovered,
+		"mentioned-hovered": v.mentionedHovered, "marked-hovered": v.markedHovered,
+	}
+}
+
+// thin is the color 0xRRGGBB let through by all but a of 255.
+func thin(c uint32, a uint8) color.NRGBA {
+	return color.NRGBA{uint8(c >> 16), uint8(c >> 8), uint8(c), a}
 }
 
 // own are the colors the theme has no token for, by the names the
@@ -142,7 +196,8 @@ func (p look) own() map[string]color.RGBA {
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
-		"code": p.code, "thumb": p.thumb, "reacted-text": p.reactedText,
+		"thumb":        p.thumb,
+		"reacted-text": p.reactedText, "stamp": p.stamp, "day-ink": p.dayInk, "notice": p.notice, "quote-bar": p.quoteBar, "overlay": p.overlay,
 	}
 }
 
@@ -191,10 +246,11 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x006dd4), danger: rgb(0xd6363f), dangerText: rgb(0xb92733),
 		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
 		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
-		rowHover: rgb(0xeeeeef), thumb: rgb(0x8b8c94), code: rgb(0xf4f5fa), reactedText: rgb(0x273478),
+		rowHover: rgb(0xeeeeef), thumb: rgb(0x8b8c94), reactedText: rgb(0x273478),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.24,
 		border: 0.28, inputBorder: 0.4, buttonBorder: 0.2,
 		brand: rgb(0x525fe0), good: rgb(0x01713a), input: color.RGBA{A: 5},
+		notice: rgb(0x666770), dayInk: rgb(0x6c6d76), stamp: rgb(0x70717a), quoteBar: rgb(0xc5c6ca), overlay: rgb(0xffffff),
 	},
 	ThemeAsh: {
 		chat: rgb(0x323339), sidebar: rgb(0x2c2d32), raised: rgb(0x393a41),
@@ -204,10 +260,11 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
 		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
 		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
-		rowHover: rgb(0x3d3e45), thumb: rgb(0x767780), code: rgb(0x353747), reactedText: rgb(0xdfe4ff),
+		rowHover: rgb(0x3d3e45), thumb: rgb(0x767780), reactedText: rgb(0xdfe4ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x94a8ff), good: rgb(0x7ecb94), input: color.RGBA{A: 20},
+		notice: rgb(0x999aa1), dayInk: rgb(0xabacb2), stamp: rgb(0x9d9ea5), quoteBar: rgb(0x595a63), overlay: rgb(0x3f4048),
 	},
 	ThemeDark: {
 		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214), raised: rgb(0x242429),
@@ -217,10 +274,11 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
 		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
 		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
-		rowHover: rgb(0x28282d), thumb: rgb(0x5f606a), code: rgb(0x1e1f2e), reactedText: rgb(0xb9c8ff),
+		rowHover: rgb(0x28282d), thumb: rgb(0x5f606a), reactedText: rgb(0xb9c8ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x798df9), good: rgb(0x5eb479), input: color.RGBA{A: 31},
+		notice: rgb(0x81828a), dayInk: rgb(0x96979e), stamp: rgb(0x81828a), quoteBar: rgb(0x474851), overlay: rgb(0x2c2d32),
 	},
 	ThemeOnyx: {
 		chat: rgb(0x000000), sidebar: rgb(0x000000), raised: rgb(0x0a0a0c),
@@ -230,10 +288,11 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
 		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
 		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
-		rowHover: rgb(0x121213), thumb: rgb(0x595a63), code: rgb(0x070813), reactedText: rgb(0x9aadff),
+		rowHover: rgb(0x121213), thumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
 		subtleVeil: 0.12, normalVeil: 0.2, strongVeil: 0.24,
 		border: 0.2, inputBorder: 0.24, buttonBorder: 0.16,
 		brand: rgb(0x6374f4), good: rgb(0x41a063), input: color.RGBA{A: 31},
+		notice: rgb(0x7a7b83), dayInk: rgb(0x81828a), stamp: rgb(0x73747d), quoteBar: rgb(0x383940), overlay: rgb(0x17181b),
 	},
 }
 
@@ -276,32 +335,70 @@ var (
 	inputFill = theme.Input
 	// mentionColor and mentionFill draw a mention's chip.
 	mentionColor = theme.Var("mention-text")
-	mentionFill  = theme.Var("mention")
+	mentionFill  = thin(0x5864f2, 0x3d)
 	// mentionedFill tints a message that mentions the account.
-	mentionedFill = theme.Var("mentioned")
+	mentionedFill = thin(0xf2a600, 0x14)
 	// markedFill tints the message just jumped to.
-	markedFill = theme.Var("marked")
+	markedFill = thin(0x5764f3, 0x29)
 	// strongColor is the text of headings, names and the shown row.
 	strongColor = theme.Var("strong")
 	// rowHover tints the message under the pointer.
-	rowHover = theme.Var("row-hover")
+	rowHover = thin(0x94949c, 0x1f)
 	// panelFill is the account's panel, which floats over the channels.
 	panelFill = theme.Var("panel")
 	// mentionedBar is the line down the edge of a message that mentions the
 	// account.
 	mentionedBar = theme.Var("mentioned-bar")
-	// replySpine is the line from an answer up to what it answers, and
-	// pollTile the ground of the picture in a closed poll's card: grays
-	// that are let through, which suit a dark ground and a light one.
-	replySpine = color.NRGBA{128, 132, 142, 102}
-	pollTile   = color.NRGBA{148, 148, 156, 31}
+	// quoteBar is the bar down the side of a quote, and the line from an
+	// answer up to what it answers.
+	quoteBar   = theme.Var("quote-bar")
+	replySpine = quoteBar
+	// pollTile is the ground of the picture in a closed poll's card, and of
+	// a reaction: a gray that is let through.
+	pollTile = thin(0x94949c, 0x1f)
+	// timeFill is the ground of a moment in a message.
+	timeFill = thin(0x97979f, 0x33)
+	// cardButtonFill is the ground of a button in a card.
+	cardButtonFill = thin(0x97979f, 0x1f)
+	// answerFill is the ground of a poll's answer, and pollWinner the bar of
+	// the one that won.
+	answerFill = thin(0x97979f, 0x14)
+	pollWinner = thin(0x3ca05f, 0x33)
+	// tagFill is the ground of a server's tag.
+	tagFill = thin(0x97979f, 0x3d)
+	// dayLine is the line where a day begins, freshColor that where what
+	// is new does.
+	dayLine    = thin(0x9696a0, 0x33)
+	freshColor = rgb(0xda3e44)
+	// dayInk is the date on that line.
+	dayInk = theme.Var("day-ink")
+	// noticeColor is what a notice says; joinedColor and leftColor mark
+	// those of someone who came and who left.
+	noticeColor = theme.Var("notice")
+	joinedColor = rgb(0x23a55a)
+	leftColor   = rgb(0xda3e44)
+	// stampColor is the time of a message.
+	stampColor = theme.Var("stamp")
+	// overlayFill is a bar that floats over the messages.
+	overlayFill = theme.Var("overlay")
+	// cardLine is the line around a card in the page, and barLine that
+	// around the bar of a message's buttons.
+	cardLine = theme.Var("card-line")
+	barLine  = theme.Var("bar-line")
+	// hoveredFill is a reaction or a button of a card under the pointer.
+	hoveredFill = theme.Var("hovered")
+	// mentionedHovered and markedHovered are the messages tinted by
+	// mentionedFill and markedFill, under the pointer.
+	mentionedHovered = theme.Var("mentioned-hovered")
+	markedHovered    = theme.Var("marked-hovered")
 	// subtleColor is the icons of the headers and the composer, and the
 	// counts of reactions.
 	subtleColor = theme.Var("subtle")
 	// channelColor is the name of a channel with nothing new in it.
 	channelColor = theme.Var("channel")
-	// codeFill is the ground of code.
+	// codeFill is the ground of code, and codeLine the line around it.
 	codeFill = theme.Var("code")
+	codeLine = theme.Var("code-line")
 	// reactedColor is the count of a reaction the account gave.
 	reactedColor = theme.Var("reacted-text")
 )

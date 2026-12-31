@@ -79,7 +79,7 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 		return widget.Align(widget.Box(c.menu(item)).Width(menuWidth)).Left()
 	case backend.ComponentText:
 		b := &bodyBuilder{m: c.m, msg: c.msg}
-		return widget.Column(markupBlocks(b, item.Text)...).Gap(4).Stretch()
+		return markupBlocks(b, item.Text)
 	case backend.ComponentSection:
 		body := widget.Expanded(widget.Column(c.list(item.Items)...).Gap(4).Stretch())
 		if len(item.Side) == 0 {

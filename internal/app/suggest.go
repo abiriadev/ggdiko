@@ -297,7 +297,7 @@ func (m *Model) draftAtoms(text string) []widget.TextAtom {
 	if text == "" || len(m.accepted) == 0 && !strings.Contains(text, "<") {
 		return nil
 	}
-	size := m.shape.FontSize * emojiSize / 16
+	size := m.shape.FontSize * lineSpace
 	picture := func(word string, id backend.ID, animated bool) ggui.Widget {
 		return widget.AsyncImage(emojiURL(id, animated)).Loader(loadImage).
 			Size(size, size).Fit(ggui.FitContain).Alt(word).

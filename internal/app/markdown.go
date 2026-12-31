@@ -3,12 +3,11 @@ package app
 import (
 	"sync"
 
-	"fmt"
-	"github.com/ggstaxx/ggcode"
 	"github.com/ggstaxx/ggcode/syntax"
 	"github.com/ggstaxx/ggcode/treesitter"
 	"image/color"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,11 +20,17 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/emoji"
 	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
 const (
-	emojiSize = 22
+	// codeMaxWidth is how wide a block of code gets.
+	codeMaxWidth = 640
+	// cardText is the size of what is said in a card, and cardLineSpace
+	// the height of its line.
+	cardText      = 14
+	cardLineSpace = 18.0 / 14
 	// jumboEmojiSize is the size of emoji in a message of nothing else.
 	jumboEmojiSize = 48
 	// jumboLimit is how many emoji a message of nothing else may hold and
@@ -36,9 +41,11 @@ const (
 // inlineStyle is what the spans around a piece of text make of it.
 type inlineStyle struct {
 	bold, italic, underline, strike, spoiler bool
-	link                                     string
-	size                                     float64
-	color                                    color.Color
+	// weight is that of text not in bold, where it is not the usual.
+	weight ggui.FontWeight
+	link   string
+	size   float64
+	color  color.Color
 }
 
 // bodyBuilder turns one message's content into widgets.
@@ -51,6 +58,10 @@ type bodyBuilder struct {
 	// marks are words to pick out in the text, in lower case: those a
 	// search looked for.
 	marks []string
+	// size is that of the text where it is not a message's, and ink its
+	// color where it is not the page's.
+	size float64
+	ink  color.Color
 }
 
 // marked cuts text where the builder's marks are in it; every other
@@ -87,78 +98,97 @@ func (b *bodyBuilder) marked(text string) []string {
 func messageBody(m *Model, msg backend.Message, marks ...string) ggui.Widget {
 	b := &bodyBuilder{m: m, msg: msg, marks: marks}
 	blocks := markup.Parse(msg.Content)
-	edited := !msg.Edited.IsZero()
+	return b.blocks(blocks, 0, !msg.Edited.IsZero())
+}
 
-	widgets := make([]ggui.Widget, 0, len(blocks)+1)
+// markupBlocks draws src, formatted, as the text of a card.
+func markupBlocks(b *bodyBuilder, src string) ggui.Widget {
+	// Inside a card nothing is drawn large: depth 1.
+	return b.blocks(markup.Parse(src), 1, false)
+}
+
+// blockRoom is the room Discord leaves over and under a block.
+func blockRoom(block markup.Block, first bool) (over, under float64) {
+	switch block.Kind {
+	case markup.Heading:
+		if first {
+			return 8, 8
+		}
+		return 16, 8
+	case markup.Quote, markup.ListItem:
+		return 4, 4
+	case markup.Code:
+		return 6, 0
+	}
+	return 0, 0
+}
+
+// blocks lays blocks out under one another. The room between two is the
+// larger of what each asks for, as CSS has it. With edited the note that
+// says so ends the last.
+func (b *bodyBuilder) blocks(blocks []markup.Block, depth int, edited bool) ggui.Widget {
+	rows := make([]ggui.Widget, 0, len(blocks)+1)
+	under := 0.0
 	for i, block := range blocks {
-		last := i == len(blocks)-1
-		widgets = append(widgets, b.block(block, 0, edited && last))
+		over, next := blockRoom(block, i == 0)
+		row := b.block(block, depth, edited && i == len(blocks)-1)
+		if room := max(over, under); room > 0 {
+			row = widget.Padding(row, room, 0, 0, 0)
+		}
+		under = next
+		rows = append(rows, row)
 	}
 	// The note sits at the end of the last paragraph, or on a line of its
 	// own after a block that is not text.
 	if edited && (len(blocks) == 0 || !isText(blocks[len(blocks)-1])) {
-		widgets = append(widgets, widget.RichText(editedSpan()))
+		rows = append(rows, widget.Padding(widget.RichText(b.editedSpan()), under, 0, 0, 0))
+		under = 0
 	}
-	switch len(widgets) {
-	case 0:
+	switch {
+	case len(rows) == 0:
 		return ggui.Empty()
-	case 1:
-		return widgets[0]
+	case len(rows) == 1 && under == 0:
+		return rows[0]
 	}
-	return widget.Column(widgets...).Gap(4).Stretch()
-}
-
-// markupBlocks draws src, formatted, as one widget for each block.
-func markupBlocks(b *bodyBuilder, src string) []ggui.Widget {
-	blocks := markup.Parse(src)
-	widgets := make([]ggui.Widget, len(blocks))
-	for i, block := range blocks {
-		// Inside a card nothing is drawn large: depth 1.
-		widgets[i] = b.block(block, 1, false)
-	}
-	if len(widgets) == 0 {
-		return []ggui.Widget{ggui.Empty()}
-	}
-	return widgets
+	return widget.Padding(widget.Column(rows...).Stretch(), 0, 0, under, 0)
 }
 
 func isText(b markup.Block) bool {
 	return b.Kind == markup.Paragraph || b.Kind == markup.Heading || b.Kind == markup.Subtext
 }
 
-func editedSpan() widget.TextSpan {
-	return widget.Span(" (edited)").Size(11).Color(theme.MutedFg)
+func (b *bodyBuilder) editedSpan() widget.TextSpan {
+	return widget.Span(" (edited)").Size(10).Color(stampColor)
 }
 
-// block draws one block. depth is how many quotes it is inside.
+// lineSpace is the height of a line of text for its size, as Discord has
+// it: that of what is said, and that of small print, which stands closer
+// in a card.
+const lineSpace = 1.375
+
+// block draws one block. depth is how many quotes or cards it is inside.
 func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Widget {
 	switch block.Kind {
 	case markup.Heading:
-		size := []float64{24, 20, 16}[block.Level-1]
-		return b.text(block.Inlines, inlineStyle{bold: true, size: size}, edited)
+		size := []float64{1.5, 1.25, 1}[block.Level-1] * b.m.shape.FontSize
+		return b.text(block.Inlines, inlineStyle{weight: ggui.WeightSemibold, size: size, color: strongColor}, edited)
 	case markup.Subtext:
-		return b.text(block.Inlines, inlineStyle{size: 12, color: theme.MutedFg}, edited)
+		return b.text(block.Inlines, inlineStyle{size: b.textSize() * 0.875, color: subtleColor}, edited)
 	case markup.Code:
-		return codeBlock(block)
+		// Discord leaves code no wider than this, and a tenth of the row.
+		return widget.Align(widget.Box(codeBlock(block)).MaxWidth(codeMaxWidth)).Left()
 	case markup.Quote:
-		children := make([]ggui.Widget, len(block.Children))
-		for i, child := range block.Children {
-			children[i] = b.block(child, depth+1, false)
-		}
+		quoted := *b
+		quoted.ink = subtleColor
+		content := quoted.blocks(block.Children, depth+1, false)
+		b.revealed = quoted.revealed
 		// The bar is as tall as the quote: the row stretches it.
 		return widget.Row(
-			widget.EmptyBox().Width(4).Radius(2).Fill(theme.Border),
-			widget.Expanded(widget.Column(children...).Gap(4).Stretch()),
-		).Gap(12).Stretch()
+			widget.EmptyBox().Width(4).Radius(4).Fill(quoteBar),
+			widget.Expanded(widget.Padding(widget.Styled(content).Color(subtleColor), 0, 8, 0, 12)),
+		).Stretch()
 	case markup.ListItem:
-		mark := "\u2022"
-		if block.Ordered {
-			mark = strconv.Itoa(block.Number) + "."
-		}
-		return widget.Padding(widget.Row(
-			widget.Text(mark).Color(theme.MutedFg),
-			widget.Expanded(b.text(block.Inlines, inlineStyle{}, edited)),
-		).Gap(8).Align(widget.AlignStart), 0, 0, 0, 8+16*float64(block.Level))
+		return b.listItem(block, edited)
 	}
 	style := inlineStyle{}
 	if n := jumboCount(block.Inlines); n > 0 && n <= jumboLimit && depth == 0 {
@@ -167,15 +197,68 @@ func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Wid
 	return b.text(block.Inlines, style, edited)
 }
 
-// jumboCount is how many custom emoji a paragraph holds, or 0 if it holds
+// textSize is the size of the text the builder writes.
+func (b *bodyBuilder) textSize() float64 {
+	if b.size > 0 {
+		return b.size
+	}
+	return b.m.shape.FontSize
+}
+
+// listItem is an item of a list: its mark, which hangs in the room before
+// its words, and those. The mark is a disc, a ring or a square by how deep
+// the item is.
+func (b *bodyBuilder) listItem(block markup.Block, edited bool) ggui.Widget {
+	const step = 16
+	size := b.textSize()
+	line := size * lineSpace
+	var ink color.Color = theme.Fg
+	if b.ink != nil {
+		ink = b.ink
+	}
+	var mark ggui.Widget
+	room := float64(step)
+	switch {
+	case block.Ordered:
+		number := strconv.Itoa(block.Number) + "."
+		// A long number needs more room.
+		room = max(room, float64(len(number))*size*0.56)
+		mark = widget.Align(widget.Padding(widget.Text(number).Size(size).Color(ink).NoWrap(), 0, size/4, 0, 0)).Right()
+	default:
+		dot := widget.EmptyBox().Size(5, 5)
+		switch block.Level {
+		case 0:
+			dot = dot.Radius(2.5).Fill(ink)
+		case 1:
+			dot = dot.Radius(2.5).Border(1, ink)
+		default:
+			dot = dot.Fill(ink)
+		}
+		mark = widget.Align(widget.Padding(dot, line/2-1.5, 0, 0, 0)).Left().Top()
+	}
+	return widget.Padding(widget.Row(
+		widget.Box(mark).Width(room).Height(line),
+		widget.Expanded(b.text(block.Inlines, inlineStyle{}, edited)),
+	).Align(widget.AlignStart), 0, 0, 0, step*float64(block.Level))
+}
+
+// jumboCount is how many emoji a paragraph holds, or 0 if it holds
 // anything else but the spaces between them.
 func jumboCount(nodes []markup.Inline) int {
 	n := 0
 	for _, node := range nodes {
-		switch {
-		case node.Kind == markup.Emoji:
+		switch node.Kind {
+		case markup.Emoji:
 			n++
-		case node.Kind == markup.Text && isBlank(node.Text):
+		case markup.Text:
+			for _, p := range emoji.Split(node.Text) {
+				switch {
+				case p.Emoji:
+					n++
+				case !isBlank(p.Text):
+					return 0
+				}
+			}
 		default:
 			return 0
 		}
@@ -192,14 +275,19 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 	build := func(revealed bool) []widget.TextSpan {
 		spans := b.spans(nil, nodes, style, revealed)
 		if edited {
-			spans = append(spans, editedSpan())
+			spans = append(spans, b.editedSpan())
 		}
 		return spans
 	}
 	spans := build(spoilers && b.m != nil && b.m.shape.OpenSpoilers)
 	rich := widget.RichText(spans...).Selectable()
-	if style.size > 0 && style.size != jumboEmojiSize {
-		rich = rich.Size(style.size)
+	switch {
+	case style.size == jumboEmojiSize:
+	case style.size > 0:
+		rich = rich.Size(style.size).LineHeight(lineSpace)
+	case b.size > 0:
+		// The text of a card.
+		rich = rich.Size(b.size).LineHeight(cardLineSpace)
 	}
 	if spoilers {
 		// The spans are made again when the spoilers are shown.
@@ -228,7 +316,7 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 				case i%2 == 1 && (!style.spoiler || revealed):
 					out = append(out, b.styled(piece, style, revealed).Background(markFill).Radius(3))
 				default:
-					out = append(out, b.styled(piece, style, revealed))
+					out = b.words(out, piece, style, revealed)
 				}
 			}
 		case markup.Bold, markup.Italic, markup.Underline, markup.Strike, markup.Spoiler, markup.Link:
@@ -257,9 +345,14 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 			}
 			out = b.spans(out, n.Children, inner, revealed)
 		case markup.CodeSpan:
-			sp := b.styled(n.Text, style, revealed).Font(ggui.DefaultMonoFont()).Pad(4, 0).Radius(4)
+			size := b.textSize()
+			if style.size > 0 {
+				size = style.size
+			}
+			size *= 0.85
+			sp := b.styled(n.Text, style, revealed).Font(ggui.DefaultMonoFont()).Size(size).Pad(size*0.2+1, 1).Radius(4)
 			if !style.spoiler || revealed {
-				sp = sp.Background(codeFill)
+				sp = sp.Background(codeFill).Border(1, codeLine)
 			}
 			out = append(out, sp)
 		case markup.UserMention:
@@ -267,11 +360,12 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.RoleMention:
 			out = append(out, b.mention(n, backend.MentionRole, "@", "unknown-role", style, revealed))
 		case markup.ChannelMention:
-			sp := b.mention(n, backend.MentionChannel, "#", "unknown", style, revealed)
-			if _, known := b.msg.MentionName(backend.MentionChannel, backend.ID(n.ID)); known {
-				sp = b.goes(sp, 0, backend.ID(n.ID), 0)
+			id := backend.ID(n.ID)
+			name, known := b.msg.MentionName(backend.MentionChannel, id)
+			if !known {
+				name = "unknown"
 			}
-			out = append(out, sp)
+			out = append(out, b.channelChip(channelChip{id: id, name: name, unknown: !known}, style, revealed))
 		case markup.CommandMention:
 			out = append(out, mentionChip(b.styled("/"+n.Text, style, revealed), style, revealed))
 		case markup.Everyone:
@@ -281,19 +375,64 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 		case markup.Timestamp:
 			sp := b.styled(formatTimestamp(time.Unix(int64(n.ID), 0), n.Format, b.m.Now(), b.m.shape.clock()), style, revealed)
 			if !style.spoiler || revealed {
-				sp = sp.Background(theme.Secondary)
+				sp = sp.Background(timeFill)
 			}
-			out = append(out, sp.Radius(4))
+			out = append(out, sp.Pad(2, 0).Radius(3))
 		}
 	}
 	return out
 }
 
+// words appends text, drawn in style, with its emoji as pictures.
+func (b *bodyBuilder) words(out []widget.TextSpan, text string, style inlineStyle, revealed bool) []widget.TextSpan {
+	for _, p := range emoji.Split(text) {
+		switch {
+		case !p.Emoji:
+			// What asks for a picture has none to ask for here.
+			out = append(out, b.styled(strings.ReplaceAll(p.Text, "\uFE0F", ""), style, revealed))
+		case style.spoiler && !revealed:
+			out = append(out, b.styled("\u2003", style, revealed))
+		default:
+			out = append(out, widget.WidgetSpan(glyphPicture(p.Text, b.emojiSize(style))).Alt(p.Text))
+		}
+	}
+	return out
+}
+
+// emojiSize is the size of an emoji among text of a style: as tall as its
+// line, and in a card a little less.
+func (b *bodyBuilder) emojiSize(style inlineStyle) float64 {
+	switch {
+	case style.size == jumboEmojiSize:
+		return jumboEmojiSize
+	case style.size > 0:
+		return style.size * lineSpace
+	case b.size > 0:
+		return b.size * cardLineSpace
+	}
+	return b.m.shape.FontSize * lineSpace
+}
+
+// glyphPicture is an emoji of Unicode drawn as a picture of size points a
+// side, whatever room the font's glyph would take.
+func glyphPicture(glyph string, size float64) ggui.Widget {
+	// The sign asks for the picture of one that is a letter too.
+	if !strings.ContainsRune(glyph, '\uFE0F') && utf8.RuneCountInString(glyph) == 1 {
+		glyph += "\uFE0F"
+	}
+	// In a stack it has no baseline: it fills its line as a custom emoji
+	// does.
+	return widget.Stack(widget.Box(widget.Center(widget.Text(glyph).Size(size*0.82).LineHeight(1).NoWrap())).Size(size, size))
+}
+
 // styled is a span of text drawn in style.
 func (b *bodyBuilder) styled(text string, style inlineStyle, revealed bool) widget.TextSpan {
 	sp := widget.Span(text)
-	if style.bold {
+	switch {
+	case style.bold:
 		sp = sp.Weight(ggui.WeightBold)
+	case style.weight != 0:
+		sp = sp.Weight(style.weight)
 	}
 	if style.italic {
 		sp = sp.Italic()
@@ -345,12 +484,12 @@ func (b *bodyBuilder) person(n markup.Inline, style inlineStyle, revealed bool) 
 	if !ok || (style.spoiler && !revealed) || b.m == nil {
 		return b.mention(n, backend.MentionUser, "@", "unknown-user", style, revealed)
 	}
-	size := b.m.shape.FontSize
+	size := b.textSize()
 	if style.size > 0 {
 		size = style.size
 	}
-	chip := widget.Box(widget.Text("@"+name).Size(size).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap()).
-		Pad(0, 2).Radius(4).Fill(mentionFill)
+	chip := widget.Box(widget.Text("@"+name).Size(size).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap()).
+		Pad(0, 2).Radius(3).Fill(mentionFill)
 	who := backend.User{ID: backend.ID(n.ID), Name: name}
 	return widget.WidgetSpan(profilePopup(b.m, who, widget.PopupRight, func(open ggui.Action) ggui.Widget {
 		return widget.Pointer(chip).Cursor(ggui.CursorShapePointer).OnTap(open)
@@ -376,19 +515,58 @@ func discordLink(url string) (guild, channel, message backend.ID, ok bool) {
 // place is the chip that stands for the address of a channel or of a
 // message in one, and goes there.
 func (b *bodyBuilder) place(guild, channel, message backend.ID, style inlineStyle, revealed bool) widget.TextSpan {
-	name := "#" + b.m.channelName(channel)
-	if !message.Valid() || (style.spoiler && !revealed) {
-		return b.goes(mentionChip(b.styled(name, style, revealed), style, revealed), guild, channel, message)
+	return b.channelChip(channelChip{guild: guild, id: channel, message: message, name: b.m.channelName(channel)}, style, revealed)
+}
+
+// channelChip is what the chip of a channel names. message is a message in
+// it, or 0 for the channel itself, and unknown a channel that is not to be
+// seen.
+type channelChip struct {
+	guild, id, message backend.ID
+	name               string
+	unknown            bool
+}
+
+// channelChip is the chip of a channel: the mark of its kind and its name,
+// and for a message in it an arrow and the mark of a message. A tap goes
+// there.
+func (b *bodyBuilder) channelChip(c channelChip, style inlineStyle, revealed bool) widget.TextSpan {
+	name := "#" + c.name
+	if style.spoiler && !revealed || b.m == nil {
+		return mentionChip(b.styled(name, style, revealed), style, revealed)
 	}
-	// A message's is the channel, an arrow, and the mark of a message.
-	m, size := b.m, b.m.shape.FontSize
-	chip := widget.Box(widget.Row(
-		widget.Text(name).Size(size).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap(),
-		lucide.ChevronRight.Icon().Size(size-4).Color(mentionColor),
-		lucide.MessageCircle.Icon().Size(size-2).Color(mentionColor),
-	).Gap(2).Align(widget.AlignCenter)).Pad(0, 2).Radius(4).Fill(mentionFill)
+	m, size := b.m, b.textSize()
+	if style.size > 0 {
+		size = style.size
+	}
+	words := widget.Text(c.name).Size(size).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap()
+	if c.unknown {
+		words = words.Italic()
+	}
+	kind := ggui.Map(m.Channels, func(list []backend.Channel) backend.ChannelKind {
+		if i := slices.IndexFunc(list, func(ch backend.Channel) bool { return ch.ID == c.id }); i >= 0 {
+			return list[i].Kind
+		}
+		return backend.KindText
+	})
+	parts := []ggui.Widget{
+		widget.Padding(ggui.View(kind, func(k backend.ChannelKind) ggui.Widget {
+			return widget.Styled(channelMark(k, size)).Color(mentionColor)
+		}), 0, size/4, 0, 0),
+		words,
+	}
+	if c.message.Valid() {
+		parts = append(parts,
+			widget.Padding(lucide.ChevronRight.Icon().Size(size*0.75).Color(mentionColor), 0, 1, 0, 3),
+			widget.Padding(lucide.MessageCircle.Icon().Size(size).Color(mentionColor), 0, size/4, 0, 0),
+		)
+	}
+	chip := widget.Box(widget.Row(parts...).Align(widget.AlignCenter)).Pad(0, 2).Radius(3).Fill(mentionFill)
+	if c.unknown {
+		return widget.WidgetSpan(chip).Alt(name)
+	}
 	return widget.WidgetSpan(widget.Pointer(chip).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) {
-		m.port.Post(func(u ggui.UI) { m.goTo(u, guild, channel, message) })
+		m.port.Post(func(u ggui.UI) { m.goTo(u, c.guild, c.id, c.message) })
 	})).Alt(name)
 }
 
@@ -403,34 +581,22 @@ func (m *Model) goTo(u ggui.UI, guild, channel, message backend.ID) {
 	m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel})
 }
 
-// goes makes a tap on a span show a channel, and a message in it if one
-// is named. guild is the channel's server, or 0 for the shown one.
-func (b *bodyBuilder) goes(sp widget.TextSpan, guild, channel, message backend.ID) widget.TextSpan {
-	m := b.m
-	return sp.OnTap(func() {
-		m.port.Post(func(u ggui.UI) { m.goTo(u, guild, channel, message) })
-	})
-}
-
 func mentionChip(sp widget.TextSpan, style inlineStyle, revealed bool) widget.TextSpan {
 	if style.spoiler && !revealed {
 		return sp
 	}
-	return sp.Color(mentionColor).Background(mentionFill).Radius(4).Pad(2, 0).Weight(ggui.WeightMedium)
+	return sp.Color(mentionColor).Background(mentionFill).Radius(3).Pad(2, 0).Weight(ggui.WeightMedium)
 }
 
 // emoji is a custom emoji, set in the line as a picture. Copied, it reads
 // as its name.
 func (b *bodyBuilder) emoji(n markup.Inline, style inlineStyle) widget.TextSpan {
-	size := float64(emojiSize)
-	if style.size == jumboEmojiSize {
-		size = jumboEmojiSize
-	}
+	size := b.emojiSize(style)
 	name := ":" + n.Text + ":"
 	img := widget.AsyncImage(emojiURL(backend.ID(n.ID), n.Animated)).Loader(loadImage).
 		Size(size, size).Fit(ggui.FitContain).Alt(name).
 		Placeholder(widget.EmptyBox().Size(size, size)).
-		Fallback(widget.Text(name).Color(theme.MutedFg).NoWrap())
+		Fallback(widget.Text(name).LineHeight(lineSpace).NoWrap())
 	return widget.WidgetSpan(img).Alt(name)
 }
 
@@ -441,40 +607,6 @@ func emojiURL(id backend.ID, animated bool) string {
 		format = ".gif"
 	}
 	return "https://cdn.discordapp.com/emojis/" + id.String() + format + "?size=96"
-}
-
-// codeBlock draws a fenced block: its code in the monospaced font on a
-// surface of its own, scrolling sideways rather than wrapping. Code in a
-// language the block names and the client knows is colored by what its
-// parts are.
-func codeBlock(block markup.Block) ggui.Widget {
-	// A tab has no glyph: it is drawn as the four spaces it usually
-	// stands for.
-	text := strings.ReplaceAll(block.Text, "\t", "    ")
-	framed := func(code ggui.Widget) ggui.Widget {
-		return widget.Box(widget.Scroll(code).Horizontal()).Pad(8, 12).Radius(6).
-			Fill(codeFill).Border(1, theme.Border)
-	}
-	lang, ok := codeLanguage(block.Lang)
-	if !ok || text == "" {
-		return framed(widget.Text(text).Font(ggui.DefaultMonoFont()).Size(13).NoWrap().Selectable())
-	}
-	return ggui.Component(func(b ggui.Build) ggui.Widget {
-		// A short block is read at once, a long one off the window's
-		// thread; either way it is plain until it is read.
-		live := ggcode.NewLive(b.Port(), ggcode.LiveOptions{SyncBudget: 20 * time.Millisecond})
-		b.OnCleanup(live.Close)
-		live.SetLanguage(lang)
-		live.SetText(syntax.String(text))
-		spans := ggui.Derived(func(r ggui.Read) []widget.TextSpan {
-			_ = r.Get(live.Revision())
-			if out := ggcode.TextSpans(text, live.Current(), ggcode.ThemePalette(theme.Of(r.Env()))); out != nil {
-				return out
-			}
-			return []widget.TextSpan{widget.Span(text)}
-		})
-		return framed(widget.RichText().BindSpans(spans).Font(ggui.DefaultMonoFont()).Size(13).NoWrap().Selectable())
-	})
 }
 
 // codeLanguages are the languages code is colored in.
@@ -502,7 +634,7 @@ func formatTimestamp(t time.Time, format string, now time.Time, clock string) st
 	case "T":
 		return t.Format(strings.Replace(clock, "04", "04:05", 1))
 	case "d":
-		return t.Format("2006-01-02")
+		return t.Format("1/2/06")
 	case "D":
 		return t.Format("January 2, 2006")
 	case "F":
@@ -513,34 +645,43 @@ func formatTimestamp(t time.Time, format string, now time.Time, clock string) st
 	return t.Format("January 2, 2006 at " + clock)
 }
 
-// relativeTime says how far t is from now: "5 minutes ago", "in 2 days".
+// relativeTime says how far t is from now in Discord's words: "5 minutes
+// ago", "in a day".
 func relativeTime(t, now time.Time) string {
 	d := t.Sub(now)
 	past := d < 0
 	if past {
 		d = -d
 	}
-	var n int
-	var unit string
+	in := func(unit time.Duration) int { return int((d + unit/2) / unit) }
+	const day = 24 * time.Hour
+	var far string
 	switch {
-	case d < time.Minute:
-		n, unit = int(d/time.Second), "second"
-	case d < time.Hour:
-		n, unit = int(d/time.Minute), "minute"
-	case d < 24*time.Hour:
-		n, unit = int(d/time.Hour), "hour"
-	case d < 30*24*time.Hour:
-		n, unit = int(d/(24*time.Hour)), "day"
-	case d < 365*24*time.Hour:
-		n, unit = int(d/(30*24*time.Hour)), "month"
+	case d < 45*time.Second:
+		far = "a few seconds"
+	case d < 90*time.Second:
+		far = "a minute"
+	case in(time.Minute) < 45:
+		far = countOf(in(time.Minute), "minute")
+	case d < 90*time.Minute:
+		far = "an hour"
+	case in(time.Hour) < 22:
+		far = countOf(in(time.Hour), "hour")
+	case d < 36*time.Hour:
+		far = "a day"
+	case in(day) < 26:
+		far = countOf(in(day), "day")
+	case in(day) < 46:
+		far = "a month"
+	case in(day) < 320:
+		far = countOf(in(day*365/12), "month")
+	case in(day) < 548:
+		far = "a year"
 	default:
-		n, unit = int(d/(365*24*time.Hour)), "year"
-	}
-	if n != 1 {
-		unit += "s"
+		far = countOf(in(day*365), "year")
 	}
 	if past {
-		return fmt.Sprintf("%d %s ago", n, unit)
+		return far + " ago"
 	}
-	return fmt.Sprintf("in %d %s", n, unit)
+	return "in " + far
 }

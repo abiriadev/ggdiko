@@ -47,6 +47,9 @@ func mediaOf(msg backend.Message) []media {
 		case e.Video:
 		case e.Image.URL != "":
 			out = append(out, media{e.Image, "", e.Image.URL})
+			for _, p := range e.More {
+				out = append(out, media{p, "", p.URL})
+			}
 		case e.Thumbnail.URL != "":
 			out = append(out, media{e.Thumbnail, "", e.Thumbnail.URL})
 		}
@@ -71,6 +74,13 @@ func (it media) fileName() string {
 // opens it in the viewer, and its menu is the message's with what can be
 // done with the picture, as Discord's is.
 func mediaView(m *Model, msg backend.Message, p backend.Picture, name, link string, maxW, maxH float64) ggui.Widget {
+	w, h := fitWithin(p.Width, p.Height, maxW, maxH)
+	return mediaWith(m, msg, p, name, link, w, h, 8)
+}
+
+// mediaWith is mediaView for a picture that is w by h whatever its shape,
+// its corners rounded by radius.
+func mediaWith(m *Model, msg backend.Message, p backend.Picture, name, link string, w, h, radius float64) ggui.Widget {
 	items := mediaOf(msg)
 	at := 0
 	for i, it := range items {
@@ -81,7 +91,7 @@ func mediaView(m *Model, msg backend.Message, p backend.Picture, name, link stri
 	if len(items) == 0 {
 		items = []media{{p, name, link}}
 	}
-	view := pictureWith(p, name, maxW, maxH, false, func(u ggui.UI) { m.showMedia(u, msg, items, at) })
+	view := pictureWith(p, name, w, h, false, radius, func(u ggui.UI) { m.showMedia(u, msg, items, at) })
 	return ui.ContextMenuFunc(view, func() []ui.MenuEntry {
 		entries := messageEntries(m, msg)
 		if len(entries) > 0 {

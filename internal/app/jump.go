@@ -120,12 +120,17 @@ func (m *Model) reveal(u ggui.UI, id backend.ID) {
 // a jump, or for as long as it mentions the account.
 func rowFill(m *Model, msg backend.Message, hover ggui.Source[bool]) ggui.Source[color.Color] {
 	return ggui.Derived(func(r ggui.Read) color.Color {
+		over := r.Get(hover)
 		switch {
+		case r.Get(m.Marked) == msg.ID && over:
+			return markedHovered
 		case r.Get(m.Marked) == msg.ID:
 			return markedFill
+		case msg.MentionsMe && over:
+			return mentionedHovered
 		case msg.MentionsMe:
 			return mentionedFill
-		case r.Get(hover):
+		case over:
 			return rowHover
 		}
 		return color.RGBA{}

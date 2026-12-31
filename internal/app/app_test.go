@@ -383,6 +383,25 @@ func TestEnterSends(t *testing.T) {
 	}
 }
 
+// A bar over messages of long ago goes back to the latest.
+func TestJumpToPresent(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("\ud55c\uae00 \uc11c\ubc84")
+	h.wait("the long channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	if _, ok := h.p.Find("Jump To Present"); ok {
+		t.Fatal("the bar is there at the latest message")
+	}
+	h.p.Do(h.m.LoadOlder)
+	h.wait("the second page", func() bool { return len(h.p.Read(h.m.Messages)) == 2*pageSize })
+	h.p.Do(func(u ggui.UI) { h.m.JumpTo(u, u.Peek(h.m.Messages)[0].ID) })
+	h.named("Jump To Present")
+	h.shot("older", desktop)
+	h.p.Tap("Jump To Present")
+	h.wait("the bar to go", func() bool { _, ok := h.p.Find("Jump To Present"); return !ok })
+}
+
 func TestLoadOlder(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("한글 서버")
@@ -743,7 +762,7 @@ func TestAttachmentsAndEmbeds(t *testing.T) {
 }
 
 func TestByteSize(t *testing.T) {
-	for n, want := range map[int64]string{0: "0 bytes", 1023: "1023 bytes", 1834: "1.8 KB", 5 << 20: "5.0 MB", 3 << 30: "3.0 GB"} {
+	for n, want := range map[int64]string{0: "0 bytes", 1023: "1023 bytes", 1834: "1.79 KB", 5 << 20: "5.00 MB", 3 << 30: "3.00 GB"} {
 		if got := byteSize(n); got != want {
 			t.Errorf("byteSize(%d) = %q, want %q", n, got, want)
 		}
@@ -1023,11 +1042,11 @@ func TestSystemMessages(t *testing.T) {
 	h.s.Receive(channel, backend.Message{Author: fake.DemoFriend, Content: "after the notice"})
 	h.wait("the notice and the message", func() bool { return len(h.p.Read(h.m.Messages)) == before+2 })
 	h.p.Frame()
-	if _, ok := h.p.FindText("Marlow pinned a message to this channel."); !ok {
-		t.Error("the notice is not shown")
-	}
 	// A notice ends a run: the message after it has its author again.
 	msgs := h.p.Read(h.m.Messages)
+	if _, ok := h.p.FindText("Marlow pinned a message to this channel.  " + h.m.stamp(msgs[len(msgs)-2].Time)); !ok {
+		t.Error("the notice is not shown with its time")
+	}
 	if shape := shapeOf(&msgs[len(msgs)-2], msgs[len(msgs)-1]); !shape.head {
 		t.Error("the message after a notice continues a run")
 	}
@@ -1468,16 +1487,19 @@ func TestRemindTimes(t *testing.T) {
 
 func TestPolls(t *testing.T) {
 	h := ready(t, desktop)
+	// Tall enough for the whole of the poll and what is after it.
+	tall := ggui.Sz(1100, 1000)
+	h.p.Resize(tall)
 	h.open(fake.DemoBots)
 	h.see("Which tea for the release party?")
 	h.see("Select one answer")
-	h.shot("poll", desktop)
+	h.shot("poll", tall)
 	// A vote shows how the votes fell, and can be taken back.
 	h.p.Tap("Answer Black")
 	h.p.Tap("Vote")
 	h.see("40%")
 	h.named("Remove Vote")
-	h.shot("poll-voted", desktop)
+	h.shot("poll-voted", tall)
 	h.p.Tap("Remove Vote")
 	h.see("Select one answer")
 
@@ -1492,7 +1514,7 @@ func TestPolls(t *testing.T) {
 	h.p.Tap("Add another answer")
 	h.p.Tap("Answer 2")
 	h.p.Text("With jam")
-	h.shot("poll-new", desktop)
+	h.shot("poll-new", tall)
 	h.p.Tap("Post poll")
 	h.wait("the poll to be posted", func() bool {
 		msgs := h.p.Read(h.m.Messages)

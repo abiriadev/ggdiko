@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abiriadev/ggdiko/internal/markup"
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
@@ -18,6 +17,8 @@ import (
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/emoji"
+	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
 const (
@@ -34,6 +35,11 @@ const (
 	// mentionedBarWidth is how wide the line is down the edge of a message
 	// that mentions the account.
 	mentionedBarWidth = 2
+	// rowGutter is the room that Discord leaves for the scrollbar at the
+	// right of the messages: no row reaches into it.
+	rowGutter = 16
+	// tagHeight is how tall the tags after an author's name are.
+	tagHeight = 16
 )
 
 // messageText sets what a message says in the size it is read at.
@@ -64,6 +70,10 @@ func shapeOf(prev *backend.Message, msg backend.Message) rowShape {
 		return rowShape{head: true, day: true}
 	}
 	day := !sameDay(prev.Time, msg.Time)
+	if msg.System != "" {
+		// Notices stand close together, whomever they are about.
+		return rowShape{head: day || prev.System == "", day: day}
+	}
 	// An answer shows what it answers, and so begins a run of its own.
 	head := day || prev.System != "" || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid() || msg.Used.Command != ""
 	return rowShape{head: head, day: day}
@@ -89,6 +99,8 @@ func messageList(m *Model) ggui.Widget {
 			row   ggui.Widget
 		}
 		rows := map[backend.ID]built{}
+		// order is the place of each message among those shown.
+		order := map[string]int{}
 		beginning := beginningRow(m)
 		end := widget.EmptyBox().Height(16)
 		entries := ggui.Derived(func(r ggui.Read) []chat.MessageEntry {
@@ -102,6 +114,7 @@ func messageList(m *Model) ggui.Widget {
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: beginning})
 			}
 			live := make(map[backend.ID]built, len(msgs))
+			clear(order)
 			for i, msg := range msgs {
 				var prev *backend.Message
 				if i > 0 {
@@ -116,7 +129,9 @@ func messageList(m *Model) ggui.Widget {
 					row = built{msg, shape, messageRow(m, msg, shape)}
 				}
 				live[msg.ID] = row
-				out = append(out, chat.MessageEntry{ID: msg.ID.String(), Content: row.row})
+				id := msg.ID.String()
+				order[id] = i
+				out = append(out, chat.MessageEntry{ID: id, Content: row.row})
 			}
 			rows = live
 			// Air between the last message and the composer.
@@ -124,13 +139,19 @@ func messageList(m *Model) ggui.Widget {
 			return out
 		})
 
-		// atEnd is whether the end was in view at the last paint.
+		// atEnd is whether the end was in view at the last paint, and far
+		// whether a page of messages or more was below it.
 		atEnd := true
-		scroller := chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).StartButton(false).
+		far, wasFar := ggui.State(false), false
+		scroller := chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).StartButton(false).EndButton(false).
 			// As tall as its room, rather than the 320 it is by default.
 			Height(ggui.Unbounded).
 			OnVisibility(func(v chat.TranscriptVisibility) {
 				atEnd = !v.CanScrollEnd
+				if now := isFar(order, v); now != wasFar {
+					wasFar = now
+					port.Post(func(u ggui.UI) { u.Set(far, now) })
+				}
 				// Reaching the first loaded message asks for the ones
 				// before it. This runs while painting: the request waits
 				// for the frame to end.
@@ -159,8 +180,32 @@ func messageList(m *Model) ggui.Widget {
 			}
 			return nil
 		})
-		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(freshBar(m)).Top(), ggui.EdgeInsets{Left: 8, Right: 8})
+		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(freshBar(m)).Top(), ggui.EdgeInsets{Left: 8, Right: 8}).
+			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28})
 	})
+}
+
+// farFrom is how many messages below the view make it one of older
+// messages: a page, which Discord no longer keeps loaded by then.
+const farFrom = 50
+
+// isFar reports whether v is a view of older messages, given the place of
+// each message in the list.
+func isFar(order map[string]int, v chat.TranscriptVisibility) bool {
+	if !v.CanScrollEnd || len(v.VisibleMessageIDs) == 0 {
+		return false
+	}
+	i, ok := order[v.VisibleMessageIDs[len(v.VisibleMessageIDs)-1]]
+	return ok && len(order)-1-i >= farFrom
+}
+
+// olderBar floats over old messages and goes to the latest.
+func olderBar(present func()) ggui.Widget {
+	return widget.Box(widget.Row(
+		widget.Text("You're Viewing Older Messages").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap(),
+		ui.Button("Jump To Present", func(ggui.UI) { present() }).Radius(8).Name("Jump To Present"),
+	).Gap(12).Align(widget.AlignCenter)).Pad(7, 11).Radius(16).Fill(overlayFill).Border(1, codeLine).
+		Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 4), Blur: 8, Color: color.NRGBA{0, 0, 0, 0x29}})
 }
 
 // freshBarFrom is how many new messages it takes for the bar over the
@@ -371,18 +416,18 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		return withDay(msg, shape, pollResultRow(m, msg))
 	}
 	if msg.System != "" {
-		return withDay(msg, shape, systemRow(m, msg))
+		return withDay(msg, shape, systemRow(m, msg, shape))
 	}
 	if shape.hidden {
 		return withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
 	}
 	body := messageText(m, messageBody(m, msg))
 	if extras := messageExtras(m, msg); len(extras) > 0 {
-		parts := extras
+		under := ggui.Widget(widget.Padding(widget.Column(extras...).Gap(4).Stretch(), 2, 0))
 		if msg.Content != "" && !justItsPicture(msg) || !msg.Edited.IsZero() {
-			parts = append([]ggui.Widget{body}, extras...)
+			under = widget.Column(body, under).Stretch()
 		}
-		body = widget.Column(parts...).Gap(6).Stretch()
+		body = under
 	}
 	if msg.Forwarded {
 		// What is passed on stands behind a bar, under a word that says so.
@@ -411,7 +456,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		// it says.
 		parts := []ggui.Widget{
 			// The time is smaller than the words: it is let down to their line.
-			widget.Padding(widget.Box(widget.Align(ui.Caption(msg.Time.Local().Format(m.shape.clock())).NoWrap()).Right()).Width(compactStampWidth), 3, 0, 0, 0),
+			widget.Padding(widget.Box(widget.Align(stampText(msg.Time.Local().Format(m.shape.clock()))).Right()).Width(compactStampWidth), 3, 0, 0, 0),
 		}
 		if m.shape.CompactAvatars {
 			parts = append(parts, widget.Padding(opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8)), 3, 0, 0, 0))
@@ -430,18 +475,30 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			row = widget.Column(usedLine(msg.Used), row).Stretch()
 		}
 	} else if shape.head {
-		header := widget.Row(
+		after := func(w ggui.Widget, room float64) ggui.Widget { return widget.Padding(w, 0, 0, 0, room) }
+		header := []ggui.Widget{
 			// A long name gives way to the time after it.
 			widget.Flexible(opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, true))),
-			roleIcon(msg.Author),
-			authorTag(m, msg.Author),
-			opTag(shape),
-			// The time is smaller than the name: it is let down to its line.
-			widget.Padding(ui.Caption(m.stamp(msg.Time)).NoWrap(), 2, 0, 0, 0),
-		).Gap(8).Align(widget.AlignCenter)
+		}
+		if msg.Author.Bot || msg.Author.Tag != "" {
+			header = append(header, after(authorTag(m, msg.Author), 4))
+		}
+		if shape.op {
+			header = append(header, after(opTag(shape), 4))
+		}
+		room := 8.0
+		if msg.Author.RoleIcon != "" {
+			header, room = append(header, after(roleIcon(msg.Author), 4)), 4
+		}
+		if msg.Silent() {
+			header = append(header, after(ui.Tooltip(lucide.BellOff.Icon().Size(16).Color(stampColor), "This was a @silent message."), 4))
+		}
+		// The time is smaller than the name: it is let down to its line.
+		header = append(header, widget.Padding(stampText(m.stamp(msg.Time)), 2, 0, 0, room))
+		named := widget.Box(widget.Row(header...).Align(widget.AlignCenter)).Height(m.shape.FontSize * lineSpace)
 		row = widget.Padding(widget.Row(
 			widget.Padding(opensProfile(m, msg.Author, face(msg.Author, avatarSize)), 2, 0, 0, 0),
-			widget.Expanded(widget.Column(header, body).Stretch()),
+			widget.Expanded(widget.Column(named, body).Stretch()),
 		).Gap(inset-avatarSize).Align(widget.AlignStart), 2, 24, 2, left)
 		if msg.Reply.ID.Valid() {
 			row = widget.Column(replyPreview(m, msg.Reply, left), row).Stretch()
@@ -451,82 +508,128 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else {
 		row = widget.Row(widget.Expanded(widget.Padding(body, 2, 24, 2, left+inset)))
 	}
+	hover := ggui.State(false)
+	if !shape.head && !m.shape.Compact {
+		// The time of a message under another's name shows while the pointer
+		// is over it, in the room of the picture.
+		row = widget.Stack(row).Over(ggui.If(hover, func() ggui.Widget {
+			return widget.Align(widget.Box(widget.Align(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2)).Right()).Width(left + avatarSize)).Left().Top()
+		}), ggui.EdgeInsets{Top: 2})
+	}
 	if msg.MentionsMe {
 		row = widget.Row(widget.EmptyBox().Width(mentionedBarWidth).Fill(mentionedBar), widget.Expanded(row)).Stretch()
 	}
-	hover := ggui.State(false)
-	row = widget.Box(row).BindFill(rowFill(m, msg, hover))
+	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))
 	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	if !msg.Private {
 		// Discord knows nothing of a private message to act on.
 		row = withActions(m, msg, row)
 	}
-	if shape.head && m.shape.GroupGap > 0 {
-		// A run stands off from the one before it.
-		row = widget.Padding(row, m.shape.GroupGap, 0, 0, 0)
-	}
+	row = widget.Padding(row, 0, rowGutter, 0, 0)
+	row = m.apart(row, shape)
 	return withDay(msg, shape, row)
 }
 
 // withDay puts the day's rule over the first row of a day.
 func withDay(msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
-	if shape.fresh {
-		// What is new begins under a red line, which has the date too when
-		// a day begins there.
-		line := func() ggui.Widget { return widget.Expanded(widget.EmptyBox().Height(1).Fill(theme.Destructive)) }
-		parts := []ggui.Widget{line()}
-		if shape.day {
-			parts = append(parts, widget.Text(msg.Time.Local().Format("January 2, 2006")).Size(12).Weight(ggui.WeightSemibold).Color(theme.Destructive).NoWrap(), line())
-		}
-		parts = append(parts, widget.Box(widget.Text("NEW").Size(10).Weight(ggui.WeightBold).Color(color.White).NoWrap()).Pad(1, 4).Radius(4).Fill(theme.Destructive))
-		top := float64(8)
-		if shape.day {
-			top = 24
-		}
-		return widget.Column(widget.Padding(widget.Row(parts...).Gap(4).Align(widget.AlignCenter), top, 16, 8, 16), row).Stretch()
-	}
-	if !shape.day {
+	if !shape.day && !shape.fresh {
 		return row
 	}
-	rule := chat.Marker(widget.Text(msg.Time.Local().Format("January 2, 2006")).Size(12).Weight(ggui.WeightSemibold).Color(theme.MutedFg)).Separator()
-	return widget.Column(widget.Padding(rule, 24, 16, 8, 16), row).Stretch()
+	// What is new begins under a red line, which has the date too when a
+	// day begins there.
+	var line, ink color.Color = dayLine, dayInk
+	if shape.fresh {
+		line, ink = freshColor, freshColor
+	}
+	rule := func() ggui.Widget { return widget.Expanded(widget.EmptyBox().Height(1).Fill(line)) }
+	parts := []ggui.Widget{rule()}
+	if shape.day {
+		parts = append(parts, widget.Padding(widget.Text(msg.Time.Local().Format("January 2, 2006")).Size(12).LineHeight(13.0/12).
+			Weight(ggui.WeightSemibold).Color(ink).NoWrap(), 0, 4), rule())
+	}
+	if shape.fresh {
+		parts = append(parts, widget.Box(widget.Text("NEW").Size(10).LineHeight(1.3).Weight(ggui.WeightBold).Color(color.White).NoWrap()).
+			Pad(0, 4).Corners(ggui.Corners{TopLeft: 8, TopRight: 3, BottomRight: 3, BottomLeft: 8}).Fill(freshColor))
+	}
+	return widget.Column(widget.Padding(widget.Box(widget.Row(parts...).Align(widget.AlignCenter)).Height(17),
+		16, 14+rowGutter, 0, 16), row).Stretch()
 }
 
 // systemRow draws Discord's notice about the channel: a mark where the
-// picture would be, and the sentence.
-func systemRow(m *Model, msg backend.Message) ggui.Widget {
-	if msg.Thread.ID.Valid() {
-		return threadStartRow(m, msg)
-	}
-	mark := widget.Box(widget.Center(lucide.ArrowRight.Icon().Size(16).Color(theme.MutedFg))).Width(avatarSize)
-	return widget.Padding(widget.Row(
-		mark,
-		widget.Expanded(widget.Wrap(
-			widget.Text(msg.System).Size(14).Color(theme.MutedFg),
-			ui.Caption(m.stamp(msg.Time)).NoWrap(),
-		).Gap(8)),
-	).Gap(messageInset-avatarSize).Align(widget.AlignCenter), 8, 16, 2, 16)
-}
-
-// threadStartRow is the notice of a thread that was started, as Discord
-// words it: who started it, its name, which opens it, and the way to
-// all the threads of the channel.
-func threadStartRow(m *Model, msg backend.Message) ggui.Widget {
+// picture would be, and the sentence, with the names in it picked out.
+func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
+	size := m.shape.FontSize
+	who := widget.Span(msg.Author.Name).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).Name("Profile of " + msg.Author.Name)
+	var open ggui.Action
+	who = who.OnTap(func() { ggui.RunAction(open) })
+	var spans []widget.TextSpan
 	strong := func(text, name string, act ggui.Action) widget.TextSpan {
 		return widget.Span(text).Weight(ggui.WeightMedium).Color(strongColor).Name(name).OnTap(func() { ggui.RunAction(act) })
 	}
-	who := widget.Span(msg.Author.Name).Weight(ggui.WeightMedium).Color(nameInk(msg.Author))
-	plain := func(text string) widget.TextSpan { return widget.Span(text).Color(theme.MutedFg) }
-	line := widget.RichText(
-		who, plain(" started a thread: "),
-		strong(msg.Thread.Name, "Open thread "+msg.Thread.Name, func(u ggui.UI) { m.OpenThread(u, msg.Thread.ID) }),
-		plain(". See all "), strong("threads", "See all threads", ggui.SetTo(m.ThreadsOpen, true)), plain(". "),
-		widget.Span(m.stamp(msg.Time)).Size(12).Weight(ggui.WeightMedium).Color(theme.MutedFg),
-	).Size(textSize).LineHeight(1.375)
-	mark := widget.Box(widget.Center(widget.SVGFrom(art("thread")).Size(18, 18).Color(theme.MutedFg))).Width(avatarSize)
-	return widget.Padding(widget.Row(
-		mark, widget.Expanded(line),
-	).Gap(messageInset-avatarSize).Align(widget.AlignCenter), 8, 16, 2, 16)
+	before, after, named := strings.Cut(msg.System, msg.Author.Name)
+	switch {
+	case msg.Thread.ID.Valid():
+		// Who started it, its name, which opens it, and the way to all the
+		// threads of the channel.
+		spans = append(spans, who, widget.Span(" started a thread: "),
+			strong(msg.Thread.Name, "Open thread "+msg.Thread.Name, func(u ggui.UI) { m.OpenThread(u, msg.Thread.ID) }),
+			widget.Span(". See all "), strong("threads", "See all threads", ggui.SetTo(m.ThreadsOpen, true)), widget.Span("."))
+	case named && msg.Author.Name != "":
+		spans = append(spans, widget.Span(before), who, widget.Span(after))
+	default:
+		spans = append(spans, widget.Span(msg.System))
+	}
+	line := widget.RichText(append(spans, widget.Span("  "+m.stamp(msg.Time)).Size(12).Weight(ggui.WeightMedium).Color(stampColor))...).
+		Size(size).LineHeight(lineSpace).Color(noticeColor).Selectable()
+	left := m.shape.pad()
+	var row ggui.Widget = widget.Row(
+		widget.Box(widget.Center(noticeMark(msg))).Size(avatarSize, size*lineSpace),
+		widget.Expanded(profilePopup(m, msg.Author, widget.PopupRight, func(show ggui.Action) ggui.Widget {
+			open = show
+			return line
+		})),
+	).Gap(left).Align(widget.AlignStart)
+	row = widget.Padding(row, 4, 24, 4, left)
+	hover := ggui.State(false)
+	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))
+	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+	row = widget.Padding(row, 0, rowGutter, 0, 0)
+	return m.apart(row, shape)
+}
+
+// noticeMark is the mark of what a notice tells of.
+func noticeMark(msg backend.Message) ggui.Widget {
+	const size = 16
+	switch msg.Notice {
+	case backend.NoticeJoin:
+		return lucide.ArrowRight.Icon().Size(size).Color(joinedColor)
+	case backend.NoticeLeave:
+		return lucide.ArrowLeft.Icon().Size(size).Color(leftColor)
+	case backend.NoticeBoost:
+		return widget.SVGFrom(art("boost")).Size(size, size).Color(rgb(0xff73fa))
+	case backend.NoticePin:
+		return lucide.Pin.Icon().Size(size).Color(noticeColor)
+	case backend.NoticeCall:
+		return lucide.Phone.Icon().Size(size).Color(joinedColor)
+	case backend.NoticeEdit:
+		return lucide.Pencil.Icon().Size(size).Color(noticeColor)
+	case backend.NoticeThread:
+		return widget.SVGFrom(art("thread")).Size(18, 18).Color(noticeColor)
+	}
+	return lucide.ArrowRight.Icon().Size(size).Color(noticeColor)
+}
+
+// apart stands a row that begins a run off from the one before it, and
+// from the line of a day that begins with it.
+func (m *Model) apart(row ggui.Widget, shape rowShape) ggui.Widget {
+	if !shape.head || m.shape.GroupGap <= 0 {
+		return row
+	}
+	room := m.shape.GroupGap + 1
+	if shape.day || shape.fresh {
+		room = max(room-8, 0)
+	}
+	return widget.Padding(row, room, 0, 0, 0)
 }
 
 // serverTag is the tag of a server an account wears beside its name, as
@@ -544,11 +647,11 @@ func tagChip(m *Model, tag, badge string, guild backend.ID) ggui.Widget {
 	u := struct{ Tag, TagBadge string }{tag, badge}
 	parts := []ggui.Widget{}
 	if u.TagBadge != "" {
-		parts = append(parts, widget.AsyncImage(u.TagBadge).Loader(loadImage).Size(12, 12).Fit(ggui.FitContain).
-			Placeholder(widget.EmptyBox().Size(12, 12)).Alt("tag badge"))
+		parts = append(parts, widget.AsyncImage(u.TagBadge).Loader(loadImage).Size(14, 14).Fit(ggui.FitContain).
+			Placeholder(widget.EmptyBox().Size(14, 14)).Alt("tag badge"))
 	}
-	parts = append(parts, widget.Text(u.Tag).Size(11).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap())
-	chip := widget.Box(widget.Row(parts...).Gap(3).Align(widget.AlignCenter)).Pad(1, 4).Radius(4).Fill(theme.Secondary).Border(1, theme.Border)
+	parts = append(parts, widget.Text(u.Tag).Size(12).LineHeight(1).Weight(ggui.WeightSemibold).NoWrap())
+	chip := widget.Box(widget.Row(parts...).Gap(2).Align(widget.AlignCenter)).Pad(0, 4).Height(tagHeight).Radius(4).Fill(tagFill)
 	if m == nil || !guild.Valid() {
 		return chip
 	}
@@ -565,9 +668,20 @@ func authorTag(m *Model, u backend.User) ggui.Widget {
 		return serverTag(m, u)
 	}
 	// Discord calls a bot an app.
-	return widget.Box(
-		widget.Text("APP").Size(11).Weight(ggui.WeightSemibold).Color(badgeText).NoWrap(),
-	).Pad(1, 5).Radius(4).Fill(blurple)
+	return solidTag("APP", blurple, badgeText, u.VerifiedBot)
+}
+
+// solidTag is a word on a ground of its own after an author's name, with
+// a check before it for an app that Discord verified.
+func solidTag(word string, fill, ink color.Color, verified bool) ggui.Widget {
+	text := widget.Text(word).Size(12.8).LineHeight(15 / 12.8).Weight(ggui.WeightSemibold).Color(ink).NoWrap()
+	left := 4.4
+	var in ggui.Widget = text
+	if verified {
+		left = 3
+		in = widget.Row(lucide.Check.Icon().Size(11).Color(ink), text).Gap(2).Align(widget.AlignCenter)
+	}
+	return widget.Box(in).Pad(0, 4.4, 0, left).Radius(4).Fill(fill)
 }
 
 // nameInk is the color of an author's name: that of their highest role
@@ -581,7 +695,7 @@ func nameInk(u backend.User) color.Color {
 
 // roleIcon is the picture of an author's highest role that has one.
 func roleIcon(u backend.User) ggui.Widget {
-	const size = 16
+	const size = 20
 	switch {
 	case u.RoleIcon == "":
 		return ggui.Empty()
@@ -589,7 +703,12 @@ func roleIcon(u backend.User) ggui.Widget {
 		return widget.AsyncImage(u.RoleIcon).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).
 			Placeholder(widget.EmptyBox().Size(size, size)).Alt("role icon")
 	}
-	return widget.Text(u.RoleIcon).Size(14).NoWrap()
+	return glyphPicture(u.RoleIcon, size)
+}
+
+// stampText is a time in the size and color of a message's.
+func stampText(text string) *widget.TextWidget {
+	return widget.Text(text).Size(12).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(stampColor).NoWrap()
 }
 
 // opTag marks the one who wrote the post, as Discord does.
@@ -597,9 +716,7 @@ func opTag(shape rowShape) ggui.Widget {
 	if !shape.op {
 		return ggui.Empty()
 	}
-	return widget.Box(
-		widget.Text("OP").Size(11).Weight(ggui.WeightSemibold).Color(reactedColor).NoWrap(),
-	).Pad(1, 5).Radius(4).Fill(mentionFill)
+	return solidTag("OP", mentionFill, reactedColor, false)
 }
 
 // stamp is how a message's time reads beside its author.
@@ -732,6 +849,20 @@ func plainLine(m *Model, line string, name func(backend.MentionKind, backend.ID)
 	})
 }
 
+// barIcon is the size of a mark on the bar of what can be done with a
+// message.
+const barIcon = 20
+
+// barButton and barButtonSize are how a button on that bar looks.
+var (
+	barButton = ui.NewVariant("bar", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: rowHover, Label: subtleColor, HoverLabel: strongColor}
+	})
+	barButtonSize = ui.NewVariant("bar", func(*theme.Theme) ui.ButtonSize {
+		return ui.ButtonSize{Height: 28, Square: true, Radius: 6, IconSize: barIcon}
+	})
+)
+
 // withActions gives a message's row what can be done with it: a bar of
 // buttons while the pointer is over it, and the same in a context menu.
 func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
@@ -744,37 +875,46 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 	shown := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(picking) })
 	bar := ggui.If(shown, func() ggui.Widget {
 		button := func(name string, icon *icons.Widget, action ggui.Action) ggui.Widget {
-			return ui.Tooltip(ui.ButtonWith(icon.Size(16), action).Ghost().Size(ui.ButtonIconSmall).Name(name), name)
+			return ui.Tooltip(ui.ButtonWith(icon.Size(barIcon), action).Variant(barButton).Size(barButtonSize).Name(name), name)
 		}
 		var buttons []ggui.Widget
 		for _, name := range quickReactions[:3] {
-			emoji := backend.Emoji{Name: name}
+			e := backend.Emoji{Name: name}
 			buttons = append(buttons, ui.Tooltip(
-				ui.ButtonWith(widget.Text(name).Size(15), func(u ggui.UI) { m.ToggleReaction(u, msg, emoji) }).
-					Ghost().Size(ui.ButtonIconSmall).Name("React "+name),
-				"React "+name,
+				ui.ButtonWith(glyphPicture(name, barIcon), func(u ggui.UI) { m.ToggleReaction(u, msg, e) }).
+					Variant(barButton).Size(barButtonSize).Name("React "+name),
+				":"+emoji.Name(name)+":\nClick to react",
 			))
 		}
+		picker := pickerButton(m, lucide.FaceSlightlySmilingPlus.Icon().Size(barIcon), "Add Reaction", picking, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
+			m.ToggleReaction(u, msg, e)
+		}}).Side(widget.PopupBottom)
+		picker.Trigger().Variant(barButton).Size(barButtonSize)
 		buttons = append(buttons,
-			ui.Tooltip(pickerButton(m, lucide.FaceSlightlySmilingPlus.Icon().Size(16), "Add Reaction", picking, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
-				m.ToggleReaction(u, msg, e)
-			}}).Side(widget.PopupBottom), "Add Reaction"),
-			button("Reply", lucide.Reply.Icon(), reply),
+			widget.Padding(widget.EmptyBox().Size(1, 24).Fill(cardLine), 0, 4),
+			ui.Tooltip(picker, "Add Reaction"),
 		)
+		// One's own is edited, anyone else's answered: the rest is in the
+		// menu, as under the other button.
 		if msg.Author.ID == m.self {
 			buttons = append(buttons, button("Edit", lucide.Pencil.Icon(), edit))
+		} else {
+			buttons = append(buttons, button("Reply", lucide.Reply.Icon(), reply))
 		}
-		// The rest is in the menu, as under the other button.
-		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), messageEntries(m, msg)...).Name("More")
-		more.Trigger().Ghost().Size(ui.ButtonIconSmall)
+		buttons = append(buttons, button("Forward", lucide.Forward.Icon(), func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
+		}))
+		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(barIcon), messageEntries(m, msg)...).Name("More")
+		more.Trigger().Variant(barButton).Size(barButtonSize)
 		more.Popup().OnClose(func() { ggui.RunAction(ggui.SetTo(picking, false)) })
 		buttons = append(buttons, ui.Tooltip(widget.Within(more).OnDown(func(ggui.PointerEvent) {
 			ggui.RunAction(ggui.SetTo(picking, true))
 		}), "More"))
-		return widget.Box(widget.Row(buttons...).Gap(2)).Pad(2).Radius(8).Fill(theme.Popover).Border(1, theme.Border)
+		return widget.Box(widget.Row(buttons...)).Pad(2).Radius(8).Fill(theme.Card).Border(1, barLine).
+			Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 1), Blur: 4, Color: color.NRGBA{A: 0x24}})
 	})
 	hovered := widget.Within(
-		widget.Stack(row).Over(nudged(widget.Align(bar).Right().Top(), 0, -12), ggui.EdgeInsets{Right: 16}),
+		widget.Stack(row).Over(nudged(widget.Align(bar).Right().Top(), 0, -25), ggui.EdgeInsets{Right: 14}),
 	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 
 	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry { return messageEntries(m, msg) })

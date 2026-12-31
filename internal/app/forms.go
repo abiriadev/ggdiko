@@ -205,7 +205,7 @@ func enough(fields []backend.Field, answers backend.Answers) bool {
 
 func (f *filling) field(u ggui.UI, field backend.Field) ggui.Widget {
 	if field.Kind == backend.FieldNote {
-		return widget.Column(markupBlocks(&bodyBuilder{m: f.m}, field.Label)...).Gap(4).Stretch()
+		return markupBlocks(&bodyBuilder{m: f.m}, field.Label)
 	}
 	name := field.Label
 	if name == "" {
