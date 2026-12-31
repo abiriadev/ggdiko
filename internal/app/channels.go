@@ -350,7 +350,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	if c.Unread && c.Mentions == 0 {
 		// Something unread shows as a mark at the list's edge.
 		mark := widget.EmptyBox().Size(4, 8).Radius(2).Fill(strongColor)
-		out = widget.Stack(out).Over(widget.Align(mark).Left(), ggui.EdgeInsets{Left: -8})
+		out = widget.Stack(out).Over(nudged(widget.Align(mark).Left(), -8, 0))
 	}
 	return out
 }
@@ -370,10 +370,10 @@ func threadRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	}
 	spine := widget.Column(line(), widget.SVGFrom(art(elbow)).Size(10, 16).Color(replySpine), below)
 	// The line reaches over the gap between the rows.
-	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(widget.Align(spine).Left(), ggui.EdgeInsets{Left: 16, Top: -2})
+	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(nudged(widget.Align(spine).Left(), 0, -2), ggui.EdgeInsets{Left: 16})
 	if c.Unread && c.Mentions == 0 {
 		mark := widget.EmptyBox().Size(4, 8).Radius(2).Fill(strongColor)
-		out = out.Over(widget.Align(mark).Left(), ggui.EdgeInsets{Left: -8})
+		out = out.Over(nudged(widget.Align(mark).Left(), -8, 0))
 	}
 	return out
 }

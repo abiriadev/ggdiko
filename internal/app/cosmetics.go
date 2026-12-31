@@ -107,10 +107,10 @@ func adorned(pic ggui.Widget, u backend.User, size float64) ggui.Widget {
 	if u.Decoration == "" {
 		return pic
 	}
-	whole := size * decorationScale
-	out := (whole - size) / 2
-	frame := widget.AsyncImage(u.Decoration).Loader(loadImage).Size(whole, whole).Fit(ggui.FitContain).Alt("Avatar decoration")
-	return widget.Stack(pic).Over(frame, ggui.EdgeInsets{Left: -out, Top: -out, Right: -out, Bottom: -out})
+	// The frame is laid out on the picture and painted larger about its
+	// middle: a Stack's layer cannot be given room past the stack.
+	frame := widget.AsyncImage(u.Decoration).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt("Avatar decoration")
+	return widget.Stack(pic).Over(widget.Transform(frame).Scale(decorationScale))
 }
 
 // face is an account's picture with the frame it wears.

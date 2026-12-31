@@ -774,7 +774,7 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 		return widget.Box(widget.Row(buttons...).Gap(2)).Pad(2).Radius(8).Fill(theme.Popover).Border(1, theme.Border)
 	})
 	hovered := widget.Within(
-		widget.Stack(row).Over(widget.Align(bar).Right().Top(), ggui.EdgeInsets{Top: -12, Right: 16}),
+		widget.Stack(row).Over(nudged(widget.Align(bar).Right().Top(), 0, -12), ggui.EdgeInsets{Right: 16}),
 	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 
 	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry { return messageEntries(m, msg) })

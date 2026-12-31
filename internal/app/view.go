@@ -181,7 +181,7 @@ func railBadge(entry ggui.Widget, mentions int) ggui.Widget {
 	}
 	// The ring in the rail's color sets the badge off from the icon.
 	badge := widget.Box(mentionBadge(mentions)).Pad(2).Radius(11).Fill(theme.Sidebar)
-	return widget.Stack(entry).Over(widget.Align(badge).Right().Bottom(), ggui.EdgeInsets{Right: -4, Bottom: -4})
+	return widget.Stack(entry).Over(nudged(widget.Align(badge).Right().Bottom(), 4, 4))
 }
 
 // mentionBadge is a count of mentions, as a red pill.
@@ -597,12 +597,19 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 		Variant(platedRow(mem.User)).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
 }
 
+// nudged paints a widget moved by dx, dy without moving what is around
+// it: ggui takes a negative inset of a Stack's layer for none, so what is
+// to reach past the edge of what it lies on is moved there in painting.
+func nudged(w ggui.Widget, dx, dy float64) ggui.Widget {
+	return widget.Transform(w).Translate(dx, dy)
+}
+
 // withStatus puts a status dot on the corner of an account's picture,
 // ringed in the color of what is behind it.
 func withStatus(pic ggui.Widget, s backend.Status, behind color.Color) ggui.Widget {
 	// Discord cuts a hole of 16 out of a picture of 32, around a mark of
 	// 10 whose middle is 5 from the picture's corner.
-	return widget.Stack(pic).Over(widget.Align(statusMark(s, 10, 3, behind)).Right().Bottom(), ggui.EdgeInsets{Right: -3, Bottom: -3})
+	return widget.Stack(pic).Over(nudged(widget.Align(statusMark(s, 10, 3, behind)).Right().Bottom(), 3, 3))
 }
 
 // statusMark is the mark of a status in Discord's shapes: a dot for one
@@ -616,7 +623,8 @@ func statusMark(s backend.Status, size, ring float64, behind color.Color) ggui.W
 	switch s {
 	case backend.StatusIdle:
 		cut = widget.EmptyBox().Size(size*.75, size*.75).Radius(size * .375).Fill(behind)
-		at = ggui.EdgeInsets{Left: -size * .125, Top: -size * .125}
+		// The crescent's hole reaches past the dot's corner.
+		cut = nudged(cut, -size*.125, -size*.125)
 	case backend.StatusDND:
 		cut = widget.EmptyBox().Size(size*.75, size*.25).Radius(size * .125).Fill(behind)
 		at = ggui.EdgeInsets{Left: size * .125, Top: size * .375}
