@@ -116,7 +116,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		if p.Private {
 			parts = append(parts, widget.Box(
 				widget.Text(p.User.Name+"'s profile is private, so some info is hidden. Add them as a friend to see more.").Size(14).LineHeight(18.0/14),
-			).Pad(12).Radius(8).Fill(popoutGlass).Border(1, theme.Border))
+			).Pad(12).Radius(8).Fill(look.glass()).Border(1, theme.Border))
 		}
 		if p.User.Bot && !self {
 			app := "https://discord.com/oauth2/authorize?client_id=" + p.User.ID.String()
@@ -170,15 +170,13 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		if look.themed {
 			// The profile's own two colors are around the card as a thin
 			// frame, and under a veil within it.
-			inner = widget.Box(widget.Column(rows...).Stretch()).Radius(6).Clip().Gradient(look.down(look.card))
-			card = widget.Box(inner).Width(popoutWidth + 4).MaxHeight(popoutHeight + 4).Pad(2).Radius(8).Gradient(look.down(look.frame))
+			inner = widget.Box(look.under(widget.Column(rows...).Stretch(), look.card, popoutBanner, 0)).Radius(6).Clip()
+			card = widget.Box(look.under(widget.Padding(inner, 2), look.frame, popoutBanner, 0)).
+				Width(popoutWidth + 4).MaxHeight(popoutHeight + 4).Radius(8).Clip()
 		}
 		return look.over(card)
 	})
 }
-
-// popoutGlass is the ground of a notice within a profile's card.
-var popoutGlass = color.NRGBA{255, 255, 255, 24}
 
 // popoutButtons are the round buttons over a card's banner: to ask the
 // account to be a friend, and the menu of what else can be done with it.

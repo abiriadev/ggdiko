@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"image/color"
-	"math"
 	"strconv"
 
 	"github.com/ironpark/ggui"
@@ -281,131 +280,10 @@ func roleName(r backend.Role) ggui.Widget {
 	return gradientName(name, r.Color, r.Color2, r.Color3)
 }
 
-// profileLook is how a profile with a theme of its own is drawn: Discord
-// lays the profile's two colors down the whole of it, and writes on them
-// in dark or in light as the colors ask.
-type profileLook struct {
-	themed bool
-	// ground are the colors down the window of the profile, and card
-	// those down its card.
-	ground, card [2]color.RGBA
-	// frame are the two colors themselves, as the thin frame around the
-	// small card has them.
-	frame [2]color.RGBA
-	look  *theme.Theme
-	// light is whether the profile is written in dark on a light ground.
-	light bool
-}
-
 // mixed is a on its way to b: by 0 it is a, by 1 it is b.
 func mixed(a, b color.RGBA, by float64) color.RGBA {
 	part := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*by + 0.5) }
 	return color.RGBA{part(a.R, b.R), part(a.G, b.G), part(a.B, b.B), 0xff}
-}
-
-// vivid is the hue of c at a lightness of its own choosing, with enough
-// color left to be told from gray: what a themed profile's button wears.
-func vivid(c color.RGBA, light float64) color.RGBA {
-	r, g, b := float64(c.R)/255, float64(c.G)/255, float64(c.B)/255
-	hi, lo := max(r, g, b), min(r, g, b)
-	var h float64
-	switch d := hi - lo; {
-	case d == 0:
-	case hi == r:
-		h = math.Mod((g-b)/d, 6)
-	case hi == g:
-		h = (b-r)/d + 2
-	default:
-		h = (r-g)/d + 4
-	}
-	sat := 0.0
-	if hi != lo {
-		sat = max((hi-lo)/(1-math.Abs(hi+lo-1)), 0.45)
-	}
-	chroma := (1 - math.Abs(2*light-1)) * sat
-	x, base := chroma*(1-math.Abs(math.Mod(h+6, 2)-1)), light-chroma/2
-	var out [3]float64
-	switch int(math.Mod(h+6, 6)) {
-	case 0:
-		out = [3]float64{chroma, x, 0}
-	case 1:
-		out = [3]float64{x, chroma, 0}
-	case 2:
-		out = [3]float64{0, chroma, x}
-	case 3:
-		out = [3]float64{0, x, chroma}
-	case 4:
-		out = [3]float64{x, 0, chroma}
-	default:
-		out = [3]float64{chroma, 0, x}
-	}
-	part := func(v float64) uint8 { return uint8(min(max(v+base, 0), 1)*255 + 0.5) }
-	return color.RGBA{part(out[0]), part(out[1]), part(out[2]), 0xff}
-}
-
-// profileLook is the look of a profile: the client's own for one without
-// a theme.
-func (m *Model) profileLook(p backend.Profile) profileLook {
-	if p.Theme[0] == 0 {
-		var light bool
-		ggui.RunAction(func(u ggui.UI) { light = u.Peek(m.ThemeMode) == ThemeLight })
-		return profileLook{light: light}
-	}
-	top, bottom := rgb(p.Theme[0]&0xffffff), rgb(p.Theme[1]&0xffffff)
-	scale := 1.0
-	ggui.RunAction(func(u ggui.UI) { scale = u.Peek(m.TextScale) })
-	white, black := rgb(0xffffff), rgb(0)
-	// Discord writes in dark on a first color of more than half its
-	// brightness, and veils the colors with white by six parts in ten, or
-	// with black on a darker one.
-	bright := (0.2126*float64(top.R)+0.7152*float64(top.G)+0.0722*float64(top.B))/255 > 0.5
-	l := profileLook{themed: true, frame: [2]color.RGBA{top, bottom}, light: bright}
-	var field, border, button color.RGBA
-	choice := ThemeDark
-	if bright {
-		choice = ThemeLight
-		// Behind the card Discord lays the two colors as one, under a pale
-		// veil that thins downward: as measured, nearly white at the top.
-		between := mixed(top, bottom, 0.5)
-		l.ground = [2]color.RGBA{mixed(between, white, 0.8), mixed(between, white, 0.45)}
-		l.card = [2]color.RGBA{mixed(top, white, 0.6), mixed(bottom, white, 0.6)}
-		mid := mixed(l.card[0], l.card[1], 0.5)
-		field, border, button = mixed(mid, white, 0.55), mixed(mid, black, 0.1), vivid(top, 0.3)
-	} else {
-		// On a dark profile the veil is nearly black.
-		between := mixed(top, bottom, 0.5)
-		l.ground = [2]color.RGBA{mixed(between, black, 0.88), mixed(between, black, 0.93)}
-		l.card = [2]color.RGBA{mixed(top, black, 0.6), mixed(bottom, black, 0.6)}
-		mid := mixed(l.card[0], l.card[1], 0.5)
-		field, border, button = mixed(mid, black, 0.35), mixed(mid, white, 0.12), vivid(top, 0.32)
-	}
-	t := Theme(choice, scale)
-	for token, c := range map[theme.Color]color.RGBA{
-		theme.Bg: mixed(l.ground[0], l.ground[1], 0.5), theme.Card: l.card[0], theme.Muted: field, theme.Secondary: field,
-		theme.Border: border, theme.InputBorder: border, theme.Primary: button, theme.PrimaryHover: mixed(button, black, 0.15),
-		theme.Accent: mixed(field, black, 0.08),
-	} {
-		t = t.SetColor(token, c)
-	}
-	l.look = t
-	return l
-}
-
-// over puts a widget under the profile's look.
-func (l profileLook) over(w ggui.Widget) ggui.Widget {
-	if !l.themed {
-		return w
-	}
-	return theme.With(l.look, w)
-}
-
-// down is two of the look's colors from top to bottom, or no gradient
-// for a profile without a theme.
-func (l profileLook) down(c [2]color.RGBA) ggui.Gradient {
-	if !l.themed {
-		return ggui.Gradient{}
-	}
-	return ggui.LinearGradient(math.Pi/2, ggui.Stops(c[0], c[1])...)
 }
 
 // tagCard is what opens at a tap on a server tag: Discord's small card of

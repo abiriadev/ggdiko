@@ -368,9 +368,9 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			lucide.Pencil.Icon().Size(16), widget.Text("Edit Profile").NoWrap(),
 		).Gap(6).Align(widget.AlignCenter), then(m.openProfiles)).Name("Edit Profile")
 
-		return look.over(widget.Box(widget.Column(
+		return look.over(widget.Box(look.under(widget.Column(
 			head,
 			widget.Padding(widget.Column(names, edit, box).Gap(12).Stretch(), 4, 16, 16, 16),
-		).Stretch()).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Gradient(look.down(look.card)).Border(1, theme.Border))
+		).Stretch(), look.card, popoutBanner, 0)).Width(popoutWidth).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border))
 	})
 }

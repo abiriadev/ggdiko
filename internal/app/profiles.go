@@ -596,9 +596,9 @@ func (ed *profileEdits) profile() ggui.Widget {
 		if ed.premium {
 			head = head.Over(widget.Align(widget.Padding(overlay("Edit banner", ed.chooseBanner), 8)).Right().Top())
 		}
-		card := widget.Box(widget.Stack(widget.Column(head, widget.Expanded(widget.Scroll(widget.Padding(ed.card(p), 4, 24, 88, 32)))).Stretch()).
-			Over(profileEffect(m, p.Effect, profileCard))).
-			Width(profileCard).Radius(16).Clip().Fill(theme.Card).Gradient(look.down(look.card)).Border(1, theme.Border)
+		card := widget.Box(look.under(widget.Stack(widget.Column(head, widget.Expanded(widget.Scroll(widget.Padding(ed.card(p), 4, 24, 88, 32)))).Stretch()).
+			Over(profileEffect(m, p.Effect, profileCard)), look.card, profileBannerHeight, 0)).
+			Width(profileCard).Radius(16).Clip().Fill(theme.Card).Border(1, theme.Border)
 
 		tabs := []string{"Board", "Activity"}
 		panes := []func() ggui.Widget{
@@ -637,7 +637,11 @@ func (ed *profileEdits) profile() ggui.Widget {
 			widget.Row(card, widget.Expanded(widget.Padding(side, 20, 0, 0, 0))).Gap(32).Stretch(),
 			widget.Row(widget.Spacer(), card, widget.Spacer()).Stretch(),
 		)
-		return look.over(widget.Styled(widget.Box(widget.Padding(body, 48, 32, 0, 48)).Fill(theme.Bg).Gradient(look.down(look.ground))).Color(theme.Fg))
+		var ground ggui.Widget = widget.Padding(body, 48, 32, 0, 48)
+		if look.themed && p.Banner != "" {
+			ground = widget.Stack(ground).Under(look.backdrop(p.Banner))
+		}
+		return look.over(widget.Styled(widget.Box(look.under(ground, look.ground, 0, groundTall)).Fill(theme.Bg)).Color(theme.Fg))
 	})
 }
 

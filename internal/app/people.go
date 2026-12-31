@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -902,8 +901,8 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		// says of itself scrolls under its picture. In a narrow window it is
 		// as high as it needs to be, and the window scrolls.
 		framed := func(facts ggui.Widget) ggui.Widget {
-			return widget.Box(widget.Stack(widget.Column(head, facts).Stretch()).Over(profileEffect(m, p.Effect, profileCard))).
-				Radius(16).Clip().Fill(theme.Card).Gradient(look.down(look.card)).Border(1, theme.Border)
+			return widget.Box(look.under(widget.Stack(widget.Column(head, facts).Stretch()).Over(profileEffect(m, p.Effect, profileCard)), look.card, profileBannerHeight, 0)).
+				Radius(16).Clip().Fill(theme.Card).Border(1, theme.Border)
 		}
 
 		// Beside the card: what the account is doing, and what it has in
@@ -1042,19 +1041,11 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		shut := ui.ButtonWith(lucide.X.Icon().Size(16), ggui.Do(dismiss)).Secondary().Size(ui.ButtonIcon).Name("Close profile")
 		var ground ggui.Widget = body
 		if look.themed && p.Banner != "" {
-			// The banner again behind it all, out of focus and faint, as
-			// Discord has it at the top of a themed profile.
-			// As measured: the banner as wide as the dialog, at four parts
-			// in ten, fading out over 280.
-			const tall = 280
-			fade := mixed(look.ground[0], look.ground[1], 0.4)
-			picture := widget.Opacity(widget.AsyncImage(p.Banner).Loader(loadImage).Fit(ggui.FitCover).Alt(""), 0.4)
-			veil := widget.EmptyBox().Gradient(ggui.LinearGradient(math.Pi/2, ggui.Stops(color.NRGBA{fade.R, fade.G, fade.B, 0}, fade)...))
-			backdrop := widget.Column(widget.Box(widget.Stack(widget.EmptyBox()).Over(picture).Over(veil)).Height(tall).Clip()).Stretch()
-			ground = widget.Stack(ground).Under(backdrop)
+			ground = widget.Stack(ground).Under(look.backdrop(p.Banner))
 		}
+		ground = look.under(ground, look.ground, 0, groundTall)
 		return look.over(widget.Box(widget.Stack(ground).Over(widget.Align(widget.Padding(shut, 8, 8, 0, 0)).Right().Top())).
-			MaxWidth(profileWidth).Radius(12).Clip().Fill(theme.Bg).Gradient(look.down(look.ground)).Border(1, theme.Border))
+			MaxWidth(profileWidth).Radius(12).Clip().Fill(theme.Bg).Border(1, theme.Border))
 	})
 }
 
