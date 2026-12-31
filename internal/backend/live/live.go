@@ -159,6 +159,9 @@ func (s *Session) handle(ev any) {
 	case *ningen.ConnectedEvent:
 		s.emit(backend.ConnChanged{State: backend.Connected})
 	case *ningen.DisconnectedEvent:
+		// Why the connection went is what tells a fault of this client
+		// from one of the network.
+		slog.Info("discord gateway closed", "code", ev.Code, "err", ev.Err)
 		if ev.IsLoggedOut() {
 			s.emit(backend.ConnChanged{State: backend.LoggedOut})
 		} else {
