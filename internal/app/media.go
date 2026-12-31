@@ -307,7 +307,7 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 				func(ggui.UI) { list.ScrollToKey(sh.guild.String()) })
 		})
 		return widget.Column(
-			pickerSearch(query, "Search stickers", "Find the perfect sticker", nil),
+			pickerSearch(m, query, "Search stickers", "Find the perfect sticker", nil),
 			widget.Expanded(pickerBody(rail, widget.Stack(widget.Padding(widget.Scroll(list).BindOffset(scrolled), 0, 8, 0, 8)).Over(
 				ggui.View(note, func(note string) ggui.Widget {
 					if note == "" {
@@ -408,9 +408,9 @@ func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 					widget.Text("Trending GIFs").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor)).Gap(12).Align(widget.AlignCenter)).Height(40), 0, 16, 12, 16),
 					ui.Divider()).Stretch()
 			case 1:
-				return pickerSearch(query, "Search GIFs", "Search GIFs", []ggui.Widget{back})
+				return pickerSearch(m, query, "Search GIFs", "Search GIFs", []ggui.Widget{back})
 			}
-			return pickerSearch(query, "Search GIFs", "Search GIFs", nil)
+			return pickerSearch(m, query, "Search GIFs", "Search GIFs", nil)
 		})
 		body := ggui.View(ggui.Map(ask, func(a asked) bool { return a.query != "" || a.trending }), func(results bool) ggui.Widget {
 			if results {

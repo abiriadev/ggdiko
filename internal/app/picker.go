@@ -228,9 +228,15 @@ func (m *Model) useEmoji(u ggui.UI, e backend.Emoji) {
 
 // pickerSearch is the head of a tab of the panel: the field that searches
 // it, and what stands beside the field.
-func pickerSearch(query *ggui.StateValue[string], name, placeholder string, before []ggui.Widget, after ...ggui.Widget) ggui.Widget {
-	// Typing searches at once, as in Discord.
-	input := widget.AutoFocus(widget.TextInput(query).Lines(1).Name(name).Placeholder(placeholder).Style(ggui.TextStyle{Size: 16}))
+func pickerSearch(m *Model, query *ggui.StateValue[string], name, placeholder string, before []ggui.Widget, after ...ggui.Widget) ggui.Widget {
+	// Typing searches at once, as in Discord. The panel gives its first
+	// control the focus as it opens, which is a tab: the field asks for it
+	// after that.
+	input := ggui.Component(func(ggui.Build) ggui.Widget {
+		early := ggui.State(true)
+		m.port.Post(ggui.SetTo(early, false))
+		return widget.AutoFocus(widget.TextInput(query).Lines(1).Name(name).Placeholder(placeholder).Style(ggui.TextStyle{Size: 16})).BindDisabled(early)
+	})
 	clear := ggui.If(ggui.Map(query, func(q string) bool { return q != "" }), func() ggui.Widget {
 		return ui.ButtonWith(glyph("circle-x", 16), ggui.SetTo(query, "")).Variant(headerIcon).Size(tool24).Name("Clear the search")
 	})
@@ -510,7 +516,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action) 
 			}).Secondary().Size(ui.ButtonLarge).Name("Add an emoji to the server"))
 		}
 		return widget.Column(
-			pickerSearch(query, "Search emoji", "Find the perfect emoji", nil, beside...),
+			pickerSearch(m, query, "Search emoji", "Find the perfect emoji", nil, beside...),
 			widget.Expanded(pickerBody(rail, widget.Stack(widget.Scroll(list).BindOffset(scrolled)).Over(
 				ggui.If(none, func() ggui.Widget {
 					return widget.Center(widget.Text("No emojis match your search").Size(16).Color(theme.MutedFg))

@@ -185,6 +185,23 @@ func TestPickersOfManyServers(t *testing.T) {
 	}
 }
 
+// What is typed as a picker opens is searched for, without a tap first.
+func TestPickersTakeTyping(t *testing.T) {
+	h := ready(t, desktop)
+	for button, tab := range map[string]struct{ typed, found, gone string }{
+		"Open sticker picker": {"ocean", "Sticker ocean", "Sticker sunset"},
+		"Open GIF picker":     {"tea", "GIF Tea time", "Trending GIFs"},
+	} {
+		h.p.Tap(button)
+		h.named(tab.gone)
+		h.p.Settle(time.Second)
+		h.p.TypeText(ggui.Mods{}, 0, tab.typed)
+		h.wait("the search of "+button, func() bool { return h.has(tab.found) && !h.has(tab.gone) })
+		h.p.Key("escape")
+		h.gone(tab.found)
+	}
+}
+
 // What a hundred events change is read once or twice, not a hundred times.
 func TestEventsAreReadTogether(t *testing.T) {
 	h := ready(t, desktop)

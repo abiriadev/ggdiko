@@ -139,7 +139,7 @@ func inboxCard(m *Model, guild, channel backend.ID, body ggui.Widget, tools ...g
 	var c backend.Channel
 	where := ""
 	if m.session != nil {
-		for _, have := range m.session.Guilds() {
+		for _, have := range m.guilds {
 			if have.ID == guild {
 				g = have
 			}
