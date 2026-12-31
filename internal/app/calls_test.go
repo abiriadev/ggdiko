@@ -160,3 +160,52 @@ func TestShareSound(t *testing.T) {
 	h.p.Do(h.m.ToggleShare)
 	h.wait("the screen with its sound", func() bool { return h.s.Call().Sharing && h.s.SharedSound() })
 }
+
+// TestVoiceRows has a voice channel show who is in it and how, how many may
+// be, and how long the account has been.
+func TestVoiceRows(t *testing.T) {
+	h := ready(t, ggui.Sz(1100, 1000))
+	h.s.SetTalkers(fake.DemoVoice,
+		backend.Talker{User: fake.DemoFriend, Speaking: true, Sharing: true},
+		backend.Talker{User: backend.User{ID: 104, Name: "Rowan"}, Muted: true, Deafened: true},
+		backend.Talker{User: backend.User{ID: 105, Name: "Hazel"}, Muted: true, ServerMuted: true})
+	h.wait("the newcomer", func() bool { return h.has("Hazel") })
+	h.wait("who talks among the members", func() bool { return h.has("In voice") })
+	h.p.Do(func(u ggui.UI) { h.m.JoinCall(u, fake.DemoVoice) })
+	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
+	h.shot("voice-rows", ggui.Sz(1100, 1000))
+	if h.p.Read(h.m.callSince).IsZero() {
+		t.Error("when the account came into the call is not kept")
+	}
+	// The channel's row is one button, whose clock is read on its own.
+	p := ggui.NewProbe(callTimer(h.m), ggui.Sz(100, 40))
+	defer p.Close()
+	clock := func() int {
+		for i := range 60 {
+			if _, ok := p.FindText(callTime(time.Duration(i) * time.Second)); ok {
+				return i
+			}
+		}
+		return -1
+	}
+	first := clock()
+	if first < 0 {
+		t.Fatal("no clock")
+	}
+	h.wait("the time to pass", func() bool { return clock() > first })
+	h.p.Do(h.m.LeaveCall)
+	h.wait("the call left", func() bool { return h.p.Read(h.m.Call).State == backend.CallNone })
+	if !h.p.Read(h.m.callSince).IsZero() {
+		t.Error("the time of a call that was left is kept")
+	}
+}
+
+func TestCallTime(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "0:00", 61500 * time.Millisecond: "1:01", 3600 * time.Second: "1:00:00", 3725 * time.Second: "1:02:05",
+	} {
+		if got := callTime(d); got != want {
+			t.Errorf("callTime(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

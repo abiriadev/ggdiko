@@ -384,7 +384,8 @@ func (m *Model) openChannel(u ggui.UI, c backend.Channel) {
 // talks in a voice channel.
 type sideRow struct {
 	channel backend.Channel
-	// last is whether a thread is the last of its channel.
+	// last is whether a thread, or one who talks, is the last of its
+	// channel.
 	last   bool
 	talker backend.Talker
 }
@@ -400,8 +401,10 @@ func (r sideRow) key() string {
 // is made.
 func (r sideRow) height(s Shape) float64 {
 	switch {
+	case r.talker.User.ID.Valid() && r.last:
+		return talkerHeight + 8
 	case r.talker.User.ID.Valid():
-		return 32
+		return talkerHeight
 	case r.channel.Kind == backend.KindCategory:
 		return 22 + s.categoryGap()
 	case r.channel.Kind == backend.KindDM, r.channel.Kind == backend.KindGroupDM:
@@ -420,8 +423,9 @@ func sideRows(m *Model, channels []backend.Channel) []sideRow {
 		// The last thread of a channel ends the line they hang on.
 		rows = append(rows, sideRow{channel: c, last: i+1 == len(channels) || channels[i+1].Kind != backend.KindThread})
 		if c.Kind.Speaks() && m.session != nil {
-			for _, t := range m.session.Talkers(c.ID) {
-				rows = append(rows, sideRow{channel: backend.Channel{ID: c.ID, Kind: c.Kind}, talker: t})
+			in := m.session.Talkers(c.ID)
+			for i, t := range in {
+				rows = append(rows, sideRow{channel: backend.Channel{ID: c.ID, Kind: c.Kind}, talker: t, last: i == len(in)-1})
 			}
 		}
 	}
@@ -553,9 +557,6 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	key := c.ID.String()
 	shown := ggui.Equal(shownKey, key)
 	open := func(u ggui.UI) { m.openChannel(u, c) }
-	text := widget.Text(c.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
-	name := widget.Expanded(text)
-
 	menu := func(row ggui.Widget) ggui.Widget {
 		return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.channelEntries(c) })
 	}
@@ -566,11 +567,24 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	if c.Kind == backend.KindThread {
 		return threadRow(m, c, shown, open, menu, last)
 	}
+	if c.Kind.Speaks() {
+		return ggui.View(m.inCall(c.ID), func(in bool) ggui.Widget { return speakRow(m, c, shown, open, menu, in) })
+	}
+	return speakRow(m, c, shown, open, menu, false)
+}
+
+// speakRow is the row of a channel that is no thread; in is whether the
+// account is in its call.
+func speakRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Action, menu func(ggui.Widget) ggui.Widget, in bool) ggui.Widget {
+	text := widget.Text(c.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+	name := widget.Expanded(text)
 	// The icon keeps its color under the pointer, where the name is lit;
 	// beside a name with something unread it is lit a little.
 	quiet := c.Muted && c.Mentions == 0
 	var icon ggui.Widget = ggui.View(shown, func(on bool) ggui.Widget {
 		switch {
+		case in:
+			return inked(c.Kind, 20, goodColor)
 		case on:
 			return channelMark(c.Kind, 20)
 		case c.Unread && !quiet:
@@ -593,9 +607,17 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	hover := ggui.State(false)
 	acts := ggui.Combine(hover, shown, func(a, b bool) bool { return a || b })
 	var tools []ggui.Widget
+	invite := "Invite to Channel"
+	if c.Kind.Speaks() {
+		invite = "Invite to Voice"
+		tools = append(tools, ui.Tooltip(ui.ButtonWith(lucide.MessageCircle.Icon().Size(16), func(u ggui.UI) {
+			m.SelectChannel(u, c.ID)
+			u.Set(m.VoiceChat, true)
+		}).Variant(rowTool).Size(tool24).Name("Open the chat of "+c.Name), "Open Chat"))
+	}
 	if c.CanInvite {
 		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("invite", 16), func(u ggui.UI) { m.inviteDialog(u, c) }).
-			Variant(rowTool).Size(tool24).Name("Invite to "+c.Name), "Invite to Channel"))
+			Variant(rowTool).Size(tool24).Name("Invite to "+c.Name), invite))
 	}
 	if c.CanManage {
 		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("gear", 16), func(u ggui.UI) { m.editChannelDialog(u, c) }).
@@ -606,10 +628,14 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	if len(tools) > 0 {
 		parts = append(parts, ggui.If(acts, func() ggui.Widget { return widget.EmptyBox().Width(room) }))
 	}
+	if info := voiceInfo(m, c, in); info != nil {
+		// What can be done takes its place.
+		parts = append(parts, ggui.If(ggui.Map(acts, func(on bool) bool { return !on }), func() ggui.Widget { return info }))
+	}
 	if c.Mentions > 0 {
 		parts = append(parts, mentionBadge(c.Mentions))
 	}
-	row := listRow(c.Name, shown, c.Unread && !quiet, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(0, 8)
+	row := listRow(c.Name, shown, in || c.Unread && !quiet, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(0, 8)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}

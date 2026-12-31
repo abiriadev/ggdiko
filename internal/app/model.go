@@ -130,6 +130,8 @@ type Model struct {
 	Call   *ggui.StateValue[backend.Call]
 	Rings  *ggui.StateValue[[]backend.Ring]
 	Voices *ggui.StateValue[int]
+	// callSince is when the account came into its call.
+	callSince *ggui.StateValue[time.Time]
 	// Members is the shown channel's member list, and ShowMembers
 	// whether its pane is open.
 	Members     *ggui.StateValue[backend.MemberList]
@@ -322,6 +324,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Call:        ggui.State(backend.Call{}),
 		Rings:       ggui.State([]backend.Ring(nil)).WithEqual(equalRings),
 		Voices:      ggui.State(0),
+		callSince:   ggui.State(time.Time{}),
 		Typing:      ggui.State([]string(nil)).WithEqual(slices.Equal[[]string]),
 		ReplyPing:   ggui.State(true),
 		EditDraft:   ggui.State(""),

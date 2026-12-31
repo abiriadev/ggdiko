@@ -1,0 +1,152 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"image/color"
+	"time"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// inVoice is what is said of one who is in voice.
+const inVoice = "In voice"
+
+// voiceMark is what stands before it.
+func voiceMark(size float64) ggui.Widget { return glyph("voice", size).Color(statusVoice) }
+
+// inCall is whether the account is in the call of a channel.
+func (m *Model) inCall(channel backend.ID) ggui.Source[bool] {
+	return ggui.Map(m.Call, func(c backend.Call) bool { return c.State != backend.CallNone && c.Channel == channel })
+}
+
+// inVoiceNow are those in the voice channels of the shown server.
+func (m *Model) inVoiceNow() ggui.Source[map[backend.ID]bool] {
+	return ggui.Derived(func(r ggui.Read) map[backend.ID]bool {
+		r.Get(m.Voices)
+		out := map[backend.ID]bool{}
+		for _, c := range r.Get(m.Channels) {
+			if m.session == nil || !c.Kind.Speaks() {
+				continue
+			}
+			for _, t := range m.session.Talkers(c.ID) {
+				out[t.User.ID] = true
+			}
+		}
+		return out
+	}).WithEqual(func(a, b map[backend.ID]bool) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for id := range a {
+			if !b[id] {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// voiceInfo is what a voice channel has at the end of its row: how many
+// are in it of how many may be, or how long the account has been.
+func voiceInfo(m *Model, c backend.Channel, in bool) ggui.Widget {
+	if c.UserLimit > 0 {
+		// The row stays while others come and go.
+		return ggui.View(ggui.Map(m.Voices, func(int) int {
+			if m.session == nil {
+				return 0
+			}
+			return len(m.session.Talkers(c.ID))
+		}), func(n int) ggui.Widget { return limitChip(n, c.UserLimit) })
+	}
+	if !in {
+		return nil
+	}
+	return callTimer(m)
+}
+
+// limitChip is how many are in a voice channel, and how many may be.
+func limitChip(n, limit int) ggui.Widget {
+	figure := func(n int) ggui.Widget {
+		return widget.Text(fmt.Sprintf("%02d", n)).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap()
+	}
+	// The second half leans into the first.
+	return widget.Box(widget.Row(
+		widget.Box(widget.Align(figure(n)).Left()).Size(22, 18).Pad(0, 0, 0, 4),
+		widget.SVGFrom(art("slant")).Size(6, 18).Color(limitTint),
+		widget.Box(widget.Align(figure(limit)).Left()).Size(20, 18).Pad(0, 0, 0, 2).Fill(limitTint),
+	)).Radius(10).Clip().Fill(panelFill).Border(1, limitTint)
+}
+
+// limitTint is the line of a limit's chip and the ground of its half.
+var limitTint = color.NRGBA{0x96, 0x96, 0xa0, 0x33}
+
+// callTimer counts how long the account has been in its call.
+func callTimer(m *Model) ggui.Widget {
+	return ggui.Remount(m.callSince, func(b ggui.Build, since time.Time) ggui.Widget {
+		if since.IsZero() {
+			return ggui.Empty()
+		}
+		now := ggui.State(callTime(time.Since(since)))
+		ctx, stop := context.WithCancel(context.Background())
+		b.OnCleanup(stop)
+		port := b.Port()
+		go func() {
+			tick := time.NewTicker(time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick.C:
+					port.Post(ggui.SetTo(now, callTime(time.Since(since))))
+				}
+			}
+		}()
+		return widget.TextOf(now).Size(12).Font(ggui.DefaultMonoFont()).Color(goodColor).NoWrap()
+	})
+}
+
+// callTime writes a length of time as a clock does.
+func callTime(d time.Duration) string {
+	s := int(d / time.Second)
+	if s >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", s/3600, s/60%60, s%60)
+	}
+	return fmt.Sprintf("%d:%02d", s/60, s%60)
+}
+
+// soundMarks are the marks of one who does not speak or does not hear, red
+// where that is the server's doing.
+func soundMarks(t backend.Talker) []ggui.Widget {
+	mark := func(name, label string, byServer bool) ggui.Widget {
+		var ink color.Color = channelColor
+		if byServer {
+			ink, label = stoppedInk, "Server "+label
+		}
+		return ui.Tooltip(glyph(name, 16).Color(ink), label)
+	}
+	var out []ggui.Widget
+	if t.Muted {
+		out = append(out, mark("mic-off", "Muted", t.ServerMuted))
+	}
+	if t.Deafened {
+		out = append(out, mark("headset-off", "Deafened", t.ServerDeafened))
+	}
+	return out
+}
+
+// voiceBadge marks the server whose call the account is in, on the rail.
+func voiceBadge(m *Model, guild backend.ID, entry ggui.Widget) ggui.Widget {
+	in := ggui.Map(m.Call, func(c backend.Call) bool { return c.State != backend.CallNone && c.Guild == guild })
+	badge := func() ggui.Widget {
+		return widget.Box(widget.Box(widget.Center(glyph("voice", 12).Color(color.White))).Size(16, 16).Radius(8).Fill(statusOnline)).
+			Pad(3).Radius(11).Fill(theme.Sidebar)
+	}
+	return widget.Stack(entry).Over(nudged(widget.Align(ggui.If(in, badge)).Right().Top(), 3, -3))
+}

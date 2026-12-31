@@ -13,6 +13,8 @@ type Talker struct {
 	// Muted is whether nobody hears the account, and Deafened whether it
 	// hears nobody: by its own choice or the server's.
 	Muted, Deafened bool
+	// ServerMuted and ServerDeafened are whether it is the server's.
+	ServerMuted, ServerDeafened bool
 	// Speaking is known only of those in the call the account is in.
 	Speaking bool
 	// Sharing is whether the account shares its screen.

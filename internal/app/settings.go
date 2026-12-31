@@ -201,6 +201,8 @@ func accountBar(m *Model) ggui.Widget {
 		switch s := r.Get(m.Self); {
 		case r.Get(over):
 			return r.Get(m.Me).Username
+		case r.Get(m.Call).State != backend.CallNone:
+			return inVoice
 		case s.Custom != "":
 			return s.Custom
 		default:
@@ -223,7 +225,11 @@ func accountBar(m *Model) ggui.Widget {
 				return styledName(u.Name, u.Style(), nameType{size: 16, line: 18.0 / 16, weight: ggui.WeightMedium, lines: 1})
 			}),
 			widget.Switcher(line, func(s string) ggui.Widget {
-				return widget.Text(s).Size(12).LineHeight(13.0 / 12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()
+				text := widget.Text(s).Size(12).LineHeight(13.0 / 12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()
+				if s == inVoice {
+					return widget.Row(voiceMark(12), widget.Flexible(text)).Gap(4).Align(widget.AlignCenter)
+				}
+				return text
 			}).Slide(0, 8).Duration(220*time.Millisecond),
 		).Stretch()),
 	).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).Variant(nameLook).Start().Pad(4).Radius(4).Name("Account"), card).

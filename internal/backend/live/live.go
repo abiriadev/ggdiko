@@ -428,6 +428,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			Muted: s.state.MutedState.Channel(c.ID), CanInvite: canInvite(c, may),
 			Notify:    s.channelNotify(c.ID),
 			Slowmode:  c.UserRateLimit.Duration(),
+			UserLimit: int(c.VoiceUserLimit),
 			CanManage: may.Has(discord.PermissionManageChannels),
 			CanPermit: may.Has(discord.PermissionManageRoles),
 			CanPin:    may.Has(permissionPin),

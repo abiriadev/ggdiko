@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ggstaxx/ggvd/videoview"
 	"github.com/ironpark/ggui"
@@ -86,6 +87,12 @@ func (m *Model) callChanged(u ggui.UI, ev backend.CallChanged) {
 	was := u.Peek(m.Call)
 	now := m.session.Call()
 	u.Set(m.Call, now)
+	switch {
+	case now.State != backend.CallOn:
+		u.Set(m.callSince, time.Time{})
+	case was.State != backend.CallOn || was.Channel != now.Channel:
+		u.Set(m.callSince, time.Now())
+	}
 	if ev.Err != nil && was.State == backend.CallOn && now.State == backend.CallNone {
 		// One that fails on the way in is told of by JoinCall.
 		ui.Toast("The call ended", sentence(ev.Err)).Error().Show(u)
@@ -144,27 +151,44 @@ func (m *Model) openTalker(u ggui.UI, key string) {
 	}
 }
 
-// talkerRow is one who is in a voice channel, under it.
+// talkerRow is one who is in a voice channel, under it. Its list has it
+// 32 apart from the next, and the last further from what follows.
 func talkerRow(m *Model, channel backend.ID, t backend.Talker) ggui.Widget {
-	var ring color.Color = theme.Sidebar
+	pic := picture(t.User.AvatarURL, t.User.Name, 24, 12)
+	look := rowQuiet
 	if t.Speaking {
-		ring = statusOnline
+		// A ring lies on the picture of one who speaks, whose name is lit.
+		look = rowUnread
+		pic = widget.Stack(pic).Over(widget.EmptyBox().Radius(12).Border(2, statusOnline))
 	}
-	face := widget.Box(picture(t.User.AvatarURL, t.User.Name, 24, 12)).Pad(2).Radius(14).Fill(ring)
-	parts := []ggui.Widget{face, widget.Expanded(widget.Text(t.User.Name).Size(14).NoWrap().Ellipsis())}
+	parts := []ggui.Widget{pic, widget.Expanded(widget.Text(t.User.Name).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightMedium).NoWrap().Ellipsis())}
+	marks := soundMarks(t)
 	if t.Sharing {
-		parts = append(parts, lucide.MonitorUp.Icon().Size(14).Color(theme.Destructive))
+		marks = append(marks, liveBadge())
 	}
-	switch {
-	case t.Deafened:
-		parts = append(parts, lucide.HeadphoneOff.Icon().Size(14).Color(theme.MutedFg))
-	case t.Muted:
-		parts = append(parts, lucide.MicOff.Icon().Size(14).Color(theme.MutedFg))
+	if len(marks) > 0 {
+		parts = append(parts, widget.Row(marks...).Gap(4).Align(widget.AlignCenter))
 	}
 	key := talkerKey + channel.String() + ":" + t.User.ID.String()
-	return ui.ButtonWith(widget.Row(parts...).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { m.openTalker(u, key) }).
-		Variant(rowQuiet).Start().Pad(2, 8, 2, 28).Radius(8).Name(t.User.Name)
+	row := ui.ButtonWith(widget.Row(parts...).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { m.openTalker(u, key) }).
+		Variant(look).Start().Pad(3, 8).Radius(8).Name(t.User.Name)
+	return widget.Padding(widget.Align(widget.Column(widget.Box(row).Height(talkerHeight)).Stretch()).Top(), 0, 0, 0, 28)
 }
+
+// talkerHeight is how tall the row of one in voice is.
+const talkerHeight = 30.0
+
+// callTint is behind the mark of a call that is on.
+var callTint = color.NRGBA{0x00, 0x7f, 0x40, 0x14}
+
+var (
+	callTool = ui.NewVariant("call-tool", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: rowTint, Hover: hoveredFill, Border: barLine, Label: strongColor, HoverLabel: strongColor}
+	})
+	callTall = ui.NewVariant("call-tall", func(*theme.Theme) ui.ButtonSize {
+		return ui.ButtonSize{Height: 32, Radius: 8}
+	})
+)
 
 // callBar is the call the account is in, over its name: where it is, and
 // the buttons to mute, to deafen and to leave.
@@ -173,37 +197,41 @@ func callBar(m *Model) ggui.Widget {
 		if c.State == backend.CallNone {
 			return ggui.Empty()
 		}
-		state, tone := "Voice Connected", statusOnline
+		var tone color.Color = goodColor
+		state := "Voice Connected"
 		if c.State == backend.CallJoining {
 			state, tone = "Connecting...", statusIdle
 		}
-		where := widget.Row(ui.Caption(m.callPlace(c)).NoWrap().Ellipsis()).Gap(4).Align(widget.AlignCenter)
+		place := func() ggui.Widget {
+			return widget.Text(m.callPlace(c)).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()
+		}
+		where := widget.Row(place()).Gap(4).Align(widget.AlignCenter)
 		if c.Encrypted {
 			where = widget.Row(
 				ui.Tooltip(lucide.Lock.Icon().Size(12).Color(theme.MutedFg), "Encrypted from end to end"),
-				widget.Expanded(ui.Caption(m.callPlace(c)).NoWrap().Ellipsis()),
+				widget.Expanded(place()),
 			).Gap(4).Align(widget.AlignCenter)
 		}
 		lines := []ggui.Widget{
-			widget.Text(state).Size(14).Weight(ggui.WeightSemibold).Color(tone).NoWrap().Ellipsis(),
+			widget.Text(state).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(tone).NoWrap().Ellipsis(),
 			where,
 		}
 		if c.Problem != "" {
 			lines = append(lines, widget.Text(c.Problem).Size(12).Color(theme.Destructive))
 		}
-		share := shareToggle(m, c, 16).Secondary().Size(ui.ButtonSmall)
+		share := shareToggle(m, c, 20).Variant(callTool).Size(callTall)
 		return widget.Column(
 			widget.Box(widget.Column(
 				widget.Row(
-					widget.Box(widget.Center(lucide.Signal.Icon().Size(16).Color(tone))).Size(32, 32).Radius(8).Border(1, theme.Border),
+					widget.Box(widget.Center(lucide.Rss.Icon().Size(18).Color(tone))).Size(32, 32).Radius(8).Fill(callTint),
 					widget.Expanded(widget.Column(lines...).Stretch()),
-					ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(18).Color(theme.MutedFg), m.LeaveCall).
-						Ghost().Size(ui.ButtonIconSmall).Name("Leave call"), "Disconnect"),
+					ui.Tooltip(ui.ButtonWith(glyph("hang-up", 20), m.LeaveCall).
+						Variant(panelTool).Size(tool32).Name("Leave call"), "Disconnect"),
 				).Gap(8).Align(widget.AlignCenter),
 				// Discord has a row of wide buttons here: the screen is
 				// the one this client has.
 				widget.Row(widget.Expanded(ui.Tooltip(share, shareLabel(c)))).Gap(6),
-			).Gap(8).Stretch()).Pad(8, 10),
+			).Gap(10).Stretch()).Pad(8, 12, 12, 12),
 			ui.Divider(),
 		).Stretch()
 	})
@@ -313,7 +341,7 @@ func callButton(m *Model) ggui.Widget {
 // liveBadge marks one who shares a screen.
 func liveBadge() ggui.Widget {
 	return widget.Box(widget.Text("LIVE").Size(10).Weight(ggui.WeightBold).Color(color.White).NoWrap()).
-		Pad(1, 5).Radius(4).Fill(theme.Destructive)
+		Pad(1, 5).Radius(8).Fill(badgeFill)
 }
 
 func shareLabel(c backend.Call) string {

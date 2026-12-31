@@ -269,6 +269,8 @@ type Channel struct {
 	// Slowmode, when not zero, is how long one must wait between
 	// messages there.
 	Slowmode time.Duration
+	// UserLimit, when not zero, is how many may be in a voice channel.
+	UserLimit int
 	// Peer is the other account of a direct message, and Activity what it
 	// is doing, with Doing the same in its parts.
 	Peer     User

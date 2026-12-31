@@ -249,7 +249,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 	// It is dragged to another place, into a folder, or onto a server
 	// on its own to make a folder of the two.
 	entry := railZone(m, over, railSpot{guild: g.ID}, railDrag{guild: g.ID}, g.Folder.ID == 0,
-		railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
+		voiceBadge(m, g.ID, railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions)))
 	return railRow(m, selected, ggui.Const(g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
 			// In the order of Discord's menu, which has no icons here.

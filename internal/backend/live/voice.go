@@ -277,6 +277,7 @@ func (s *Session) talker(guild discord.GuildID, vs discord.VoiceState, speaking 
 	out := backend.Talker{
 		User:  backend.User{ID: backend.ID(vs.UserID), Name: "Someone"},
 		Muted: vs.Mute || vs.SelfMute, Deafened: vs.Deaf || vs.SelfDeaf, Speaking: speaking,
+		ServerMuted: vs.Mute, ServerDeafened: vs.Deaf,
 		Sharing: vs.SelfStream,
 	}
 	switch {

@@ -599,6 +599,7 @@ func memberList(m *Model) ggui.Widget {
 	// Each row lives as long as its member is listed: what the list hears
 	// of others, and of this one, leaves an open card of it open. Only
 	// those near what is in view are made: a server may have thousands.
+	talking := m.inVoiceNow()
 	rows := widget.VirtualList(ggui.Map(m.Members, func(l backend.MemberList) []backend.MemberRow { return l.Rows }),
 		func(r backend.MemberRow) string {
 			if r.Section != "" {
@@ -624,7 +625,9 @@ func memberList(m *Model) ggui.Widget {
 				return row
 			}
 			face := ggui.View(item, func(row backend.MemberRow) ggui.Widget {
-				return memberRow(m, row.Member, ggui.SetTo(open, true))
+				return ggui.View(ggui.Map(talking, func(in map[backend.ID]bool) bool { return in[row.Member.User.ID] }), func(talks bool) ggui.Widget {
+					return memberRow(m, row.Member, talks, ggui.SetTo(open, true))
+				})
 			})
 			card := ggui.If(open, func() ggui.Widget { return profilePopout(m, now().Member.User, ggui.SetTo(open, false)) })
 			popup := widget.Popup(face, card).BindOpen(open).Side(widget.PopupLeft).Gap(8)
@@ -640,9 +643,9 @@ func memberList(m *Model) ggui.Widget {
 }
 
 // memberRow is a member in the list of them: its picture with whether it
-// is around, its name in its role's color, and what it is doing. open
-// shows its card.
-func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
+// is around, its name in its role's color, and what it is doing,
+// which for one that talks is to be in voice. open shows its card.
+func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.Widget {
 	who, away := mem.User, mem.Status == backend.StatusOffline
 	if mem.Color != 0 {
 		who.Color = mem.Color
@@ -669,7 +672,12 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 	}
 	// The second line lies two higher than its place, as in Discord.
 	words, text := name, widget.Box(widget.Align(name).Left()).Height(20)
-	if line := doingLine(mem.Doing, !mem.User.Bot); line != nil {
+	line := doingLine(mem.Doing, !mem.User.Bot)
+	if talks {
+		line = widget.Row(voiceMark(12), widget.Text(inVoice).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).
+			Color(channelColor).NoWrap()).Gap(4).Align(widget.AlignCenter)
+	}
+	if line != nil {
 		words = widget.Column(name, line)
 		text = widget.Box(widget.Column(text, nudged(line, 0, -2)).Stretch()).Height(34)
 	}
