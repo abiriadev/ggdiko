@@ -10,7 +10,7 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 ![Go](https://img.shields.io/badge/go-1.27-00ADD8.svg)
 ![Status](https://img.shields.io/badge/status-prototype-orange.svg)
 
-<img src="docs/screenshot.png" alt="ggdiko showing a channel with formatted messages, a picture, reactions, emoji completion and the member list" width="900">
+<img src="docs/screenshot.png" alt="ggdiko showing a server with its banner, threads under a channel, colored code, a thread notice and the member list with statuses" width="900">
 
 <sub>The demo mode (`go run . -demo`), drawn by the client itself.</sub>
 
@@ -18,10 +18,12 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 
 ## What works
 
-- **Servers and channels**: the server list in your order, categories, unread marks and mention badges.
+- **Servers and channels**: the server list in your order, categories that fold, unread marks and mention badges,
+  the server's banner behind its name, and threads hung under their channel.
 - **Direct messages** and group DMs.
 - **Messages**: history, live updates, replies, edits, deletes, pins.
-- **Formatting**: bold, italics, code blocks, spoilers, quotes, lists, headings, mentions, timestamps.
+- **Formatting**: bold, italics, spoilers, quotes, lists, headings, mentions, timestamps, and code blocks colored
+  by their language with [ggcode](https://github.com/ggstaxx/ggcode).
 - **Attachments and embeds**: inline pictures, file cards, link previews.
 - **Sending**: text, file uploads, pasted pictures and copied files, mention and emoji completion.
 - **Reactions, stickers and GIFs**, each with a picker, including the server's own emoji and stickers. GIFs, animated emoji and every kind of sticker play, the Lottie ones drawn by [gglottie](https://github.com/ggstaxx/gglottie).
@@ -37,7 +39,8 @@ No Electron, no web view, no cgo: one binary that draws its own window.
 - **Server management**: channels, roles and their order, permissions, invites, nicknames, the icon, emoji,
   time-outs, kicks and bans, and the audit log.
 - **Bots**: slash commands with completion, buttons, menus and forms.
-- **People**: profiles, friends and requests, blocking, the member list, online status, typing indicators.
+- **People**: profiles and the small card of an account, friends and requests, blocking, the member list with
+  statuses, server tags and nameplates, typing indicators.
 - **Yours to arrange**: server folders, muting, status, and the look: Discord's Light, Ash, Dark and Onyx themes, density, compact messages, font size, 12 or 24 hour time.
 - **Notifications** on the desktop, by your settings on Discord; a click opens the channel.
 - **Several accounts**, with a menu to switch between them.
