@@ -579,14 +579,14 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 		}
 		name = roleNamed(m, who, textSize, ggui.WeightRegular, true)
 	}
-	// The picture of the member's role and the tag of a server follow the
-	// name, as in Discord.
+	// The tag of a server and the gem of one who boosts this one follow
+	// the name, as in Discord, which shows no role's picture here.
 	after := []ggui.Widget{widget.Flexible(name)}
-	if mem.User.RoleIcon != "" {
-		after = append(after, roleIcon(mem.User))
-	}
 	if mem.User.Tag != "" && mem.Status != backend.StatusOffline {
 		after = append(after, tagChip(nil, mem.User.Tag, mem.User.TagBadge, 0))
+	}
+	if mem.Boosting {
+		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(16, 16).Color(rgb(0xff73fa)), "Server Booster"))
 	}
 	if len(after) > 1 {
 		name = widget.Row(after...).Gap(4).Align(widget.AlignCenter)

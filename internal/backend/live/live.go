@@ -780,6 +780,7 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 					User: s.dressed(s.member(it.Member.Member, ch.GuildID), ch.GuildID, it.Member.RoleIDs), Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
 				}}
 				row.Member.Color = nameColor(roles, it.Member.RoleIDs)
+				row.Member.Boosting = it.Member.BoostedSince.IsValid()
 				out.Rows = append(out.Rows, row)
 			}
 		}

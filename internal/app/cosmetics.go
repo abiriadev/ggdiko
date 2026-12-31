@@ -147,10 +147,13 @@ func nameplated(row ggui.Widget, u backend.User, radius float64) ggui.Widget {
 	if u.Nameplate == "" {
 		return row
 	}
-	plate := widget.Box(widget.Row(widget.Expanded(
+	// As Discord draws it: the picture fades into the list toward the
+	// name, so that the name stays readable on any plate.
+	veil := widget.EmptyBox().Gradient(ggui.LinearGradient(0, ggui.Stops(theme.Bg.Alpha(0.85), theme.Bg.Alpha(0.45), theme.Bg.Alpha(0))...))
+	plate := widget.Box(widget.Stack(widget.Row(widget.Expanded(
 		widget.AsyncImage(u.Nameplate).Loader(loadImage).Fit(ggui.FitCover).Alt("Nameplate"),
-	)).Stretch()).Radius(radius).Clip()
-	return widget.Stack(row).Under(widget.Opacity(plate, 0.85))
+	)).Stretch()).Over(veil)).Radius(radius).Clip()
+	return widget.Stack(row).Under(plate)
 }
 
 // roleName is a role's name as its members' names are written: in its

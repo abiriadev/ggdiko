@@ -202,7 +202,7 @@ func Demo(at time.Time) *Session {
 		member(DemoMe, backend.StatusOnline, "", 0x3498db),
 		{Section: "Online", Count: 2},
 		member(DemoBot, backend.StatusDND, "Watching the server", 0),
-		member(DemoFriend, backend.StatusIdle, "Playing Go", 0),
+		{Member: backend.Member{User: DemoFriend, Status: backend.StatusIdle, Activity: "Playing Go", Boosting: true}},
 		{Section: "Offline", Count: 1},
 		member(backend.User{ID: 103, Name: "nobody", Username: "nobody"}, backend.StatusOffline, "", 0),
 	}})
