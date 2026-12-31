@@ -697,6 +697,11 @@ func typeIntoComposer(m *Model, ev ggui.KeyEvent) bool {
 	if ev.Kind != ggui.KeyPress || ev.Mods.Ctrl || ev.Mods.Alt || ev.Mods.Meta || ev.IMEInputSource {
 		return false
 	}
+	if ev.Key == ggui.KeyEscape && !ev.Mods.Shift {
+		caught := false
+		ggui.RunAction(func(u ggui.UI) { caught = m.CatchUp(u) })
+		return caught
+	}
 	var typed rune
 	switch {
 	case ev.Key >= ggui.KeyA && ev.Key <= ggui.KeyZ:

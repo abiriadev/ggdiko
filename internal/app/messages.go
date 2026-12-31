@@ -181,6 +181,7 @@ func messageList(m *Model) ggui.Widget {
 					port.Post(m.LoadOlder)
 				}
 			})
+		m.toPresent = scroller.ScrollToEnd
 		// The scroller stops following the end at any click or key in it. In
 		// a chat whoever is at the end stays there, and what
 		// they send is shown wherever they are.

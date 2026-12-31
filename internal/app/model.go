@@ -217,6 +217,8 @@ type Model struct {
 	// heldUnread is the channel that was marked unread by hand, which
 	// being shown does not mark read.
 	heldUnread backend.ID
+	// toPresent scrolls the shown messages to the latest.
+	toPresent func()
 	// composer focuses the message field: when a channel opens, and when
 	// something is typed elsewhere in the client.
 	composer ggui.FocusRef
@@ -782,6 +784,19 @@ func (m *Model) markRead(u ggui.UI) {
 	}
 	m.withdraw(id)
 	m.session.MarkRead(id, log.msgs[len(log.msgs)-1].ID)
+}
+
+// CatchUp goes to the latest message of the shown channel and has it read,
+// as Escape does when there is nothing to give up.
+func (m *Model) CatchUp(u ggui.UI) bool {
+	if u.Peek(m.Page) != PageChat || !u.Peek(m.Channel).Valid() || m.toPresent == nil {
+		return false
+	}
+	m.toPresent()
+	m.heldUnread = 0
+	u.Set(m.Fresh, 0)
+	m.markRead(u)
+	return true
 }
 
 // reread reads the servers again, off the UI thread and once for all the

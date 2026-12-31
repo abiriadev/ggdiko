@@ -181,14 +181,14 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 		return true
 	}
 	switch {
-	case ev.Key == ggui.KeyEscape:
-		// Escape gives up an answer.
+	case ev.Key == ggui.KeyEscape && !ev.Mods.Shift:
+		// Escape gives up an answer, or goes to the latest message.
 		return run(func(u ggui.UI) bool {
-			composing := m.Composing(u)
-			if composing {
+			if m.Composing(u) {
 				m.CancelCompose(u)
+				return true
 			}
-			return composing
+			return m.CatchUp(u)
 		})
 	case ev.Key == ggui.KeyArrowUp:
 		// Up in an empty composer edits the last message sent.

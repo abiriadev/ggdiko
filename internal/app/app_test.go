@@ -400,6 +400,12 @@ func TestJumpToPresent(t *testing.T) {
 	h.shot("older", desktop)
 	h.p.Tap("Jump To Present")
 	h.wait("the bar to go", func() bool { _, ok := h.p.Find("Jump To Present"); return !ok })
+	// So does Escape, which has the channel read too.
+	h.p.Do(func(u ggui.UI) { h.m.JumpTo(u, u.Peek(h.m.Messages)[0].ID) })
+	h.named("Jump To Present")
+	h.p.Tap("Message")
+	h.p.Key("escape")
+	h.wait("the bar to go", func() bool { _, ok := h.p.Find("Jump To Present"); return !ok })
 }
 
 func TestLoadOlder(t *testing.T) {
