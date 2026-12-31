@@ -175,7 +175,11 @@ func accountPanel(m *Model) ggui.Widget {
 	return widget.Padding(widget.Box(widget.Column(
 		ringCards(m),
 		callBar(m),
-		accountBar(m),
+		// The account's nameplate lies behind its bar, as in Discord. The
+		// bar is made again only when the plate is another.
+		ggui.View(ggui.Map(m.Me, func(u backend.User) string { return u.Nameplate }), func(plate string) ggui.Widget {
+			return nameplated(accountBar(m), backend.User{Nameplate: plate}, 0)
+		}),
 	).Stretch()).Radius(8).Clip().Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
 }
 
