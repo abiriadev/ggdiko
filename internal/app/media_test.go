@@ -311,7 +311,9 @@ func TestGIFPlays(t *testing.T) {
 	}
 	still := draw(p)
 	p = view("https://127.0.0.1:1/lost.gif")
-	if !p.WaitFor(func() bool { return slices.Equal(draw(p), still) }, 5*time.Second) {
+	// Under the sign in the corner that says it is a GIF.
+	under := 4 * int(size.W) * 40
+	if !p.WaitFor(func() bool { return slices.Equal(draw(p)[under:], still[under:]) }, 5*time.Second) {
 		t.Error("the still picture is not there in place of a GIF that is not")
 	}
 }

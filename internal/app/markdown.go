@@ -101,6 +101,12 @@ func messageBody(m *Model, msg backend.Message, marks ...string) ggui.Widget {
 	return b.blocks(blocks, 0, !msg.Edited.IsZero())
 }
 
+// editedLine is the note that a message without words was edited, which
+// stands under what it has.
+func editedLine() ggui.Widget {
+	return widget.Padding(widget.Text("(edited)").Size(10).LineHeight(1).Color(stampColor).NoWrap(), 5, 0)
+}
+
 // markupBlocks draws src, formatted, as the text of a card.
 func markupBlocks(b *bodyBuilder, src string) ggui.Widget {
 	// Inside a card nothing is drawn large: depth 1.
@@ -173,7 +179,8 @@ func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Wid
 		size := []float64{1.5, 1.25, 1}[block.Level-1] * b.m.shape.FontSize
 		return b.text(block.Inlines, inlineStyle{weight: ggui.WeightSemibold, size: size, color: strongColor}, edited)
 	case markup.Subtext:
-		return b.text(block.Inlines, inlineStyle{size: b.textSize() * 0.875, color: subtleColor}, edited)
+		// It is as large in a card, where the rest is no larger.
+		return b.text(block.Inlines, inlineStyle{size: b.m.shape.FontSize * 0.875, color: subtleColor}, edited)
 	case markup.Code:
 		// Discord leaves code no wider than this, and a tenth of the row.
 		return widget.Align(widget.Box(codeBlock(block)).MaxWidth(codeMaxWidth)).Left()

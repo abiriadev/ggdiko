@@ -70,16 +70,10 @@ func (it media) fileName() string {
 	return "image.png"
 }
 
-// mediaView is a picture of a message as the message shows it: a tap
-// opens it in the viewer, and its menu is the message's with what can be
-// done with the picture, as Discord's is.
-func mediaView(m *Model, msg backend.Message, p backend.Picture, name, link string, maxW, maxH float64) ggui.Widget {
-	w, h := fitWithin(p.Width, p.Height, maxW, maxH)
-	return mediaWith(m, msg, p, name, link, w, h, 8)
-}
-
-// mediaWith is mediaView for a picture that is w by h whatever its shape,
-// its corners rounded by radius.
+// mediaWith is a picture of a message as the message shows it, w by h
+// whatever its shape and its corners rounded by radius: a tap opens it in
+// the viewer, and its menu is the message's with what can be done with the
+// picture, as Discord's is.
 func mediaWith(m *Model, msg backend.Message, p backend.Picture, name, link string, w, h, radius float64) ggui.Widget {
 	items := mediaOf(msg)
 	at := 0

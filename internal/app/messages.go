@@ -556,6 +556,10 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		})
 	}
 	extras, after := messageExtras(m, msg), []ggui.Widget(nil)
+	worded := msg.Content != "" && !justItsPicture(msg)
+	if !worded && !msg.Edited.IsZero() && len(extras) > 0 {
+		extras = append(extras, editedLine())
+	}
 	if n := messageFoot(m, msg); msg.Forwarded {
 		// What was said to a message that passes one on is not part of what
 		// it passes on.
@@ -565,7 +569,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	}
 	if len(extras) > 0 {
 		under := extrasColumn(extras)
-		if msg.Content != "" && !justItsPicture(msg) || !msg.Edited.IsZero() {
+		if worded {
 			under = widget.Column(body, under).Stretch()
 		}
 		body = under
@@ -583,9 +587,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 				forwardOrigin(m, msg.Origin),
 			).Stretch()),
 		).Gap(12).Stretch()
-	}
-	if len(after) > 0 {
-		body = widget.Column(body, extrasColumn(after)).Stretch()
+		body = extrasColumn(append([]ggui.Widget{body}, after...))
 	}
 	// A message that mentions the account has a line down its edge, in
 	// the room of its inset.
@@ -950,7 +952,7 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 	if r.Gone {
 		parts = []ggui.Widget{
 			widget.Box(widget.Center(lucide.Reply.Icon().Size(11).Color(theme.Fg))).Size(16, 16).Radius(8).Fill(theme.Bg),
-			widget.Padding(widget.Text("Original message was deleted").Size(size).Italic().Color(theme.Fg).NoWrap(), 0, 0, 0, 4),
+			widget.Padding(widget.Text("Original message was deleted").Size(size).LineHeight(18.0/size).Italic().Color(theme.Fg).NoWrap(), 0, 0, 0, 4),
 		}
 	} else {
 		name := r.Author.Name
@@ -976,20 +978,27 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 				text = "Click to see message"
 			}
 		}
-		said := widget.Text(text).Size(size).Color(subtleColor).NoWrap().Ellipsis()
+		said := widget.Text(text).Size(size).LineHeight(18.0 / size).Color(subtleColor).NoWrap().Ellipsis()
 		if placeholder {
 			said = said.Italic()
 		}
 		parts = []ggui.Widget{
 			picture(r.Author.AvatarURL, r.Author.Name, 16, 8),
-			widget.Padding(widget.Opacity(widget.Text(name).Size(size).Weight(ggui.WeightMedium).Color(nameInk(r.Author)).NoWrap(), 0.64), 0, 4, 0, 4),
-			widget.Flexible(said),
+			widget.Padding(widget.Opacity(widget.Text(name).Size(size).LineHeight(18.0/size).Weight(ggui.WeightMedium).Color(nameInk(r.Author)).NoWrap(), 0.64), 0, 4, 0, 4),
 		}
+		if r.Author.Tag != "" {
+			parts = append(parts, widget.Padding(widget.Opacity(serverTag(m, r.Author), 0.64), 0, 4, 0, 0))
+		}
+		parts = append(parts, widget.Flexible(said))
 		if mark != nil {
 			parts = append(parts, widget.Padding(widget.Box(widget.Center(mark)).Size(20, 20), 0, 0, 0, 4))
 		}
 	}
-	var line ggui.Widget = widget.Box(widget.Row(parts...).Align(widget.AlignCenter)).Height(20)
+	height := 18.0
+	if !r.Gone && (r.Sticker || r.Attached) {
+		height = 20
+	}
+	var line ggui.Widget = widget.Box(widget.Row(parts...).Align(widget.AlignCenter)).Height(height)
 	if !r.Gone {
 		line = widget.Pointer(line).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.JumpTo(u, r.ID) })
 	}

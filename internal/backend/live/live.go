@@ -1199,6 +1199,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		// A forward says nothing itself: it carries what it passes on.
 		was := msg.MessageSnapshots[0].Message
 		msg.Content, msg.Embeds, msg.Attachments = was.Content, was.Embeds, was.Attachments
+		msg.Components = was.Components
 		if len(was.Stickers) > 0 {
 			msg.Stickers = was.Stickers
 		}
@@ -1559,6 +1560,9 @@ func embed(e discord.Embed) backend.Embed {
 	out := backend.Embed{
 		Title: e.Title, URL: e.URL, Description: e.Description,
 		Video: e.Video != nil || e.Type == discord.GIFVEmbed,
+	}
+	if e.Video != nil {
+		out.VideoWidth, out.VideoHeight = int(e.Video.Width), int(e.Video.Height)
 	}
 	if e.Type == discord.GIFVEmbed {
 		// A GIF is its picture: who keeps it is of no interest.

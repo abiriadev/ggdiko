@@ -377,6 +377,8 @@ type Embed struct {
 	Image     Picture
 	Thumbnail Picture
 	Video     bool
+	// VideoWidth and VideoHeight are how large the video is, or 0.
+	VideoWidth, VideoHeight int
 	// More are the pictures beside Image, for a link to several.
 	More   []Picture
 	Fields []EmbedField
@@ -388,7 +390,8 @@ func (e Embed) Equal(o Embed) bool {
 		e.FooterIcon == o.FooterIcon && e.Time.Equal(o.Time) && slices.Equal(e.More, o.More) &&
 		e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
 		e.Description == o.Description && e.Footer == o.Footer && e.Color == o.Color &&
-		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video && slices.Equal(e.Fields, o.Fields)
+		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video &&
+		e.VideoWidth == o.VideoWidth && e.VideoHeight == o.VideoHeight && slices.Equal(e.Fields, o.Fields)
 }
 
 // MovingFace is the address of an account's or a server's picture that

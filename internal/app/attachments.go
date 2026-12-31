@@ -216,9 +216,21 @@ func pictureWith(p backend.Picture, name string, w, h float64, video bool, radiu
 			})
 		}
 	}
+	if p.Moving != "" {
+		view = widget.Stack(view).Over(widget.Align(widget.Padding(gifTag(), 6)).Left().Top())
+	}
 	clipped := widget.Box(widget.AspectRatio(w/h, view)).MaxWidth(w).Radius(radius).Clip()
 	return widget.Pointer(clipped).Cursor(ggui.CursorShapePointer).OnTap(tap)
 }
+
+// gifTag says over a picture that it moves.
+func gifTag() ggui.Widget {
+	return widget.Box(widget.Center(widget.Text("GIF").Size(14).LineHeight(1).Weight(ggui.WeightBold).Color(color.White).NoWrap())).
+		Size(29, 22).Radius(4).Fill(gifFill)
+}
+
+// gifFill is what the sign lies on.
+var gifFill = rgb(0x1e1f22)
 
 // attachedPicture is the picture of a file, or the first frame of a video,
 // w by h: in a mosaic, where it is cut to that and has no corners of its
@@ -331,15 +343,20 @@ func byteSize(n int64) string {
 func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 	link := e.URL
 	text := e.Provider != "" || e.Author != "" || e.Title != "" || e.Description != "" || e.Footer != "" || len(e.Fields) > 0
+	if e.Image.Width == 0 || e.Image.Height == 0 {
+		// Discord could not have it, and shows nothing of it.
+		e.Image = backend.Picture{}
+	}
 	if !text {
 		if e.Image.URL == "" || m != nil && !m.shape.opts.Linked {
 			// A picture a link leads to is not shown: the link is there.
 			return ggui.Empty()
 		}
+		w, h := fitWithin(e.Image.Width, e.Image.Height, embedPictureWidth, embedPictureHeight)
 		if !e.Video {
-			return widget.Align(mediaView(m, msg, e.Image, "", e.Image.URL, mediaMaxWidth, mediaMaxHeight)).Left()
+			return widget.Align(mediaWith(m, msg, e.Image, "", e.Image.URL, w, h, 4)).Left()
 		}
-		return widget.Align(pictureView(e.Image, "", cmp(link, e.Image.URL), mediaMaxWidth, mediaMaxHeight, e.Video)).Left()
+		return widget.Align(pictureWith(e.Image, "", w, h, true, 4, func(ggui.UI) { _ = platform.OpenURL(cmp(link, e.Image.URL)) })).Left()
 	}
 
 	b := &bodyBuilder{m: m, msg: msg, size: cardText}
@@ -392,13 +409,11 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 		).Gap(16).Align(widget.AlignStart)
 	}
 	content := []ggui.Widget{body}
-	widest := float64(embedMaxWidth)
 	if e.Image.URL != "" {
-		w, h := fitWithin(e.Image.Width, e.Image.Height, embedPictureWidth, embedPictureHeight)
+		w, h := embedPictureSize(e)
 		var pic ggui.Widget
 		switch {
 		case len(e.More) > 0:
-			w = embedPictureWidth
 			var cells []cell
 			for _, p := range append([]backend.Picture{e.Image}, e.More...) {
 				cells = append(cells, func(w, h float64) ggui.Widget { return mediaWith(m, msg, p, "", p.URL, w, h, 0) })
@@ -408,11 +423,6 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 			pic = pictureWith(e.Image, "", w, h, true, 4, func(ggui.UI) { _ = platform.OpenURL(cmp(link, e.Image.URL)) })
 		default:
 			pic = mediaWith(m, msg, e.Image, "", e.Image.URL, w, h, 4)
-		}
-		// The words are no wider than a picture that is large, and stand
-		// around a small one as if it were not there.
-		if w >= embedPictureWidth/2 {
-			widest = max(w, embedPictureWidth) + embedMaxWidth - embedTextWidth
 		}
 		if len(parts) > 0 {
 			pic = widget.Padding(pic, 16, 0, 0, 0)
@@ -444,7 +454,44 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 	card := widget.Box(widget.Padding(widget.Column(content...).Stretch(), 2, 16, 16, 12+embedBar-1)).
 		Border(1, cardLine).Fill(theme.Card)
 	bar := widget.Row(widget.EmptyBox().Width(embedBar).Fill(accent)).Stretch()
-	return widget.Align(fitContent(widget.Box(widget.Stack(card).Over(bar)).Radius(4).Clip(), widest)).Left()
+	return widget.Align(fitContent(widget.Box(widget.Stack(card).Over(bar)).Radius(4).Clip(), embedWidth(e))).Left()
+}
+
+// embedPictureFits is how large the picture of a card or the video whose
+// preview it is may be, and whether the card is no wider than that.
+func embedPictureFits(e backend.Embed) (w, h float64, bounds bool) {
+	if e.VideoWidth > 0 && e.VideoHeight > 0 {
+		// A video has its own shape, whatever that of its preview.
+		w, h = fitWithin(e.VideoWidth, e.VideoHeight, embedPictureWidth, embedVideoHeight)
+		return w, h, true
+	}
+	if e.Image.URL == "" {
+		return 0, 0, false
+	}
+	if len(e.More) > 0 {
+		return embedPictureWidth, embedPictureHeight, true
+	}
+	w, h = fitWithin(e.Image.Width, e.Image.Height, embedPictureWidth, embedPictureHeight)
+	return w, h, w > embedPictureSmall
+}
+
+// embedWidth is how wide a card gets: no wider than a picture that is
+// large, and around a small one as if it were not there.
+func embedWidth(e backend.Embed) float64 {
+	if w, _, bounds := embedPictureFits(e); bounds {
+		return w + embedMaxWidth - embedTextWidth - 1
+	}
+	return embedMaxWidth
+}
+
+// embedPictureSize is how large the picture is drawn: the card's edges
+// take a point of its room.
+func embedPictureSize(e backend.Embed) (w, h float64) {
+	w, h, bounds := embedPictureFits(e)
+	if bounds {
+		return w - 1, (w - 1) * h / w
+	}
+	return w, h
 }
 
 const (
@@ -457,6 +504,10 @@ const (
 	// embedPictureWidth and embedPictureHeight bound its large picture.
 	embedPictureWidth  = 400
 	embedPictureHeight = 300
+	// embedPictureSmall is how wide a picture is at most that does not
+	// bound its card, and embedVideoHeight how tall a video gets.
+	embedPictureSmall = 256
+	embedVideoHeight  = 450
 )
 
 // embedFields lays the titled values of an embed out: those that may
@@ -546,7 +597,7 @@ func reactionsView(m *Model, msg backend.Message) ggui.Widget {
 		more.Trigger().Variant(moreReactions).Size(moreReactionsSize)
 		chips = append(chips, ui.Tooltip(more, "Add Reaction"))
 	}
-	return widget.Padding(widget.Wrap(chips...).Gap(4).RunGap(4), 0, 0, 2, 0)
+	return widget.Padding(widget.Wrap(chips...).Gap(4).RunGap(4), 2, 0, 2, 0)
 }
 
 // reactionHeight is how tall a reaction under a message is.

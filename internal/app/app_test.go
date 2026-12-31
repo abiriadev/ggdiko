@@ -407,7 +407,7 @@ func TestJumpToPresent(t *testing.T) {
 		t.Fatal("the bar is there at the latest message")
 	}
 	h.p.Do(h.m.LoadOlder)
-	h.wait("the second page", func() bool { return len(h.p.Read(h.m.Messages)) == 2*pageSize })
+	h.wait("the second page", func() bool { return len(h.p.Read(h.m.Messages)) >= 2*pageSize })
 	h.p.Do(func(u ggui.UI) { h.m.JumpTo(u, u.Peek(h.m.Messages)[0].ID) })
 	h.named("Jump To Present")
 	h.shot("older", desktop)

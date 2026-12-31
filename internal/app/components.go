@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,9 +18,24 @@ import (
 
 const (
 	// cardWidth is how wide a bot's card is, and menuWidth its menus.
-	cardWidth = 520
-	menuWidth = 340
+	cardWidth             = 600
+	menuWidth, menuHeight = 400, 40
+	// cardInner is how wide what is in a card is.
+	cardInner = cardWidth - 2*17
+	// componentGap is between the rows under a message.
+	componentGap = 6
 )
+
+// componentSize is how large a bot's button is.
+var componentSize = ui.NewVariant("component", func(*theme.Theme) ui.ButtonSize {
+	return ui.ButtonSize{Height: 32, Pad: ggui.Insets(0, 12), Radius: 8}
+})
+
+// menuButton is a bot's menu that is filled in apart: it looks as one that
+// opens where it is.
+var menuButton = ui.NewVariant("component-menu", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: t.Input, Hover: t.Input, Label: t.MutedFg, Border: t.InputBorder}
+})
 
 // componentRow draws the components of one message. pressed is what the
 // bot was last told of and has not answered.
@@ -41,7 +57,7 @@ func componentsView(m *Model, msg backend.Message) ggui.Widget {
 		}
 		return widget.Text(text).Size(13).Color(theme.Destructive)
 	}))
-	return widget.Column(parts...).Gap(8).Stretch()
+	return widget.Column(parts...).Gap(componentGap).Stretch()
 }
 
 func (c *componentRow) list(items []backend.Component) []ggui.Widget {
@@ -76,7 +92,7 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 	case backend.ComponentButton:
 		return c.button(item)
 	case backend.ComponentSelect:
-		return widget.Align(widget.Box(c.menu(item)).Width(menuWidth)).Left()
+		return widget.Align(widget.Box(widget.Styled(c.menu(item)).Size(16)).Width(menuWidth).Height(menuHeight)).Left()
 	case backend.ComponentText:
 		b := &bodyBuilder{m: c.m, msg: c.msg}
 		return markupBlocks(b, item.Text)
@@ -92,14 +108,13 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 		}
 		return widget.Row(body, c.view(side)).Gap(12).Align(widget.AlignStart)
 	case backend.ComponentMedia, backend.ComponentFile:
-		files := make([]ggui.Widget, len(item.Files))
-		for i, f := range item.Files {
-			if f.Name == "" {
-				f.Name = "file"
+		files := slices.Clone(item.Files)
+		for i := range files {
+			if files[i].Name == "" {
+				files[i].Name = "file"
 			}
-			files[i] = attachmentView(nil, backend.Message{}, f)
 		}
-		return widget.Column(files...).Gap(4)
+		return c.media(files)
 	case backend.ComponentSeparator:
 		room := 2.0
 		if item.Wide {
@@ -107,7 +122,7 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 		}
 		var line ggui.Widget = widget.EmptyBox().Height(1)
 		if item.Line {
-			line = ui.Divider()
+			line = widget.EmptyBox().Height(1).Fill(dayLine)
 		}
 		return widget.Padding(line, room, 0)
 	case backend.ComponentContainer:
@@ -116,13 +131,34 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 	return ui.Caption("(ggdiko cannot show this part of the message)")
 }
 
+// media shows files as those of a message, as wide as a card's inside.
+func (c *componentRow) media(files []backend.Attachment) ggui.Widget {
+	for _, f := range files {
+		if f.Picture.URL == "" {
+			return attachmentsView(nil, backend.Message{}, files)
+		}
+	}
+	show := func(f backend.Attachment, w, h float64, cut bool) ggui.Widget {
+		return coveredView(nil, f, w, h, attachedPicture(nil, backend.Message{}, f, w, h, cut))
+	}
+	if len(files) == 1 {
+		w, h := fitWithin(files[0].Picture.Width, files[0].Picture.Height, cardInner, mediaMaxHeight)
+		return widget.Padding(widget.Align(show(files[0], w, h, false)).Left(), 0, 0, 3, 0)
+	}
+	cells := make([]cell, len(files))
+	for i, f := range files {
+		cells[i] = func(w, h float64) ggui.Widget { return show(f, w, h, true) }
+	}
+	return mosaic(cells, cardInner)
+}
+
 func (c *componentRow) card(item backend.Component) ggui.Widget {
 	draw := func() ggui.Widget {
-		var content ggui.Widget = widget.Padding(widget.Column(c.list(item.Items)...).Gap(8).Stretch(), 12, 14)
+		var content ggui.Widget = widget.Padding(widget.Column(c.list(item.Items)...).Gap(8).Stretch(), 15)
 		if item.Color != 0 {
 			content = widget.Row(widget.EmptyBox().Width(4).Fill(rgb(item.Color)), widget.Expanded(content)).Stretch()
 		}
-		return widget.Box(content).MaxWidth(cardWidth).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border)
+		return widget.Box(content).MaxWidth(cardWidth).Radius(8).Clip().Fill(theme.Card).Border(1, cardLine)
 	}
 	if !item.Spoiler {
 		return widget.Align(draw()).Left()
@@ -146,22 +182,23 @@ func (c *componentRow) button(item backend.Component) ggui.Widget {
 	label := item.Label
 	var face []ggui.Widget
 	if item.Emoji.Name != "" || item.Emoji.ID.Valid() {
-		face = append(face, emojiGlyph(item.Emoji, 14))
+		face = append(face, pictureOf(item.Emoji, 19))
 		if label == "" {
 			label = emojiName(item.Emoji)
 		}
 	}
 	if item.Label != "" {
-		face = append(face, widget.Text(item.Label).Size(14).Weight(ggui.WeightMedium).NoWrap())
+		face = append(face, widget.Text(item.Label).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap())
 	}
-	dead := item.Disabled || item.Style == backend.ButtonPremium
+	// In a forward they are only to look at.
+	dead := item.Disabled || item.Style == backend.ButtonPremium || c.msg.Forwarded && item.Style != backend.ButtonLink
 	press := func(u ggui.UI) { c.tell(u, item, nil) }
 	if item.Style == backend.ButtonLink {
-		face = append(face, lucide.ExternalLink.Icon().Size(14))
+		face = append(face, widget.Padding(lucide.ExternalLink.Icon().Size(16), 0, 0, 0, 4))
 		dead = dead || !webLink(item.URL)
 		press = func(ggui.UI) { _ = platform.OpenURL(item.URL) }
 	}
-	b := ui.ButtonWith(widget.Row(face...).Gap(6).Align(widget.AlignCenter), press).Name(label)
+	b := ui.ButtonWith(widget.Row(face...).Gap(4).Align(widget.AlignCenter), press).Name(label).Size(componentSize)
 	switch item.Style {
 	case backend.ButtonPrimary:
 		b = b.Primary()
@@ -170,7 +207,7 @@ func (c *componentRow) button(item backend.Component) ggui.Widget {
 	case backend.ButtonDanger:
 		b = b.Destructive()
 	default:
-		b = b.Secondary()
+		b = b.Variant(cardButton)
 	}
 	return b.BindDisabled(ggui.Map(c.pressed, func(at string) bool { return dead || at != "" && item.Style != backend.ButtonLink }))
 }
@@ -180,7 +217,7 @@ func (c *componentRow) menu(item backend.Component) ggui.Widget {
 	if f.Placeholder == "" {
 		f.Placeholder = "Make a selection"
 	}
-	busy := ggui.Map(c.pressed, func(at string) bool { return item.Disabled || at != "" })
+	busy := ggui.Map(c.pressed, func(at string) bool { return item.Disabled || c.msg.Forwarded || at != "" })
 	if f.Kind == backend.FieldChoice && !f.Several() && f.Min == 1 {
 		start := ""
 		if len(f.Values) > 0 {
@@ -199,8 +236,8 @@ func (c *componentRow) menu(item backend.Component) ggui.Widget {
 		label = strconv.Itoa(n) + " chosen"
 	}
 	return ui.ButtonWith(widget.Row(
-		widget.Expanded(widget.Text(label).NoWrap().Ellipsis()),
-		lucide.ChevronDown.Icon().Size(16).Color(theme.MutedFg),
+		widget.Expanded(widget.Text(label).Size(16).Weight(ggui.WeightRegular).NoWrap().Ellipsis()),
+		lucide.ChevronDown.Icon().Size(18).Color(theme.MutedFg),
 	).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
 		ask := f
 		ask.Label, ask.Required = "", f.Min > 0
@@ -210,7 +247,7 @@ func (c *componentRow) menu(item backend.Component) ggui.Widget {
 				return s.Interact(ctx, c.msg, item, answers[f.ID])
 			},
 		})
-	}).Outline().Name(f.Placeholder).BindDisabled(busy)
+	}).Variant(menuButton).Name(f.Placeholder).BindDisabled(busy)
 }
 
 // usedLine says above a bot's message who asked for it, and with what, on
@@ -222,15 +259,15 @@ func usedLine(m *Model, msg backend.Message, left float64) ggui.Widget {
 	}
 	spine := widget.Padding(widget.SVGFrom(art("reply-spine")).Size(33, 13).Color(replySpine), 9, 4, 0, left+avatarSize/2-1)
 	command := widget.Box(widget.Row(
-		lucide.Shapes.Icon().Size(10).Color(linkColor),
+		lucide.LayoutGrid.Icon().Size(10).Color(linkColor),
 		widget.Flexible(small(use.Command).Weight(ggui.WeightMedium).Color(linkColor).Ellipsis()),
 	).Gap(3).Align(widget.AlignCenter)).Pad(0, 2).Radius(3).Fill(mentionFill)
 	who := widget.Row(
 		picture(use.User.AvatarURL, use.User.Name, 16, 8),
 		widget.Opacity(small(use.User.Name).Weight(ggui.WeightMedium).Color(nameInk(use.User)), 0.64),
 	).Gap(4).Align(widget.AlignCenter)
-	line := widget.Row(opensProfile(m, use.User, who), small("used"), widget.Flexible(command)).Gap(4).Align(widget.AlignCenter)
-	return widget.Row(spine, widget.Expanded(widget.Padding(widget.Box(line).Height(18), 4, 24, 2, 0))).Align(widget.AlignStart)
+	line := widget.Row(opensProfile(m, use.User, who), widget.Opacity(serverTag(m, use.User), 0.64), small("used"), widget.Flexible(command)).Gap(4).Align(widget.AlignCenter)
+	return widget.Row(spine, widget.Expanded(widget.Padding(widget.Box(line).Height(18), 2, 24, 2, 0))).Align(widget.AlignStart)
 }
 
 // privateLine is under a message that no one else sees.

@@ -452,5 +452,5 @@ func rgb(c uint32) color.RGBA {
 
 // successButton is a bot's button for going ahead.
 var successButton = ui.NewVariant("success", func(*theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Fill: rgb(0x248046), Hover: rgb(0x1a6334), Label: badgeText, HoverLabel: badgeText}
+	return ui.ButtonStyle{Fill: rgb(0x008545), Hover: rgb(0x006c37), Label: badgeText, HoverLabel: badgeText, Border: color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x14}}
 })

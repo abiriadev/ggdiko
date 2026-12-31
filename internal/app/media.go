@@ -100,7 +100,8 @@ func stickerDrawn(st backend.Sticker, size float64) func(plays bool) ggui.Widget
 func justItsPicture(msg backend.Message) bool {
 	return len(msg.Embeds) == 1 && msg.Embeds[0].URL != "" && msg.Embeds[0].URL == strings.TrimSpace(msg.Content) &&
 		msg.Embeds[0].Image.URL != "" && msg.Embeds[0].Equal(backend.Embed{
-		URL: msg.Embeds[0].URL, Image: msg.Embeds[0].Image, Video: msg.Embeds[0].Video, Color: msg.Embeds[0].Color,
+		URL: msg.Embeds[0].URL, Image: msg.Embeds[0].Image, Video: msg.Embeds[0].Video,
+		VideoWidth: msg.Embeds[0].VideoWidth, VideoHeight: msg.Embeds[0].VideoHeight, Color: msg.Embeds[0].Color,
 	})
 }
 

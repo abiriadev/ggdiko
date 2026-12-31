@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/ironpark/ggui"
@@ -67,5 +68,51 @@ func TestJumboCount(t *testing.T) {
 		if got := jumboCount(markup.ParseInline(src)); got != want {
 			t.Errorf("jumboCount(%q) = %d, want %d", src, got, want)
 		}
+	}
+}
+
+// embedSize is how large a card of e is in a message with room enough.
+func embedSize(t *testing.T, e backend.Embed) ggui.Size {
+	t.Helper()
+	h := ready(t, desktop)
+	return ggui.MeasureWidget(embedView(h.m, backend.Message{}, e), ggui.Loose(ggui.Sz(800, math.Inf(1))), ggui.Env{})
+}
+
+// A card is as wide as its large picture, which is as large as Discord
+// has it, and one that has no size is not there.
+func TestEmbedPictures(t *testing.T) {
+	long := strings.Repeat("The kettle is on again. ", 12)
+	pic := func(w, h int) backend.Picture { return backend.Picture{URL: "demo:ocean", Width: w, Height: h} }
+	for name, tc := range map[string]struct {
+		embed backend.Embed
+		want  float64
+	}{
+		"wide":     {backend.Embed{Description: long, Image: pic(1200, 600)}, 432},
+		"portrait": {backend.Embed{Description: long, Image: pic(1080, 1255)}, 258.2 + 32},
+		"small":    {backend.Embed{Description: long, Image: pic(200, 300)}, embedMaxWidth},
+		"short":    {backend.Embed{Title: long, Video: true, VideoWidth: 405, VideoHeight: 720, Image: pic(1280, 720)}, 253.1 + 32},
+	} {
+		if got := embedWidth(tc.embed); math.Abs(got-tc.want) > 0.2 {
+			t.Errorf("%s: the card gets %v wide, want %v", name, got, tc.want)
+		}
+	}
+	bare := backend.Embed{Title: "Kettle"}
+	lost := bare
+	lost.Image = backend.Picture{URL: "demo:ocean"}
+	if a, b := embedSize(t, bare), embedSize(t, lost); a.H != b.H {
+		t.Errorf("with a picture of no size the card is %v high, without %v", b.H, a.H)
+	}
+	if got := embedSize(t, backend.Embed{Image: pic(800, 800)}).H; math.Abs(got-300) > 0.1 {
+		t.Errorf("a bare picture is %v high, want 300", got)
+	}
+}
+
+// Code too long for its block goes on in the next line.
+func TestLongCodeWraps(t *testing.T) {
+	high := func(text string) float64 {
+		return ggui.MeasureWidget(codeBlock(markup.Block{Kind: markup.Code, Text: text}), ggui.Loose(ggui.Sz(300, math.Inf(1))), ggui.Env{}).H
+	}
+	if one, long := high("tea"), high(strings.Repeat("tea ", 40)); long < one+36 {
+		t.Errorf("a long line is %v high, a short one %v", long, one)
 	}
 }

@@ -78,15 +78,21 @@ func codeBlock(block markup.Block) ggui.Widget {
 	// A tab has no glyph: it is drawn as the four spaces it usually
 	// stands for.
 	text := strings.ReplaceAll(block.Text, "\t", "    ")
-	return widget.Box(widget.Scroll(codeText(text, block.Lang, codeLineSpace)).Horizontal()).Pad(7).Radius(4).
+	// A line that is too long goes on in the next, as in Discord.
+	return widget.Box(codeText(text, block.Lang, codeLineSpace, true)).Pad(7).Radius(4).
 		Fill(codeFill).Border(1, codeLine)
 }
 
 // codeText is code in the monospaced font, colored if the client knows the
-// language that lang names, its lines space times its size apart.
-func codeText(text, lang string, space float64) ggui.Widget {
+// language that lang names, its lines space times its size apart. Those
+// too long for their room wrap, or go on past it.
+func codeText(text, lang string, space float64, wrap bool) ggui.Widget {
 	style := func(t *widget.RichTextWidget) ggui.Widget {
-		return t.Font(ggui.DefaultMonoFont()).Size(codeSize).LineHeight(space).NoWrap().Selectable()
+		t = t.Font(ggui.DefaultMonoFont()).Size(codeSize).LineHeight(space).Selectable()
+		if !wrap {
+			t = t.NoWrap()
+		}
+		return t
 	}
 	plain := []widget.TextSpan{widget.Span(text).Color(theme.Var("code-text"))}
 	known, ok := codeLanguage(lang)

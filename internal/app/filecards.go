@@ -123,7 +123,7 @@ func textCardOf(a backend.Attachment, text string) ggui.Widget {
 		if full {
 			height = min(textCardOpen, max(textCardHeight, float64(lines)*16+30))
 		}
-		code := widget.Padding(codeText(shown, lang, 16.0/codeSize), 16)
+		code := widget.Padding(codeText(shown, lang, 16.0/codeSize, false), 16)
 		var in ggui.Widget = widget.Scroll(code).Horizontal()
 		if full {
 			in = widget.Scroll(in)
