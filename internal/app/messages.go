@@ -202,7 +202,13 @@ func messageList(m *Model) ggui.Widget {
 			}
 			return nil
 		})
-		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
+		skeleton := ggui.View(firstLoading(m), func(channel backend.ID) ggui.Widget {
+			if !channel.Valid() {
+				return ggui.Empty()
+			}
+			return messageSkeleton(m, channel)
+		})
+		return widget.Stack(scroller).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
 			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
 			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
 			Over(widget.Align(suggestionsView(m)).Bottom(), ggui.EdgeInsets{Top: 8, Left: 8, Right: 8, Bottom: 8})
@@ -496,7 +502,11 @@ func sharedServers(m *Model, p backend.Profile) ggui.Widget {
 // historyStatus floats over the top of the list while a page of history
 // is on its way, or says why it did not come.
 func historyStatus(m *Model) ggui.Widget {
-	return ggui.View(m.History, func(h History) ggui.Widget {
+	first := firstLoading(m)
+	return ggui.View(ggui.Combine(m.History, first, func(h History, first backend.ID) History {
+		h.Loading = h.Loading && !first.Valid()
+		return h
+	}), func(h History) ggui.Widget {
 		var content ggui.Widget
 		switch {
 		case h.Err != "":

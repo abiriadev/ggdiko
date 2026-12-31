@@ -270,3 +270,17 @@ func TestServerMenuOpens(t *testing.T) {
 	h.p.Key("escape")
 	h.gone("Edit Per-server Profile")
 }
+
+// TestMessageSkeleton has shapes in the place of a channel's messages for
+// as long as the first of them are on their way.
+func TestMessageSkeleton(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Delay = time.Second
+	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoRandom) })
+	h.wait("the shapes", func() bool { return h.sees(ggui.RoleProgress, "Loading messages") })
+	h.shot("skeleton", desktop)
+	h.wait("the messages", func() bool { return len(h.p.Read(h.m.Messages)) > 0 })
+	if h.sees(ggui.RoleProgress, "Loading messages") {
+		t.Error("the shapes stay with the messages there")
+	}
+}
