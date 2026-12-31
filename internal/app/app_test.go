@@ -1885,8 +1885,10 @@ func TestCodeIsColored(t *testing.T) {
 		msgs := h.p.Read(h.m.Messages)
 		return len(msgs) > 0 && strings.Contains(msgs[len(msgs)-1].Content, "greet")
 	})
-	h.p.Frame()
-	h.p.Frame()
+	h.wait("the colors", func() bool {
+		_, ok := codesRead.get(codeKey{"py", "def area(r):\n    return 3.14 * r ** 2  # roughly"})
+		return ok
+	})
 	t.Logf("three blocks colored in %v", time.Since(start).Round(time.Millisecond))
 	h.shot("code-colored", desktop)
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, ThemeLight) })

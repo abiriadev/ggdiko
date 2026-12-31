@@ -2,7 +2,7 @@ package app
 
 import (
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/ggstaxx/ggcode"
 	"github.com/ggstaxx/ggcode/syntax"
@@ -99,19 +99,65 @@ func codeText(text, lang string, space float64, wrap bool) ggui.Widget {
 	if !ok || text == "" {
 		return style(widget.RichText(plain...))
 	}
+	key := codeKey{strings.ToLower(lang), text}
+	if read, ok := codesRead.get(key); ok {
+		return style(widget.RichText(ggcode.TextSpans(text, read, codePalette{})...))
+	}
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
-		// A short block is read at once, a long one off the window's
-		// thread; either way it is plain until it is read.
-		live := ggcode.NewLive(b.Port(), ggcode.LiveOptions{SyncBudget: 20 * time.Millisecond})
+		// Reading takes 5 to 20 ms however short the code is, 80 for the
+		// first of all: it is done off the UI thread, and once. The code is
+		// plain until then.
+		live := ggcode.NewLive(b.Port(), ggcode.LiveOptions{SyncBytes: -1})
 		b.OnCleanup(live.Close)
 		live.SetLanguage(known)
 		live.SetText(syntax.String(text))
 		spans := ggui.Map(live.Revision(), func(uint64) []widget.TextSpan {
-			if out := ggcode.TextSpans(text, live.Current(), codePalette{}); out != nil {
-				return out
+			read := live.Current()
+			out := ggcode.TextSpans(text, read, codePalette{})
+			if out == nil {
+				return plain
 			}
-			return plain
+			codesRead.put(key, read)
+			return out
 		})
 		return style(widget.RichText().BindSpans(spans))
 	})
+}
+
+// codeKey is code in a language.
+type codeKey struct{ lang, text string }
+
+// codesRead are the parts of the code shown last, so a block that comes
+// back into view has its colors at once.
+var codesRead = codeReads{limit: 200}
+
+// codeReads keeps up to limit codes, and forgets those kept first.
+type codeReads struct {
+	limit int
+	mu    sync.Mutex
+	reads map[codeKey]syntax.Highlights
+	order []codeKey
+}
+
+func (c *codeReads) get(k codeKey) (syntax.Highlights, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	read, ok := c.reads[k]
+	return read, ok
+}
+
+func (c *codeReads) put(k codeKey, read syntax.Highlights) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reads == nil {
+		c.reads = map[codeKey]syntax.Highlights{}
+	}
+	if _, ok := c.reads[k]; !ok {
+		c.order = append(c.order, k)
+	}
+	c.reads[k] = read
+	if len(c.order) > c.limit {
+		delete(c.reads, c.order[0])
+		c.order = c.order[1:]
+	}
 }
