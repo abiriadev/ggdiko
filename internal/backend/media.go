@@ -52,3 +52,9 @@ type GIF struct {
 	URL     string
 	Preview Picture
 }
+
+// GIFCategory is a search for GIFs that is offered, with one it finds.
+type GIFCategory struct {
+	Name    string
+	Preview string // the address of the picture
+}

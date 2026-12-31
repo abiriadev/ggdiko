@@ -19,12 +19,14 @@ const (
 	MayManageServer   Permissions = 1 << 5
 	MaySeeAuditLog    Permissions = 1 << 7
 	MayView           Permissions = 1 << 10
-	MayConnect        Permissions = 1 << 20
-	MayRenameSelf     Permissions = 1 << 26
-	MayRenameOthers   Permissions = 1 << 27
-	MayManageRoles    Permissions = 1 << 28
-	MayManageEmoji    Permissions = 1 << 30
-	MayTimeOut        Permissions = 1 << 40
+	// MayMentionEveryone is to tell everyone, or any role, at once.
+	MayMentionEveryone Permissions = 1 << 17
+	MayConnect         Permissions = 1 << 20
+	MayRenameSelf      Permissions = 1 << 26
+	MayRenameOthers    Permissions = 1 << 27
+	MayManageRoles     Permissions = 1 << 28
+	MayManageEmoji     Permissions = 1 << 30
+	MayTimeOut         Permissions = 1 << 40
 	// MayAll is what the owner and administrators may do.
 	MayAll Permissions = 1<<63 - 1
 )
@@ -87,7 +89,7 @@ var AllPermissions = []Permission{
 	{1 << 6, "Add Reactions", "Text", ReachText},
 	{1 << 18, "Use External Emoji", "Text", ReachText},
 	{1 << 37, "Use External Stickers", "Text", ReachText},
-	{1 << 17, "Mention Everyone and All Roles", "Text", ReachText},
+	{MayMentionEveryone, "Mention Everyone and All Roles", "Text", ReachText},
 	{1 << 13, "Manage Messages", "Text", ReachText},
 	{1 << 16, "Read Message History", "Text", ReachText},
 	{1 << 31, "Use App Commands", "Text", ReachText},

@@ -40,6 +40,7 @@ func TestQuickSwitcher(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(h.m.OpenSwitcher)
 	h.named("Quick switcher")
+	h.see("Search for servers, channels or DMs")
 	h.shot("switcher", desktop)
 	h.p.Tap("Quick switcher")
 	h.p.Text("rand")
@@ -56,6 +57,34 @@ func TestQuickSwitcher(t *testing.T) {
 	h.p.Text("#라운")
 	h.p.Key("enter")
 	h.wait("the other server", func() bool { return h.p.Read(h.m.Guild) != fake.DemoGuild && h.p.Read(h.m.Current).Name == "라운지" })
+}
+
+// Before anything is typed, the channels shown before are offered.
+func TestPlacesBefore(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoRandom) })
+	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoGeneral) })
+	got := placesBefore(h.s, h.m.visited, fake.DemoGeneral)
+	if len(got) == 0 || got[0].channel.ID != fake.DemoRandom || got[0].head != "Previous Channels" {
+		t.Fatalf("offered %+v", got)
+	}
+	for i, p := range got {
+		if p.channel.ID == fake.DemoGeneral {
+			t.Error("the shown channel is offered")
+		}
+		if i > 0 && p.channel.ID == fake.DemoRandom {
+			t.Error("a channel is offered twice")
+		}
+	}
+	// The mark over a list is that of what is looked for.
+	if got := switchPlaces(h.s, "*", 0); len(got) == 0 || got[0].head != "Searching Servers" {
+		t.Errorf("servers: %+v", got)
+	}
+	// A friend without a conversation is found by the name of the account.
+	friend := backend.Contact{User: backend.User{ID: 77, Name: "Wren", Username: "wren_w"}, Relation: backend.RelationFriend}
+	if got := switchPlaces(h.s, "@wren_", 0, friend); len(got) != 1 || got[0].friend.ID != 77 {
+		t.Errorf("friends: %+v", got)
+	}
 }
 
 func TestShortcuts(t *testing.T) {

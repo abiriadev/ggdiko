@@ -105,6 +105,32 @@ func (s *Session) StickerSets() []backend.StickerSet {
 	return out
 }
 
+func (s *Session) GIFCategories(ctx context.Context) ([]backend.GIFCategory, error) {
+	var got struct {
+		Categories []struct {
+			Name string `json:"name"`
+			Src  string `json:"src"`
+		} `json:"categories"`
+		GIFs []struct {
+			Src string `json:"src"`
+		} `json:"gifs"`
+	}
+	params := url.Values{"locale": {"en-US"}, "media_format": {"gif"}}
+	if err := s.state.Client.WithContext(ctx).RequestJSON(&got, "GET", api.Endpoint+"gifs/trending", httputil.WithSchema(nil, params)); err != nil {
+		return nil, err
+	}
+	out := []backend.GIFCategory{{}}
+	if len(got.GIFs) > 0 {
+		out[0].Preview = got.GIFs[0].Src
+	}
+	for _, c := range got.Categories {
+		if c.Name != "" {
+			out = append(out, backend.GIFCategory{Name: c.Name, Preview: c.Src})
+		}
+	}
+	return out, nil
+}
+
 func (s *Session) GIFs(ctx context.Context, query string) ([]backend.GIF, error) {
 	params := url.Values{"locale": {"en-US"}, "media_format": {"gif"}}
 	path := "gifs/trending-gifs"
@@ -135,6 +161,9 @@ func (s *Session) sendSticker(ctx context.Context, channel backend.ID, out backe
 	body := map[string]any{"content": out.Content, "nonce": out.Nonce, "sticker_ids": []string{out.Sticker.String()}}
 	if out.ReplyTo.Valid() {
 		body["message_reference"] = map[string]any{"message_id": out.ReplyTo.String()}
+	}
+	if out.Quiet {
+		body["allowed_mentions"] = map[string]any{"parse": []string{"users", "roles", "everyone"}, "replied_user": false}
 	}
 	var msg discord.Message
 	err := s.state.Client.WithContext(ctx).RequestJSON(&msg, "POST", api.EndpointChannels+channel.String()+"/messages", httputil.WithJSONBody(body))

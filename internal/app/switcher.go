@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"math"
 	"slices"
 	"strings"
 
@@ -16,39 +17,120 @@ import (
 // The sizes of the quick switcher, as Discord's are measured.
 const (
 	switcherWidth = 680.0
-	switcherField = 68.0
+	switcherField = 70.0
 	switcherRow   = 34.0
-	switcherMost  = 10
+	switcherList  = 236.0
+	switcherMost  = 30
 )
 
 // switchPlace is somewhere the quick switcher goes: a channel, a direct
-// message, or a server when channel is zero.
+// message, or a server when channel is zero, or a friend there is no
+// direct message with yet.
 type switchPlace struct {
-	guild   backend.Guild
-	channel backend.Channel
+	guild    backend.Guild
+	channel  backend.Channel
+	friend   backend.User
+	category string
+	// head, when not empty, is said over the place in the list.
+	head string
 }
 
 func (p switchPlace) name() string {
+	if p.friend.ID.Valid() {
+		return p.friend.Name
+	}
 	if !p.channel.ID.Valid() {
 		return p.guild.Name
 	}
 	return p.channel.Name
 }
 
+// visitedMost is how many of the channels shown before are listed.
+const visitedMost = 5
+
+// useRoom notes a channel as shown, for the quick switcher to offer it
+// again.
+func (m *Model) useRoom(p switchPlace) {
+	m.visited = slices.DeleteFunc(m.visited, func(have switchPlace) bool { return have.channel.ID == p.channel.ID })
+	m.visited = append([]switchPlace{p}, m.visited...)
+	m.visited = m.visited[:min(len(m.visited), visitedMost+1)]
+}
+
+// placesBefore are the places to go to before anything is typed: the
+// channels shown before this one, those that mention the account, and
+// those with something new, each kind under a heading.
+func placesBefore(s backend.Session, visited []switchPlace, here backend.ID) []switchPlace {
+	if s == nil {
+		return nil
+	}
+	var before, mentions, unread []switchPlace
+	listed := map[backend.ID]bool{here: true}
+	all := everyPlace(s)
+	for _, v := range visited {
+		for _, p := range all {
+			if p.channel.ID == v.channel.ID && !listed[p.channel.ID] {
+				listed[p.channel.ID] = true
+				before = append(before, p)
+			}
+		}
+	}
+	for _, p := range all {
+		switch {
+		case listed[p.channel.ID]:
+		case p.channel.Mentions > 0:
+			mentions = append(mentions, p)
+		case p.channel.Unread && !p.channel.Muted:
+			unread = append(unread, p)
+		}
+	}
+	var out []switchPlace
+	for _, part := range []struct {
+		head   string
+		places []switchPlace
+	}{{"Previous Channels", before}, {"Mentions", mentions}, {"Unread Channels", unread}} {
+		if len(part.places) > 0 {
+			part.places[0].head = part.head
+			out = append(out, part.places...)
+		}
+	}
+	return out[:min(len(out), switcherMost)]
+}
+
+// everyPlace is every channel that can be shown, the direct messages
+// first.
+func everyPlace(s backend.Session) []switchPlace {
+	var out []switchPlace
+	for _, g := range append([]backend.Guild{{ID: backend.Home, Name: "Direct Messages"}}, s.Guilds()...) {
+		all := s.Channels(g.ID)
+		for _, c := range all {
+			if !c.Kind.Opens() {
+				continue
+			}
+			p := switchPlace{guild: g, channel: c}
+			for _, over := range all {
+				if c.ParentID.Valid() && over.ID == c.ParentID {
+					p.category = over.Name
+				}
+			}
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // switchPlaces are the places a query names, the best first. A query
-// begins with "@" for a direct message only, "#" for a channel and "*"
-// for a server, as Discord's does. Without one, they are what is unread
-// and then the direct messages.
-func switchPlaces(s backend.Session, query string, here backend.ID) []switchPlace {
+// begins with "@" for people only, "#" for a channel to write in, "!" for
+// one to talk in and "*" for a server, as Discord's does, and the list
+// says so over it. friends are those of the account.
+func switchPlaces(s backend.Session, query string, here backend.ID, friends ...backend.Contact) []switchPlace {
 	if s == nil {
 		return nil
 	}
 	query = strings.ToLower(strings.TrimSpace(query))
 	var kind byte
-	if query != "" && strings.IndexByte("@#*", query[0]) >= 0 {
+	if query != "" && strings.IndexByte("@#!*", query[0]) >= 0 {
 		kind, query = query[0], strings.TrimSpace(query[1:])
 	}
-	home := backend.Guild{ID: backend.Home, Name: "Direct Messages"}
 	type scored struct {
 		switchPlace
 		score int
@@ -61,13 +143,12 @@ func switchPlaces(s backend.Session, query string, here backend.ID) []switchPlac
 		score := 0
 		switch {
 		case query == "":
-			if !unread && p.guild.ID != backend.Home {
-				return
-			}
 		case strings.HasPrefix(name, query):
 			score += 8
 		case strings.Contains(name, query):
 			score += 4
+		case strings.Contains(strings.ToLower(p.username()), query):
+			score += 2
 		default:
 			return
 		}
@@ -82,21 +163,30 @@ func switchPlaces(s backend.Session, query string, here backend.ID) []switchPlac
 		}
 		found = append(found, scored{p, score})
 	}
-	if kind == 0 || kind == '@' {
-		for _, c := range s.Channels(backend.Home) {
-			add(switchPlace{home, c}, c.Unread, c.Mentions)
+	known := map[backend.ID]bool{}
+	for _, p := range everyPlace(s) {
+		of := byte('#')
+		switch {
+		case p.guild.ID == backend.Home:
+			of = '@'
+			known[p.channel.Peer.ID] = true
+		case p.channel.Kind.Speaks():
+			of = '!'
+		}
+		if kind == 0 || kind == of {
+			add(p, p.channel.Unread, p.channel.Mentions)
 		}
 	}
-	for _, g := range s.Guilds() {
-		if (kind == 0 || kind == '*') && query != "" {
-			add(switchPlace{guild: g}, g.Unread, g.Mentions)
-		}
-		if kind == 0 || kind == '#' {
-			for _, c := range s.Channels(g.ID) {
-				if c.Kind.Opens() {
-					add(switchPlace{g, c}, c.Unread, c.Mentions)
-				}
+	if kind == 0 || kind == '@' {
+		for _, c := range friends {
+			if c.Relation == backend.RelationFriend && !known[c.User.ID] {
+				add(switchPlace{guild: backend.Guild{ID: backend.Home}, friend: c.User}, false, 0)
 			}
+		}
+	}
+	if kind == 0 || kind == '*' {
+		for _, g := range s.Guilds() {
+			add(switchPlace{guild: g}, g.Unread, g.Mentions)
 		}
 	}
 	slices.SortStableFunc(found, func(a, b scored) int { return b.score - a.score })
@@ -104,11 +194,28 @@ func switchPlaces(s backend.Session, query string, here backend.ID) []switchPlac
 	for i := range out {
 		out[i] = found[i].switchPlace
 	}
+	if len(out) > 0 {
+		out[0].head = map[byte]string{
+			'@': "Searching All Users", '#': "Searching Text Channels", '!': "Searching Voice Channels", '*': "Searching Servers",
+		}[kind]
+	}
 	return out
+}
+
+// username is the name of the account a place is a conversation with.
+func (p switchPlace) username() string {
+	if p.friend.ID.Valid() {
+		return p.friend.Username
+	}
+	return p.channel.Peer.Username
 }
 
 // goToPlace shows a place of the quick switcher.
 func (m *Model) goToPlace(u ggui.UI, p switchPlace) {
+	if p.friend.ID.Valid() {
+		m.MessageUser(u, p.friend.ID)
+		return
+	}
 	if u.Peek(m.Guild) != p.guild.ID {
 		m.SelectGuild(u, p.guild.ID)
 	}
@@ -130,9 +237,14 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 	if m.session == nil || m.switcher != nil {
 		return
 	}
-	query, at := ggui.State(""), ggui.State(0)
-	here := u.Peek(m.Guild)
-	places := ggui.Map(query, func(q string) []switchPlace { return switchPlaces(m.session, q, here) })
+	query, at, scrolled := ggui.State(""), ggui.State(0), ggui.State(0.0)
+	here, shown, friends, visited := u.Peek(m.Guild), u.Peek(m.Channel), u.Peek(m.Contacts), slices.Clone(m.visited)
+	places := ggui.Map(query, func(q string) []switchPlace {
+		if strings.TrimSpace(q) == "" {
+			return placesBefore(m.session, visited, shown)
+		}
+		return switchPlaces(m.session, q, here, friends...)
+	})
 	var overlay ggui.OverlayHandle
 	shut := func() {
 		if m.switcher != nil {
@@ -149,8 +261,13 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 		m.goToPlace(u, found[i])
 	}
 	field := widget.TextInput(query).Name("Quick switcher").Placeholder("Where would you like to go?").
-		Style(ggui.TextStyle{Size: 22}).
-		OnChange(func(string) { ggui.RunAction(ggui.SetTo(at, 0)) }).
+		Style(ggui.TextStyle{Size: 20}).
+		OnChange(func(string) {
+			ggui.RunAction(func(u ggui.UI) {
+				u.Set(at, 0)
+				u.Set(scrolled, 0)
+			})
+		}).
 		OnSubmit(func(string) { ggui.RunAction(func(u ggui.UI) { take(u, u.Peek(at)) }) }).
 		OnKey(func(ev ggui.KeyEvent) bool {
 			if ev.Kind != ggui.KeyPress || ev.Key != ggui.KeyArrowUp && ev.Key != ggui.KeyArrowDown {
@@ -162,77 +279,159 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 					by = -1
 				}
 				if n > 0 {
-					u.Set(at, (u.Peek(at)+by+n)%n)
+					now := (u.Peek(at) + by + n) % n
+					u.Set(at, now)
+					// The row is kept in sight, with the heading over it.
+					top := switchTop(u.Peek(places), now)
+					from := top
+					if u.Peek(places)[now].head != "" {
+						from -= switcherRow
+					}
+					u.Set(scrolled, min(max(u.Peek(scrolled), top+switcherRow-switcherList), from))
 				}
 			})
 			return true
 		})
-	type shown struct {
+	type listed struct {
 		places []switchPlace
 		at     int
 	}
-	list := ggui.View(ggui.Derived(func(r ggui.Read) shown { return shown{r.Get(places), r.Get(at)} }), func(s shown) ggui.Widget {
+	now := ggui.Derived(func(r ggui.Read) listed { return listed{r.Get(places), r.Get(at)} }).WithEqual(func(a, b listed) bool { return false })
+	list := ggui.View(now, func(s listed) ggui.Widget {
 		if len(s.places) == 0 {
-			return widget.Padding(widget.Text("Can't seem to find what you're looking for.").Size(14).Color(theme.MutedFg).Align(0.5), 24, 0)
+			return widget.Box(widget.Center(widget.Text("Can't seem to find what you're looking for?").Size(16).Color(theme.MutedFg))).Height(switcherList)
 		}
-		rows := make([]ggui.Widget, len(s.places))
+		var rows []ggui.Widget
 		for i, p := range s.places {
-			var lead ggui.Widget
-			switch {
-			case !p.channel.ID.Valid():
-				lead = picture(p.guild.IconURL, p.guild.Name, 20, 6)
-			case p.guild.ID == backend.Home:
-				lead = picture(p.channel.IconURL, p.channel.Name, 20, 10)
-			default:
-				lead = channelIcon(p.channel.Kind).Size(18).Color(theme.MutedFg)
+			if p.head != "" {
+				rows = append(rows, widget.Box(widget.Align(widget.Text(p.head).Style(line18).Color(subtleColor).NoWrap()).Left()).Height(switcherRow).Pad(0, 10))
 			}
-			weight := ggui.WeightMedium
-			if p.channel.Unread || !p.channel.ID.Valid() && p.guild.Unread {
-				weight = ggui.WeightSemibold
-			}
-			parts := []ggui.Widget{
-				widget.Box(widget.Center(lead)).Size(20, 20),
-				widget.Expanded(widget.Text(p.name()).Size(16).Weight(weight).NoWrap().Ellipsis()),
-			}
-			if n := p.channel.Mentions; n > 0 {
-				parts = append(parts, mentionBadge(n))
-			}
-			if p.channel.ID.Valid() && p.guild.ID != backend.Home {
-				parts = append(parts, widget.Text(p.guild.Name).Size(14).Color(theme.MutedFg).NoWrap())
-			}
-			box := widget.Box(widget.Row(parts...).Gap(8).Align(widget.AlignCenter)).Height(switcherRow).Pad(0, 10).Radius(4)
+			box := widget.Box(switchRow(p)).Height(switcherRow).Pad(0, 10).Radius(3)
 			if i == s.at {
-				box = box.Fill(theme.Muted)
+				box = box.Fill(theme.SidebarAccent)
 			}
-			rows[i] = widget.Pointer(box).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { take(u, i) })
+			rows = append(rows, widget.Pointer(widget.Within(box).OnHover(func(over bool) {
+				if over {
+					ggui.RunAction(ggui.SetTo(at, i))
+				}
+			})).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { take(u, i) }))
 		}
-		return widget.Column(rows...).Gap(0).Stretch()
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 17, 0, 0)).BindOffset(scrolled)
 	})
 	key := func(s string) ggui.Widget {
-		return widget.Box(widget.Text(s).Size(12).Weight(ggui.WeightSemibold)).Pad(1, 5).Radius(3).Fill(theme.Muted)
+		return widget.Box(widget.Center(widget.Text(s).Size(12).Color(theme.Fg).NoWrap())).Size(15, 20).Radius(4).Fill(theme.Sidebar)
+	}
+	small := func(s string) *widget.TextWidget {
+		return widget.Text(s).Size(12).LineHeight(16.0 / 12).Color(subtleColor).NoWrap()
 	}
 	tip := widget.Row(
-		widget.Text("Protip:").Size(12).Weight(ggui.WeightSemibold).Color(protipColor),
-		widget.Text("Start searches with").Size(12).Color(theme.MutedFg),
-		key("@"), key("#"), key("*"),
-		widget.Text("to narrow results.").Size(12).Color(theme.MutedFg),
-	).Gap(4).Align(widget.AlignCenter)
+		small("Protip:").Weight(ggui.WeightSemibold).Color(goodColor),
+		small("Start searches with"), key("@"), key("#"), key("!"), key("*"), small("to narrow results."),
+	).Gap(3).Align(widget.AlignCenter)
+	title := ggui.Derived(func(r ggui.Read) string {
+		if strings.TrimSpace(r.Get(query)) != "" && len(r.Get(places)) > 0 {
+			return "Select a result and press ENTER to jump to it"
+		}
+		return "Search for servers, channels or DMs"
+	})
+	// The arrows point at the row that is taken, or before anything is
+	// typed at the field.
+	arrows := ggui.View(ggui.Derived(func(r ggui.Read) float64 {
+		found := r.Get(places)
+		if strings.TrimSpace(r.Get(query)) == "" || len(found) == 0 {
+			return 0
+		}
+		return 20 + switcherField + 16 + switchTop(found, r.Get(at)) - r.Get(scrolled) + switcherRow/2
+	}), switchArrows)
 	m.switcher = shut
 	overlay = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-		Scrim:     color.NRGBA{A: 0xb3},
+		Scrim:     color.NRGBA{A: 0xd9},
 		OnDismiss: func() { m.switcher = nil },
 		Build: func(func()) ggui.Widget {
 			box := widget.Box(widget.Column(
-				widget.Box(widget.Center(field)).Height(switcherField).Pad(0, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
-				widget.Box(list).MinHeight(8*switcherRow),
-				ui.Divider(),
-				tip,
-			).Gap(16).Stretch()).Width(switcherWidth).Pad(20).Radius(12).Fill(theme.Popover).Border(1, theme.Border)
-			return widget.Align(widget.Padding(widget.Column(
-				widget.Text("Select a result and press ENTER to jump to it").Size(16).Weight(ggui.WeightMedium).Color(viewerInk).Align(0.5),
-				box,
-			).Gap(10).Align(widget.AlignCenter), 90, 0, 0, 0)).At(0.5, 0)
+				widget.Padding(widget.Box(widget.Row(widget.Expanded(field)).Align(widget.AlignCenter)).Height(switcherField).Pad(0, 12).Radius(8).Fill(inputFill).Border(1, theme.InputBorder), 0, 17, 0, 0),
+				widget.Padding(widget.Box(list).Height(switcherList), 16, 0, 10, 0),
+				widget.Padding(ui.Divider(), 0, 17, 0, 0),
+				widget.Padding(tip, 10, 17, 14, 0),
+			).Stretch()).Width(switcherWidth).Pad(20, 3, 0, 20).Radius(12).Fill(theme.Card).Border(1, theme.Border)
+			return widget.Center(widget.Column(
+				widget.TextOf(title).Size(18).LineHeight(24.0/18).Weight(ggui.WeightMedium).Color(viewerInk),
+				widget.Stack(box).Over(arrows),
+				widget.EmptyBox().Height(24),
+			).Gap(6).Align(widget.AlignCenter))
 		},
 	}))
+}
+
+// switchTop is where in the list the row of a place begins.
+func switchTop(places []switchPlace, i int) float64 {
+	top := 0.0
+	for j, p := range places[:min(i+1, len(places))] {
+		if p.head != "" {
+			top += switcherRow
+		}
+		if j < i {
+			top += switcherRow
+		}
+	}
+	return top
+}
+
+// switchArrows are the arrows beside the quick switcher that point into
+// it: at a height of it, or at zero around its field.
+func switchArrows(at float64) ggui.Widget {
+	type arrow struct{ x, y, turn float64 }
+	all := []arrow{{-36, at, 0}}
+	if at == 0 {
+		all = []arrow{{-36, 55, 0}, {-34, -23, .7}, {28, -46, 1.25}}
+	}
+	var out []ggui.Widget
+	put := func(x, y, turn float64) {
+		out = append(out, nudged(widget.Align(
+			widget.Transform(widget.SVGFrom(art("arrow")).Size(44, 20).Color(viewerInk)).Rotate(turn)).Top().Left(), x-22, y-10))
+	}
+	for _, a := range all {
+		put(a.x, a.y, a.turn)
+		put(switcherWidth-a.x, a.y, math.Pi-a.turn)
+	}
+	return widget.Stack(out...)
+}
+
+// switchRow is a place in the list: its mark, its name with the account's
+// or what it is in small beside it, and its server at the end.
+func switchRow(p switchPlace) ggui.Widget {
+	server, direct := !p.channel.ID.Valid() && !p.friend.ID.Valid(), p.guild.ID == backend.Home
+	ink, unread := color.Color(subtleColor), p.channel.Unread
+	var lead ggui.Widget
+	note, end := p.category, p.guild.Name
+	switch {
+	case server:
+		lead = picture(p.guild.IconURL, p.guild.Name, 20, 3)
+		unread, note, end = p.guild.Unread, "Server", ""
+	case p.friend.ID.Valid():
+		lead, end = picture(p.friend.AvatarURL, p.friend.Name, 20, 10), ""
+	case direct:
+		lead, end = picture(p.channel.IconURL, p.channel.Name, 20, 10), ""
+	default:
+		lead = inked(p.channel.Kind, 16, subtleColor)
+	}
+	if unread {
+		ink = strongColor
+	}
+	name := []ggui.Widget{widget.Flexible(widget.Text(p.name()).Size(16).Weight(ggui.WeightMedium).Color(ink).NoWrap().Ellipsis())}
+	if who := p.username(); who != "" && !server {
+		name = append(name, widget.Opacity(widget.Text(who).Size(16).Color(subtleColor).NoWrap(), .6))
+	}
+	if n := p.channel.Mentions; n > 0 {
+		name = append(name, mentionBadge(n))
+	}
+	if note != "" {
+		name = append(name, widget.Padding(widget.Text(note).Size(10).LineHeight(1.4).Weight(ggui.WeightSemibold).Color(theme.MutedFg).NoWrap(), 3, 0, 0, 0))
+	}
+	parts := []ggui.Widget{widget.Box(widget.Center(lead)).Size(20, 20), widget.Expanded(widget.Row(name...).Gap(4).Align(widget.AlignCenter))}
+	if end != "" {
+		parts = append(parts, widget.Opacity(widget.Text(end).Style(line18).Color(subtleColor).NoWrap(), .6))
+	}
+	return widget.Row(parts...).Gap(5).Align(widget.AlignCenter)
 }

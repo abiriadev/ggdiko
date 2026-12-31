@@ -143,7 +143,7 @@ func TestPickersOfManyServers(t *testing.T) {
 	}
 
 	reads := h.s.GuildReads()
-	h.p.Tap("Stickers")
+	h.p.Tap("Open sticker picker")
 	h.p.Frame()
 	if !h.has("Sticker s0-0") {
 		t.Error("the stickers are not there as the picker opens")
@@ -156,7 +156,7 @@ func TestPickersOfManyServers(t *testing.T) {
 	h.p.Key("escape")
 	h.gone("Sticker s0-0")
 	before := loads()
-	h.p.Tap("Stickers")
+	h.p.Tap("Open sticker picker")
 	h.named("Sticker s0-0")
 	time.Sleep(100 * time.Millisecond)
 	h.p.Settle(time.Second)
@@ -170,7 +170,7 @@ func TestPickersOfManyServers(t *testing.T) {
 	}
 	h.p.Key("escape")
 
-	h.p.Tap("Emoji")
+	h.p.Tap("Add Emoji")
 	h.p.Frame()
 	if !h.has(":e0_0:") {
 		t.Error("the emoji are not there as the picker opens")
@@ -232,8 +232,12 @@ func TestLottieFilesAreKept(t *testing.T) {
 func TestGIFs(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("Open GIF picker")
+	h.named("GIFs of tea")
+	h.shot("gif-categories", desktop)
+	h.p.Tap("Trending GIFs")
 	h.named("GIF Waves")
 	h.shot("gif-picker", desktop)
+	h.p.Tap("Back to the categories")
 	h.p.Tap("Search GIFs")
 	h.p.TypeText(ggui.Mods{}, 0, "tea")
 	h.wait("the search", func() bool {
@@ -249,7 +253,9 @@ func TestGIFs(t *testing.T) {
 	h.p.Settle(time.Second)
 	h.shot("gif", desktop)
 	h.p.Tap("Open GIF picker")
+	h.p.Tap("Trending GIFs")
 	h.named("GIF Waves")
+	h.p.Tap("Back to the categories")
 	h.p.Tap("Search GIFs")
 	h.p.TypeText(ggui.Mods{}, 0, "nothing like it")
 	h.see("No GIFs found.")
@@ -398,8 +404,12 @@ func TestFilePaths(t *testing.T) {
 func TestPickerTabs(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("Open GIF picker")
+	h.named("GIFs of tea")
+	h.shot("gif-categories", desktop)
+	h.p.Tap("Trending GIFs")
 	h.named("GIF Waves")
 	h.shot("gif-picker", desktop)
+	h.p.Tap("Back to the categories")
 	h.p.Tap("Stickers tab")
 	h.named("Sticker sunset")
 	h.p.Tap("Search stickers")
@@ -523,5 +533,49 @@ func TestSoon(t *testing.T) {
 		if got := soon(now); !slices.Equal(got, want) {
 			t.Errorf("at %v: %v, want %v", now, got, want)
 		}
+	}
+}
+
+func TestGIFTiles(t *testing.T) {
+	pic := func(w, h int) backend.GIF { return backend.GIF{Preview: backend.Picture{Width: w, Height: h}} }
+	tiles, height := gifTiles([]backend.GIF{pic(230, 200), pic(230, 100), pic(460, 200), pic(0, 0)})
+	for i, want := range []struct {
+		column int
+		top    float64
+	}{{0, 0}, {1, 0}, {1, 112}, {0, 212}} {
+		if tiles[i].column != want.column || tiles[i].top != want.top {
+			t.Errorf("tile %d is at %d, %v", i, tiles[i].column, tiles[i].top)
+		}
+	}
+	if height != 334 {
+		t.Errorf("%v high", height)
+	}
+}
+
+// An emoji is put in the tone of skin that was chosen, and what is used
+// is offered first.
+func TestSkinTone(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Add Emoji")
+	h.p.Tap("Select emoji skin tone, None")
+	h.shot("skin-tones", desktop)
+	h.p.Tap("Skin tone Medium")
+	h.p.Tap("Search emoji")
+	h.p.Text("thumbs down")
+	h.p.Tap("thumbs down")
+	h.wait("the emoji", func() bool { return h.p.Read(h.m.Draft) == "\U0001F44E\U0001F3FD " })
+	if uses := h.p.Read(h.m.EmojiUses); uses["thumbsdown"] != 1 {
+		t.Errorf("used: %v", uses)
+	}
+	rows := frequentRows(h.p.Read(h.m.EmojiUses), nil, false)
+	if rows[0].Heading != frequent || rows[1].Emojis[0].Code != ":thumbsdown:" || rows[1].Emojis[1].Code != ":thumbsup:" {
+		t.Errorf("offered first: %+v", rows[1])
+	}
+	if got := h.p.Read(h.m.Prefs()); got.SkinTone != 3 || got.EmojiUses["thumbsdown"] != 1 {
+		t.Errorf("kept: %+v", got)
+	}
+	// A name between colons is sent as its emoji.
+	if got := h.m.written("so :rocket:"); got != "so \U0001F680" {
+		t.Errorf("sent %q", got)
 	}
 }

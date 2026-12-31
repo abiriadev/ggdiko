@@ -7,7 +7,6 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -131,50 +130,33 @@ func dueLine(due, now time.Time) string {
 // the reminders, or the bookmarks.
 func savedList(m *Model, reminders bool, show func(u ggui.UI, guild, channel, message backend.ID), empty ggui.Widget, list func([]ggui.Widget) ggui.Widget) ggui.Widget {
 	return ggui.View(m.Saved, func(all []backend.Saved) ggui.Widget {
-		guilds := map[backend.ID]backend.Guild{}
-		if m.session != nil {
-			for _, g := range m.guilds {
-				guilds[g.ID] = g
-			}
-		}
 		var rows []ggui.Widget
 		for _, kept := range all {
 			if kept.Due.IsZero() == reminders {
 				continue
 			}
 			msg := kept.Message
-			g := guilds[msg.GuildID]
-			if !msg.GuildID.Valid() {
-				g = backend.Guild{ID: backend.Home, Name: "Direct Messages"}
+			guild := msg.GuildID
+			if !guild.Valid() {
+				guild = backend.Home
 			}
-			name := m.channelName(msg.ChannelID)
-			remove := "Remove Bookmark"
+			remove, when := "Remove Bookmark", ggui.Widget(widget.EmptyBox())
 			if reminders {
 				remove = "Remove Reminder"
+				when = widget.Row(
+					lucide.Clock.Icon().Size(14).Color(subtleColor),
+					widget.Text(dueLine(kept.Due, m.Now())).Style(line18).Color(subtleColor).NoWrap(),
+				).Gap(4).Align(widget.AlignCenter)
 			}
-			head := widget.Row(
-				picture(g.IconURL, cmp(g.Name, name), 32, 10),
-				widget.Expanded(widget.Column(
-					widget.Text("#"+name).Size(16).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
-					widget.Text(g.Name).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
-				).Gap(0).Stretch()),
-				ui.Tooltip(ui.ButtonWith(lucide.X.Icon().Size(16), func(u ggui.UI) { m.UnsaveMessage(u, msg.ChannelID, msg.ID) }).
-					Secondary().Size(ui.ButtonIconSmall).Name(remove+" "+msg.ID.String()), remove),
-			).Gap(10).Align(widget.AlignCenter)
-			parts := []ggui.Widget{}
-			if reminders {
-				parts = append(parts, widget.Box(widget.Center(widget.Row(
-					lucide.Clock.Icon().Size(14).Color(theme.MutedFg),
-					widget.Text(dueLine(kept.Due, m.Now())).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap(),
-				).Gap(6).Align(widget.AlignCenter))).Pad(8, 12), ui.Divider())
-			}
-			parts = append(parts, widget.Box(head).Pad(12, 16), ui.Divider())
+			open := func(u ggui.UI) { show(u, guild, msg.ChannelID, msg.ID) }
+			body := ggui.Widget(widget.Padding(ui.Caption("This message is gone."), 12, 16))
 			if msg.Author.ID.Valid() {
-				parts = append(parts, briefMessage(m, msg, func(u ggui.UI) { show(u, g.ID, msg.ChannelID, msg.ID) }, false))
-			} else {
-				parts = append(parts, widget.Padding(ui.Caption("This message is gone."), 12, 16))
+				body = widget.Padding(briefMessage(m, msg, open, false), 4, 0)
 			}
-			rows = append(rows, widget.Box(widget.Column(parts...).Stretch()).Radius(8).Fill(theme.Bg).Border(1, theme.Border))
+			rows = append(rows, inboxCard(m, guild, msg.ChannelID, widget.Column(ui.Divider(), body).Stretch(), when,
+				ui.Tooltip(inboxTool(glyph("jump", 16), open).Name("Jump to message"), "Jump to Message"),
+				ui.Tooltip(inboxTool(lucide.X.Icon().Size(16), func(u ggui.UI) { m.UnsaveMessage(u, msg.ChannelID, msg.ID) }).
+					Name(remove+" "+msg.ID.String()), remove)))
 		}
 		if len(rows) == 0 {
 			return empty

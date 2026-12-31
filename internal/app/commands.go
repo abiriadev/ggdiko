@@ -61,9 +61,20 @@ func suggestCommands(draft string, commands []backend.Command) []Suggestion {
 			rest = append(rest, s)
 		}
 	}
+	// The commands of an app stand together.
 	out := append(first, rest...)
-	return out[:min(len(out), maxSuggestions)]
+	place := map[string]int{}
+	for i, s := range out {
+		if _, ok := place[s.Command.App]; !ok {
+			place[s.Command.App] = i
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Suggestion) int { return place[a.Command.App] - place[b.Command.App] })
+	return out[:min(len(out), maxCommands)]
 }
+
+// maxCommands is how many commands the composer offers at once.
+const maxCommands = 60
 
 // commandIn is the command a draft names, the longest one that fits: of
 // those with the same name the one that was picked.

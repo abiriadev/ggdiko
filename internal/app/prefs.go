@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,6 +36,10 @@ type Prefs struct {
 	HideMuted []uint64 `json:"hide_muted,omitempty"`
 	// Folded are the categories whose channels are put away.
 	Folded []uint64 `json:"folded,omitempty"`
+	// SkinTone is that of the emoji, and EmojiUses how often each was
+	// used, by its name or its ID.
+	SkinTone  int            `json:"skin_tone,omitempty"`
+	EmojiUses map[string]int `json:"emoji_uses,omitempty"`
 	// NoNotifications turns notifications off, and QuietNotifications
 	// their sound.
 	NoNotifications    bool `json:"no_notifications,omitempty"`
@@ -87,7 +92,8 @@ func (p *Prefs) setShape(s Shape) {
 
 func (p Prefs) equal(o Prefs) bool {
 	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers &&
-		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded)
+		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded) &&
+		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses)
 }
 
 // fixed puts Discord's own value in place of an odd one.
@@ -108,6 +114,7 @@ func (p Prefs) fixed() Prefs {
 	if !slices.Contains(groupGaps, p.GroupGap) {
 		p.GroupGap = d.GroupGap
 	}
+	p.SkinTone = min(max(p.SkinTone, 0), 5)
 	return p
 }
 

@@ -135,6 +135,14 @@ type Mute struct {
 	For time.Duration
 }
 
+// MentionFilter is which mentions to list: those of everyone and of roles
+// beside those of the account itself, and those of one server when it is
+// given.
+type MentionFilter struct {
+	Everyone, Roles bool
+	Guild           ID
+}
+
 // Notify is which messages of a channel or a server the account is told
 // of.
 type Notify int
@@ -938,7 +946,9 @@ type Session interface {
 	Pins(ctx context.Context, channel ID) ([]Message, error)
 	// Mentions are the latest messages that mention the account, the
 	// latest first, wherever they are.
-	Mentions(ctx context.Context) ([]Message, error)
+	Mentions(ctx context.Context, which MentionFilter) ([]Message, error)
+	// ForgetMention takes a message out of those.
+	ForgetMention(ctx context.Context, message ID) error
 	// Pin pins a message to its channel, or takes it down again. The
 	// change also arrives as a MessageUpdated.
 	Pin(ctx context.Context, channel, message ID, pinned bool) error
@@ -1024,6 +1034,9 @@ type Session interface {
 	StickerSets() []StickerSet
 	// GIFs searches for GIFs, or with no query gives the popular ones.
 	GIFs(ctx context.Context, query string) ([]GIF, error)
+	// GIFCategories are the searches for GIFs Discord offers, the first
+	// the popular ones, whose Name is "".
+	GIFCategories(ctx context.Context) ([]GIFCategory, error)
 	// Members is a channel's member list as the session holds it now. It
 	// does not block: what Discord has yet to send arrives later, with a
 	// MembersChanged.

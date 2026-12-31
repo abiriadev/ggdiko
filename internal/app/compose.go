@@ -123,9 +123,9 @@ func composerView(m *Model) ggui.Widget {
 	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
 	tools := widget.Row(
 		composeButton("gift", "Send a gift", func(ggui.UI) { _ = platform.OpenURL("https://discord.com/nitro") }),
-		pickerButton(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen),
-		pickerButton(m, glyph("sticker", 20), "Open sticker picker", m.stickersOpen, tabStickers, chosen),
-		pickerButton(m, emojiMark(), "Add Emoji", m.emojiOpen, tabEmoji, chosen),
+		toolPicker(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen),
+		toolPicker(m, glyph("sticker", 20), "Open sticker picker", m.stickersOpen, tabStickers, chosen),
+		toolPicker(m, emojiMark(), "Add Emoji", m.emojiOpen, tabEmoji, chosen),
 		composeButton("apps", "Apps", func(u ggui.UI) {
 			u.Set(m.Draft, "/")
 			m.focusDraft(u)
@@ -144,7 +144,6 @@ func composerView(m *Model) ggui.Widget {
 		ggui.If(failed, func() ggui.Widget {
 			return widget.Padding(widget.TextOf(m.SendErr).Color(theme.Destructive).Size(14), 0, 8, 4, 8)
 		}),
-		suggestionsView(m),
 		box,
 	).Stretch(), 0, 8, 8, 8)
 }
@@ -268,7 +267,7 @@ func (m *Model) most() int {
 // few, and in red how many are too many.
 func letterCount(m *Model) ggui.Widget {
 	left := ggui.Map(m.Draft, func(draft string) int {
-		return min(m.most()-letters(expandMentions(strings.TrimSpace(draft), m.accepted)), lettersLeft)
+		return min(m.most()-letters(m.written(draft)), lettersLeft)
 	})
 	return ggui.View(left, func(n int) ggui.Widget {
 		if n >= lettersLeft {
@@ -636,7 +635,7 @@ func editBox(m *Model) ggui.Widget {
 		end := len(u.Peek(m.EditDraft))
 		input.Select(end, end)
 	})
-	emoji := pickerButton(m, emojiMark(), "Add Emoji to the edit", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) { m.insertEmoji(u, m.EditDraft, e) }})
+	emoji := toolPicker(m, emojiMark(), "Add Emoji to the edit", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) { m.insertEmoji(u, m.EditDraft, e) }})
 	link := func(word string, act ggui.Action) widget.TextSpan {
 		return widget.Span(word).Color(linkColor).Name(word + " the edit").OnTap(func() { ggui.RunAction(act) })
 	}
@@ -651,4 +650,12 @@ func editBox(m *Model) ggui.Widget {
 			widget.Span(" \u2022 enter to "), link("save", m.SaveEdit),
 		).Size(12).LineHeight(16.0/12), 5, 0, 7, 0),
 	).Stretch()
+}
+
+// toolPicker is a button of the message field's that opens the panel of
+// GIFs, stickers and emoji.
+func toolPicker(m *Model, face ggui.Widget, name string, open *ggui.StateValue[bool], first pickerTab, p picks) ggui.Widget {
+	button := pickerButton(m, face, name, open, first, p)
+	button.Trigger().Variant(composeTool).Size(tool32)
+	return button
 }

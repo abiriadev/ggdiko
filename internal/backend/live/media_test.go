@@ -70,3 +70,18 @@ func TestGIFs(t *testing.T) {
 		}
 	}
 }
+
+func TestGIFCategories(t *testing.T) {
+	m, s := connectMock(t)
+	m.handle("GET /api/v9/gifs/trending", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]any{
+			"categories": []any{map[string]any{"name": "tea", "src": "https://example.com/tea.gif"}},
+			"gifs":       []any{map[string]any{"src": "https://example.com/hot.gif"}},
+		})
+	})
+	got, err := s.GIFCategories(context.Background())
+	want := []backend.GIFCategory{{Preview: "https://example.com/hot.gif"}, {Name: "tea", Preview: "https://example.com/tea.gif"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}

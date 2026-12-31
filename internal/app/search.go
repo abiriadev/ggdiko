@@ -666,12 +666,12 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 	).Gap(8).Align(widget.AlignCenter)
 	parts := []ggui.Widget{head}
 	if msg.Content != "" && !justItsPicture(msg) {
-		parts = append(parts, messageBody(m, msg, marks...))
+		parts = append(parts, messageText(m, messageBody(m, msg, marks...)))
 	}
 	parts = append(append(parts, messageExtras(m, msg)...), messageFoot(m, msg)...)
 	row := widget.Row(
 		face(msg.Author, 40),
-		widget.Expanded(widget.Column(parts...).Gap(4).Stretch()),
+		widget.Expanded(widget.Column(parts...).Gap(2).Stretch()),
 	).Gap(16).Align(widget.AlignStart)
 	box := widget.Box(row).Pad(8, 16)
 	if framed {

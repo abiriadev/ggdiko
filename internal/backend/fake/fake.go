@@ -20,6 +20,7 @@ import (
 // make one with New or Demo.
 type Session struct {
 	mu           sync.Mutex
+	forgotten    map[backend.ID]bool       // mentions taken out of the inbox
 	followed     map[backend.ID]backend.ID // by the channel followed
 	me           backend.User
 	self         backend.Self
@@ -277,7 +278,7 @@ func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Messa
 	return out, nil
 }
 
-func (s *Session) Mentions(ctx context.Context) ([]backend.Message, error) {
+func (s *Session) Mentions(ctx context.Context, which backend.MentionFilter) ([]backend.Message, error) {
 	if err := s.wait(ctx); err != nil {
 		return nil, err
 	}
@@ -288,9 +289,12 @@ func (s *Session) Mentions(ctx context.Context) ([]backend.Message, error) {
 	}
 	var out []backend.Message
 	for _, g := range s.guilds {
+		if which.Guild.Valid() && g.ID != which.Guild {
+			continue
+		}
 		for _, c := range s.channels[g.ID] {
 			for _, m := range s.messages[c.ID] {
-				if m.MentionsMe && m.Author.ID != s.me.ID {
+				if m.MentionsMe && m.Author.ID != s.me.ID && !s.forgotten[m.ID] {
 					m.GuildID = g.ID
 					out = append(out, m)
 				}
@@ -299,6 +303,19 @@ func (s *Session) Mentions(ctx context.Context) ([]backend.Message, error) {
 	}
 	slices.SortFunc(out, func(a, b backend.Message) int { return cmp.Compare(b.ID, a.ID) })
 	return out[:min(len(out), 25)], nil
+}
+
+func (s *Session) ForgetMention(ctx context.Context, message backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.forgotten == nil {
+		s.forgotten = map[backend.ID]bool{}
+	}
+	s.forgotten[message] = true
+	return nil
 }
 
 func (s *Session) Pin(ctx context.Context, channel, id backend.ID, pinned bool) error {

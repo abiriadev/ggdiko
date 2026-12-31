@@ -959,6 +959,11 @@ func TestSuggest(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
+	// Discord calls these people with bunny ears partying.
+	dancers := ""
+	for _, who := range []string{"", "\u200d\u2640\ufe0f", "\u200d\u2642\ufe0f"} {
+		dancers += " \U0001F46F" + who + "=\U0001F46F" + who
+	}
 	for draft, want := range map[string]string{
 		"hello":      "",
 		"hello @":    "@Anna=<@1> @Joanna=<@2> @Bob=<@3>",
@@ -973,7 +978,7 @@ func TestSuggest(t *testing.T) {
 		// letters are typed.
 		"gg :p":        "",
 		"at 10:30":     "",
-		"gg :party":    ":partyparrot:=<:partyparrot:77> \U0001F973=\U0001F973 \U0001F389=\U0001F389",
+		"gg :party":    ":partyparrot:=<:partyparrot:77> \U0001F973=\U0001F973 \U0001F389=\U0001F389" + dancers,
 		":blob":        ":blob_dance:=<a:blob_dance:78>",
 		":thumbs_d":    "\U0001F44E=\U0001F44E",
 		":no such one": "",
@@ -1005,7 +1010,8 @@ func TestMentionAutocomplete(t *testing.T) {
 	h.p.Set(h.m.Draft, "ping @ma")
 	h.p.Frame()
 	list := h.p.Read(h.m.Suggestions)
-	if len(list) != 1 || list[0].Text != "@Marlow" {
+	// The account is first, then the role the account may mention.
+	if len(list) != 2 || list[0].Text != "@Marlow" || list[1].Text != "@maintainers" {
 		t.Fatalf("suggestions = %+v", list)
 	}
 	h.shot("autocomplete", desktop)
@@ -1044,6 +1050,39 @@ func TestMentionAutocomplete(t *testing.T) {
 	if len(h.p.Read(h.m.Suggestions)) == 0 {
 		t.Fatal("no suggestions after the draft changed")
 	}
+
+	// Those a role or everyone tells are after the accounts.
+	h.p.Set(h.m.Draft, "hey @")
+	h.p.Frame()
+	h.shot("autocomplete-many", desktop)
+	h.named("Complete @everyone")
+	h.p.Set(h.m.Draft, ":s")
+	h.p.Set(h.m.Draft, ":sm")
+	h.shot("autocomplete-emoji", desktop)
+	h.p.Set(h.m.Draft, "#")
+	h.shot("autocomplete-channels", desktop)
+}
+
+func TestSuggestMany(t *testing.T) {
+	roles := []backend.Role{{ID: 7, Name: "maintainers"}, {ID: 8, Name: "tea club", Mentionable: true}}
+	texts := func(draft string, all bool) (out []string) {
+		for _, s := range suggestMany(draft, roles, all) {
+			out = append(out, s.Text)
+		}
+		return out
+	}
+	if got := texts("hi @", false); !slices.Equal(got, []string{"@tea club"}) {
+		t.Errorf("may not tell all: %q", got)
+	}
+	if got := texts("@", true); !slices.Equal(got, []string{"@everyone", "@here", "@maintainers", "@tea club"}) {
+		t.Errorf("may tell all: %q", got)
+	}
+	if got := texts("@her", true); !slices.Equal(got, []string{"@here"}) {
+		t.Errorf("@her: %q", got)
+	}
+	if got := texts("#", true); got != nil {
+		t.Errorf("a channel: %q", got)
+	}
 }
 
 func TestSystemMessages(t *testing.T) {
@@ -1068,7 +1107,7 @@ func TestSystemMessages(t *testing.T) {
 func TestPickerRows(t *testing.T) {
 	custom := []emojiGroup{{name: thisServer, emojis: []backend.Emoji{{ID: 77, Name: "partyparrot"}}}}
 	rows := pickerRows("", custom)
-	if rows[0].Heading != "This Server" || len(rows[1].Emojis) != 1 || rows[2].Heading != "Smileys & Emotion" {
+	if rows[0].Heading != "This Server" || len(rows[1].Emojis) != 1 || rows[2].Heading != "People" {
 		t.Fatalf("first rows = %+v", rows[:3])
 	}
 	if len(rows[3].Emojis) != pickerColumns {
@@ -1100,7 +1139,7 @@ func TestEmojiPickerInComposer(t *testing.T) {
 	h.wait("the picker", func() bool { _, ok := h.p.Find("grinning face"); return ok })
 	h.shot("emoji-picker", desktop)
 
-	h.p.Tap("Search emoji")
+	// What is typed goes to the search at once.
 	h.p.Text("rocket")
 	h.wait("the search", func() bool { _, ok := h.p.Find("rocket"); return ok })
 	if _, ok := h.p.Find("grinning face"); ok {
@@ -1433,6 +1472,30 @@ func TestInbox(t *testing.T) {
 	h.shot("inbox-mentions", desktop)
 	h.p.Tap("Jump to message")
 	h.wait("the jump", func() bool { return h.p.Read(h.m.Jumped).ID.Valid() })
+}
+
+func TestInboxMentions(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("Inbox")
+	h.p.Tap("Mentions")
+	h.named("Jump to message")
+	listed := func() []backend.Message {
+		got, _ := h.s.Mentions(context.Background(), backend.MentionFilter{Everyone: true, Roles: true})
+		return got
+	}
+	all := listed()
+	for _, msg := range all {
+		h.p.Tap("Mark mention " + msg.ID.String() + " as read")
+		h.gone("Mark mention " + msg.ID.String() + " as read")
+	}
+	h.see("You made it through everything!")
+	h.shot("inbox-empty", desktop)
+	h.wait("the mentions to be forgotten", func() bool { return len(listed()) == 0 })
+	h.p.Tap("Bookmarks")
+	h.see("Collect your favorite memories")
+	// The friend requests are a tap away.
+	h.p.Tap("View Friend Requests, 1")
+	h.wait("the requests", func() bool { return h.p.Read(h.m.Page) == PageFriends && h.p.Read(h.m.FriendsTab) != 0 })
 }
 
 func TestForward(t *testing.T) {

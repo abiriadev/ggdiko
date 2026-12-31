@@ -21,6 +21,7 @@ import (
 	"github.com/ironpark/ggwd"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/emoji"
 )
 
 // Phase is which screen the window shows.
@@ -137,6 +138,8 @@ type Model struct {
 	// is the one chosen among them.
 	Suggestions *ggui.DerivedValue[[]Suggestion]
 	SuggestAt   *ggui.StateValue[int]
+	// suggestScroll is how far down the list of them shows.
+	suggestScroll *ggui.StateValue[float64]
 	// Commands are the slash commands of the shown channel.
 	Commands *ggui.StateValue[commandList]
 	// command is the one that was picked for the draft: several bots may
@@ -189,6 +192,10 @@ type Model struct {
 	ThreadsOpen *ggui.StateValue[bool]
 	// HideMuted are the servers whose muted channels are not listed.
 	HideMuted *ggui.StateValue[map[backend.ID]bool]
+	// SkinTone is the tone the emoji that come in some are put in, from 1
+	// to 5, or 0, and EmojiUses how often each emoji was.
+	SkinTone  *ggui.StateValue[int]
+	EmojiUses *ggui.StateValue[map[string]int]
 	// Folded are the categories whose channels are put away.
 	Folded *ggui.StateValue[map[backend.ID]bool]
 	// SearchHints is whether what the search field offers is open.
@@ -197,6 +204,8 @@ type Model struct {
 	Search      *ggui.StateValue[Search]
 	// searches numbers the searches, to tell the latest.
 	searches int
+	// visited are the channels shown before, the latest first.
+	visited []switchPlace
 	// switcher closes the quick switcher while it is open.
 	switcher func()
 	// heldUnread is the channel that was marked unread by hand, which
@@ -330,6 +339,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Marked = ggui.State(backend.ID(0))
 	m.ShowSearch = ggui.State(false)
 	m.ThreadsOpen = ggui.State(false)
+	m.SkinTone = ggui.State(0)
+	m.EmojiUses = ggui.State(map[string]int(nil)).WithEqual(maps.Equal[map[string]int])
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.SearchHints = ggui.State(false)
@@ -360,6 +371,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.FriendNote = ggui.State("")
 	m.FriendAnswer = ggui.State(FriendAnswer{})
 	m.SuggestAt = ggui.State(0)
+	m.suggestScroll = ggui.State(0.0)
 	m.Commands = ggui.State(commandList{}).WithEqual(func(a, b commandList) bool { return false })
 	m.suggestOff = ggui.State("\x00")
 	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
@@ -379,10 +391,30 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		for _, g := range m.emojiGroups(r.Get(m.Guild)) {
 			custom = append(custom, g.emojis...)
 		}
-		return suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels), custom)
+		out := suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels), custom)
+		if guild := r.Get(m.Guild); guild != backend.Home && m.session != nil {
+			var may backend.Permissions
+			for _, g := range r.Get(m.Guilds) {
+				if g.ID == guild {
+					may = g.May
+				}
+			}
+			out = append(out, suggestMany(draft, m.session.Roles(guild), may.Has(backend.MayMentionEveryone))...)
+		}
+		return out
 	})
 	m.reset()
 	return m
+}
+
+// written is what Discord is sent for a draft: its tokens in place of the
+// completions taken, and emoji in place of their names.
+func (m *Model) written(draft string) string {
+	content := expandMentions(strings.TrimSpace(draft), m.accepted)
+	return emoji.Expand(content, func(code string) bool {
+		_, own := m.accepted[":"+code+":"]
+		return own
+	})
 }
 
 // CustomEmojis are the custom emoji of a guild, none before signing in.
@@ -449,6 +481,7 @@ func (m *Model) reset() {
 	m.guilds = nil
 	m.logs = map[backend.ID]*channelLog{}
 	m.lastChannel = map[backend.ID]backend.ID{}
+	m.visited = nil
 	m.typers = map[backend.ID]map[backend.ID]typer{}
 	m.typed = map[backend.ID]time.Time{}
 	m.accepted = map[string]string{}
@@ -601,7 +634,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 	case backend.MessageDeleted:
 		// A draft cannot answer or rewrite a message that is gone.
 		if u.Peek(m.Editing).ID == ev.ID {
-			m.CancelCompose(u)
+			m.CancelEdit(u)
 		}
 		if u.Peek(m.Replying).ID == ev.ID {
 			u.Set(m.Replying, backend.Message{})
@@ -869,6 +902,8 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	m.heldUnread = 0
 	if u.Peek(m.Channel) != id {
 		m.CancelCompose(u)
+		u.Set(m.Editing, backend.Message{})
+		u.Set(m.EditDraft, "")
 	}
 	// A jump belongs to the channel it was made in.
 	u.Set(m.Jumped, jump{N: u.Peek(m.Jumped).N})
@@ -891,6 +926,7 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	m.refreshMembers(u)
 	m.lastChannel[u.Peek(m.Guild)] = id
 	m.visit(place{u.Peek(m.Guild), id})
+	m.useRoom(switchPlace{guild: backend.Guild{ID: u.Peek(m.Guild)}, channel: backend.Channel{ID: id}})
 	m.publishTyping(u)
 	if u.Peek(m.Current).Kind == backend.KindForum {
 		// A forum holds posts, not messages of its own.
@@ -1000,7 +1036,7 @@ func (m *Model) publishHistory(u ggui.UI, id backend.ID, log *channelLog) {
 func (m *Model) Send(u ggui.UI) {
 	id := u.Peek(m.Channel)
 	text := u.Peek(m.Draft)
-	content := expandMentions(strings.TrimSpace(text), m.accepted)
+	content := m.written(text)
 	if m.shape.opts.Emoticons && !isCommand(text) {
 		content = emoticons(content)
 	}
@@ -1151,7 +1187,7 @@ func (m *Model) SaveEdit(u ggui.UI) {
 	if !msg.ID.Valid() {
 		return
 	}
-	content := expandMentions(strings.TrimSpace(u.Peek(m.EditDraft)), m.accepted)
+	content := m.written(u.Peek(m.EditDraft))
 	switch {
 	case letters(content) > m.most():
 		u.Set(m.SendErr, "Message is too long.")

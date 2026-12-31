@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/ironpark/ggui"
@@ -151,7 +152,7 @@ func scheduledList(m *Model, empty ggui.Widget, list func([]ggui.Widget) ggui.Wi
 		return ggui.View(got, func(s state) ggui.Widget {
 			switch {
 			case s.loading:
-				return widget.Padding(widget.Row(ui.Spinner().Size(14).Name("Loading scheduled messages"), ui.Caption("Loading...")).Gap(8), 16)
+				return inboxWaits("Loading scheduled messages")
 			case s.err != "":
 				return widget.Padding(widget.Text(s.err).Size(13).Color(theme.Destructive), 16)
 			case len(s.items) == 0:
@@ -159,24 +160,28 @@ func scheduledList(m *Model, empty ggui.Widget, list func([]ggui.Widget) ggui.Wi
 			}
 			rows := make([]ggui.Widget, len(s.items))
 			for i, it := range s.items {
-				rows[i] = widget.Box(widget.Column(
-					widget.Box(widget.Row(
-						lucide.CalendarClock.Icon().Size(16).Color(theme.MutedFg),
-						widget.Expanded(widget.Column(
-							widget.Text("#"+m.channelName(it.ChannelID)).Size(16).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
-							widget.Text("Sends "+m.stamp(it.At)).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
-						).Gap(0).Stretch()),
-						ui.Tooltip(ui.ButtonWith(lucide.Trash.Icon().Size(16), func(ggui.UI) {
-							m.do("The message was not removed", func(ctx context.Context, s backend.Session) error {
-								return s.Unschedule(ctx, it.ID)
-							}, load)
-						}).Secondary().Size(ui.ButtonIconSmall).Name("Delete scheduled "+it.ID.String()), "Delete"),
-					).Gap(10).Align(widget.AlignCenter)).Pad(12, 16),
-					ui.Divider(),
-					widget.Padding(widget.Text(it.Content).Size(14), 12, 16),
-				).Stretch()).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+				rows[i] = inboxCard(m, m.guildOf(it.ChannelID), it.ChannelID,
+					widget.Column(ui.Divider(), widget.Padding(widget.Text(it.Content).Size(16).LineHeight(1.375), 12, 16)).Stretch(),
+					widget.Text("Sends "+m.stamp(it.At)).Style(line18).Color(subtleColor).NoWrap(),
+					ui.Tooltip(inboxTool(glyph("trash", 16).Color(theme.Destructive), func(ggui.UI) {
+						m.do("The message was not removed", func(ctx context.Context, s backend.Session) error {
+							return s.Unschedule(ctx, it.ID)
+						}, load)
+					}).Name("Delete scheduled "+it.ID.String()), "Delete"))
 			}
 			return list(rows)
 		})
 	})
+}
+
+// guildOf is the server a channel is in, or home for a conversation.
+func (m *Model) guildOf(channel backend.ID) backend.ID {
+	if m.session != nil {
+		for _, g := range m.session.Guilds() {
+			if slices.ContainsFunc(m.session.Channels(g.ID), func(c backend.Channel) bool { return c.ID == channel }) {
+				return g.ID
+			}
+		}
+	}
+	return backend.Home
 }

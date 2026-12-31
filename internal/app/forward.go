@@ -30,7 +30,7 @@ func forwardPlaces(s backend.Session, query string, here backend.ID) []switchPla
 	var out []switchPlace
 	add := func(g backend.Guild, c backend.Channel) {
 		if len(out) < forwardListed && !c.ReadOnly && (query == "" || strings.Contains(strings.ToLower(c.Name), query)) {
-			out = append(out, switchPlace{g, c})
+			out = append(out, switchPlace{guild: g, channel: c})
 		}
 	}
 	guilds := s.Guilds()

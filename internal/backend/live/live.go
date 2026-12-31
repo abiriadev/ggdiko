@@ -1047,9 +1047,13 @@ func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Messa
 	return out, nil
 }
 
-func (s *Session) Mentions(ctx context.Context) ([]backend.Message, error) {
+func (s *Session) Mentions(ctx context.Context, which backend.MentionFilter) ([]backend.Message, error) {
+	ask := api.EndpointMe + "/mentions?limit=25&roles=" + strconv.FormatBool(which.Roles) + "&everyone=" + strconv.FormatBool(which.Everyone)
+	if which.Guild.Valid() {
+		ask += "&guild_id=" + which.Guild.String()
+	}
 	var msgs []discord.Message
-	err := s.state.Client.WithContext(ctx).RequestJSON(&msgs, "GET", api.EndpointMe+"/mentions?limit=25&roles=true&everyone=true")
+	err := s.state.Client.WithContext(ctx).RequestJSON(&msgs, "GET", ask)
 	if err != nil {
 		return nil, err
 	}
@@ -1058,6 +1062,10 @@ func (s *Session) Mentions(ctx context.Context) ([]backend.Message, error) {
 		out[i] = s.message(msg)
 	}
 	return out, nil
+}
+
+func (s *Session) ForgetMention(ctx context.Context, message backend.ID) error {
+	return s.state.Client.WithContext(ctx).FastRequest("DELETE", api.EndpointMe+"/mentions/"+message.String())
 }
 
 func (s *Session) Pin(ctx context.Context, channel, message backend.ID, pinned bool) error {

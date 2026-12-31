@@ -202,8 +202,10 @@ func messageList(m *Model) ggui.Widget {
 			}
 			return nil
 		})
-		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
-			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28})
+		return widget.Stack(scroller).Expand().Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
+			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
+			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
+			Over(widget.Align(suggestionsView(m)).Bottom(), ggui.EdgeInsets{Top: 8, Left: 8, Right: 8, Bottom: 8})
 	})
 }
 
@@ -718,6 +720,13 @@ func newFlag() ggui.Widget {
 		widget.Box(widget.Center(widget.Text("NEW").Size(10).LineHeight(0.9).Weight(ggui.WeightBold).Color(color.White).NoWrap())).
 			Height(newFlagHeight).Pad(0, 4, 0, 1).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).Fill(freshLine),
 	)
+}
+
+// dayRule is the line between the messages of one day and the next.
+func dayRule(at time.Time) ggui.Widget {
+	rule := func() ggui.Widget { return widget.Expanded(widget.EmptyBox().Height(1).Fill(dayLine)) }
+	return widget.Box(widget.Row(rule(), widget.Padding(widget.Text(at.Local().Format("January 2, 2006")).Size(12).LineHeight(13.0/12).
+		Weight(ggui.WeightSemibold).Color(dayInk).NoWrap(), 0, 4), rule()).Align(widget.AlignCenter)).Height(17)
 }
 
 // systemRow draws Discord's notice about the channel: a mark where the

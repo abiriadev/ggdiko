@@ -59,6 +59,13 @@ var gifs = []backend.GIF{
 	{Title: "Falling leaves", URL: "https://example.com/leaves", Preview: backend.Picture{URL: "demo:moving-forest", Width: 320, Height: 240}},
 }
 
+func (s *Session) GIFCategories(ctx context.Context) ([]backend.GIFCategory, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	return []backend.GIFCategory{{Preview: gifs[2].Preview.URL}, {Name: "tea", Preview: gifs[0].Preview.URL}, {Name: "waves", Preview: gifs[1].Preview.URL}}, nil
+}
+
 func (s *Session) GIFs(ctx context.Context, query string) ([]backend.GIF, error) {
 	if err := s.wait(ctx); err != nil {
 		return nil, err
