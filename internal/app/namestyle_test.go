@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -22,6 +23,17 @@ func TestNameFontsLoad(t *testing.T) {
 		if nameFont(id) == nil {
 			t.Errorf("font %d, %s, does not load", id, name)
 		}
+	}
+	for id := range nameFontNames {
+		if nameZero[id] == 0 {
+			t.Errorf("font %d has no width to count Prism's colors in", id)
+		}
+	}
+	if got := prismCycle("Fox", 10, 40); math.Abs(got-74.04) > .01 {
+		t.Errorf("the colors of a short name come round after %v", got)
+	}
+	if got := prismCycle("Fo", 10, 16); got != 38 {
+		t.Errorf("the colors of the shortest name come round after %v", got)
 	}
 	for _, c := range nameFontChoices {
 		if _, ok := nameFontNames[c.id]; !ok && c.id != plainNameFont {

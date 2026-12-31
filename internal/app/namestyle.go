@@ -29,6 +29,22 @@ var nameFontNames = map[int]string{
 // a name to about the width it has there.
 var nameTracking = map[int]float64{3: .04, 6: .01, 7: .06, 8: .02, 10: .01, 12: .03, 14: .03, 17: .06}
 
+// nameZero is how wide the "0" of each of Discord's fonts is, as a part of
+// its size: the length of a run of Prism's colors is counted in those.
+var nameZero = map[int]float64{
+	3: .637, 4: .514, 6: .597, 7: .5, 8: .592, 10: .617, 12: .576, 13: .674, 14: .684, 15: .548, 16: .513, 17: .573,
+}
+
+// prismCycle is how wide the colors of a Prism name are before they come
+// round again: a "0" for each of its letters, and 38 at least.
+func prismCycle(name string, font int, size float64) float64 {
+	zero, ok := nameZero[font]
+	if !ok {
+		zero = .589
+	}
+	return max(float64(len([]rune(name)))*size*zero, 38)
+}
+
 var (
 	nameFontsMu sync.Mutex
 	nameFonts   = map[int]*ggui.Font{}
@@ -140,8 +156,7 @@ func styledName(name string, st backend.NameStyle, l nameType) ggui.Widget {
 		}}
 	case namePrism:
 		// The colors come round to the first, about once in the name.
-		cycle := max(float64(len([]rune(name)))*l.size*.56, 38)
-		return &inkedName{TextWidget: l.text(name, st.Font, white), fill: runs(append(colors, main), cycle)}
+		return &inkedName{TextWidget: l.text(name, st.Font, white), fill: runs(append(colors, main), prismCycle(name, st.Font, l.size))}
 	case nameNeon:
 		return l.text(name, st.Font, white).
 			Outline((1+.04*l.size)/2, fromHSL(h, min(1, sat*1.2), min(.6, light+.1))).
