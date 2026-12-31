@@ -96,7 +96,7 @@ func connectionRows(cs []backend.Connection) ggui.Widget {
 			service = c.Kind
 		}
 		box := widget.Box(widget.Center(mark)).Size(24, 24).Radius(8).Fill(color.White).Border(1, theme.Border)
-		name := widget.Text(c.Name).Size(14).LineHeight(18.0/14).NoWrap().Ellipsis()
+		name := widget.Text(c.Name).Size(14).LineHeight(18.0 / 14).NoWrap().Ellipsis()
 		link := connectionURL(c)
 		if link == "" {
 			rows[i] = ui.Tooltip(widget.Row(box, widget.Flexible(name)).Gap(8).Align(widget.AlignCenter), service)
