@@ -103,6 +103,21 @@ func face(u backend.User, size float64) ggui.Widget {
 	return adorned(picture(u.AvatarURL, u.Name, size, size/2), u, size)
 }
 
+// rowPlated is a row over a nameplate: the pointer over it lightens the
+// plate, and does not hide it.
+var rowPlated = ui.NewVariant("row-plated", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x14}, Label: channelColor, HoverLabel: t.Fg}
+})
+
+// platedRow is the look of a row of an account: one that wears a
+// nameplate lets it show through.
+func platedRow(u backend.User) *ui.ButtonVariant {
+	if u.Nameplate == "" {
+		return rowQuiet
+	}
+	return rowPlated
+}
+
 // nameplated puts the picture an account wears behind its name under a
 // row of a list.
 func nameplated(row ggui.Widget, u backend.User, radius float64) ggui.Widget {

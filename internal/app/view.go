@@ -202,6 +202,15 @@ func unreadMark(c backend.Channel) ggui.Widget {
 // those in it.
 const voiceChatWidth = 380
 
+// channelMark is the mark of a channel of a kind in a list: Discord's
+// leaning hash for one of text.
+func channelMark(k backend.ChannelKind, size float64) ggui.Widget {
+	if k == backend.KindText {
+		return widget.SVGFrom(art("hash")).Size(size, size)
+	}
+	return channelIcon(k).Size(size)
+}
+
 func channelIcon(k backend.ChannelKind) *icons.Widget {
 	switch k {
 	case backend.KindVoice, backend.KindStage:
@@ -465,9 +474,17 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 		}
 		name = nameLabel(who, textSize, ggui.WeightRegular, true, m.shape.PlainNames || who.Color == 0)
 	}
+	// The picture of the member's role and the tag of a server follow the
+	// name, as in Discord.
+	after := []ggui.Widget{widget.Flexible(name)}
 	if mem.User.RoleIcon != "" {
-		// The picture of the member's role follows the name, as in Discord.
-		name = widget.Row(widget.Flexible(name), roleIcon(mem.User)).Gap(4).Align(widget.AlignCenter)
+		after = append(after, roleIcon(mem.User))
+	}
+	if mem.User.Tag != "" && mem.Status != backend.StatusOffline {
+		after = append(after, tagChip(nil, mem.User.Tag, mem.User.TagBadge, 0))
+	}
+	if len(after) > 1 {
+		name = widget.Row(after...).Gap(4).Align(widget.AlignCenter)
 	}
 	text := []ggui.Widget{name}
 	if mem.Activity != "" {
@@ -477,14 +494,43 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 		withStatus(face(mem.User, 32), mem.Status, theme.Bg),
 		widget.Expanded(widget.Column(text...).Stretch()),
 	).Gap(12).Align(widget.AlignCenter), open).
-		Variant(rowQuiet).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
+		Variant(platedRow(mem.User)).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
 }
 
 // withStatus puts a status dot on the corner of an account's picture,
 // ringed in the color of what is behind it.
 func withStatus(pic ggui.Widget, s backend.Status, behind color.Color) ggui.Widget {
-	dot := widget.Box(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(s))).Pad(3).Radius(8).Fill(behind)
-	return widget.Stack(pic).Over(widget.Align(dot).Right().Bottom(), ggui.EdgeInsets{Right: -4, Bottom: -4})
+	// Discord cuts a hole of 16 out of a picture of 32, around a mark of
+	// 10 whose middle is 5 from the picture's corner.
+	return widget.Stack(pic).Over(widget.Align(statusMark(s, 10, 3, behind)).Right().Bottom(), ggui.EdgeInsets{Right: -3, Bottom: -3})
+}
+
+// statusMark is the mark of a status in Discord's shapes: a dot for one
+// online, a crescent for one idle, a bar across for one not to be
+// disturbed and a ring for one away. It is size wide, in a ring of the
+// color behind it.
+func statusMark(s backend.Status, size, ring float64, behind color.Color) ggui.Widget {
+	// What is cut out of the dot is drawn over it, in the color behind.
+	var cut ggui.Widget
+	var at ggui.EdgeInsets
+	switch s {
+	case backend.StatusIdle:
+		cut = widget.EmptyBox().Size(size*.75, size*.75).Radius(size * .375).Fill(behind)
+		at = ggui.EdgeInsets{Left: -size * .125, Top: -size * .125}
+	case backend.StatusDND:
+		cut = widget.EmptyBox().Size(size*.75, size*.25).Radius(size * .125).Fill(behind)
+		at = ggui.EdgeInsets{Left: size * .125, Top: size * .375}
+	case backend.StatusOnline:
+	default:
+		cut = widget.EmptyBox().Size(size*.5, size*.5).Radius(size * .25).Fill(behind)
+		at = ggui.EdgeInsets{Left: size * .25, Top: size * .25}
+	}
+	var dot ggui.Widget = widget.EmptyBox().Size(size, size)
+	if cut != nil {
+		dot = widget.Stack(dot).Over(widget.Align(cut).Left().Top(), at)
+	}
+	return widget.Box(widget.Box(dot).Size(size, size).Radius(size / 2).Fill(statusColor(s)).Clip()).
+		Pad(ring).Radius(size/2 + ring).Fill(behind)
 }
 
 func statusColor(s backend.Status) color.Color {

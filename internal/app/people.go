@@ -904,8 +904,7 @@ func profileFace(m *Model, st profileState, size, ring, dot float64) ggui.Widget
 		if !known {
 			return pic
 		}
-		mark := widget.Box(widget.EmptyBox().Size(dot, dot).Radius(dot / 2).Fill(statusColor(status))).
-			Pad(ring).Radius(dot/2 + ring).Fill(theme.Card)
+		mark := statusMark(status, dot, ring, theme.Card)
 		return widget.Stack(pic).Over(widget.Align(widget.Padding(mark, 0, ring*2/3, ring*2/3, 0)).Right().Bottom())
 	})
 }

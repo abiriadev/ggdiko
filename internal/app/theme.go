@@ -223,8 +223,8 @@ var (
 	badgeText = rgb(0xffffff)
 	// The dots of the four statuses.
 	statusOnline  = rgb(0x3d9e60)
-	statusIdle    = rgb(0xf0b232)
-	statusDND     = rgb(0xf23f43)
+	statusIdle    = rgb(0xfdb833)
+	statusDND     = rgb(0xda3e44)
 	statusOffline = rgb(0x80848e)
 )
 

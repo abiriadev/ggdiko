@@ -177,7 +177,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 	text := func(s string) ggui.Widget { return widget.Text(s).Size(14).NoWrap() }
 	status := func(label string, s backend.Status) ui.MenuEntry {
 		return ui.MenuItem(label, func(u ggui.UI) { m.SetStatus(u, s) }).
-			Leading(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(s))))
+			Leading(widget.Center(statusMark(s, 10, 0, theme.Popover)))
 	}
 	return ggui.View(state, func(st profileState) ggui.Widget {
 		p := st.profile
@@ -211,7 +211,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 		).Gap(6).Align(widget.AlignCenter), then(m.openProfiles)).Name("Edit Profile")
 
 		how := ggui.View(m.Self, func(self backend.Self) ggui.Widget {
-			menu := ui.MenuWith(line(widget.EmptyBox().Size(10, 10).Radius(5).Fill(statusColor(self.Status)), text(statusName(self.Status)), true),
+			menu := ui.MenuWith(line(statusMark(self.Status, 10, 0, panelFill), text(statusName(self.Status)), true),
 				status("Online", backend.StatusOnline),
 				status("Idle", backend.StatusIdle),
 				status("Do Not Disturb", backend.StatusDND),
