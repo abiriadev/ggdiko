@@ -37,6 +37,7 @@ type Session struct {
 	onboarding   map[backend.ID]backend.Onboarding // by guild
 	guides       map[backend.ID]backend.Guide      // by guild
 	profiles     map[backend.ID]backend.Profile
+	profileAsks  int // how many times a profile was asked for
 	threads      map[backend.ID]backend.Thread
 	tags         map[backend.ID][]backend.Tag // by forum
 	shown        map[backend.ID]bool          // threads opened without being in them

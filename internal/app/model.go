@@ -227,6 +227,8 @@ type Model struct {
 	self backend.ID
 	// stashed is the draft set aside while a message is edited.
 	stashed string
+	// profiles are the profiles Discord gave, kept to show again at once.
+	profiles map[profileKey]keptProfile
 	// edited is the message being edited, whose mentions name the tokens
 	// in the draft, with the accounts known when the edit began and the
 	// guild it is in.
@@ -430,6 +432,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	u.Set(m.TokenDraft, "")
 	u.Set(m.Commands, commandList{})
 	m.self = s.Me().ID
+	m.profiles = nil // another account sees others' profiles its own way
 	u.Set(m.Me, s.Me())
 	u.Set(m.Self, s.Self())
 	u.Set(m.Conn, backend.Connected)

@@ -373,32 +373,89 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	var shown ggui.OverlayHandle
 	dismiss := func() { shown.Dismiss() }
 	s := m.session
-	load := func() { m.loadProfile(s, guild, who, state, note) }
-	view := profileView(m, m.guildNow(guild), state, note, load, dismiss)
+	// What a change in the profile asks for again is read anew.
+	reload := func() { m.loadProfile(s, guild, who, state, note, true) }
+	view := profileView(m, m.guildNow(guild), state, note, reload, dismiss)
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: color.RGBA{A: 0xb3},
 		Build: func(func()) ggui.Widget { return widget.Padding(widget.Center(view), 24) },
 	}))
-	load()
+	m.loadProfile(s, guild, who, state, note, false)
 }
 
-// loadProfile asks for a profile to show in state and note.
-func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.User, state *ggui.StateValue[profileState], note *ggui.StateValue[string]) {
+// profileKey names a profile that is kept: an account's, as a server
+// shows it.
+type profileKey struct{ guild, user backend.ID }
+
+// keptProfile is a profile as Discord last gave it, and when.
+type keptProfile struct {
+	profile backend.Profile
+	at      time.Time
+}
+
+const (
+	// profileFresh is how long a kept profile is shown without asking
+	// Discord for it again; an older one is shown too, and asked for
+	// behind it.
+	profileFresh = time.Minute
+	// profilesKept is how many are kept at most.
+	profilesKept = 500
+)
+
+// loadProfile shows a profile in state and note: at once the one kept
+// from the last time it was asked for, if there is one, and then what
+// Discord says now, unless the kept one is fresh. With force Discord is
+// asked whatever is kept, as after a change to it.
+func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.User, state *ggui.StateValue[profileState], note *ggui.StateValue[string], force bool) {
 	m.port.Post(func(u ggui.UI) {
+		key := profileKey{guild, who.ID}
+		kept, has := m.profiles[key]
+		if has {
+			u.Set(note, kept.profile.Note)
+			u.Set(state, profileState{profile: kept.profile})
+			if !force && m.Now().Sub(kept.at) < profileFresh {
+				return
+			}
+		}
 		u.Async(who.ID, func(ctx context.Context, id backend.ID) (backend.Profile, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 			return s.Profile(ctx, guild, id)
 		}, func(u ggui.UI, p backend.Profile, err error) {
+			if s != m.session {
+				return // of an account that was left meanwhile
+			}
 			if err != nil {
-				u.Set(state, profileState{err: "The rest of the profile could not be loaded.", profile: backend.Profile{User: who}})
+				// A kept profile stays where a newer one could not be had.
+				if !has {
+					u.Set(state, profileState{err: "The rest of the profile could not be loaded.", profile: backend.Profile{User: who}})
+				}
 				return
 			}
+			m.keepProfile(key, p)
 			u.Set(note, p.Note)
 			u.Set(state, profileState{profile: p})
 		})
 	})
+}
+
+// keepProfile keeps a profile for the next time it is shown.
+func (m *Model) keepProfile(key profileKey, p backend.Profile) {
+	if m.profiles == nil || len(m.profiles) >= profilesKept {
+		m.profiles = map[profileKey]keptProfile{}
+	}
+	m.profiles[key] = keptProfile{profile: p, at: m.Now()}
+}
+
+// forgetProfile drops what is kept of an account's profile, in every
+// server: it has changed.
+func (m *Model) forgetProfile(user backend.ID) {
+	for key := range m.profiles {
+		if key.user == user {
+			delete(m.profiles, key)
+		}
+	}
 }
 
 // bannerColors are the colors of Discord's stock avatars, which an account
@@ -521,7 +578,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 					saved = text
 					m.do("The note was not saved", func(ctx context.Context, s backend.Session) error {
 						return s.SetNote(ctx, p.User.ID, text)
-					}, nil)
+					}, func(ggui.UI) { m.forgetProfile(p.User.ID) })
 				})))
 		}
 		card := widget.Box(widget.Column(
@@ -859,7 +916,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		WithEqual(func(a, b profileState) bool { return false })
 	note, draft := ggui.State(""), ggui.State("")
 	if s := m.session; s != nil {
-		m.port.Post(func(u ggui.UI) { m.loadProfile(s, u.Peek(m.Guild), who, state, note) })
+		m.port.Post(func(u ggui.UI) { m.loadProfile(s, u.Peek(m.Guild), who, state, note, false) })
 	}
 	whole := func(u ggui.UI) {
 		shut(u)

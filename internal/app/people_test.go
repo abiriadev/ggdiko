@@ -143,3 +143,46 @@ func TestNewMessage(t *testing.T) {
 	h.p.Tap("Create Message")
 	h.wait("the group to open", func() bool { return h.p.Read(h.m.Current).Name == "Marlow, Rowan" })
 }
+
+// A profile that was shown is kept: shown again it is there at once, and
+// Discord is asked for it again only once it is old, or has changed.
+func TestProfileIsKept(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.see("tea club")
+	asked := h.s.ProfileAsks()
+	h.p.Key("Escape")
+	h.gone("tea club")
+	// Slow as Discord may be now, the kept one shows.
+	h.s.SendErr = errors.New("refused")
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.p.Frame()
+	h.p.Frame()
+	if _, ok := h.p.FindText("tea club"); !ok {
+		t.Fatal("the kept profile is not shown at once")
+	}
+	if _, ok := h.p.Find("Loading profile"); ok {
+		t.Error("a kept profile says it is loading")
+	}
+	if got := h.s.ProfileAsks(); got != asked {
+		t.Errorf("a fresh profile was asked for again: %d times, was %d", got, asked)
+	}
+	h.p.Key("Escape")
+	h.gone("tea club")
+
+	// Old, it is shown and asked for behind; one that cannot be had
+	// leaves the kept one.
+	for key, kept := range h.m.profiles {
+		kept.at = kept.at.Add(-2 * profileFresh)
+		h.m.profiles[key] = kept
+	}
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.wait("the profile asked for again", func() bool { return h.s.ProfileAsks() == asked+1 })
+	h.p.Frame()
+	if _, ok := h.p.FindText("tea club"); !ok {
+		t.Error("the kept profile went when a newer one could not be had")
+	}
+	if _, ok := h.p.FindText("The rest of the profile could not be loaded."); ok {
+		t.Error("a kept profile says it could not be loaded")
+	}
+}

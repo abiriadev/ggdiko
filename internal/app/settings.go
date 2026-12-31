@@ -156,7 +156,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 	if s := m.session; s != nil {
 		m.port.Post(func(u ggui.UI) {
 			u.Set(state, profileState{loading: true, profile: backend.Profile{User: u.Peek(m.Me)}})
-			m.loadProfile(s, backend.Home, u.Peek(m.Me), state, note)
+			m.loadProfile(s, backend.Home, u.Peek(m.Me), state, note, false)
 		})
 	}
 	then := func(do ggui.Action) ggui.Action {

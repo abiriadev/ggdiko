@@ -153,7 +153,10 @@ func profileFields(m *Model, guild backend.ID, d dressed, choose ggui.Widget, sc
 		return e.Name != nil || e.Pronouns != nil || e.Bio != nil || e.Accent != nil || e.Theme != nil
 	})
 	apply := func(failed string, e backend.ProfileEdit) {
-		m.do(failed, func(ctx context.Context, s backend.Session) error { return s.EditProfile(ctx, guild, e) }, reload)
+		m.do(failed, func(ctx context.Context, s backend.Session) error { return s.EditProfile(ctx, guild, e) }, func(u ggui.UI) {
+			m.forgetProfile(m.self)
+			reload(u)
+		})
 	}
 	save := func(u ggui.UI) { apply("The profile was not saved", u.Peek(edit)) }
 

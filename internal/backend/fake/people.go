@@ -66,6 +66,7 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.profileAsks++
 	if s.SendErr != nil {
 		return backend.Profile{}, s.SendErr
 	}
@@ -196,4 +197,11 @@ func (s *Session) OpenGroup(ctx context.Context, users []backend.ID) (backend.ID
 	}
 	s.AddDM(backend.Channel{ID: id, Name: strings.Join(names, ", "), Kind: backend.KindGroupDM})
 	return id, nil
+}
+
+// ProfileAsks counts how many times a profile was asked for.
+func (s *Session) ProfileAsks() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.profileAsks
 }
