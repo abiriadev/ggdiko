@@ -131,3 +131,21 @@ func TestQuietRows(t *testing.T) {
 	h.p.Tap("Edit random")
 	h.see("Slow mode")
 }
+
+// TestFolderLooks draws a folder closed, open and in a color of its own.
+func TestFolderLooks(t *testing.T) {
+	h := ready(t, desktop)
+	for _, tint := range []uint32{0, 0x2ecc71} {
+		folder := backend.Folder{ID: 7, Name: "Friends", Color: tint}
+		if err := h.s.Arrange(t.Context(), []backend.RailEntry{{Folder: folder, Guilds: []backend.ID{fake.DemoGuild, fake.DemoLongGuild}}}); err != nil {
+			t.Fatal(err)
+		}
+		h.wait("the folder", func() bool { return h.p.Read(h.m.Guilds)[0].Folder == folder })
+		h.named("Friends")
+		h.shot("folder-shut-"+strconv.Itoa(int(tint)), desktop)
+		h.p.Tap("Friends")
+		h.named("Maple Lodge")
+		h.shot("folder-open-"+strconv.Itoa(int(tint)), desktop)
+		h.p.Tap("Friends")
+	}
+}
