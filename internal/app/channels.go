@@ -410,7 +410,7 @@ func (r sideRow) height(s Shape) float64 {
 	case r.channel.Kind == backend.KindDM, r.channel.Kind == backend.KindGroupDM:
 		return 2*s.rowPad() + 32
 	case r.channel.Kind == backend.KindThread:
-		return 2*(s.rowPad()+1) + 18
+		return 2*(s.rowPad()+2) + 18
 	}
 	return s.rowHeight()
 }
@@ -665,15 +665,16 @@ func threadRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	if c.Mentions > 0 {
 		parts = append(parts, mentionBadge(c.Mentions))
 	}
-	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad()+1, 8)
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad()+2, 8)
 	line := func() ggui.Widget { return widget.Expanded(widget.Box(widget.EmptyBox()).Width(2).Fill(replySpine)) }
-	elbow, below := "thread-tee", line()
+	// The line reaches over the gap to the next.
+	elbow, below, reach := "thread-tee", line(), -2.0
 	if last {
-		elbow, below = "thread-elbow", widget.Expanded(widget.EmptyBox())
+		elbow, below, reach = "thread-elbow", widget.Expanded(widget.EmptyBox()), 0
 	}
-	spine := widget.Column(line(), widget.SVGFrom(art(elbow)).Size(10, 16).Color(replySpine), below)
-	// The line reaches over the gap between the rows.
-	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(nudged(widget.Align(spine).Left(), 0, -2), ggui.EdgeInsets{Left: 16})
+	above := widget.Box(widget.EmptyBox()).Size(2, m.shape.rowPad()+3).Fill(replySpine)
+	spine := widget.Column(above, widget.SVGFrom(art(elbow)).Size(10, 16).Color(replySpine), below)
+	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(widget.Align(spine).Left(), ggui.EdgeInsets{Left: 16, Bottom: reach})
 	if c.Unread && c.Mentions == 0 {
 		return edgeMark(out)
 	}
