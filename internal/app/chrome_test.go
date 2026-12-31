@@ -100,6 +100,8 @@ func TestListMenu(t *testing.T) {
 	h.p.ClickButton(ggui.Pt(200, 1250), ggui.MouseButtonRight)
 	h.see("Hide Muted Channels")
 	h.see("Create Category")
+	h.p.Key("escape")
+	h.gone("Create Category")
 	h.rightClick("Settings")
 	h.see("Log Out")
 	h.shot("settings-menu", ggui.Sz(1100, 1400))
