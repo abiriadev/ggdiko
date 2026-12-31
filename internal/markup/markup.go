@@ -89,6 +89,9 @@ type Inline struct {
 // Parse reads a message's content.
 func Parse(src string) []Block {
 	src = strings.ReplaceAll(src, "\r\n", "\n")
+	if strings.TrimSpace(src) == "" {
+		return nil
+	}
 	var blocks []Block
 	// Code fences come first: nothing inside one is markup, and one may
 	// start in the middle of a line.
@@ -104,11 +107,13 @@ func Parse(src string) []Block {
 			blocks = append(blocks, parseLines(src)...)
 			break
 		}
-		if before := strings.TrimSuffix(src[:open], "\n"); before != "" {
-			blocks = append(blocks, parseLines(before)...)
+		if open > 0 {
+			blocks = append(blocks, parseLines(strings.TrimSuffix(src[:open], "\n"))...)
 		}
 		blocks = append(blocks, codeBlock(src[open+3:open+3+end]))
-		src = strings.TrimPrefix(src[open+3+end+3:], "\n")
+		// The line that a block of code ends is not over: what follows it
+		// begins with an empty line, as in Discord.
+		src = src[open+3+end+3:]
 	}
 	return blocks
 }
@@ -140,46 +145,67 @@ func isLang(s string) bool {
 func parseLines(src string) []Block {
 	var blocks []Block
 	var para []string
+	// Empty lines stay where they are, before a block and after it: Discord
+	// leaves them their room.
 	flush := func() {
 		if len(para) == 0 {
 			return
 		}
 		text := strings.Join(para, "\n")
 		para = nil
-		if strings.TrimSpace(text) == "" {
-			return
-		}
-		blocks = append(blocks, Block{Kind: Paragraph, Inlines: ParseInline(strings.Trim(text, "\n"))})
+		blocks = append(blocks, Block{Kind: Paragraph, Inlines: ParseInline(text)})
 	}
 	lines := strings.Split(src, "\n")
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
+		// A quote, a heading and small print may stand in from the edge.
+		in := strings.TrimLeft(line, " ")
 		switch {
-		case strings.HasPrefix(line, ">>> "):
+		case strings.HasPrefix(in, ">>> "):
 			// Everything from here on is quoted.
 			flush()
-			rest := strings.Join(append([]string{line[4:]}, lines[i+1:]...), "\n")
+			rest := strings.Join(append([]string{in[4:]}, lines[i+1:]...), "\n")
 			blocks = append(blocks, Block{Kind: Quote, Children: parseLines(rest)})
 			return blocks
-		case strings.HasPrefix(line, "> "):
+		case strings.HasPrefix(in, "> "):
 			flush()
-			quoted := []string{line[2:]}
-			for i+1 < len(lines) && strings.HasPrefix(lines[i+1], "> ") {
+			quoted := []string{in[2:]}
+			for i+1 < len(lines) {
+				more, ok := strings.CutPrefix(strings.TrimLeft(lines[i+1], " "), "> ")
+				if !ok {
+					break
+				}
 				i++
-				quoted = append(quoted, lines[i][2:])
+				quoted = append(quoted, more)
 			}
 			blocks = append(blocks, Block{Kind: Quote, Children: parseLines(strings.Join(quoted, "\n"))})
-		case headingLevel(line) > 0:
+		case headingLevel(in) > 0:
 			flush()
-			level := headingLevel(line)
-			blocks = append(blocks, Block{Kind: Heading, Level: level, Inlines: ParseInline(strings.TrimSpace(line[level+1:]))})
-		case strings.HasPrefix(line, "-# ") && strings.TrimSpace(line[3:]) != "":
+			level := headingLevel(in)
+			blocks = append(blocks, Block{Kind: Heading, Level: level, Inlines: ParseInline(strings.TrimSpace(in[level+1:]))})
+			// A heading takes the empty line after it.
+			if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) == "" {
+				i++
+			}
+		case strings.HasPrefix(in, "-# ") && strings.TrimSpace(in[3:]) != "":
 			flush()
-			blocks = append(blocks, Block{Kind: Subtext, Inlines: ParseInline(strings.TrimSpace(line[3:]))})
+			blocks = append(blocks, Block{Kind: Subtext, Inlines: ParseInline(strings.TrimSpace(in[3:]))})
 		default:
 			if item, ok := listItem(line); ok {
 				flush()
-				blocks = append(blocks, item)
+				// A line that stands in as far as the item's words goes on
+				// with it.
+				words := []string{item.Text}
+				for i+1 < len(lines) {
+					more := strings.TrimLeft(lines[i+1], " ")
+					if _, next := listItem(lines[i+1]); next || more == "" || len(lines[i+1])-len(more) < 2*(item.Level+1) {
+						break
+					}
+					i++
+					words = append(words, more)
+				}
+				item.Text, item.Inlines = "", ParseInline(strings.Join(words, "\n"))
+				blocks = append(blocks, inList(blocks, item))
 				continue
 			}
 			para = append(para, line)
@@ -187,6 +213,21 @@ func parseLines(src string) []Block {
 	}
 	flush()
 	return blocks
+}
+
+// inList is item as the list it stands in has it: a level of a list is
+// numbered or not as its first item is, and counts from there.
+func inList(before []Block, item Block) Block {
+	for i := len(before) - 1; i >= 0 && before[i].Kind == ListItem && before[i].Level >= item.Level; i-- {
+		if first := before[i]; first.Level == item.Level {
+			item.Ordered, item.Number = first.Ordered, 0
+			if first.Ordered {
+				item.Number = first.Number + 1
+			}
+			break
+		}
+	}
+	return item
 }
 
 // headingLevel is how many # start a heading line: one to three, followed
@@ -203,7 +244,7 @@ func headingLevel(line string) int {
 }
 
 // listItem reads a line as a list item: "- x", "* x" or "1. x", indented
-// two spaces for each level it is nested.
+// two spaces for each level it is nested. Its words are in Text.
 func listItem(line string) (Block, bool) {
 	indent := 0
 	for indent < len(line) && line[indent] == ' ' {
@@ -229,7 +270,7 @@ func listItem(line string) (Block, bool) {
 	if strings.TrimSpace(rest) == "" {
 		return Block{}, false
 	}
-	b.Inlines = ParseInline(rest)
+	b.Text = rest
 	return b, true
 }
 
@@ -307,7 +348,7 @@ func (p *inlineParser) run() {
 			}
 		case c == 'h':
 			if url := bareURL(rest); url != "" && p.atWordStart() {
-				p.emit(Inline{Kind: Link, URL: url, Children: []Inline{{Kind: Text, Text: url}}})
+				p.emit(Inline{Kind: Link, URL: url, Children: []Inline{{Kind: Text, Text: shownURL(url)}}})
 				p.pos += len(url)
 				continue
 			}
@@ -475,7 +516,7 @@ func (p *inlineParser) angle(rest string) (int, bool) {
 		}
 	case strings.HasPrefix(body, "http://"), strings.HasPrefix(body, "https://"):
 		if !strings.ContainsAny(body, " \n") {
-			p.emit(Inline{Kind: Link, URL: body, Children: []Inline{{Kind: Text, Text: body}}})
+			p.emit(Inline{Kind: Link, URL: body, Children: []Inline{{Kind: Text, Text: shownURL(body)}}})
 			return n, true
 		}
 	}
@@ -545,6 +586,15 @@ func bareURL(rest string) string {
 	}
 	if len(url) <= len("https://") {
 		return ""
+	}
+	return url
+}
+
+// shownURL is how an address is written out: that of a site alone ends in
+// a slash, as Discord shows it.
+func shownURL(url string) string {
+	if strings.Count(url, "/") == 2 && !strings.ContainsAny(url, "?#") {
+		return url + "/"
 	}
 	return url
 }
