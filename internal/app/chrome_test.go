@@ -149,3 +149,38 @@ func TestFolderLooks(t *testing.T) {
 		h.p.Tap("Friends")
 	}
 }
+
+func TestOutOfView(t *testing.T) {
+	near, far, loud := waiting{0, 32, false}, waiting{200, 232, false}, waiting{400, 432, true}
+	rows := []waiting{near, far, loud}
+	for _, c := range []struct {
+		offset, height, cover float64
+		want                  unseen
+	}{
+		{0, 500, 0, unseen{}},
+		{0, 100, 0, unseen{below: loud, anyBelow: true}},
+		{40, 500, 0, unseen{above: near, anyAbove: true}},
+		{0, 500, 48, unseen{above: near, anyAbove: true}},
+		{240, 100, 0, unseen{above: far, anyAbove: true, below: loud, anyBelow: true}},
+		{440, 100, 0, unseen{above: loud, anyAbove: true}},
+		{0, 0, 0, unseen{}},
+	} {
+		if got := outOfView(rows, c.offset, c.height, c.cover); got != c.want {
+			t.Errorf("at %v, %v high under %v: got %+v, want %+v", c.offset, c.height, c.cover, got, c.want)
+		}
+	}
+}
+
+// TestWaitingBars looks for what says that something waits out of view,
+// and goes there with it.
+func TestWaitingBars(t *testing.T) {
+	h := ready(t, ggui.Sz(1000, 360))
+	h.shot("waiting", ggui.Sz(1000, 360))
+	h.p.Tap("Unread below")
+	h.wait("the row to come into view", func() bool { return !h.has("Unread below") })
+	at, ok := h.p.Find("random")
+	if !ok || at.Center().Y < 80 || at.Center().Y > 300 {
+		t.Errorf("the channel that waits is at %v", at)
+	}
+	h.shot("waiting-shown", ggui.Sz(1000, 360))
+}

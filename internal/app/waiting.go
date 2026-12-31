@@ -1,0 +1,161 @@
+package app
+
+import (
+	"image/color"
+	"slices"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+)
+
+// waiting is a row of a list with something in it for the account to
+// read: where it is in the list, and whether that mentions the account.
+type waiting struct {
+	top, bottom float64
+	mention     bool
+}
+
+// unseen are the nearest rows that wait above what is in view and below
+// it, one that mentions the account before any other.
+type unseen struct {
+	above, below       waiting
+	anyAbove, anyBelow bool
+}
+
+// outOfView finds them for a view of height at offset, whose first cover
+// are under something else.
+func outOfView(rows []waiting, offset, height, cover float64) unseen {
+	var out unseen
+	if height <= 0 {
+		return out
+	}
+	for _, w := range rows {
+		switch {
+		case w.bottom <= offset+cover:
+			// The last is the nearest.
+			if !out.anyAbove || w.mention || !out.above.mention {
+				out.above, out.anyAbove = w, true
+			}
+		case w.top >= offset+height:
+			if !out.anyBelow || w.mention && !out.below.mention {
+				out.below, out.anyBelow = w, true
+			}
+		}
+	}
+	return out
+}
+
+// waitScroll is a scrolled list that says, over its edges, that something
+// waits out of view. A tap goes there.
+type waitScroll struct {
+	offset *ggui.StateValue[float64]
+	size   *ggui.StateValue[ggui.Size]
+	to     widget.ScrollController
+	// words are what it says, cover how much of its top is under a header,
+	// and foot the room under the lower one.
+	words       string
+	cover, foot float64
+}
+
+func newWaitScroll(words string, offset *ggui.StateValue[float64]) *waitScroll {
+	return &waitScroll{words: words, offset: offset, size: ggui.State(ggui.Size{})}
+}
+
+// over puts what is said over list, whose waiting rows are rows.
+func (s *waitScroll) over(list *widget.ScrollWidget, rows ggui.Source[[]waiting]) ggui.Widget {
+	at := ggui.Derived(func(r ggui.Read) unseen {
+		return outOfView(r.Get(rows), r.Get(s.offset), r.Get(s.size).H, s.cover)
+	})
+	bar := func(any func(unseen) bool, which func(unseen) waiting, name string) ggui.Widget {
+		return ggui.If(ggui.Map(at, any), func() ggui.Widget {
+			return ggui.View(ggui.Map(at, func(u unseen) bool { return which(u).mention }), func(mention bool) ggui.Widget {
+				look, high := waitBar, 26.0
+				if mention {
+					look, high = waitBarMention, 24
+				}
+				text := widget.Text(s.words).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightSemibold).NoWrap()
+				jump := ui.ButtonWith(text, func(u ggui.UI) {
+					// The row comes to the middle.
+					w := which(u.Peek(at))
+					s.to.ScrollTo((w.top + w.bottom - u.Peek(s.size).H) / 2)
+				}).Variant(look).Pad(0).Radius(12).Name(name)
+				return widget.Box(widget.Column(widget.Expanded(jump)).Stretch()).Height(high).
+					Radius(12).Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 2), Blur: 6, Color: color.NRGBA{0, 0, 0, 0x3d}})
+			})
+		})
+	}
+	above := bar(func(u unseen) bool { return u.anyAbove }, func(u unseen) waiting { return u.above }, "Unread above")
+	below := bar(func(u unseen) bool { return u.anyBelow }, func(u unseen) waiting { return u.below }, "Unread below")
+	return widget.Stack(widget.Measured(sideScroll(list.Controller(&s.to).BindOffset(s.offset)), s.size)).
+		Over(widget.Align(widget.Column(above).Stretch()).Top(), ggui.EdgeInsets{Left: 8, Right: 8, Top: 8 + s.cover}).
+		Over(widget.Align(widget.Column(below).Stretch()).Bottom(), ggui.EdgeInsets{Left: 8, Right: 8, Bottom: 8 + s.foot})
+}
+
+var (
+	waitBar = ui.NewVariant("wait-bar", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: t.Popover, Hover: t.Popover, Border: t.Border, Label: strongColor, HoverLabel: strongColor}
+	})
+	waitBarMention = ui.NewVariant("wait-bar-mention", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: badgeFill, Hover: badgeFill, Label: color.White, HoverLabel: color.White}
+	})
+)
+
+// waitingRows are the channels that wait in a list of rows gap apart, the
+// first of them at lead, whose heights are known once laid out.
+func waitingRows(channels []*backend.Channel, heights []*ggui.StateValue[ggui.Size], gap float64, lead func(ggui.Read) float64) ggui.Source[[]waiting] {
+	return ggui.Derived(func(r ggui.Read) []waiting {
+		var out []waiting
+		y := lead(r)
+		for i, size := range heights {
+			h := r.Get(size).H
+			if h < 0 {
+				return nil // not laid out yet
+			}
+			if c := channels[i]; c != nil && (c.Mentions > 0 || c.Unread && !c.Muted) {
+				out = append(out, waiting{y, y + h, c.Mentions > 0})
+			}
+			if h > 0 {
+				y += h + gap
+			}
+		}
+		return out
+	}).WithEqual(slices.Equal)
+}
+
+// waitingGuilds are the entries of the rail that mention the account.
+func (m *Model) waitingGuilds() ggui.Source[[]waiting] {
+	return ggui.Derived(func(r ggui.Read) []waiting {
+		var out []waiting
+		y, gap := 0.0, m.shape.railGap()
+		add := func(mentions int) {
+			if mentions > 0 {
+				out = append(out, waiting{y, y + guildIconSize, true})
+			}
+			y += guildIconSize + gap
+		}
+		add(r.Get(m.HomeUnread))
+		y += 1 + gap // the line under it
+		open := r.Get(m.OpenFolders)
+		for _, e := range railEntries(r.Get(m.Guilds)) {
+			mentions := 0
+			for _, g := range e.guilds {
+				mentions += g.Mentions
+			}
+			if e.folder.ID == 0 || !slices.Contains(open, e.folder.ID) {
+				add(mentions)
+				continue
+			}
+			y += 4
+			add(0)
+			for _, g := range e.guilds {
+				add(g.Mentions)
+			}
+			y += 4
+		}
+		return out
+	}).WithEqual(slices.Equal)
+}

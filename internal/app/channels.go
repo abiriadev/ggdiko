@@ -105,7 +105,7 @@ func channelPane(m *Model) ggui.Widget {
 			return shown{r.Get(m.Channels), r.Get(m.Voices), r.Get(m.HideMuted)[id], guild, r.Get(m.Folded)}
 		}).WithEqual(func(a, b shown) bool {
 			return a.voices == b.voices && a.quiet == b.quiet && slices.Equal(a.channels, b.channels) && maps.Equal(a.folded, b.folded) &&
-				a.guild.Guided == b.guild.Guided && a.guild.Community == b.guild.Community
+				a.guild.Guided == b.guild.Guided && (a.guild.BannerURL == "") == (b.guild.BannerURL == "") && a.guild.Community == b.guild.Community
 		})
 		return ggui.View(list, func(s shown) ggui.Widget {
 			if s.quiet {
@@ -121,7 +121,7 @@ func channelPane(m *Model) ggui.Widget {
 				ggui.RunAction(func(u ggui.UI) { at = u.Peek(m.Channel) })
 				s.channels = unfolded(m, s.channels, s.folded, at)
 			}
-			rows := channelRows(m, s.channels, shownKey)
+			rows, of := channelRows(m, s.channels, shownKey)
 			if home {
 				heading := widget.Padding(widget.Row(
 					widget.Expanded(widget.Text("Direct Messages").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap()),
@@ -134,8 +134,15 @@ func channelPane(m *Model) ggui.Widget {
 				}
 				rows = append(append(top, widget.Padding(ui.Divider(), 11, 0, 10, 0), heading), rows...)
 			}
+			var heights []*ggui.StateValue[ggui.Size]
 			if !home {
-				rows = append(pageRows(m, s.guild, shownKey), rows...)
+				pages := pageRows(m, s.guild, shownKey)
+				rows, of = append(pages, rows...), append(make([]*backend.Channel, len(pages)), of...)
+				heights = make([]*ggui.StateValue[ggui.Size], len(rows))
+				for i, row := range rows {
+					heights[i] = ggui.State(ggui.Size{H: -1})
+					rows[i] = widget.Measured(row, heights[i])
+				}
 			}
 			top := 13.0
 			if home {
@@ -164,7 +171,13 @@ func channelPane(m *Model) ggui.Widget {
 				return widget.AsyncImage(url).Loader(loadImage).Height(bannerHeight).Fit(ggui.FitCover).
 					Placeholder(widget.Box(widget.EmptyBox()).Height(bannerHeight).Fill(theme.Muted)).Alt("Server banner")
 			})
-			return ui.ContextMenuFunc(sideScroll(widget.Scroll(widget.Column(banner, body).Stretch()).BindOffset(offset)),
+			over := ggui.State(ggui.Size{})
+			waits := newWaitScroll("NEW UNREADS", offset)
+			if s.guild.BannerURL != "" {
+				waits.cover = headerHeight
+			}
+			return ui.ContextMenuFunc(waits.over(widget.Scroll(widget.Column(widget.Measured(banner, over), body).Stretch()),
+				waitingRows(of, heights, 2, func(r ggui.Read) float64 { return r.Get(over).H + top })),
 				func() []ui.MenuEntry { return m.listEntries(s.guild.ID) })
 		})
 	})
@@ -357,21 +370,23 @@ func (m *Model) openChannel(u ggui.UI, c backend.Channel) {
 // channelRows turns a guild's channels, sorted as the backend sorts them,
 // into the rows of the list: a heading for each category, a row for each
 // channel.
-func channelRows(m *Model, channels []backend.Channel, shownKey ggui.Source[string]) []ggui.Widget {
-	rows := make([]ggui.Widget, 0, len(channels))
+//
+// With the rows are the channels they are of, none for the people in one.
+func channelRows(m *Model, channels []backend.Channel, shownKey ggui.Source[string]) (rows []ggui.Widget, of []*backend.Channel) {
 	for i, c := range channels {
 		if c.Kind == backend.KindCategory {
-			rows = append(rows, categoryRow(m, c))
+			rows, of = append(rows, categoryRow(m, c)), append(of, nil)
 			continue
 		}
 		// The last thread of a channel ends the line they hang on.
 		last := i+1 == len(channels) || channels[i+1].Kind != backend.KindThread
-		rows = append(rows, channelRow(m, c, shownKey, last))
+		rows, of = append(rows, channelRow(m, c, shownKey, last)), append(of, &channels[i])
 		if c.Kind.Speaks() {
-			rows = append(rows, talkerRows(m, c)...)
+			in := talkerRows(m, c)
+			rows, of = append(rows, in...), append(of, make([]*backend.Channel, len(in))...)
 		}
 	}
-	return rows
+	return rows, of
 }
 
 // unfolded leaves out the channels of the categories that are folded, but

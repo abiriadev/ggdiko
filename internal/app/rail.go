@@ -200,7 +200,8 @@ func guildRail(m *Model) ggui.Widget {
 		})).Pad(0).Radius(guildIconRadius).Name("Discover").BindSelected(discovering), "Discover").Side(widget.PopupRight),
 	)
 	return widget.Box(
-		sideScroll(widget.Scroll(widget.Padding(widget.Column(home, rule, guilds, add, discover).Gap(m.shape.railGap()), 0, 0, 24, 0))),
+		newWaitScroll("NEW", ggui.State(0.0)).over(
+			widget.Scroll(widget.Padding(widget.Column(home, rule, guilds, add, discover).Gap(m.shape.railGap()), 0, 0, 24, 0)), m.waitingGuilds()),
 	).Width(m.shape.railWidth())
 }
 
