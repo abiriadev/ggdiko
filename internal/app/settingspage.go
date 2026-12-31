@@ -73,7 +73,7 @@ func (m *Model) userPages() []settingsPage {
 	pages := []settingsPage{
 		{pageAccount, "", lucide.CircleUser.Icon, "user", "account info display name username status custom status online idle do not disturb invisible",
 			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage(shut)...) }},
-		{pageMessaging, "", lucide.MessageCircle.Icon, "messaging", "messaging permissions direct messages dm server members privacy",
+		{pageMessaging, "", lucide.MessageCircle.Icon, "messaging", "messaging permissions direct messages dm server members friend requests blocked accounts unblock privacy",
 			sections(m.messagingPage)},
 		{pageNotifications, "", lucide.Bell.Icon, "bell", "notifications desktop sounds badge unread", sections(m.notificationsPage)},
 		{pageVoice, "Experience", lucide.Mic.Icon, "mic", "voice video screen share sound audio", sections(m.voicePage)},
@@ -871,6 +871,7 @@ func (m *Model) messagingPage() []ggui.Widget {
 				).Gap(32).Stretch(),
 			).Gap(17).Stretch(),
 		),
+		section("Blocked accounts", blockedList(m)),
 	}
 }
 
@@ -906,6 +907,32 @@ func (m *Model) looksLike() ggui.Widget {
 type lookOf struct {
 	shape Shape
 	me    backend.User
+}
+
+// blockedList is the accounts that are blocked, each with a button that
+// lets it write again.
+func blockedList(m *Model) ggui.Widget {
+	blocked := ggui.Derived(func(r ggui.Read) []backend.Contact {
+		return slices.DeleteFunc(slices.Clone(r.Get(m.Contacts)), func(c backend.Contact) bool { return c.Relation != backend.RelationBlocked })
+	}).WithEqual(slices.Equal[[]backend.Contact])
+	return ggui.View(blocked, func(all []backend.Contact) ggui.Widget {
+		if len(all) == 0 {
+			return widget.Text("You don't have any blocked users").Style(line18).Color(subtleColor)
+		}
+		rows := make([]ggui.Widget, len(all))
+		for i, c := range all {
+			rows[i] = widget.Row(
+				face(c.User, 40),
+				widget.Expanded(widget.Column(
+					widget.Text(c.User.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+					widget.Text(c.User.Username).Size(14).LineHeight(18.0/14).Color(subtleColor).NoWrap().Ellipsis(),
+				).Stretch()),
+				ui.Button("Unblock", func(u ggui.UI) { m.SetRelation(u, c.User.ID, backend.RelationNone) }).
+					Secondary().Size(ui.ButtonLarge).Name("Unblock "+c.User.Name),
+			).Gap(12).Align(widget.AlignCenter)
+		}
+		return widget.Column(rows...).Gap(16).Stretch()
+	})
 }
 
 // askSome keeps the choice of everyone true to the other two, once one of
