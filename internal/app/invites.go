@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image/color"
+
 	"context"
 	"maps"
 	"strings"
@@ -79,12 +81,12 @@ func inviteTarget(channels []backend.Channel, shown backend.ID) backend.Channel 
 
 // inviteButton makes an invite to the shown server. It is there only where
 // the account may.
-func inviteButton(m *Model) ggui.Widget {
+func inviteButton(m *Model, ink color.Color) ggui.Widget {
 	can := ggui.Combine(m.Channels, m.Channel, func(chs []backend.Channel, shown backend.ID) bool {
 		return inviteTarget(chs, shown).ID.Valid()
 	})
 	return ggui.If(can, func() ggui.Widget {
-		return ui.Tooltip(ui.ButtonWith(glyph("invite", 20), func(u ggui.UI) {
+		return ui.Tooltip(ui.ButtonWith(glyph("invite", 20).Color(ink), func(u ggui.UI) {
 			m.inviteDialog(u, inviteTarget(u.Peek(m.Channels), u.Peek(m.Channel)))
 		}).Variant(nameLook).Size(tool32).Name("Invite to Server"), "Invite to Server")
 	})

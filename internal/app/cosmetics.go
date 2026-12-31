@@ -128,8 +128,8 @@ func face(u backend.User, size float64) ggui.Widget {
 
 // rowPlated is a row over a nameplate: the pointer over it lightens the
 // plate, and does not hide it.
-var rowPlated = ui.NewVariant("row-plated", func(t *theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x14}, Label: channelColor, HoverLabel: t.Fg}
+var rowPlated = ui.NewVariant("row-plated", func(*theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x14}, Label: channelColor, HoverLabel: strongColor}
 })
 
 // platedRow is the look of a row of an account: one that wears a

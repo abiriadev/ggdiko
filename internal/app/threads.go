@@ -215,7 +215,7 @@ func threadsButton(m *Model) ggui.Widget {
 				}), 8, 16, 16, 16)).MaxHeight(pinsMaxHeight),
 			).Stretch()
 		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).Width(threadsWidth).Pad(0)
-		popover.Trigger().Variant(toolLook).Size(tool32)
+		popover.Trigger().BindVariant(litWhile(open, toolLook)).Size(tool32)
 		return ui.Tooltip(popover, "Threads")
 	})
 }

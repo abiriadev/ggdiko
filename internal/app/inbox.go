@@ -34,7 +34,7 @@ func inboxButton(m *Model) ggui.Widget {
 			m.port.Post(func(u ggui.UI) { m.goTo(u, guild, channel, message) })
 		})
 	})).BindOpen(open).Name("Inbox").Align(widget.PopupEnd).Width(inboxWidth).Pad(0)
-	popover.Trigger().Variant(titleTool).Size(tool24)
+	popover.Trigger().BindVariant(litWhile(open, titleTool)).Size(tool24)
 	return ui.Tooltip(popover, "Inbox")
 }
 

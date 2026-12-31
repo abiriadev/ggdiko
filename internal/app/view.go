@@ -597,22 +597,23 @@ func memberList(m *Model) ggui.Widget {
 // is around, its name in its role's color, and what it is doing. open
 // shows its card.
 func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
-	var name ggui.Widget
-	switch who := mem.User; {
-	case mem.Status == backend.StatusOffline:
-		// Those away are dim, as Discord has them.
-		name = widget.Text(who.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis().Color(theme.MutedFg.Alpha(.5))
-	default:
-		if mem.Color != 0 {
-			who.Color = mem.Color
-		}
+	who, away := mem.User, mem.Status == backend.StatusOffline
+	if mem.Color != 0 {
+		who.Color = mem.Color
+	}
+	// A name with no color is gray here, and lit under the pointer.
+	var name ggui.Widget = widget.Text(who.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+	if who.Color != 0 || who.Color2 != 0 || who.NameFont != 0 {
 		name = roleNamed(m, who, textSize, ggui.WeightMedium, true)
 	}
 	// The tag of a server and the gem of one who boosts this one follow
 	// the name, as in Discord, which shows no role's picture here.
 	after := []ggui.Widget{widget.Flexible(name)}
-	if mem.User.Tag != "" && mem.Status != backend.StatusOffline {
+	if mem.User.Tag != "" {
 		after = append(after, tagChip(nil, mem.User.Tag, mem.User.TagBadge, 0))
+	}
+	if mem.Owner {
+		after = append(after, ui.Tooltip(glyph("crown", 14).Color(crownColor), "Server Owner"))
 	}
 	if mem.Boosting {
 		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(14, 14).Color(rgb(0xff73fa)), "Server Booster"))
@@ -624,11 +625,21 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 	if mem.Activity != "" {
 		text = append(text, widget.Text(mem.Activity).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis())
 	}
-	return nameplated(ui.ButtonWith(widget.Row(
-		withStatus(face(mem.User, 32), mem.Status, theme.Bg),
+	pic := face(mem.User, 32)
+	if !away {
+		pic = withStatus(pic, mem.Status, theme.Bg)
+	}
+	row := nameplated(ui.ButtonWith(widget.Row(
+		pic,
 		widget.Expanded(widget.Column(text...).Stretch()),
 	).Gap(12).Align(widget.AlignCenter), open).
 		Variant(platedRow(mem.User)).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
+	if !away {
+		return row
+	}
+	// Those away are dim until the pointer is over them, as Discord has
+	// them.
+	return dimmed(row, .3)
 }
 
 // typeIntoComposer sends a letter or a digit typed while something of the

@@ -40,11 +40,11 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t.Destructive, t.DestructiveFg = p.dangerText, badgeText
 		t.Border, t.InputBorder = veil(p.border), veil(p.inputBorder)
 		t.Input = p.input
-		t.Ring = p.link
+		t.Ring = focusRing
 		t.Sidebar, t.SidebarFg = p.sidebar, p.muted
 		t.SidebarPrimary, t.SidebarPrimaryFg = blurple, badgeText
 		t.SidebarAccent, t.SidebarAccentFg = veil(p.strongVeil), p.strong
-		t.SidebarBorder, t.SidebarRing = veil(p.border), p.link
+		t.SidebarBorder, t.SidebarRing = veil(p.border), focusRing
 		t.Radius = layout.Px(8)
 	})
 	for name, c := range p.own() {
@@ -140,6 +140,7 @@ type look struct {
 	marked, rowHover                   color.RGBA // the message jumped to; the one under the pointer
 	reactedText                        color.RGBA // the count of a reaction the account gave
 	thumb                              color.RGBA // of a scrollbar
+	crown                              color.RGBA // the mark of a server's owner
 	notice                             color.RGBA // what a notice in a channel says
 	dayInk                             color.RGBA // the date where a day begins
 	stamp, quoteBar                    color.RGBA // the time of a message; the bar of a quote and the line up from a reply
@@ -196,7 +197,7 @@ func (p look) own() map[string]color.RGBA {
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
-		"thumb":        p.thumb,
+		"thumb": p.thumb, "crown": p.crown,
 		"reacted-text": p.reactedText, "stamp": p.stamp, "day-ink": p.dayInk, "notice": p.notice, "quote-bar": p.quoteBar, "overlay": p.overlay,
 	}
 }
@@ -246,7 +247,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x006dd4), danger: rgb(0xd6363f), dangerText: rgb(0xb92733),
 		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
 		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
-		rowHover: rgb(0xeeeeef), thumb: rgb(0x8b8c94), reactedText: rgb(0x273478),
+		rowHover: rgb(0xeeeeef), crown: rgb(0x945300), thumb: rgb(0x8b8c94), reactedText: rgb(0x273478),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.24,
 		border: 0.28, inputBorder: 0.4, buttonBorder: 0.2,
 		brand: rgb(0x525fe0), good: rgb(0x01713a), input: color.RGBA{A: 5},
@@ -260,7 +261,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
 		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
 		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
-		rowHover: rgb(0x3d3e45), thumb: rgb(0x767780), reactedText: rgb(0xdfe4ff),
+		rowHover: rgb(0x3d3e45), crown: rgb(0xfcb529), thumb: rgb(0x767780), reactedText: rgb(0xdfe4ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x94a8ff), good: rgb(0x7ecb94), input: color.RGBA{A: 20},
@@ -274,7 +275,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
 		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
 		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
-		rowHover: rgb(0x28282d), thumb: rgb(0x5f606a), reactedText: rgb(0xb9c8ff),
+		rowHover: rgb(0x28282d), crown: rgb(0xea9800), thumb: rgb(0x5f606a), reactedText: rgb(0xb9c8ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x798df9), good: rgb(0x5eb479), input: color.RGBA{A: 31},
@@ -288,7 +289,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
 		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
 		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
-		rowHover: rgb(0x121213), thumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
+		rowHover: rgb(0x121213), crown: rgb(0xce8100), thumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
 		subtleVeil: 0.12, normalVeil: 0.2, strongVeil: 0.24,
 		border: 0.2, inputBorder: 0.24, buttonBorder: 0.16,
 		brand: rgb(0x6374f4), good: rgb(0x41a063), input: color.RGBA{A: 31},
@@ -296,8 +297,10 @@ var looks = map[ThemeChoice]look{
 	},
 }
 
-// blurple is Discord's own color, the same in every theme.
+// blurple is Discord's own color, the same in every theme, and focusRing
+// the line around what has the keys.
 var (
+	focusRing    = rgb(0x00b0f4)
 	blurple      = rgb(0x5865f2)
 	blurpleHover = rgb(0x4452bb)
 )
@@ -394,6 +397,8 @@ var (
 	// subtleColor is the icons of the headers and the composer, and the
 	// counts of reactions.
 	subtleColor = theme.Var("subtle")
+	// crownColor is the mark of a server's owner.
+	crownColor = theme.Var("crown")
 	// channelColor is the name of a channel with nothing new in it.
 	channelColor = theme.Var("channel")
 	// codeFill is the ground of code, and codeLine the line around it.

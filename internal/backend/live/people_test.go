@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"github.com/diamondburned/arikawa/v3/discord"
 	"net/http"
 	"slices"
 	"testing"
@@ -128,5 +129,17 @@ func TestProfile(t *testing.T) {
 	if p.User.Name != "Mar" || p.Bio != "tea" || p.Pronouns != "they/them" || p.Joined.Year() != 2026 || p.MutualFriends != 2 || p.Note != "owes me a book" ||
 		len(p.Mutual) != 1 || p.Mutual[0].Name != "Maple Lodge" || p.Mutual[0].ID != 1000 || !slices.Equal(p.Roles, []backend.Role{{ID: 7000, Name: "maintainers", Color: 0x3498db, Hoist: true}}) {
 		t.Errorf("profile = %+v", p)
+	}
+}
+
+func TestCrowned(t *testing.T) {
+	admin := discord.Role{Permissions: discord.PermissionAdministrator}
+	hoisted := discord.Role{Hoist: true}
+	both := discord.Role{Hoist: true, Permissions: discord.PermissionAdministrator}
+	if !crowned([]discord.Role{admin, hoisted}) {
+		t.Error("the owner is not marked where no role of administrators has a heading")
+	}
+	if crowned([]discord.Role{hoisted, both}) {
+		t.Error("the owner is marked where the administrators have a heading")
 	}
 }

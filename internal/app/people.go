@@ -74,7 +74,7 @@ func (m *Model) withID(entries []ui.MenuEntry, name string, id backend.ID) []ui.
 		return entries
 	}
 	return append(entries, ui.MenuSeparator(),
-		ui.MenuItem(name, func(ggui.UI) { ggui.CurrentClipboard().Write(id.String()) }).Leading(lucide.IdCard.Icon().Size(20)))
+		ui.MenuItem(name, func(ggui.UI) { ggui.CurrentClipboard().Write(id.String()) }).Leading(glyph("id", 20)))
 }
 
 // OpenFriends shows the friends in place of a channel.

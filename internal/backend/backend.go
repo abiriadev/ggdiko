@@ -84,8 +84,9 @@ type Member struct {
 	Activity string
 	// Color is the color of the member's name as 0xRRGGBB, or 0 for none.
 	Color uint32
-	// Boosting says the member boosts the server.
-	Boosting bool
+	// Boosting says the member boosts the server, and Owner that it is
+	// the owner of one that shows so.
+	Boosting, Owner bool
 }
 
 // MemberRow is one row of a member list: a heading when Section is not

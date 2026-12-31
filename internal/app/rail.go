@@ -297,9 +297,13 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 	if name == "" {
 		name = "Folder"
 	}
-	var tint color.Color = theme.Primary
-	if e.folder.Color != 0 {
-		tint = rgb(e.folder.Color)
+	// The folder's color is its icon's, and thinned out the ground's: 15
+	// parts of 100 while it is open, and 40 while it is closed.
+	var tint, openFill, shutFill color.Color = blurple, rowTint, rowTint
+	if c := e.folder.Color; c != 0 {
+		tint = rgb(c)
+		openFill = color.NRGBA{uint8(c >> 16), uint8(c >> 8), uint8(c), 0x26}
+		shutFill = color.NRGBA{uint8(c >> 16), uint8(c >> 8), uint8(c), 0x66}
 	}
 	open := ggui.Map(m.OpenFolders, func(ids []int64) bool { return slices.Contains(ids, e.folder.ID) })
 	holdsShown := ggui.Map(m.Guild, func(cur backend.ID) bool {
@@ -310,10 +314,10 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 		unread = unread || g.Unread
 		mentions += g.Mentions
 	}
-	button := func(content ggui.Widget) ggui.Widget {
+	button := func(content ggui.Widget, fill color.Color) ggui.Widget {
 		tip := ui.Tooltip(
-			ui.ButtonWith(widget.Box(widget.Center(content)).Size(guildIconSize, guildIconSize), func(u ggui.UI) { m.ToggleFolder(u, e.folder.ID) }).
-				Secondary().Pad(0).Radius(guildIconRadius).Name(name),
+			ui.ButtonWith(widget.Box(widget.Center(content)).Size(guildIconSize, guildIconSize).Radius(guildIconRadius).Fill(fill), func(u ggui.UI) { m.ToggleFolder(u, e.folder.ID) }).
+				Ghost().Pad(0).Radius(guildIconRadius).Name(name),
 			name,
 		).Side(widget.PopupRight)
 		// The folder is dragged as a whole, and takes a server dropped
@@ -342,32 +346,44 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 	}
 	return ggui.View(open, func(open bool) ggui.Widget {
 		if open {
-			rows := []ggui.Widget{railRow(m, ggui.Const(false), ggui.Const(false), button(lucide.FolderOpen.Icon().Size(20).Color(tint)))}
+			rows := []ggui.Widget{railRow(m, ggui.Const(false), ggui.Const(false), button(glyph("folder", 24).Color(tint), color.Transparent))}
 			for _, g := range e.guilds {
 				rows = append(rows, guildEntry(m, g, over))
 			}
 			// The ground is as wide as the icons, with a little around them.
 			ground := widget.Row(
 				widget.EmptyBox().Width(m.shape.pad()-4),
-				widget.Expanded(widget.EmptyBox().Radius(guildIconRadius+4).Fill(theme.Secondary)),
+				widget.Expanded(widget.EmptyBox().Radius(guildIconRadius+4).Fill(openFill)),
 			).Stretch()
 			return widget.Stack(widget.Padding(widget.Column(rows...).Gap(m.shape.railGap()), 4, 4, 4, 0)).Under(ground)
 		}
 		if !slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.IconURL != "" }) {
 			// Initials cannot be read that small.
-			return railRow(m, holdsShown, ggui.Const(unread), railBadge(button(lucide.Folder.Icon().Size(20).Color(tint)), mentions))
+			return railRow(m, holdsShown, ggui.Const(unread), railBadge(button(glyph("folder", 24).Color(tint), shutFill), mentions))
 		}
 		// Closed, it shows the first four of its servers, small.
+		// The corners that are the folder's are rounder than the others.
 		var lines []ggui.Widget
-		for pair := range slices.Chunk(e.guilds[:min(len(e.guilds), 4)], 2) {
+		for i, pair := range slices.Collect(slices.Chunk(e.guilds[:min(len(e.guilds), 4)], 2)) {
 			var small []ggui.Widget
-			for _, g := range pair {
-				small = append(small, picture(g.IconURL, g.Name, 15, 5))
+			for j, g := range pair {
+				round := ggui.AllCorners(4)
+				switch 2*i + j {
+				case 0:
+					round.TopLeft = 10
+				case 1:
+					round.TopRight = 10
+				case 2:
+					round.BottomLeft = 10
+				case 3:
+					round.BottomRight = 10
+				}
+				small = append(small, widget.Box(picture(g.IconURL, g.Name, 16, 0)).Corners(round).Clip())
 			}
-			lines = append(lines, widget.Row(small...).Gap(2))
+			lines = append(lines, widget.Box(widget.Row(small...).Gap(2)).Width(34))
 		}
 		return railRow(m, holdsShown, ggui.Const(unread),
-			railBadge(button(widget.Column(lines...).Gap(2)), mentions),
+			railBadge(button(widget.Box(widget.Column(lines...).Gap(2)).Size(34, 34), shutFill), mentions),
 		)
 	})
 }

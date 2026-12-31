@@ -775,6 +775,10 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 	}
 	out := backend.MemberList{Online: list.OnlineCount(), Total: list.MemberCount()}
 	roles, _ := s.state.Cabinet.Roles(ch.GuildID)
+	var owner discord.UserID
+	if g, err := s.state.Cabinet.Guild(ch.GuildID); err == nil && crowned(roles) {
+		owner = g.OwnerID
+	}
 	// A group among the items carries no count: the list's groups do.
 	counts := map[string]int{}
 	list.ViewGroups(func(groups []gateway.GuildMemberListGroup) {
@@ -796,6 +800,7 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 				}}
 				row.Member.Color = nameColor(roles, it.Member.RoleIDs)
 				row.Member.Boosting = it.Member.BoostedSince.IsValid()
+				row.Member.Owner = it.Member.User.ID == owner
 				out.Rows = append(out.Rows, row)
 			}
 		}
@@ -1555,4 +1560,13 @@ func embed(e discord.Embed) backend.Embed {
 		out.Fields = append(out.Fields, backend.EmbedField{Name: f.Name, Value: f.Value, Inline: f.Inline})
 	}
 	return out
+}
+
+// crowned reports whether a server's owner is marked in the list of its
+// members: not where a role that may do everything has a heading there, as
+// the owner is then among those.
+func crowned(roles []discord.Role) bool {
+	return !slices.ContainsFunc(roles, func(r discord.Role) bool {
+		return r.Hoist && r.Permissions.Has(discord.PermissionAdministrator)
+	})
 }

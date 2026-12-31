@@ -217,3 +217,26 @@ func menuGlyph(name string) ggui.Widget {
 	}
 	return glyph(name, 20)
 }
+
+// dimmed lets much of the ground through what is drawn, down to opacity,
+// until the pointer is over it.
+func dimmed(w ggui.Widget, opacity float64) ggui.Widget {
+	shown := ggui.State(opacity)
+	return widget.Within(widget.Opacity(w, opacity).BindOpacity(shown)).OnHover(func(in bool) {
+		to := opacity
+		if in {
+			to = 1
+		}
+		ggui.RunAction(ggui.SetTo(shown, to))
+	})
+}
+
+// litWhile is a tool's look: lit while what it opens is open.
+func litWhile(open ggui.Source[bool], look *ui.ButtonVariant) ggui.Source[*ui.ButtonVariant] {
+	return ggui.Map(open, func(on bool) *ui.ButtonVariant {
+		if on {
+			return toolOn
+		}
+		return look
+	})
+}

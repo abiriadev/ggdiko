@@ -23,7 +23,7 @@ import (
 // read in it, and on a ground of its own while it is the one shown.
 var (
 	rowQuiet = ui.NewVariant("row", func(t *theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: rowTint, Label: channelColor, HoverLabel: t.Fg}
+		return ui.ButtonStyle{Hover: rowTint, Label: channelColor, HoverLabel: strongColor}
 	})
 	rowUnread = ui.NewVariant("row-unread", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
@@ -54,12 +54,14 @@ const bannerHeight = 130
 // channelPane is the shown server's name and its channels.
 func channelPane(m *Model) ggui.Widget {
 	// The server's name is the button of its menu, as in Discord.
-	header := widget.Box(
-		widget.Row(
-			widget.Expanded(widget.Align(serverButton(m)).Left()),
-			inviteButton(m),
-		).Gap(4).Align(widget.AlignCenter),
-	).Height(headerHeight).Pad(8)
+	header := func(ink color.Color) ggui.Widget {
+		return widget.Box(
+			widget.Row(
+				widget.Expanded(widget.Align(serverButton(m, ink)).Left()),
+				inviteButton(m, ink),
+			).Gap(4).Align(widget.AlignCenter),
+		).Height(headerHeight).Pad(8)
+	}
 
 	// Over the direct messages is what finds a conversation: the quick
 	// switcher, as in Discord.
@@ -174,7 +176,7 @@ func channelPane(m *Model) ggui.Widget {
 	})
 	server := ggui.View(bannered, func(has bool) ggui.Widget {
 		if !has {
-			return widget.Column(header, ui.Divider(), widget.Expanded(list)).Stretch()
+			return widget.Column(header(strongColor), ui.Divider(), widget.Expanded(list)).Stretch()
 		}
 		away := ggui.Map(offset, func(o float64) bool { return o > bannerHeight-headerHeight })
 		ground := ggui.View(away, func(away bool) ggui.Widget {
@@ -185,7 +187,14 @@ func channelPane(m *Model) ggui.Widget {
 			return widget.Box(widget.EmptyBox()).Gradient(ggui.LinearGradient(math.Pi/2,
 				ggui.Stops(color.NRGBA{0, 0, 0, 0x73}, color.NRGBA{0, 0, 0, 0})...))
 		})
-		return widget.Stack(list).Over(widget.Align(widget.Stack(header).Under(ground)).Top())
+		// Over the picture the name is white in every theme.
+		head := ggui.View(away, func(away bool) ggui.Widget {
+			if away {
+				return header(strongColor)
+			}
+			return header(color.White)
+		})
+		return widget.Stack(list).Over(widget.Align(widget.Stack(head).Under(ground)).Top())
 	})
 	pane := ggui.If(atHome, func() ggui.Widget {
 		return widget.Column(find, ui.Divider(), widget.Expanded(list)).Stretch()
@@ -474,6 +483,9 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 	gap := m.shape.categoryGap()
 	// A channel dropped on the heading goes into the category.
 	row := channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(22+gap).Pad(gap-1, 4, 0, 8))
+	if c.Muted {
+		row = widget.Opacity(row, .5)
+	}
 	return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.categoryEntries(c) })
 }
 
@@ -482,7 +494,8 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	key := c.ID.String()
 	shown := ggui.Equal(shownKey, key)
 	open := func(u ggui.UI) { m.openChannel(u, c) }
-	name := widget.Expanded(widget.Text(c.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis())
+	text := widget.Text(c.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+	name := widget.Expanded(text)
 
 	menu := func(row ggui.Widget) ggui.Widget {
 		return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.channelEntries(c) })
@@ -494,41 +507,66 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 	if c.Kind == backend.KindThread {
 		return threadRow(m, c, shown, open, menu, last)
 	}
-	// The name of one with something unread is lit, and its icon a little.
-	icon := channelMark(c.Kind, 20)
-	if c.Unread {
-		icon = ggui.View(shown, func(on bool) ggui.Widget {
-			if on {
-				return channelMark(c.Kind, 20)
-			}
+	// The icon keeps its color under the pointer, where the name is lit;
+	// beside a name with something unread it is lit a little.
+	quiet := c.Muted && c.Mentions == 0
+	var icon ggui.Widget = ggui.View(shown, func(on bool) ggui.Widget {
+		switch {
+		case on:
+			return channelMark(c.Kind, 20)
+		case c.Unread && !quiet:
 			return inked(c.Kind, 20, subtleColor)
+		}
+		return inked(c.Kind, 20, channelColor)
+	})
+	if quiet {
+		// A muted one is dim, unless it is the one shown.
+		seen := ggui.Map(shown, func(on bool) float64 {
+			if on {
+				return 1
+			}
+			return .5
 		})
+		icon, name = widget.Opacity(icon, .5).BindOpacity(seen), widget.Expanded(widget.Opacity(text, .5).BindOpacity(seen))
 	}
+	// What can be done about the channel shows on the shown one, and under
+	// the pointer.
+	hover := ggui.State(false)
+	acts := ggui.Combine(hover, shown, func(a, b bool) bool { return a || b })
+	var tools []ggui.Widget
+	if c.CanInvite {
+		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("invite", 16), func(u ggui.UI) { m.inviteDialog(u, c) }).
+			Variant(rowTool).Size(tool24).Name("Invite to "+c.Name), "Invite to Channel"))
+	}
+	if c.CanManage {
+		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("gear", 16), func(u ggui.UI) { m.editChannelDialog(u, c) }).
+			Variant(rowTool).Size(tool24).Name("Edit "+c.Name), "Edit Channel"))
+	}
+	room := 24*float64(len(tools)) - 4
 	parts := []ggui.Widget{widget.Box(widget.Center(icon)).Size(20, m.shape.rowHeight()), name}
-	switch {
-	case c.Mentions > 0:
-		parts = append(parts, mentionBadge(c.Mentions))
-	case c.Muted:
-		parts = append(parts, lucide.BellOff.Icon().Size(14))
+	if len(tools) > 0 {
+		parts = append(parts, ggui.If(acts, func() ggui.Widget { return widget.EmptyBox().Width(room) }))
 	}
-	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(0, 8)
+	if c.Mentions > 0 {
+		parts = append(parts, mentionBadge(c.Mentions))
+	}
+	row := listRow(c.Name, shown, c.Unread && !quiet, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(0, 8)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}
 	// One who may change the channel drags it to another place.
 	out := menu(channelZone(m, c, row))
-	if c.CanManage && c.Mentions == 0 && !c.Muted {
-		// The way to its settings shows while the pointer is over the row.
-		hover := ggui.State(false)
-		gear := ggui.If(hover, func() ggui.Widget {
-			return ui.ButtonWith(glyph("gear", 16), func(u ggui.UI) { m.editChannelDialog(u, c) }).
-				Variant(rowTool).Size(tool24).Name("Edit " + c.Name)
-		})
+	if len(tools) > 0 {
+		right := 4.0
+		if c.Mentions > 0 {
+			right = 32
+		}
+		over := ggui.If(acts, func() ggui.Widget { return widget.Row(tools...) })
 		out = widget.Within(
-			widget.Stack(out).Over(widget.Align(gear).Right(), ggui.EdgeInsets{Right: 6}),
+			widget.Stack(out).Over(widget.Align(over).Right(), ggui.EdgeInsets{Right: right}),
 		).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	}
-	if c.Unread && c.Mentions == 0 {
+	if c.Unread && c.Mentions == 0 && !quiet {
 		// Something unread shows as a mark at the list's edge.
 		out = edgeMark(out)
 	}

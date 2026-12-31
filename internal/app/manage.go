@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image/color"
+
 	"context"
 	"maps"
 	"slices"
@@ -94,7 +96,7 @@ func (m *Model) listEntries(guild backend.ID) []ui.MenuEntry {
 
 // serverButton opens the shown server's menu, where there is anything in
 // it.
-func serverButton(m *Model) ggui.Widget {
+func serverButton(m *Model, ink color.Color) ggui.Widget {
 	shown := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) backend.Guild {
 		for _, g := range gs {
 			if g.ID == id {
@@ -130,12 +132,16 @@ func serverButton(m *Model) ggui.Widget {
 		}
 		entries = m.withID(entries, "Copy Server ID", g.ID)
 		face := []ggui.Widget{
-			widget.Flexible(widget.Text(g.Name).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
-			widget.Padding(lucide.ChevronDown.Icon().Size(16).Color(strongColor), 0, 0, 0, 2),
+			widget.Flexible(widget.Text(g.Name).Size(16).Weight(ggui.WeightSemibold).Color(ink).NoWrap().Ellipsis()),
+			widget.Padding(lucide.ChevronDown.Icon().Size(16).Color(ink), 0, 0, 0, 2),
 		}
 		if g.Community {
 			// A server that may be found wears a badge before its name.
-			badge := widget.Box(widget.Center(lucide.Globe.Icon().Size(12).Color(theme.Sidebar))).Size(18, 18).Radius(9).Fill(strongColor)
+			var badgeInk color.Color = theme.Sidebar
+			if ink == color.White {
+				badgeInk = color.Black
+			}
+			badge := widget.Box(widget.Center(lucide.Globe.Icon().Size(12).Color(badgeInk))).Size(18, 18).Radius(9).Fill(ink)
 			face = append([]ggui.Widget{widget.Padding(badge, 0, 8, 0, 0)}, face...)
 		}
 		menu := ui.MenuWith(widget.Row(face...).Align(widget.AlignCenter), entries...).Name("Server Menu")

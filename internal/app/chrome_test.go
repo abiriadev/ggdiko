@@ -1,11 +1,15 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/ironpark/ggui"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
 
 // rightClick opens the context menu of what is named name.
@@ -105,4 +109,25 @@ func TestListMenu(t *testing.T) {
 	h.rightClick("Settings")
 	h.see("Log Out")
 	h.shot("settings-menu", ggui.Sz(1100, 1400))
+}
+
+// TestQuietRows mutes a channel, which dims it, and looks at the members
+// who are away and at the owner.
+func TestQuietRows(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.SetMuted(u, fake.DemoGuild, fake.DemoBots, backend.Mute{On: true}) })
+	h.wait("the mute", func() bool {
+		return slices.ContainsFunc(h.p.Read(h.m.Channels), func(c backend.Channel) bool { return c.ID == fake.DemoBots && c.Muted })
+	})
+	h.named("Invite to general") // on the shown one
+	if h.has("Invite to random") {
+		t.Error("a channel offers its buttons away from the pointer")
+	}
+	at, _ := h.p.Find("random")
+	h.p.Move(at.Center())
+	h.named("Invite to random")
+	h.named("Edit random")
+	h.shot("quiet-rows", desktop)
+	h.p.Tap("Edit random")
+	h.see("Slow mode")
 }

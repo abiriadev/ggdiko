@@ -40,7 +40,7 @@ func pinsButton(m *Model) ggui.Widget {
 			m.port.Post(func(u ggui.UI) { m.JumpTo(u, id) })
 		})
 	})).BindOpen(open).Name("Pinned Messages").Align(widget.PopupEnd).Width(pinsWidth).Pad(0)
-	popover.Trigger().Variant(toolLook).Size(tool32)
+	popover.Trigger().BindVariant(litWhile(open, toolLook)).Size(tool32)
 	return ui.Tooltip(popover, "Pinned Messages")
 }
 
