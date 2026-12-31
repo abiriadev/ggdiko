@@ -128,7 +128,9 @@ func TestNicknames(t *testing.T) {
 		return out
 	}
 	h.p.Tap("Server Menu")
-	h.p.Tap("Change Nickname")
+	h.named("Edit Per-server Profile")
+	h.p.Key("escape")
+	h.p.Do(func(u ggui.UI) { h.m.nicknameDialog(u, h.m.guildNow(fake.DemoGuild), u.Peek(h.m.Me), "", nil) })
 	h.see("Your Nickname")
 	h.p.Tap("Nickname")
 	h.p.Text("Junie")

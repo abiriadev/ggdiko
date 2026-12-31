@@ -70,8 +70,11 @@ func TestProfilesPage(t *testing.T) {
 
 	// Without Nitro the theme cannot be typed; with it, it is saved.
 	h.s.SetPremium(true)
-	reach("Wear Sunset")
-	h.p.Tap("Wear Sunset") // builds the page again
+	// The page is opened anew: one read again in place would show its old
+	// fields until the new ones are there.
+	h.page(pageAccount)
+	h.page(pageProfiles)
+	h.named("Theme accent color")
 	reach("Banner Color")
 	h.typed("Banner Color", "#3ba55d")
 	reach("Theme accent color")

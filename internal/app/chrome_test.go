@@ -79,3 +79,28 @@ func TestFrameShapes(t *testing.T) {
 	h.p.Tap("Voice Settings")
 	h.see("Echo Cancellation")
 }
+
+// TestServerProfileFromMenu goes from a server's menu to the account's
+// profile there.
+func TestServerProfileFromMenu(t *testing.T) {
+	h := ready(t, desktop)
+	h.rightClick("Maple Lodge")
+	h.p.Tap("Edit Per-server Profile")
+	h.named("Server Nickname")
+	h.p.Key("escape")
+	h.gone("Server Nickname")
+	h.p.Tap("Settings")
+	h.page(pageProfiles)
+	h.named("Display Name") // the next time it is the one everywhere
+}
+
+// TestListMenu opens the menu of the room under the channels.
+func TestListMenu(t *testing.T) {
+	h := ready(t, ggui.Sz(1100, 1400))
+	h.p.ClickButton(ggui.Pt(200, 1250), ggui.MouseButtonRight)
+	h.see("Hide Muted Channels")
+	h.see("Create Category")
+	h.rightClick("Settings")
+	h.see("Log Out")
+	h.shot("settings-menu", ggui.Sz(1100, 1400))
+}

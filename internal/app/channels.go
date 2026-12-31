@@ -162,7 +162,8 @@ func channelPane(m *Model) ggui.Widget {
 				return widget.AsyncImage(url).Loader(loadImage).Height(bannerHeight).Fit(ggui.FitCover).
 					Placeholder(widget.Box(widget.EmptyBox()).Height(bannerHeight).Fill(theme.Muted)).Alt("Server banner")
 			})
-			return sideScroll(widget.Scroll(widget.Column(banner, body).Stretch()).BindOffset(offset))
+			return ui.ContextMenuFunc(sideScroll(widget.Scroll(widget.Column(banner, body).Stretch()).BindOffset(offset)),
+				func() []ui.MenuEntry { return m.listEntries(s.guild.ID) })
 		})
 	})
 
@@ -442,7 +443,7 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 		ui.MenuSeparator(),
 	}
 	entries = append(entries, muteEntries("Category", c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, c.GuildID, c.ID, mute) })...)
-	entries = append(entries, ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...))
+	entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
 		entries = append(entries, ui.MenuSeparator(),
 			ui.MenuItem("Edit Category", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) }) }),
@@ -570,6 +571,25 @@ func (m *Model) MarkAllRead(u ggui.UI, channels ...backend.ID) {
 	}
 }
 
+// toldOf is what the account is told of in a channel, that of its
+// category or its server where nothing is chosen for it.
+func (m *Model) toldOf(c backend.Channel) backend.Notify {
+	if c.Notify != backend.NotifyDefault || m.session == nil {
+		return c.Notify
+	}
+	if c.ParentID.Valid() {
+		for _, in := range m.session.Channels(c.GuildID) {
+			if in.ID == c.ParentID && in.Notify != backend.NotifyDefault {
+				return in.Notify
+			}
+		}
+	}
+	if n := m.guildNow(c.GuildID).Notify; n != backend.NotifyDefault {
+		return n
+	}
+	return backend.NotifyAll
+}
+
 // channelEntries are what the menu of a channel in the list offers, in
 // the order of Discord's.
 func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
@@ -580,17 +600,26 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 	}
 	copies := func(text string) ggui.Action { return func(ggui.UI) { ggui.CurrentClipboard().Write(text) } }
 	entries := []ui.MenuEntry{
-		ui.MenuItem("Mark As Read", func(u ggui.UI) { m.MarkAllRead(u, c.ID) }).Disabled(!c.Unread).Leading(lucide.CheckCheck.Icon().Size(16)),
+		ui.MenuItem("Mark As Read", func(u ggui.UI) { m.MarkAllRead(u, c.ID) }).Disabled(!c.Unread),
 		ui.MenuSeparator(),
 	}
 	if c.CanInvite {
-		entries = append(entries, ui.MenuItem("Invite to Channel", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.inviteDialog(u, c) })
-		}).Leading(lucide.UserPlus.Icon().Size(16)))
+		to := "Invite to Channel"
+		if c.Kind == backend.KindVoice {
+			to = "Invite to Voice"
+		}
+		entries = append(entries, m.posted(to, func(u ggui.UI) { m.inviteDialog(u, c) }))
 	}
 	if !direct {
 		where := "https://discord.com/channels/" + guild.String() + "/" + c.ID.String()
-		entries = append(entries, ui.MenuItem("Copy Link", copies(where)).Leading(lucide.Link.Icon().Size(16)), ui.MenuSeparator())
+		entries = append(entries, ui.MenuItem("Copy Link", copies(where)), ui.MenuSeparator())
+		if c.Kind.Speaks() {
+			// What is written beside the talk, without joining it.
+			entries = append(entries, m.posted("Open Chat", func(u ggui.UI) {
+				m.SelectChannel(u, c.ID)
+				u.Set(m.VoiceChat, true)
+			}), ui.MenuSeparator())
+		}
 	}
 	if c.Kind != backend.KindThread {
 		what := "Channel"
@@ -598,15 +627,12 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 			what = "Conversation"
 		}
 		entries = append(entries, muteEntries(what, c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })...)
-		if !direct {
-			entries = append(entries, ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...).
-				Leading(lucide.BellRing.Icon().Size(16)))
+		if !direct && !c.Kind.Speaks() {
+			entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
 		}
 	}
 	if c.CanManage && !direct {
-		entries = append(entries, ui.MenuSeparator(), ui.MenuItem("Edit Channel", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) })
-		}).Leading(lucide.Settings.Icon().Size(16)))
+		entries = append(entries, ui.MenuSeparator(), m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
 	}
 	return m.withID(entries, "Copy Channel ID", c.ID)
 }

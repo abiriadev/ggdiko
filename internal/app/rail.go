@@ -68,7 +68,7 @@ func (m *Model) SetMuted(_ ggui.UI, guild, channel backend.ID, mute backend.Mute
 // muteEntries are what a menu offers to mute something, or to end that.
 func muteEntries(what string, muted bool, set func(ggui.UI, backend.Mute)) []ui.MenuEntry {
 	if muted {
-		return []ui.MenuEntry{ui.MenuItem("Unmute "+what, func(u ggui.UI) { set(u, backend.Mute{}) }).Leading(lucide.Bell.Icon().Size(16))}
+		return []ui.MenuEntry{ui.MenuItem("Unmute "+what, func(u ggui.UI) { set(u, backend.Mute{}) })}
 	}
 	var times []ui.MenuEntry
 	for _, t := range []struct {
@@ -80,7 +80,7 @@ func muteEntries(what string, muted bool, set func(ggui.UI, backend.Mute)) []ui.
 	} {
 		times = append(times, ui.MenuItem(t.label, func(u ggui.UI) { set(u, backend.Mute{On: true, For: t.d}) }))
 	}
-	return []ui.MenuEntry{ui.Submenu("Mute "+what, times...).Leading(lucide.BellOff.Icon().Size(16))}
+	return []ui.MenuEntry{ui.Submenu("Mute "+what, times...)}
 }
 
 // SetNotify sets which messages of a channel, or of a server when channel
@@ -239,7 +239,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 		railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
 	return railRow(m, selected, ggui.Const(g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
-			// In the order of Discord's menu.
+			// In the order of Discord's menu, which has no icons here.
 			entries := []ui.MenuEntry{
 				ui.MenuItem("Mark As Read", func(u ggui.UI) {
 					if m.session == nil {
@@ -250,17 +250,25 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 						ids = append(ids, c.ID)
 					}
 					m.MarkAllRead(u, ids...)
-				}).Disabled(!g.Unread).Leading(lucide.CheckCheck.Icon().Size(16)),
+				}).Disabled(!g.Unread),
 				ui.MenuSeparator(),
 			}
-			entries = append(entries, m.inviteEntries(g.ID)...)
+			for _, e := range m.inviteEntries(g.ID) {
+				entries = append(entries, e)
+			}
 			entries = append(entries,
 				muteEntries("Server", g.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, g.ID, 0, mute) })...)
-			entries = append(entries, ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...).
-				Leading(lucide.BellRing.Icon().Size(16)))
-			if more := m.manageEntries(g); len(more) > 0 {
-				entries = append(append(entries, ui.MenuSeparator()), more...)
+			now := g.Notify
+			if now == backend.NotifyDefault {
+				now = backend.NotifyAll
 			}
+			entries = append(entries,
+				told(ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...), now.String()),
+				m.hideMuted(g.ID), ui.MenuSeparator())
+			for _, e := range m.manageEntries(g) {
+				entries = append(entries, e.entry)
+			}
+			entries = append(entries, m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }))
 			if !g.Owned {
 				entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
 			}
@@ -324,11 +332,11 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 						}
 					}
 					m.MarkAllRead(u, ids...)
-				}).Disabled(!unread).Leading(lucide.CheckCheck.Icon().Size(16)),
+				}).Disabled(!unread),
 				ui.MenuSeparator(),
 				ui.MenuItem("Folder Settings", func(ggui.UI) {
 					m.port.Post(func(u ggui.UI) { m.folderDialog(u, e.folder) })
-				}).Leading(lucide.Settings.Icon().Size(16)),
+				}),
 			}
 		})
 	}

@@ -74,7 +74,7 @@ func (m *Model) withID(entries []ui.MenuEntry, name string, id backend.ID) []ui.
 		return entries
 	}
 	return append(entries, ui.MenuSeparator(),
-		ui.MenuItem(name, func(ggui.UI) { ggui.CurrentClipboard().Write(id.String()) }).Leading(lucide.IdCard.Icon().Size(16)))
+		ui.MenuItem(name, func(ggui.UI) { ggui.CurrentClipboard().Write(id.String()) }).Leading(lucide.IdCard.Icon().Size(20)))
 }
 
 // OpenFriends shows the friends in place of a channel.
@@ -1227,18 +1227,18 @@ func profilePopup(m *Model, who backend.User, side widget.PopupSide, anchor func
 }
 
 // userEntries are what the menu of an account offers, in the order of
-// Discord's.
+// Discord's, and as there without icons.
 func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 	post := func(do func(ggui.UI)) ggui.Action { return func(ggui.UI) { m.port.Post(do) } }
 	entries := []ui.MenuEntry{
-		ui.MenuItem("Profile", post(func(u ggui.UI) { m.ShowProfile(u, who) })).Leading(lucide.CircleUser.Icon().Size(16)),
+		ui.MenuItem("Profile", post(func(u ggui.UI) { m.ShowProfile(u, who) })),
 		ui.MenuItem("Mention", func(u ggui.UI) {
 			draft := u.Peek(m.Draft)
 			if draft != "" && !strings.HasSuffix(draft, " ") {
 				draft += " "
 			}
 			u.Set(m.Draft, draft+"@"+cmp(who.Username, who.Name)+" ")
-		}).Leading(lucide.AtSign.Icon().Size(16)),
+		}),
 	}
 	if who.ID == m.self {
 		return m.withID(entries, "Copy User ID", who.ID)
@@ -1247,27 +1247,26 @@ func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who.ID) })
 	set := func(to backend.Relation) ggui.Action { return func(u ggui.UI) { m.SetRelation(u, who.ID, to) } }
 	if r != backend.RelationBlocked {
-		entries = append(entries, ui.MenuItem("Message", func(u ggui.UI) { m.MessageUser(u, who.ID) }).Leading(lucide.MessageCircle.Icon().Size(16)))
+		entries = append(entries, ui.MenuItem("Message", func(u ggui.UI) { m.MessageUser(u, who.ID) }))
 	}
 	entries = append(entries, ui.MenuSeparator())
 	switch r {
 	case backend.RelationNone:
 		if !who.Bot {
-			entries = append(entries, ui.MenuItem("Add Friend", set(backend.RelationFriend)).Leading(lucide.UserPlus.Icon().Size(16)))
+			entries = append(entries, ui.MenuItem("Add Friend", set(backend.RelationFriend)))
 		}
 	case backend.RelationFriend:
-		entries = append(entries, ui.MenuItem("Remove Friend", post(func(u ggui.UI) { m.confirmUnfriend(u, who) })).
-			Leading(lucide.UserMinus.Icon().Size(16)))
+		entries = append(entries, ui.MenuItem("Remove Friend", post(func(u ggui.UI) { m.confirmUnfriend(u, who) })))
 	case backend.RelationIncoming:
-		entries = append(entries, ui.MenuItem("Accept Friend Request", set(backend.RelationFriend)).Leading(lucide.UserCheck.Icon().Size(16)))
+		entries = append(entries, ui.MenuItem("Accept Friend Request", set(backend.RelationFriend)))
 	case backend.RelationOutgoing:
-		entries = append(entries, ui.MenuItem("Cancel Friend Request", set(backend.RelationNone)).Leading(lucide.UserX.Icon().Size(16)))
+		entries = append(entries, ui.MenuItem("Cancel Friend Request", set(backend.RelationNone)))
 	}
 	if r == backend.RelationBlocked {
-		entries = append(entries, ui.MenuItem("Unblock", set(backend.RelationNone)).Leading(lucide.Ban.Icon().Size(16)))
+		entries = append(entries, ui.MenuItem("Unblock", set(backend.RelationNone)))
 	} else {
 		entries = append(entries, ui.MenuItem("Block", post(func(u ggui.UI) { m.confirmBlock(u, who) })).
-			Destructive().Leading(lucide.Ban.Icon().Size(16)))
+			Destructive())
 	}
 	return m.withID(entries, "Copy User ID", who.ID)
 }

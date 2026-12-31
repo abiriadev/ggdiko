@@ -112,6 +112,13 @@ func (m *Model) openProfiles(u ggui.UI) {
 	u.Set(m.settingsAt, pageProfiles)
 }
 
+// openServerProfile opens the settings where the account's profile in a
+// server is changed.
+func (m *Model) openServerProfile(u ggui.UI, guild backend.ID) {
+	m.profileFirst = guild
+	m.openProfiles(u)
+}
+
 // openVoice opens the settings at the page about voice.
 func (m *Model) openVoice(u ggui.UI) {
 	m.openSettings(u)

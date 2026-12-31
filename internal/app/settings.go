@@ -224,11 +224,29 @@ func accountBar(m *Model) ggui.Widget {
 	return widget.Box(widget.Row(
 		widget.Expanded(widget.Within(menu).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) })),
 		soundToggles(m),
-		ui.Tooltip(
+		ui.ContextMenuFunc(ui.Tooltip(
 			ui.ButtonWith(glyph("gear", 20), m.openSettings).Variant(panelTool).Size(tool32).Name("Settings"),
 			"User Settings",
-		),
+		), m.settingsEntries),
 	).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 12, 0, 8)
+}
+
+// settingsEntries is the menu of the way to the settings: their pages, as
+// in Discord.
+func (m *Model) settingsEntries() []ui.MenuEntry {
+	var entries []ui.MenuEntry
+	group := ""
+	for _, p := range m.userPages() {
+		if p.group != group {
+			group = p.group
+			entries = append(entries, ui.MenuSeparator(), ui.MenuLabel(group))
+		}
+		entries = append(entries, m.posted(p.name, func(u ggui.UI) {
+			m.openSettings(u)
+			u.Set(m.settingsAt, p.name)
+		}).Leading(p.icon().Size(20)))
+	}
+	return append(entries, ui.MenuSeparator(), m.posted("Log Out", m.Logout).Leading(menuGlyph("leave")).Destructive())
 }
 
 // accountCard opens over the account's bar, as Discord's does: the

@@ -32,30 +32,64 @@ func (m *Model) guildNow(id backend.ID) backend.Guild {
 // managed are the permissions that open the server's settings.
 const managed = backend.MayManageServer | backend.MayManageRoles | backend.MayBan | backend.MayManageEmoji | backend.MaySeeAuditLog
 
-// manageEntries are what a server's menu offers to run it with, and to
-// change how the account shows in it.
-func (m *Model) manageEntries(g backend.Guild) []ui.MenuEntry {
-	var out []ui.MenuEntry
-	add := func(label string, icon ggui.Widget, open func(ggui.UI)) {
-		// Posted, as the menu that asks is about to close.
-		out = append(out, ui.MenuItem(label, func(ggui.UI) { m.port.Post(open) }).Leading(icon))
+// posted is an entry of a menu that opens something once the menu is
+// closed.
+func (m *Model) posted(label string, open func(ggui.UI)) ui.MenuItemEntry {
+	return ui.MenuItem(label, func(ggui.UI) { m.port.Post(open) })
+}
+
+// manageEntries are what a server's menu offers to run it with.
+func (m *Model) manageEntries(g backend.Guild) []serverEntry {
+	var out []serverEntry
+	if g.May&managed != 0 {
+		out = append(out, serverEntry{"gear", m.posted("Server Settings", func(u ggui.UI) { m.serverSettings(u, g.ID) })})
 	}
 	if g.May.Has(backend.MayManageChannels) {
-		add("Create Channel", lucide.CirclePlus.Icon().Size(16), func(u ggui.UI) { m.newChannelDialog(u, g.ID, 0) })
-		add("Create Category", lucide.FolderPlus.Icon().Size(16), func(u ggui.UI) { m.newCategoryDialog(u, g.ID) })
-		add("Reorder Channels", lucide.ArrowUpDown.Icon().Size(16), func(u ggui.UI) { m.reorderChannelsDialog(u, g.ID) })
-	}
-	if g.May&managed != 0 {
-		add("Server Settings", lucide.Settings.Icon().Size(16), func(u ggui.UI) { m.serverSettings(u, g.ID) })
-	}
-	if g.May.Has(backend.MayRenameSelf) {
-		add("Change Nickname", lucide.Pencil.Icon().Size(16), func(u ggui.UI) {
-			if m.session != nil {
-				m.nicknameDialog(u, g, u.Peek(m.Me), m.session.Nickname(g.ID), nil)
-			}
-		})
+		out = append(out,
+			serverEntry{"add", m.posted("Create Channel", func(u ggui.UI) { m.newChannelDialog(u, g.ID, 0) })},
+			serverEntry{"folder-add", m.posted("Create Category", func(u ggui.UI) { m.newCategoryDialog(u, g.ID) })},
+			serverEntry{"reorder", m.posted("Reorder Channels", func(u ggui.UI) { m.reorderChannelsDialog(u, g.ID) })})
 	}
 	return out
+}
+
+// serverEntry is an entry of a server's menu with the icon it has in the
+// menu under the server's name: that of its icon in the rail has none.
+type serverEntry struct {
+	icon  string
+	entry ui.MenuItemEntry
+}
+
+// hideMuted is the entry that leaves the muted channels of a server out.
+func (m *Model) hideMuted(guild backend.ID) ui.MenuCheckEntry {
+	return ui.MenuCheck("Hide Muted Channels", ggui.Bind(
+		func(r ggui.Read) bool { return r.Get(m.HideMuted)[guild] },
+		func(u ggui.UI, on bool) {
+			hidden := maps.Clone(u.Peek(m.HideMuted))
+			if hidden == nil {
+				hidden = map[backend.ID]bool{}
+			}
+			hidden[guild] = on
+			u.Set(m.HideMuted, hidden)
+		}))
+}
+
+// listEntries is the menu of the room around the channels.
+func (m *Model) listEntries(guild backend.ID) []ui.MenuEntry {
+	entries := []ui.MenuEntry{m.hideMuted(guild)}
+	var more []ui.MenuEntry
+	if g := m.guildNow(guild); g.May.Has(backend.MayManageChannels) {
+		more = append(more,
+			m.posted("Create Channel", func(u ggui.UI) { m.newChannelDialog(u, guild, 0) }),
+			m.posted("Create Category", func(u ggui.UI) { m.newCategoryDialog(u, guild) }))
+	}
+	for _, e := range m.inviteEntries(guild) {
+		more = append(more, e)
+	}
+	if len(more) > 0 {
+		entries = append(append(entries, ui.MenuSeparator()), more...)
+	}
+	return entries
 }
 
 // serverButton opens the shown server's menu, where there is anything in
@@ -73,27 +107,28 @@ func serverButton(m *Model) ggui.Widget {
 		if !g.ID.Valid() {
 			return ggui.Empty()
 		}
-		// In the order of Discord's menu.
-		entries := append(m.inviteEntries(g.ID), m.manageEntries(g)...)
+		// In the order of Discord's menu, whose every entry has an icon.
+		marked := func(e ui.MenuItemEntry, icon string) ui.MenuEntry { return e.Leading(menuGlyph(icon)) }
+		var entries []ui.MenuEntry
+		for _, e := range m.inviteEntries(g.ID) {
+			entries = append(entries, marked(e, "invite"))
+		}
+		for _, e := range m.manageEntries(g) {
+			entries = append(entries, marked(e.entry, e.icon))
+		}
 		if len(entries) > 0 {
 			entries = append(entries, ui.MenuSeparator())
 		}
 		entries = append(entries,
-			ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...).Leading(lucide.Bell.Icon().Size(16)),
-			ui.MenuCheck("Hide Muted Channels", ggui.Bind(
-				func(r ggui.Read) bool { return r.Get(m.HideMuted)[g.ID] },
-				func(u ggui.UI, on bool) {
-					hidden := maps.Clone(u.Peek(m.HideMuted))
-					if hidden == nil {
-						hidden = map[backend.ID]bool{}
-					}
-					hidden[g.ID] = on
-					u.Set(m.HideMuted, hidden)
-				})),
+			ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...).Leading(menuGlyph("bell")),
+			ui.MenuSeparator(),
+			marked(m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }), "pencil"),
+			m.hideMuted(g.ID).Leading(menuGlyph("hidden")),
 		)
 		if !g.Owned {
-			entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
+			entries = append(entries, ui.MenuSeparator(), marked(m.leaveEntry(g), "leave"))
 		}
+		entries = m.withID(entries, "Copy Server ID", g.ID)
 		face := []ggui.Widget{
 			widget.Flexible(widget.Text(g.Name).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
 			widget.Padding(lucide.ChevronDown.Icon().Size(16).Color(strongColor), 0, 0, 0, 2),
@@ -111,14 +146,14 @@ func serverButton(m *Model) ggui.Widget {
 
 // leaveEntry is the entry of a server's menu that leaves it, once that
 // is confirmed.
-func (m *Model) leaveEntry(g backend.Guild) ui.MenuEntry {
+func (m *Model) leaveEntry(g backend.Guild) ui.MenuItemEntry {
 	return ui.MenuItem("Leave Server", func(ggui.UI) {
 		m.port.Post(func(u ggui.UI) {
 			u.Present(ui.AlertDialog("Leave '"+g.Name+"'",
 				"Are you sure you want to leave "+g.Name+"? You won't be able to rejoin this server unless you are re-invited.").
 				Confirm("Leave Server", func(u ggui.UI) { m.LeaveGuild(u, g.ID) }).Destructive())
 		})
-	}).Destructive().Leading(lucide.LogOut.Icon().Size(16))
+	}).Destructive()
 }
 
 // LeaveGuild takes the account out of a server.

@@ -92,17 +92,17 @@ func inviteButton(m *Model) ggui.Widget {
 
 // inviteEntries are what a server's menu offers to invite to it: nothing
 // where the account may not.
-func (m *Model) inviteEntries(guild backend.ID) []ui.MenuEntry {
+func (m *Model) inviteEntries(guild backend.ID) []ui.MenuItemEntry {
 	if m.session == nil || !inviteTarget(m.session.Channels(guild), 0).ID.Valid() {
 		return nil
 	}
-	return []ui.MenuEntry{ui.MenuItem("Invite to Server", func(ggui.UI) {
+	return []ui.MenuItemEntry{ui.MenuItem("Invite to Server", func(ggui.UI) {
 		m.port.Post(func(u ggui.UI) {
 			if m.session != nil {
 				m.inviteDialog(u, inviteTarget(m.session.Channels(guild), u.Peek(m.Channel)))
 			}
 		})
-	}).Leading(lucide.UserPlus.Icon().Size(16))}
+	})}
 }
 
 // inviteState is the link an invite's dialog shows, and what it was made

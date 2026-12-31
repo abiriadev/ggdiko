@@ -47,7 +47,8 @@ func nitroMark() ggui.Widget {
 // or in one server.
 func (m *Model) profilesPage() ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
-		where := ggui.State(backend.Home)
+		where := ggui.State(m.profileFirst)
+		m.profileFirst = backend.Home
 		m.profileAt = where
 		places, names := []backend.ID{backend.Home}, map[backend.ID]string{backend.Home: "Main Profile"}
 		if m.session != nil {
