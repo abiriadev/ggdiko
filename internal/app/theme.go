@@ -22,6 +22,8 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t.Bg, t.Fg = p.chat, p.text
 		t.Card, t.CardFg = p.raised, p.text
 		t.Popover, t.PopoverFg = p.floating, p.text
+		// Discord dims what is behind a dialog well.
+		t.Scrim = color.NRGBA{A: 0xb3}
 		t.Primary, t.PrimaryFg, t.PrimaryHover = blurple, badgeText, blurpleHover
 		t.Secondary, t.SecondaryFg = p.button, p.text
 		t.Muted, t.MutedFg = p.field, p.muted

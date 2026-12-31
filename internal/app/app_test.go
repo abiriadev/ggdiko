@@ -1751,10 +1751,10 @@ func TestTopic(t *testing.T) {
 	h.named("Open Channel Topic")
 	h.shot("topic-line", desktop)
 	h.p.Tap("Open Channel Topic")
-	h.named("Channel Topic")
+	h.wait("the dialog", func() bool { return h.sees(ggui.RoleDialog, "Channel Topic") })
 	h.shot("topic-dialog", desktop)
-	h.p.Key("escape")
-	h.wait("the dialog to close", func() bool { _, ok := h.p.Find("Channel Topic"); return !ok })
+	h.p.Tap("Close")
+	h.wait("the dialog to close", func() bool { return !h.sees(ggui.RoleDialog, "Channel Topic") })
 
 	// A channel without a topic has no line to press.
 	h.open(fake.DemoRandom)

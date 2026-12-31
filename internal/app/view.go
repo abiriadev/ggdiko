@@ -245,22 +245,37 @@ func topicLine(m *Model, topic string) ggui.Widget {
 }
 
 // topicDialog shows the whole topic of a channel, as Discord does when
-// its line in the header is pressed.
+// its line in the header is pressed. The sizes are Discord's: a box 480
+// wide with 24 around, the heading at 20 over the channel's name, the
+// topic at 16 on lines of 22, and a button of 40 in the corner to close.
 func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
+	var shown ggui.OverlayHandle
 	under := widget.Row(
 		channelMark(c.Kind, 18),
-		widget.Flexible(widget.Text(c.Name).Size(16).Color(theme.MutedFg).NoWrap().Ellipsis()),
+		widget.Flexible(widget.Text(c.Name).Size(16).LineHeight(1.25).Color(theme.MutedFg).NoWrap().Ellipsis()),
 	).Gap(4).Align(widget.AlignCenter)
+	head := widget.Row(
+		widget.Expanded(widget.Column(
+			widget.Text("Channel Topic").Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(theme.Fg),
+			under,
+		).Gap(8)),
+	).Align(widget.AlignStart)
+	shut := ui.ButtonWith(lucide.X.Icon().Size(24).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).
+		Ghost().Pad(0).Radius(8).Name("Close")
 	body := widget.Styled(messageBody(m, backend.Message{Content: c.Topic})).Size(16).LineHeight(1.375)
-	// Discord's heading: the words at 20, the channel right under them.
-	head := widget.Column(
-		widget.Text("Channel Topic").Size(20).Weight(ggui.WeightSemibold).Color(theme.Fg),
-		under,
-	).Gap(8)
-	u.Present(ui.Dialog("", widget.Column(
-		head,
-		widget.Box(widget.Scroll(body)).MaxHeight(480),
-	).Gap(16).Stretch()).Name("Channel Topic").Width(480))
+	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
+		Scrim: color.NRGBA{A: 0xb3},
+		Build: func(func()) ggui.Widget {
+			box := widget.Box(widget.Column(
+				head,
+				widget.Box(widget.Scroll(body)).MaxHeight(560),
+			).Gap(24).Stretch()).Width(480).Pad(24).Radius(12).Fill(theme.Popover).Border(1, theme.Border)
+			// The button sits 8 from the corner, over the box's own edge.
+			whole := widget.Stack(box).Over(widget.Align(widget.Box(shut).Size(40, 40)).At(1, 0), ggui.EdgeInsets{Left: 8, Top: 8, Right: 8, Bottom: 8})
+			return widget.Padding(widget.Center(widget.Semantics(whole, ggui.RoleDialog, "Channel Topic")), 56, 24)
+		},
+	}))
 }
 
 // chatPane is the shown channel: its header, its messages and the
