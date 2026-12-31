@@ -127,12 +127,12 @@ func TestVoiceChannel(t *testing.T) {
 	// One that cannot be joined says why, and one that ends by itself too.
 	h.s.SetJoinErr(errors.New("the channel is full"))
 	h.p.Tap("Join Voice")
-	h.wait("why not", func() bool { return h.has("The call could not be joined") })
+	h.wait("why not", func() bool { return h.has("The call could not be joined: the channel is full") })
 	h.s.SetJoinErr(nil)
 	h.p.Tap("Join Voice")
 	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
 	h.s.EndCall(errors.New("connection lost"))
-	h.wait("the end", func() bool { return h.has("The call ended") && !h.has("Voice Connected") })
+	h.wait("the end", func() bool { return h.has("The call ended: connection lost") && !h.has("Voice Connected") })
 }
 
 func TestCallInDirectMessage(t *testing.T) {

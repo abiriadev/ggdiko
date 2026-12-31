@@ -270,7 +270,7 @@ func customizeBody(m *Model, g backend.Guild, got *ggui.StateValue[loaded[backen
 					if err == nil || m.session != s {
 						return
 					}
-					ui.Toast("Your answer was not saved", err.Error()).Error().Show(u)
+					m.complain(u, "Your answer was not saved", err)
 					// What Discord still has.
 					if now := u.Peek(got); slices.Equal(now.got.Chosen, next.Chosen) {
 						now.got.Chosen = before

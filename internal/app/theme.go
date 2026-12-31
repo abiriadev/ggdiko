@@ -163,6 +163,8 @@ type veils struct {
 	markedHovered    color.NRGBA // the message jumped to, under the pointer
 	slideLine        color.NRGBA // the line of a slider, and the marks on it
 	knobLine         color.NRGBA // the line around a slider's knob
+	toastGood        color.NRGBA // over the ground of a toast that tells of something done
+	toastBad         color.NRGBA // and of one that tells of what went wrong
 }
 
 // veiled are what the themes lay over their grounds, read from Discord's
@@ -172,13 +174,15 @@ var veiled = map[ThemeChoice]veils{
 		code: thin(0x4d66e6, 0x0a), codeLine: thin(0x9696a0, 0x66), cardLine: thin(0x97979e, 0x47), barLine: thin(0x9696a0, 0x33),
 		hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xf7a500, 0x1f), markedHovered: thin(0x5a64f0, 0x33),
 		slideLine: thin(0x97979f, 0x8a), knobLine: thin(0x97979f, 0x66),
+		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f),
 	},
-	ThemeAsh:  darkVeils,
+	ThemeAsh:  ashVeils,
 	ThemeDark: darkVeils,
 	ThemeOnyx: {
 		code: thin(0x5966f2, 0x14), codeLine: thin(0x96969f, 0x3d), cardLine: thin(0x9696a0, 0x33), barLine: thin(0x9595a2, 0x29),
 		hovered: thin(0x9696a0, 0x33), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
 		slideLine: thin(0x97979f, 0x5e), knobLine: thin(0xffffff, 0xff),
+		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f),
 	},
 }
 
@@ -186,13 +190,21 @@ var darkVeils = veils{
 	code: thin(0x5966f2, 0x14), codeLine: thin(0x9696a0, 0x33), cardLine: thin(0x94949c, 0x1f), barLine: thin(0x999999, 0x0a),
 	hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
 	slideLine: thin(0x97979f, 0x55), knobLine: thin(0xffffff, 0xff),
+	toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f),
 }
+
+// ashVeils are those of Dark but for the toasts.
+var ashVeils = func() veils {
+	v := darkVeils
+	v.toastGood, v.toastBad = thin(0x008746, 0x33), thin(0xd22d37, 0x33)
+	return v
+}()
 
 func (v veils) own() map[string]color.NRGBA {
 	return map[string]color.NRGBA{
 		"code": v.code, "code-line": v.codeLine, "card-line": v.cardLine, "bar-line": v.barLine, "hovered": v.hovered,
 		"mentioned-hovered": v.mentionedHovered, "marked-hovered": v.markedHovered,
-		"slide-line": v.slideLine, "knob-line": v.knobLine,
+		"slide-line": v.slideLine, "knob-line": v.knobLine, "toast-good": v.toastGood, "toast-bad": v.toastBad,
 	}
 }
 

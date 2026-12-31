@@ -92,7 +92,7 @@ func (m *Model) WatchScreen(u ggui.UI, user backend.ID) {
 			if u.Peek(m.StageFocus) == at {
 				u.Set(m.StageFocus, tileOf{})
 			}
-			ui.Toast("The screen could not be watched", sentence(err)).Error().Show(u)
+			m.complain(u, "The screen could not be watched", err)
 			return
 		}
 		m.awaitShape(user, 40)
@@ -143,7 +143,7 @@ func (m *Model) callChanged(u ggui.UI, ev backend.CallChanged) {
 	}
 	if ev.Err != nil && was.State == backend.CallOn && now.State == backend.CallNone {
 		// One that fails on the way in is told of by JoinCall.
-		ui.Toast("The call ended", sentence(ev.Err)).Error().Show(u)
+		m.complain(u, "The call ended", ev.Err)
 	}
 	before := u.Peek(m.Rings)
 	rings := m.session.Rings()

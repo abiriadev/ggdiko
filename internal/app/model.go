@@ -79,6 +79,8 @@ type Model struct {
 	connect backend.Connector
 	vault   *vault
 	port    ggui.Port
+	// toasts are what is said for a moment, the one shown first.
+	toasts []toast
 	// Now is the clock message times are read against.
 	Now func() time.Time
 

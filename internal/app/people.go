@@ -55,7 +55,7 @@ func (m *Model) do(failed string, work func(context.Context, backend.Session) er
 			switch {
 			case m.session != s:
 			case err != nil:
-				ui.Toast(failed, err.Error()).Error().Show(u)
+				m.complain(u, failed, err)
 			case after != nil:
 				after(u)
 			}

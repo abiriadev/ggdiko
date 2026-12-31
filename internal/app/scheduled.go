@@ -38,7 +38,7 @@ func (m *Model) schedule(u ggui.UI, channel backend.ID, content, draft string, a
 				return
 			}
 			if err == nil {
-				ui.Toast("Message scheduled", "It will be sent "+m.stamp(at)+".").Show(u)
+				m.say(u, toastGood, "Message scheduled. It will be sent "+m.stamp(at)+".")
 				return
 			}
 			if u.Peek(m.Channel) == channel {

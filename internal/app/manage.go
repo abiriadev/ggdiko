@@ -463,7 +463,7 @@ func overviewPage(m *Model, g backend.Guild) ggui.Widget {
 			func(u ggui.UI) {
 				u.Set(saved, next)
 				u.Set(name, next)
-				ui.Toast("Server renamed", "It is now called "+next+".").Success().Show(u)
+				m.say(u, toastGood, "The server is now called "+next)
 			})
 	}
 	held := ggui.Combine(name, saved, func(name, saved string) bool {
@@ -818,7 +818,7 @@ func (m *Model) memberRolesDialog(u ggui.UI, guild backend.ID, p backend.Profile
 		}
 	}
 	if len(offered) == 0 {
-		ui.Toast("No roles to give", "There is no role below yours.").Show(u)
+		m.say(u, toastPlain, "There is no role below yours to give.")
 		return
 	}
 	m.present(u, sheet{

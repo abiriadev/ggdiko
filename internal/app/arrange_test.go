@@ -171,7 +171,9 @@ func TestServerIcon(t *testing.T) {
 	openSettingsOf(h)
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{filepath.Join(t.TempDir(), "none.png")}})
 	h.p.Tap("Change Icon")
-	h.see("That picture cannot be used")
+	h.wait("the complaint", func() bool {
+		return len(h.m.toasts) == 1 && strings.HasPrefix(h.m.toasts[0].text, "That picture cannot be used")
+	})
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{pictureFile(t, "lodge.png", 40, 30)}})
 	h.p.Tap("Change Icon")
 	h.wait("the icon", func() bool { return icon() != "" })

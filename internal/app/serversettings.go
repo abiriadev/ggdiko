@@ -107,7 +107,7 @@ func (m *Model) deleteServerDialog(u ggui.UI, g backend.Guild, shut ggui.Action)
 		},
 		after: func(u ggui.UI) {
 			shut(u)
-			ui.Toast("Server deleted", g.Name+" is no more.").Success().Show(u)
+			m.say(u, toastGood, g.Name+" is deleted")
 		},
 	})
 }
@@ -302,7 +302,7 @@ func descriptionField(m *Model, guild backend.ID) ggui.Widget {
 				m.do("The description was not saved", func(ctx context.Context, s backend.Session) error { return s.SetGuildSettings(ctx, guild, was, now) },
 					func(u ggui.UI) {
 						u.Set(saved, now.Description)
-						ui.Toast("Description saved", "").Success().Show(u)
+						m.say(u, toastGood, "Description saved")
 					})
 			}
 			return widget.Column(
@@ -454,7 +454,7 @@ func (m *Model) chooseFile(title, kinds string, extensions []string, limit int, 
 			switch {
 			case m.session != s:
 			case err != nil:
-				ui.Toast("That file cannot be used", sentence(err)).Error().Show(u)
+				m.complain(u, "That file cannot be used", err)
 			case len(f.data) > 0:
 				then(u, f.name, f.data)
 			}
@@ -702,7 +702,7 @@ func accessPage(m *Model, guild backend.ID) ggui.Widget {
 					want := u.Peek(on)
 					m.do("The rules were not saved", func(ctx context.Context, s backend.Session) error { return s.SetServerRules(ctx, guild, list, want) },
 						func(u ggui.UI) {
-							ui.Toast("Rules saved", "").Success().Show(u)
+							m.say(u, toastGood, "Rules saved")
 							reload(u)
 						})
 				}
@@ -779,7 +779,7 @@ func integrationsPage(m *Model, guild backend.ID) ggui.Widget {
 				if w.URL != "" {
 					buttons = append(buttons, ui.Button("Copy Webhook URL", func(u ggui.UI) {
 						ggui.CurrentClipboard().Write(w.URL)
-						ui.Toast("Copied", "Whoever has the URL can write as the webhook.").Show(u)
+						m.say(u, toastGood, "Copied. Whoever has the URL can write as the webhook.")
 					}).Outline().Size(ui.ButtonSmall).Name("Copy URL of "+w.Name))
 				}
 				buttons = append(buttons,
@@ -1019,7 +1019,7 @@ func communityPage(m *Model, guild backend.ID) ggui.Widget {
 		set := func(want bool, done string) ggui.Action {
 			return func(ggui.UI) {
 				m.do("The server was not changed", func(ctx context.Context, s backend.Session) error { return s.SetCommunity(ctx, guild, want) },
-					func(u ggui.UI) { ui.Toast(done, "").Success().Show(u) })
+					func(u ggui.UI) { m.say(u, toastGood, done) })
 			}
 		}
 		var act ggui.Widget = widget.Row(ui.Button("Enable Community", set(true, "This server is now a community")).Name("Enable Community server"))
@@ -1101,7 +1101,7 @@ func templatePage(m *Model, guild backend.ID) ggui.Widget {
 							widget.Expanded(widget.Box(widget.Text(t.URL()).Size(14).NoWrap().Ellipsis()).Pad(8, 10).Radius(8).Fill(theme.Muted)),
 							ui.Button("Copy", func(u ggui.UI) {
 								ggui.CurrentClipboard().Write(t.URL())
-								ui.Toast("Copied", t.URL()).Show(u)
+								m.say(u, toastGood, "Link copied")
 							}).Name("Copy template link"),
 						).Gap(8).Align(widget.AlignCenter),
 						widget.Row(

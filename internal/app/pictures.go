@@ -13,7 +13,6 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/platform"
-	"github.com/ironpark/ggui/ui"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -51,7 +50,7 @@ func (m *Model) choosePicture(u ggui.UI, title string, prepare func([]byte) ([]b
 			switch {
 			case m.session != s:
 			case err != nil:
-				ui.Toast("That picture cannot be used", sentence(err)).Error().Show(u)
+				m.complain(u, "That picture cannot be used", err)
 			case len(file.Data) > 0:
 				then(u, strings.TrimSuffix(file.Name, filepath.Ext(file.Name)), file.Data)
 			}

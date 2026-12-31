@@ -26,7 +26,7 @@ func iconRow(m *Model, guild backend.ID) ggui.Widget {
 	})
 	set := func(picture []byte, done string) {
 		m.do("The icon was not changed", func(ctx context.Context, s backend.Session) error { return s.SetGuildIcon(ctx, guild, picture) },
-			func(u ggui.UI) { ui.Toast(done, "").Success().Show(u) })
+			func(u ggui.UI) { m.say(u, toastGood, done) })
 	}
 	return ggui.View(shown, func(g backend.Guild) ggui.Widget {
 		buttons := []ggui.Widget{ui.Button("Change Icon", func(u ggui.UI) {
