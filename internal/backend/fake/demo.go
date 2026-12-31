@@ -209,7 +209,7 @@ func Demo(at time.Time) *Session {
 	}})
 
 	// A thread the account is in, one it is not in, and a forum's posts.
-	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: DemoThread, Name: "Release checklist", Joined: true}})
+	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: DemoThread, Name: "Release checklist", Joined: true, CanManage: true, CanClose: true}})
 	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: 1012, Name: "Old plans"}, Archived: true})
 	s.SetTags(DemoForum, backend.Tag{ID: 1, Name: "feature", Emoji: backend.Emoji{Name: "\u2728"}}, backend.Tag{ID: 2, Name: "question"})
 	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: DemoPost, Name: "Themes for the client", OwnerID: DemoFriend.ID}, Tags: []string{"feature"}})

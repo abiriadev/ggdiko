@@ -297,6 +297,10 @@ type Channel struct {
 	// who began a thread.
 	Post    bool
 	OwnerID ID
+	// Locked is true for a thread that only those who manage it may open
+	// again, and CanClose whether the account may close it. CanManage is
+	// whether it may lock and delete it.
+	Locked, CanClose bool
 	// Unread is true while the channel holds a message the account has
 	// not read. Mentions counts the unread ones that mention the account;
 	// in a direct message every one does.
@@ -995,6 +999,10 @@ type Session interface {
 	// JoinThread puts the account in a thread, or takes it out, which
 	// also ends its listing.
 	JoinThread(ctx context.Context, id ID, join bool) error
+	// CloseThread puts a thread away until someone writes in it again,
+	// and LockThread keeps all but those who manage it from that.
+	CloseThread(ctx context.Context, id ID) error
+	LockThread(ctx context.Context, id ID, lock bool) error
 	// Follow has what an announcement channel publishes posted in target,
 	// a channel of a server the account may make webhooks in.
 	Follow(ctx context.Context, channel, target ID) error

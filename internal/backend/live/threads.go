@@ -50,8 +50,13 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 	if parent, err := s.state.Cabinet.Channel(c.ParentID); err == nil {
 		out.Post = parent.Type == discord.GuildForum
 		// A thread is as its channel says.
-		out.CanPin = s.rights(parent.GuildID).has(*parent, permissionPin)
+		may := s.rights(parent.GuildID)
+		out.CanPin = may.has(*parent, permissionPin)
+		out.CanManage = may.has(*parent, discord.PermissionManageThreads)
 	}
+	out.Locked = c.ThreadMetadata != nil && c.ThreadMetadata.Locked
+	me, err := s.state.Cabinet.Me()
+	out.CanClose = out.CanManage || !out.Locked && err == nil && c.OwnerID == me.ID
 	out.Unread, out.Mentions = s.unreadIn(c)
 	return out
 }
@@ -153,6 +158,21 @@ func (s *Session) ShowThread(id backend.ID) bool {
 	s.opened[c.ID] = true
 	s.mu.Unlock()
 	return true
+}
+
+func (s *Session) CloseThread(ctx context.Context, id backend.ID) error {
+	if err := s.ask(ctx, nil, "PATCH", api.EndpointChannels+id.String(), map[string]any{"archived": true}); err != nil {
+		return err
+	}
+	// It leaves the list also where it was opened by hand.
+	s.mu.Lock()
+	delete(s.opened, discord.ChannelID(id))
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Session) LockThread(ctx context.Context, id backend.ID, lock bool) error {
+	return s.ask(ctx, nil, "PATCH", api.EndpointChannels+id.String(), map[string]any{"locked": lock, "archived": false})
 }
 
 func (s *Session) StartThread(ctx context.Context, channel backend.ID, n backend.NewThread) (backend.ID, error) {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/ironpark/ggui"
@@ -183,4 +184,31 @@ func TestFollow(t *testing.T) {
 	h.p.Tap("Into #general")
 	h.p.Tap("Follow the channel")
 	h.wait("the channel to be followed", func() bool { return h.s.Followed(fake.DemoReleases) == fake.DemoGeneral })
+}
+
+// TestThreadMenu checks what the menu of a thread in the list does, for one
+// who manages it.
+func TestThreadMenu(t *testing.T) {
+	h := ready(t, desktop)
+	menu := func() {
+		t.Helper()
+		h.p.Frame()
+		n, ok := h.p.Find("Release checklist")
+		if !ok {
+			t.Fatal("no thread in the list")
+		}
+		h.p.ClickButton(n.Rect.Center(), ggui.MouseButtonRight)
+		h.p.Frame()
+	}
+	menu()
+	h.shot("thread-row-menu", desktop)
+	h.named("Leave Thread")
+	h.p.Tap("Lock Thread")
+	h.wait("the lock", func() bool {
+		return slices.ContainsFunc(h.p.Read(h.m.Channels), func(c backend.Channel) bool { return c.ID == fake.DemoThread && c.Locked })
+	})
+	menu()
+	h.named("Unlock Thread")
+	h.p.Tap("Close Thread")
+	h.wait("the thread to go", func() bool { return !h.listed(fake.DemoThread) })
 }

@@ -370,6 +370,9 @@ func (m *Model) confirmDeleteChannel(u ggui.UI, c backend.Channel, after ggui.Ac
 	if c.Kind == backend.KindCategory {
 		what, name = "Category", c.Name
 	}
+	if c.Kind == backend.KindThread {
+		what, name = "Thread", c.Name
+	}
 	if c.Kind.Speaks() {
 		name = c.Name
 	}

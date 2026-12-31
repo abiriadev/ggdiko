@@ -136,6 +136,42 @@ func (t threadShown) follow(m *Model) ui.MenuEntry {
 	return ui.MenuItem(label, func(u ggui.UI) { m.JoinThread(u, !t.joined) })
 }
 
+// threadEntries are what the menu of a thread in the list offers after its
+// link: to close it, and for those who manage it to lock and delete it.
+func (m *Model) threadEntries(c backend.Channel) []ui.MenuEntry {
+	what := "Thread"
+	if c.Post {
+		what = "Post"
+	}
+	do := func(act func(context.Context, backend.Session) error) ggui.Action {
+		return func(ggui.UI) { m.do("That did not work", act, nil) }
+	}
+	var out []ui.MenuEntry
+	if c.CanClose {
+		out = append(out, ui.MenuItem("Close "+what, do(func(ctx context.Context, s backend.Session) error { return s.CloseThread(ctx, c.ID) })))
+	}
+	if c.CanManage {
+		lock := "Lock "
+		if c.Locked {
+			lock = "Unlock "
+		}
+		out = append(out, ui.MenuItem(lock+what, do(func(ctx context.Context, s backend.Session) error { return s.LockThread(ctx, c.ID, !c.Locked) })),
+			ui.MenuSeparator(),
+			m.posted("Delete "+what, func(u ggui.UI) { m.confirmDeleteChannel(u, c, nil) }).Destructive())
+	}
+	if c.Joined {
+		leave := "Leave Thread"
+		if c.Post {
+			leave = "Unfollow Post"
+		}
+		if len(out) > 0 {
+			out = append(out, ui.MenuSeparator())
+		}
+		out = append(out, ui.MenuItem(leave, do(func(ctx context.Context, s backend.Session) error { return s.JoinThread(ctx, c.ID, false) })))
+	}
+	return out
+}
+
 // threadMore is the header's menu of a thread, as Discord's: it joins or
 // leaves it, goes to its first message, and copies where it is.
 func threadMore(m *Model) ggui.Widget {

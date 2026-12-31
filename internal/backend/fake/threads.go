@@ -172,6 +172,31 @@ func (s *Session) Followed(channel backend.ID) backend.ID {
 	return s.followed[channel]
 }
 
+func (s *Session) CloseThread(ctx context.Context, id backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.shown[id] = false
+	t := s.threads[id]
+	t.Archived = true
+	s.threads[id] = t
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	return nil
+}
+
+func (s *Session) LockThread(ctx context.Context, id backend.ID, lock bool) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	if err := s.setThread(id, func(c *backend.Channel) { c.Locked = lock }); err != nil {
+		return err
+	}
+	s.emit(backend.GuildsChanged{})
+	return nil
+}
+
 func (s *Session) JoinThread(ctx context.Context, id backend.ID, join bool) error {
 	if err := s.wait(ctx); err != nil {
 		return err

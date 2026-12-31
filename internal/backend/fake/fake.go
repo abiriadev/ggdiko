@@ -415,7 +415,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	chs := slices.DeleteFunc(slices.Clone(s.channels[guild]), func(c backend.Channel) bool {
-		return c.Kind == backend.KindThread && !c.Joined && !s.shown[c.ID]
+		return c.Kind == backend.KindThread && !s.shown[c.ID] && (!c.Joined || s.threads[c.ID].Archived)
 	})
 	for i := range chs {
 		chs[i].Unread, chs[i].Mentions = s.unread(chs[i])

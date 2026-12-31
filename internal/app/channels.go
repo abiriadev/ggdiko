@@ -779,7 +779,10 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 			entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
 		}
 	}
-	if c.CanManage && !direct && c.Kind != backend.KindThread {
+	if c.Kind == backend.KindThread {
+		return m.withID(append(entries, m.threadEntries(c)...), "Copy Thread ID", c.ID)
+	}
+	if c.CanManage && !direct {
 		entries = append(entries, ui.MenuSeparator(), m.moveEntry(c), ui.MenuSeparator(),
 			m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
 		entries = append(entries, m.ownerEntries(c, false)...)
