@@ -628,7 +628,7 @@ func newProfileMenus() profileMenus {
 // The sizes of a profile, as Discord's own window of one is measured.
 const (
 	profileWidth        = 962
-	profileHeight       = 720 // or the window's, if that is lower
+	profileHeight       = 800
 	profileCard         = 400
 	profileBannerHeight = 140
 	profileFace120      = 120
@@ -653,7 +653,7 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: color.RGBA{A: 0xb3},
-		Build: func(func()) ggui.Widget { return widget.Padding(widget.Center(view), 0, 24) },
+		Build: func(func()) ggui.Widget { return view },
 	}))
 	m.loadProfile(s, guild, who, state, note, false)
 }
@@ -793,7 +793,7 @@ func profileSection(title string, body ggui.Widget) ggui.Widget {
 // them, and beside the card what it is doing and what it has in common
 // with this one. A profile with a theme is drawn in its colors throughout.
 func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], note *ggui.StateValue[string], reload, dismiss func()) ggui.Widget {
-	tab, menus := ggui.State(0), newProfileMenus()
+	tab, menus, frame := ggui.State(0), newProfileMenus(), &profileFrame{}
 	return ggui.View(state, func(st profileState) ggui.Widget {
 		p := st.profile
 		look := m.profileLook(p)
@@ -897,9 +897,9 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		// The card reaches to the foot of the window, and what the account
 		// says of itself scrolls under its picture. In a narrow window it is
 		// as high as it needs to be, and the window scrolls.
-		framed := func(facts ggui.Widget) ggui.Widget {
+		framed := func(facts ggui.Widget, foot float64) ggui.Widget {
 			return widget.Box(look.under(widget.Stack(widget.Column(head, facts).Stretch()).Over(profileEffect(m, p.Effect, profileCard)), look.card, profileBannerHeight, 0)).
-				Radius(16).Clip().Fill(theme.Card).Border(1, theme.Border)
+				Corners(ggui.Corners{TopLeft: 16, TopRight: 16, BottomLeft: foot, BottomRight: foot}).Clip().Fill(theme.Card).Border(1, theme.Border)
 		}
 
 		// Beside the card: what the account is doing, and what it has in
@@ -1011,15 +1011,12 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		pane := func() ggui.Widget {
 			return ggui.View(tab, func(now int) ggui.Widget { return panes[min(now, len(panes)-1)]() })
 		}
-		body := widget.Responsive(820,
-			widget.Padding(widget.Row(
-				widget.Box(framed(widget.Expanded(widget.Scroll(facts)))).Width(profileCard),
-				widget.Expanded(widget.Padding(widget.Column(
-					widget.Padding(names, 0, 16, 0, 0),
-					widget.Expanded(widget.Scroll(widget.Padding(pane(), 18, 16, 16, 0))),
-				).Stretch(), 20, 0, 0, 0)),
-			).Gap(32).Stretch(), 48, 32, 0, 48),
-			widget.Scroll(widget.Padding(widget.Column(framed(facts), names, pane()).Gap(24).Stretch(), 48, 32, 32, 48)),
+		body := widget.Responsive(700,
+			frame.columns(framed(widget.Expanded(widget.Scroll(facts)), 0), widget.Column(
+				widget.Padding(names, 0, 16, 0, 0),
+				widget.Expanded(widget.Scroll(widget.Padding(pane(), 18, 16, 16, 0))),
+			).Stretch()),
+			widget.Scroll(widget.Padding(widget.Column(framed(facts, 16), names, pane()).Gap(24).Stretch(), 48, 32, 32, 48)),
 		)
 		shut := ui.ButtonWith(lucide.X.Icon().Size(16), ggui.Do(dismiss)).Secondary().Size(ui.ButtonIcon).Name("Close profile")
 		var ground ggui.Widget = body
@@ -1027,8 +1024,8 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			ground = widget.Stack(ground).Under(look.backdrop(p.Banner))
 		}
 		ground = look.under(ground, look.ground, 0, groundTall)
-		return look.over(widget.Box(widget.Stack(ground).Over(widget.Align(widget.Padding(shut, 8, 8, 0, 0)).Right().Top())).
-			MaxWidth(profileWidth).MaxHeight(profileHeight).Radius(12).Clip().Fill(theme.Bg).Border(1, theme.Border))
+		return look.over(frame.window(widget.Box(widget.Stack(ground).Over(widget.Align(widget.Padding(shut, 8, 8, 0, 0)).Right().Top())).
+			Fill(theme.Bg).Border(1, theme.Border)))
 	})
 }
 

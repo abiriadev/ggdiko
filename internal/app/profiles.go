@@ -22,7 +22,9 @@ import (
 
 // The sizes of the profile's editor, as Discord's is measured.
 const (
-	editorWidth = 1184
+	// editorTab is how far the tab that brings its styles back stands out
+	// at its side.
+	editorTab   = 18
 	stylesWidth = 242
 	tileBar     = 208.0
 	tileSquare  = 100.0
@@ -131,7 +133,7 @@ func (m *Model) openServerProfile(_ ggui.UI, guild backend.ID) {
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true,
 			Scrim: color.RGBA{A: 0xb3},
 			Build: func(func()) ggui.Widget {
-				return widget.Padding(widget.Center(widget.Box(editor).MaxWidth(editorWidth).Radius(12).Clip().Fill(theme.Bg).Border(1, theme.Border)), 24, 48)
+				return editor
 			},
 		}))
 	})
@@ -163,11 +165,15 @@ func profileEditor(m *Model, guild backend.ID, reload, shut ggui.Action) ggui.Wi
 		})
 		return ggui.View(got, func(st loaded[dressed]) ggui.Widget {
 			if note, ok := pageNote(st, "the profile"); ok {
-				return widget.Stack(widget.Row(widget.Expanded(widget.Column(widget.Expanded(note)).Stretch())).Stretch()).Over(editorShut(shut))
+				return (&profileFrame{styles: true}).window(editorBox(widget.Stack(widget.Row(widget.Expanded(widget.Column(widget.Expanded(note)).Stretch())).Stretch()).Over(editorShut(shut))))
 			}
 			return profileFields(m, guild, st.got, reload, shut)
 		})
 	})
+}
+
+func editorBox(inside ggui.Widget) *widget.BoxWidget {
+	return widget.Box(inside).Fill(theme.Bg).Border(1, theme.Border)
 }
 
 func editorShut(shut ggui.Action) ggui.Widget {
@@ -291,16 +297,32 @@ func profileFields(m *Model, guild backend.ID, d dressed, reload, shut ggui.Acti
 			).Gap(8).Align(widget.AlignCenter)).Width(500).Pad(8, 8, 8, 12).Radius(12).Fill(ground).Border(1, theme.Border)
 		}), 0, 16, 20, 16)).At(0.5, 1)
 	})
-	open := ggui.State(true)
-	content := widget.Stack(ed.profile()).Over(bar).Over(editorShut(leave(shut))).
-		Over(ggui.If(ggui.Map(open, func(v bool) bool { return !v }), func() ggui.Widget {
-			return widget.Align(widget.Padding(ui.ButtonWith(lucide.ChevronsRight.Icon().Size(16), ggui.SetTo(open, true)).
-				Secondary().Size(ui.ButtonIcon).Name("Show Styles"), 8)).Left().Top()
-		}))
+	// Its styles are put away, and brought back by a tab that stands out at
+	// the side of the window. A narrow window has no side: there is a button
+	// within instead.
+	open, frame := ggui.State(true), &profileFrame{styles: true}
+	styled := func(shown bool) ggui.Action {
+		return func(u ggui.UI) {
+			frame.showStyles(shown)
+			u.Set(open, shown)
+		}
+	}
+	content := widget.Stack(ed.profile(frame)).Over(bar).Over(editorShut(leave(shut)))
 	styles := ggui.If(open, func() ggui.Widget {
-		return widget.Row(ed.styles(leave, ggui.SetTo(open, false)), ui.Divider().Vertical()).Stretch()
+		return widget.Row(ed.styles(leave, styled(false)), ui.Divider().Vertical()).Stretch()
 	})
-	return widget.Row(styles, widget.Expanded(content)).Stretch()
+	tab := ggui.View(now, func(a attire) ggui.Widget {
+		look := m.profileLook(ed.worn(a))
+		glyph := widget.Box(widget.Row(lucide.Paintbrush.Icon().Size(16)).Align(widget.AlignCenter)).Size(32, 36).Pad(0, 8)
+		button := ui.Tooltip(ui.ButtonWith(glyph, styled(true)).Variant(rowQuiet).Pad(0).Radius(0).Name("Show Styles"), "Show Styles")
+		return look.over(widget.Box(look.under(button, look.ground, 0, groundTall)).
+			Corners(ggui.Corners{TopLeft: 12, BottomLeft: 12}).Clip().Fill(theme.Bg).Border(1, theme.Border))
+	})
+	within := ui.ButtonWith(lucide.ChevronsRight.Icon().Size(16), styled(true)).Secondary().Size(ui.ButtonIcon).Name("Show Styles")
+	put := ggui.Map(open, func(v bool) bool { return !v })
+	return widget.Stack(frame.window(editorBox(widget.Row(styles, widget.Expanded(content)).Stretch()))).
+		Under(ggui.If(put, func() ggui.Widget { return widget.Responsive(929, frame.beside(tab, 40, editorTab), ggui.Empty()) })).
+		Over(ggui.If(put, func() ggui.Widget { return widget.Responsive(929, ggui.Empty(), frame.beside(within, 8, -8)) }))
 }
 
 // rowSave is the button that saves a profile, in Discord's own color
@@ -568,19 +590,11 @@ func (ed *profileEdits) swatch(name string, width, height float64, get func(atti
 }
 
 // profile is the profile as others will see it, to write into.
-func (ed *profileEdits) profile() ggui.Widget {
-	m, seen := ed.m, ed.d.seen
+func (ed *profileEdits) profile(frame *profileFrame) ggui.Widget {
+	m := ed.m
 	tab := ggui.State(0)
 	return ggui.View(ed.now, func(a attire) ggui.Widget {
-		p := seen
-		p.User, p.Banner, p.Accent, p.Theme = ed.me(a), a.banner, a.accent, a.theme
-		if ed.guild.Valid() {
-			// What the server has none of is as it is everywhere.
-			p.Banner = cmpOr(a.banner, seen.Banner)
-			if a.theme[0] == 0 {
-				p.Theme = seen.Theme
-			}
-		}
+		p := ed.worn(a)
 		look := m.profileLook(p)
 		st := profileState{profile: p}
 		overlay := func(name string, act ggui.Action) ggui.Widget {
@@ -598,7 +612,7 @@ func (ed *profileEdits) profile() ggui.Widget {
 		}
 		card := widget.Box(look.under(widget.Stack(widget.Column(head, widget.Expanded(widget.Scroll(widget.Padding(ed.card(p), 4, 24, 88, 32)))).Stretch()).
 			Over(profileEffect(m, p.Effect, profileCard)), look.card, profileBannerHeight, 0)).
-			Width(profileCard).Radius(16).Clip().Fill(theme.Card).Border(1, theme.Border)
+			Corners(ggui.Corners{TopLeft: 16, TopRight: 16}).Clip().Fill(theme.Card).Border(1, theme.Border)
 
 		tabs := []string{"Board", "Activity"}
 		panes := []func() ggui.Widget{
@@ -634,15 +648,30 @@ func (ed *profileEdits) profile() ggui.Widget {
 			widget.Expanded(widget.Scroll(widget.Padding(ggui.View(tab, func(i int) ggui.Widget { return panes[i]() }), 18, 16, 88, 0))),
 		).Stretch()
 		body := widget.Responsive(700,
-			widget.Row(card, widget.Expanded(widget.Padding(side, 20, 0, 0, 0))).Gap(32).Stretch(),
-			widget.Row(widget.Spacer(), card, widget.Spacer()).Stretch(),
+			frame.columns(card, side),
+			widget.Padding(widget.Row(widget.Spacer(), widget.Box(card).Width(profileCard), widget.Spacer()).Stretch(), 48, 32, 0, 48),
 		)
-		var ground ggui.Widget = widget.Padding(body, 48, 32, 0, 48)
+		var ground ggui.Widget = body
 		if look.themed && p.Banner != "" {
 			ground = widget.Stack(ground).Under(look.backdrop(p.Banner))
 		}
 		return look.over(widget.Styled(widget.Box(look.under(ground, look.ground, 0, groundTall)).Fill(theme.Bg)).Color(theme.Fg))
 	})
+}
+
+// worn is the account's profile with what is chosen for it.
+func (ed *profileEdits) worn(a attire) backend.Profile {
+	seen := ed.d.seen
+	p := seen
+	p.User, p.Banner, p.Accent, p.Theme = ed.me(a), a.banner, a.accent, a.theme
+	if ed.guild.Valid() {
+		// What the server has none of is as it is everywhere.
+		p.Banner = cmpOr(a.banner, seen.Banner)
+		if a.theme[0] == 0 {
+			p.Theme = seen.Theme
+		}
+	}
+	return p
 }
 
 // card is what is written on the card: fields where the words will stand.
@@ -667,7 +696,7 @@ func (ed *profileEdits) card(p backend.Profile) ggui.Widget {
 		handle = append(handle, ed.tagPill())
 	}
 	handle = append(handle, profileBadges(ed.m, p, ed.m.profileLook(p), 20))
-	var about ggui.Widget = widget.TextInput(ed.bio).Multiline().Lines(4).Name("About Me").Placeholder("Add your bio").Style(small).Filter(cut(190))
+	var about ggui.Widget = widget.TextInput(ed.bio).Lines(1).Name("About Me").Placeholder("Add your bio").Style(small).Filter(cut(190))
 	if locked {
 		about = widget.Text(cmpOr(p.Bio, "With Nitro you can have another bio in each server.")).Size(14).Color(theme.MutedFg)
 	}

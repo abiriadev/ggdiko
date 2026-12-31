@@ -23,9 +23,6 @@ const (
 	popoutHeader = 140
 	popoutFace   = 80
 	popoutRing   = 6
-	// popoutHeight is the most the card grows to: past it what is between
-	// its head and its field scrolls.
-	popoutHeight   = 693
 	popoutRoleRows = 2
 )
 
@@ -187,13 +184,13 @@ func (c smallCard) tells() []ggui.Widget {
 func (l profileLook) framed(rows []ggui.Widget) ggui.Widget {
 	if !l.themed {
 		inner := widget.Box(widget.Column(rows...).Stretch()).Radius(8).Clip().Fill(theme.Card)
-		return widget.Box(inner).Width(popoutWidth).MaxHeight(popoutHeight).Radius(8).Border(1, theme.Border)
+		return widget.Box(inner).Width(popoutWidth).Radius(8).Border(1, theme.Border)
 	}
 	// The profile's own two colors are around the card as a thin frame, and
 	// under a veil within it.
 	inner := widget.Box(l.under(widget.Column(rows...).Stretch(), l.card, popoutBanner, 0)).Radius(6).Clip()
 	return l.over(widget.Box(l.under(widget.Padding(inner, 2), l.frame, popoutBanner, 0)).
-		Width(popoutWidth + 4).MaxHeight(popoutHeight + 4).Radius(8).Clip())
+		Width(popoutWidth + 4).Radius(8).Clip())
 }
 
 // popoutButtons are the round buttons over a card's banner: to ask the

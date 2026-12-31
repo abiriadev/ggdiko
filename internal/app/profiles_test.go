@@ -105,6 +105,17 @@ func TestProfileEditor(t *testing.T) {
 	h.p.Tap("Apply")
 	h.p.Settle(300 * time.Millisecond)
 	h.shot("profiles-themed", ggui.Size{W: 1280, H: 760})
+	// The styles are put away, which makes the window narrower, and brought
+	// back by the tab at its side.
+	was, _ := h.p.Find("Close profile editor")
+	h.p.Tap("Hide Styles")
+	h.gone("Change Avatar")
+	h.p.Settle(300 * time.Millisecond)
+	if at, _ := h.p.Find("Close profile editor"); at.Center().X != was.Center().X-(1184.0-profileWidth)/2 {
+		t.Errorf("the window ends at %v without its styles, and at %v with them", at.Center().X, was.Center().X)
+	}
+	h.p.Tap("Show Styles")
+	h.named("Change Avatar")
 	save()
 	h.wait("the theme and the style", func() bool {
 		p := own(backend.Home)
