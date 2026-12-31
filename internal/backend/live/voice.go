@@ -84,6 +84,7 @@ type callSound interface {
 	SetMuted(bool)
 	SetDeafened(bool)
 	SetVolume(float64)
+	SetKeepNoise(bool)
 	Close() error
 }
 
@@ -92,6 +93,8 @@ type voiceConn interface {
 	Send(timestamp uint32, opus []byte) error
 	Rest() error
 	Encrypted() bool
+	Pings() []voice.Ping
+	Code() string
 	Done() <-chan struct{}
 	Err() error
 	Close() error
@@ -332,6 +335,42 @@ func (s *Session) Talkers(channel backend.ID) []backend.Talker {
 	return out
 }
 
+func (s *Session) Voiced(guild backend.ID) backend.Voiced {
+	id := discord.GuildID(idOf(guild))
+	if guild == backend.Home {
+		return backend.VoicedNot
+	}
+	at := map[discord.ChannelID]backend.Voiced{}
+	s.mu.Lock()
+	for user, vs := range s.calls.states[id] {
+		what := backend.VoicedTalk
+		if vs.SelfStream {
+			what = backend.VoicedScreen
+		}
+		if what > at[vs.ChannelID] && !s.state.UserIsBlocked(user) {
+			at[vs.ChannelID] = what
+		}
+	}
+	s.mu.Unlock()
+	if len(at) == 0 {
+		return backend.VoicedNot
+	}
+	var idle discord.ChannelID
+	if g, err := s.state.Cabinet.Guild(id); err == nil {
+		idle = g.AFKChannelID
+	}
+	may, out := s.rights(id), backend.VoicedNot
+	for channel, what := range at {
+		c, err := s.state.Cabinet.Channel(channel)
+		if what <= out || channel == idle || err != nil || c.Type != discord.GuildVoice ||
+			s.state.MutedState.Channel(channel) || !may.has(*c, discord.PermissionViewChannel) {
+			continue
+		}
+		out = what
+	}
+	return out
+}
+
 func (s *Session) Call() backend.Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -348,6 +387,20 @@ func (s *Session) Call() backend.Call {
 		}
 	}
 	slices.Sort(out.Watching)
+	return out
+}
+
+func (s *Session) CallLine() (out backend.CallLine) {
+	s.mu.Lock()
+	conn := s.calls.conn
+	s.mu.Unlock()
+	if conn == nil {
+		return out
+	}
+	for _, p := range conn.Pings() {
+		out.Pings = append(out.Pings, backend.Ping(p))
+	}
+	out.Code = conn.Code()
 	return out
 }
 
@@ -484,7 +537,7 @@ func (s *Session) JoinCall(ctx context.Context, channel backend.ID) error {
 	chosen := s.calls.choice
 	s.mu.Unlock()
 	out, err := openSound(ctx, sound.Config{
-		Mic: chosen.Mic, Speaker: chosen.Speaker, Volume: chosen.Volume, KeepEcho: chosen.KeepEcho,
+		Mic: chosen.Mic, Speaker: chosen.Speaker, Volume: chosen.Volume, KeepEcho: chosen.KeepEcho, KeepNoise: chosen.KeepNoise,
 		Me:       uint64(me),
 		Send:     func(timestamp uint32, opus []byte) { conn.Send(timestamp, opus) },
 		Rest:     func() { conn.Rest() },
@@ -676,7 +729,11 @@ func (s *Session) SetSound(choice backend.SoundChoice) {
 	s.calls.choice = choice
 	out := s.calls.sound
 	s.mu.Unlock()
-	if out != nil && choice.Volume > 0 {
+	if out == nil {
+		return
+	}
+	out.SetKeepNoise(choice.KeepNoise)
+	if choice.Volume > 0 {
 		out.SetVolume(choice.Volume)
 	}
 }

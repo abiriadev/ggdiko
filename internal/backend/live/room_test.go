@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ggstaxx/ggvd"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/sound"
 )
@@ -68,4 +70,51 @@ func TestTalkerSound(t *testing.T) {
 			t.Errorf("heard: %v", f.each)
 		}
 	})
+}
+
+// The mark of a server says what goes on in its voice channels, but for
+// those that are muted.
+func TestVoiced(t *testing.T) {
+	m, s := connectTweaked(t, asOwner)
+	if got := s.Voiced(1000); got != backend.VoicedNot {
+		t.Errorf("with nobody there: %v", got)
+	}
+	state := func(user string, channel any, sharing bool) {
+		m.dispatch("VOICE_STATE_UPDATE", map[string]any{
+			"guild_id": guildID, "user_id": user, "channel_id": channel, "session_id": "s" + user, "self_stream": sharing,
+		})
+	}
+	state("101", voiceID, false)
+	eventually(t, "one who talks", func() bool { return s.Voiced(1000) == backend.VoicedTalk })
+	state("104", voiceID, true)
+	eventually(t, "one who shares", func() bool { return s.Voiced(1000) == backend.VoicedScreen })
+	if key := s.(*Session).streamOf(104); key != "guild:"+guildID+":"+voiceID+":104" {
+		t.Errorf("the screen is %q", key)
+	}
+	state("104", nil, false)
+	state("101", nil, false)
+	eventually(t, "nobody left", func() bool { return s.Voiced(1000) == backend.VoicedNot })
+}
+
+// The still picture of a screen is small, and in its true colors.
+func TestStill(t *testing.T) {
+	frame := ggvd.NewFrame(ggvd.FormatBGRX, 1920, 1080)
+	for i := 0; i < len(frame.Planes[0].Data); i += 4 {
+		copy(frame.Planes[0].Data[i:], []byte{10, 20, 200, 0})
+	}
+	var clock stillClock
+	if clock.due(frame) != nil {
+		t.Error("a picture is sent before anything settled")
+	}
+	clock.next = time.Now()
+	got := clock.due(frame)
+	if got == nil || got.Bounds().Dx() != 512 || got.Bounds().Dy() != 288 {
+		t.Fatalf("the picture is %v", got)
+	}
+	if r, g, b, a := got.At(200, 100).RGBA(); r>>8 != 200 || g>>8 != 20 || b>>8 != 10 || a>>8 != 255 {
+		t.Errorf("its color is %d %d %d %d", r>>8, g>>8, b>>8, a>>8)
+	}
+	if clock.due(frame) != nil {
+		t.Error("another is sent at once")
+	}
 }

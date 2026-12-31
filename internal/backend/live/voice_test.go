@@ -36,6 +36,7 @@ type fakeVoice struct {
 	left   []uint64
 	muted  bool
 	deaf   bool
+	noisy  bool
 	closed int
 	done   chan struct{}
 	err    error
@@ -58,6 +59,9 @@ func (f *fakeVoice) Rest() error {
 	return nil
 }
 func (f *fakeVoice) Encrypted() bool       { return true }
+func (f *fakeVoice) Code() string          { return strings.Repeat("12345", 6) }
+func (f *fakeVoice) Pings() []voice.Ping   { return []voice.Ping{{Took: 40 * time.Millisecond}} }
+func (f *fakeVoice) SetKeepNoise(on bool)  { f.mu.Lock(); f.noisy = on; f.mu.Unlock() }
 func (f *fakeVoice) Done() <-chan struct{} { return f.done }
 func (f *fakeVoice) Err() error            { f.mu.Lock(); defer f.mu.Unlock(); return f.err }
 func (f *fakeVoice) Close() error {

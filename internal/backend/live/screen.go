@@ -395,6 +395,7 @@ func (s *Session) ShareScreen(ctx context.Context, withSound bool) error {
 		source.Close()
 		return nil
 	}
+	var stills stillClock
 	share := screen.Start(screen.ShareConfig{
 		Source: source,
 		Size: func(width, height int) {
@@ -410,7 +411,12 @@ func (s *Session) ShareScreen(ctx context.Context, withSound bool) error {
 			sent, err := conn.SendPicture(timestamp, data)
 			return sent && err == nil
 		},
-		Preview: func(frame *ggvd.Frame) { st.video.Show(frame) },
+		Preview: func(frame *ggvd.Frame) {
+			st.video.Show(frame)
+			if still := stills.due(frame); still != nil {
+				go s.sendStill(key, still)
+			}
+		},
 	})
 	s.mu.Lock()
 	if s.calls.streams[key] != st {

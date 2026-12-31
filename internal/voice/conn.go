@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -155,6 +156,10 @@ type Conn struct {
 	speaking bool
 	sequence uint16
 	last     uint32 // the timestamp of the last frame sent
+	// asks are when the last packets that keep the path open went, by
+	// their number, and pings how long the answers took.
+	asks  [pingsAsked]time.Time
+	pings []Ping
 
 	// Of video. The streams are those the server gave the account to
 	// send with: one for pictures, one for packets sent again.
@@ -167,6 +172,19 @@ type Conn struct {
 	pictures map[uint32]*assembler // of each such SSRC
 	asked    time.Time             // when a key picture was last asked for
 }
+
+// Ping is how long the voice server took to answer at a time.
+type Ping struct {
+	At   time.Time
+	Took time.Duration
+}
+
+const (
+	// pingsKept is how many are kept, of the last ten minutes, and
+	// pingsAsked how many may be on their way at once.
+	pingsKept  = 120
+	pingsAsked = 16
+)
 
 // stream is one stream of packets the account sends.
 type stream struct {
@@ -763,6 +781,9 @@ func (c *Conn) keepAlive(udp *net.UDPConn) {
 	var packet [8]byte
 	for n := uint32(0); ; n++ {
 		binary.LittleEndian.PutUint32(packet[:], n)
+		c.mu.Lock()
+		c.asks[n%pingsAsked] = time.Now()
+		c.mu.Unlock()
 		if _, err := udp.Write(packet[:]); err != nil {
 			return
 		}
@@ -772,6 +793,27 @@ func (c *Conn) keepAlive(udp *net.UDPConn) {
 		case <-tick.C:
 		}
 	}
+}
+
+// answered takes the server's answer to a packet of keepAlive, which it
+// sends back as it was.
+func (c *Conn) answered(number uint32, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	asked := &c.asks[number%pingsAsked]
+	if asked.IsZero() {
+		return
+	}
+	c.pings = append(c.pings, Ping{At: at, Took: at.Sub(*asked)})
+	c.pings = c.pings[max(0, len(c.pings)-pingsKept):]
+	*asked = time.Time{}
+}
+
+// Pings are the last answers of the voice server, the oldest first.
+func (c *Conn) Pings() []Ping {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.pings)
 }
 
 // receive reads the packets of sound.
@@ -787,6 +829,10 @@ func (c *Conn) receive(udp *net.UDPConn) {
 		}
 		arrived := time.Now()
 		packet := buf[:n]
+		if n == 8 {
+			c.answered(binary.LittleEndian.Uint32(packet), arrived)
+			continue
+		}
 		c.mu.Lock()
 		sealer, version := c.sealer, c.version
 		c.mu.Unlock()
@@ -801,7 +847,7 @@ func (c *Conn) receive(udp *net.UDPConn) {
 		}
 		got, err := sealer.open(packet)
 		if err != nil || len(got.payload) == 0 {
-			continue // the answers to keepAlive come this way too
+			continue
 		}
 		c.mu.Lock()
 		user, known := c.users[got.ssrc]
@@ -894,6 +940,22 @@ func (c *Conn) Encrypted() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.version > 0 && c.dave.Ready()
+}
+
+// Code is what two in the call can compare to know that nobody else is
+// between them: 30 digits, or "" while the call is not encrypted from end
+// to end. It is another whenever somebody comes or goes.
+func (c *Conn) Code() string {
+	if !c.Encrypted() {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, time.Second)
+	defer cancel()
+	code, err := c.dave.EpochAuthenticatorCode(ctx)
+	if err != nil {
+		return ""
+	}
+	return code
 }
 
 // shows notes which streams of video an account sends now. video is the

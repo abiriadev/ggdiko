@@ -139,4 +139,6 @@ func (s *Session) ScreenInfo(user backend.ID) backend.ScreenInfo {
 	return backend.ScreenInfo{Viewers: slices.Clone(s.voices.viewers[user]), Width: 1280, Height: 720, Rate: 30}
 }
 
-func (s *Session) ScreenPreview(context.Context, backend.ID) (string, error) { return "", nil }
+func (s *Session) ScreenPreview(context.Context, backend.ID) (string, error) {
+	return "demo:forest", nil
+}

@@ -225,17 +225,30 @@ func (s *Session) ScreenInfo(user backend.ID) backend.ScreenInfo {
 	return out
 }
 
-func (s *Session) ScreenPreview(ctx context.Context, user backend.ID) (string, error) {
+// streamOf is the key of the screen an account shares, or "".
+func (s *Session) streamOf(user discord.UserID) string {
 	s.mu.Lock()
-	now := s.calls.now
-	s.mu.Unlock()
-	if now.State != backend.CallOn {
+	defer s.mu.Unlock()
+	for guild, states := range s.calls.states {
+		if vs, ok := states[user]; ok && vs.SelfStream && vs.ChannelID.IsValid() {
+			in := backend.Home
+			if guild.IsValid() {
+				in = backend.ID(guild)
+			}
+			return streamKey(in, backend.ID(vs.ChannelID), user)
+		}
+	}
+	return ""
+}
+
+func (s *Session) ScreenPreview(ctx context.Context, user backend.ID) (string, error) {
+	key := s.streamOf(discord.UserID(user))
+	if key == "" {
 		return "", nil
 	}
 	var ans struct {
 		URL string `json:"url"`
 	}
-	key := streamKey(now.Guild, now.Channel, discord.UserID(user))
 	err := s.ask(ctx, &ans, "GET", api.Endpoint+"streams/"+url.PathEscape(key)+"/preview", nil)
 	return ans.URL, err
 }

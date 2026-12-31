@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/ggstaxx/ggvd"
 	"github.com/ggstaxx/ggvd/ggvdtest"
@@ -102,11 +103,46 @@ func (s *Session) Talkers(channel backend.ID) []backend.Talker {
 	return slices.Clone(s.voices.talkers[channel])
 }
 
+func (s *Session) Voiced(guild backend.ID) (out backend.Voiced) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for channel, talkers := range s.voices.talkers {
+		if guild == backend.Home || s.guildOfLocked(channel) != guild {
+			continue
+		}
+		for _, t := range talkers {
+			out = max(out, backend.VoicedTalk)
+			if t.Sharing {
+				out = backend.VoicedScreen
+			}
+		}
+	}
+	return out
+}
+
 func (s *Session) Call() backend.Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := s.voices.call
 	out.Watching = slices.Clone(out.Watching)
+	return out
+}
+
+// CallLine is a made-up connection, its answers slower now and then.
+func (s *Session) CallLine() backend.CallLine {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.voices.call.State != backend.CallOn {
+		return backend.CallLine{}
+	}
+	out := backend.CallLine{Code: "482913750662841097731546208893"}
+	for i := range 60 {
+		took := 38 + i*7%11
+		if i%17 == 9 {
+			took += 30
+		}
+		out.Pings = append(out.Pings, backend.Ping{At: time.Now().Add(time.Duration(i-59) * 5 * time.Second), Took: time.Duration(took) * time.Millisecond})
+	}
 	return out
 }
 

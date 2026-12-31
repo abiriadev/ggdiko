@@ -33,6 +33,8 @@ type Config struct {
 	Mic, Speaker string
 	Volume       float64
 	KeepEcho     bool
+	// KeepNoise leaves the noise around it in the microphone.
+	KeepNoise bool
 }
 
 const (
@@ -103,6 +105,7 @@ func Open(ctx context.Context, cfg Config) (*Call, error) {
 		c.volume = cfg.Volume
 	}
 	c.clean = denoise.New(voice.NewSender(voice.SenderConfig{}, c.said))
+	c.clean.SetEnabled(!cfg.KeepNoise)
 	if c.mic, err = session.Record(ctx, c.clean); err != nil {
 		session.Close()
 		return nil, err
@@ -254,6 +257,10 @@ func (c *Call) SetVolume(v float64) {
 
 // Done is closed when the sound ended, by Close or because the devices
 // are gone, and Err says which.
+// SetKeepNoise leaves the noise around the microphone in its sound, or
+// takes it out.
+func (c *Call) SetKeepNoise(keep bool) { c.clean.SetEnabled(!keep) }
+
 func (c *Call) Done() <-chan struct{} { return c.session.Done() }
 
 func (c *Call) Err() error { return c.session.Err() }

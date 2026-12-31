@@ -376,6 +376,11 @@ func TestCall(t *testing.T) {
 		}
 		return false
 	})
+	// What keeps the path open comes back, and tells how long it takes.
+	waitFor(t, "a ping", func() bool { p := c.Pings(); return len(p) > 0 && p[0].Took > 0 && p[0].Took < 5*time.Second })
+	if c.Code() != "" {
+		t.Error("a call without DAVE has a code to compare")
+	}
 	// Heartbeats go on, and say what was last seen.
 	waitFor(t, "a heartbeat", func() bool { d := s.said(opHeartbeat); return d != nil && d["seq_ack"] == float64(4) })
 }

@@ -84,6 +84,35 @@ type Call struct {
 	Watching []ID
 }
 
+// Voiced is what goes on in the voice channels of a server, as its icon
+// is marked.
+type Voiced int
+
+const (
+	// VoicedNot is nobody talking where the account could hear them.
+	VoicedNot Voiced = iota
+	// VoicedTalk is somebody in a voice channel, and VoicedScreen
+	// somebody who shares a screen there.
+	VoicedTalk
+	VoicedScreen
+)
+
+// CallLine is how the connection of a call goes.
+type CallLine struct {
+	// Pings are the last answers of the voice server, the oldest first.
+	Pings []Ping
+	// Code is what those in the call can compare to know that nobody
+	// else hears it: 30 digits, or "" where it is not encrypted from end
+	// to end. Discord calls it the voice privacy code.
+	Code string
+}
+
+// Ping is how long the voice server took to answer at a time.
+type Ping struct {
+	At   time.Time
+	Took time.Duration
+}
+
 // Ring is a call in a direct message that asks for the account.
 type Ring struct {
 	Channel ID
@@ -111,11 +140,12 @@ type SoundDevice struct {
 
 // SoundChoice is how calls sound: the devices by their IDs, "" for the
 // system's own, how loud the others are, 1 being as they come, and whether
-// the echo of the speaker is left in the microphone.
+// the echo of the speaker is left in the microphone, and the noise around.
 type SoundChoice struct {
 	Mic, Speaker string
 	Volume       float64
 	KeepEcho     bool
+	KeepNoise    bool
 }
 
 // Caller is the part of a Session for voice channels and calls. An
@@ -124,8 +154,13 @@ type Caller interface {
 	// Talkers are those in a voice channel, or in the call of a direct
 	// message.
 	Talkers(channel ID) []Talker
+	// Voiced is what goes on in the voice channels of a server that the
+	// account sees and has not muted.
+	Voiced(guild ID) Voiced
 	// Call is the one the account is in, or on its way into.
 	Call() Call
+	// CallLine is how the connection of that one goes.
+	CallLine() CallLine
 	// Rings are the calls asking for the account now.
 	Rings() []Ring
 	// JoinCall joins a voice channel, or the call of a direct message,
@@ -144,8 +179,8 @@ type Caller interface {
 	// SoundDevices lists the microphones and the speakers of the
 	// computer.
 	SoundDevices(ctx context.Context) (mics, speakers []SoundDevice, err error)
-	// SetSound chooses how calls sound. The loudness is followed at once,
-	// the devices by the next call.
+	// SetSound chooses how calls sound. The loudness and the noise are
+	// followed at once, the devices by the next call.
 	SetSound(choice SoundChoice)
 	// SetTalkerSound chooses how an account is heard in every call from
 	// now on, or with screen the sound of the screens it shares. Nobody
@@ -182,8 +217,8 @@ type Caller interface {
 	Screen(user ID) *videoview.Video
 	// ScreenInfo is what is known of the screen an account shares.
 	ScreenInfo(user ID) ScreenInfo
-	// ScreenPreview is the address of a still picture of a screen that
-	// is not watched, or "".
+	// ScreenPreview is the address of a still picture of the screen an
+	// account shares in any voice channel, or "".
 	ScreenPreview(ctx context.Context, user ID) (string, error)
 }
 

@@ -322,7 +322,7 @@ func (c Channel) Title() string {
 	switch c.Kind {
 	case KindDM:
 		return "@" + c.Name
-	case KindGroupDM, KindThread:
+	case KindGroupDM, KindThread, KindVoice, KindStage:
 		return c.Name
 	}
 	return "#" + c.Name
