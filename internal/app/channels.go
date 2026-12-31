@@ -285,6 +285,8 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 			return styledName(c.Name, style, nameType{size: textSize, line: 1.25, weight: ggui.WeightMedium, lines: 1, moves: on[0]})
 		})
 	}
+	// So does its nameplate, and its picture moves.
+	lit := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(shown) })
 	face, shut := groupFace(c), "Close DM"
 	names := []ggui.Widget{widget.Flexible(name)}
 	var under ggui.Widget
@@ -292,7 +294,7 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 		under = doingLine(c.Doing, !c.Peer.Bot, false)
 		peer := c.Peer
 		peer.AvatarURL, peer.Name = c.IconURL, c.Name
-		face = withStatus(livingFace(peer, 32, hover), c.Status, theme.Sidebar)
+		face = withStatus(livingFace(peer, 32, lit), c.Status, theme.Sidebar)
 		if c.Peer.Tag != "" || c.Peer.Bot {
 			names = append(names, authorTag(m, c.Peer))
 		}
@@ -323,7 +325,7 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 			Variant(headerIcon).Pad(3).Name(shut+" "+c.Name)).Size(24, 24)
 	})
 	tall := 2*m.shape.rowPad() + 32
-	return widget.Within(widget.Stack(nameplated(widget.Box(row).Height(tall), c.Peer, widget.Column(lines...), listPlate(tall, 52))).
+	return widget.Within(widget.Stack(nameplatedWhile(lit, widget.Box(row).Height(tall), c.Peer, widget.Column(lines...), listPlate(tall, 52))).
 		Over(widget.Align(button).Right(), ggui.EdgeInsets{Right: 8})).
 		OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 }

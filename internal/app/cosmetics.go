@@ -234,15 +234,43 @@ func nameplated(row ggui.Widget, u backend.User, words ggui.Widget, shape plateS
 	if u.Nameplate == "" {
 		return row
 	}
-	pic := widget.AsyncImage(u.Nameplate).Loader(loadImage).Size(shape.height*plateWide, shape.height).Fit(ggui.FitCover).Alt("Nameplate")
-	return &onPlate{
-		BoxWidget: widget.Box(row), shape: shape, words: words, color: u.PlateColor,
-		picture: widget.Opacity(pic, shape.picture),
-	}
+	return &onPlate{BoxWidget: widget.Box(row), under: plateOf(u, words, shape)}
 }
 
-// onPlate is a row with a nameplate under it.
+// nameplatedWhile is nameplated with the plate there only while on. The row
+// stays as it is when that comes and goes.
+func nameplatedWhile(on ggui.Source[bool], row ggui.Widget, u backend.User, words ggui.Widget, shape plateShape) ggui.Widget {
+	if u.Nameplate == "" {
+		return row
+	}
+	return &onPlate{BoxWidget: widget.Box(row), under: ggui.If(on, func() ggui.Widget { return plateOf(u, words, shape) })}
+}
+
+// onPlate is a row with something under it that is as large.
 type onPlate struct {
+	*widget.BoxWidget
+	under ggui.Widget
+}
+
+func (p *onPlate) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
+	size := p.BoxWidget.Layout(c, env)
+	ggui.MeasureWidget(p.under, ggui.Tight(size), env)
+	return size
+}
+
+func (p *onPlate) Paint(dst *ggui.Canvas, r ggui.Rect) {
+	dst.Paint(p.under, r)
+	dst.Paint(p.BoxWidget, r)
+}
+
+func plateOf(u backend.User, words ggui.Widget, shape plateShape) ggui.Widget {
+	pic := widget.AsyncImage(u.Nameplate).Loader(loadImage).Size(shape.height*plateWide, shape.height).Fit(ggui.FitCover).Alt("Nameplate")
+	return &plate{BoxWidget: widget.EmptyBox(), shape: shape, words: words, color: u.PlateColor, picture: widget.Opacity(pic, shape.picture)}
+}
+
+// plate is a nameplate: a color that grows to the right, and the picture at
+// that end.
+type plate struct {
 	*widget.BoxWidget
 	shape          plateShape
 	color          [2]uint32
@@ -252,18 +280,17 @@ type onPlate struct {
 	end float64
 }
 
-func (p *onPlate) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
+func (p *plate) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
 	if p.words != nil {
-		// The words as wide as they are, before the row lays them out in
+		// The words as wide as they are, not as the row lays them out in
 		// the room there is.
 		p.end = p.shape.left + ggui.MeasureWidget(p.words, ggui.Loose(ggui.Size{W: max(c.MaxW-p.shape.left, 0), H: c.MaxH}), env).W
 	}
-	size := p.BoxWidget.Layout(c, env)
 	p.pictured = ggui.MeasureWidget(p.picture, ggui.Loose(ggui.Size{W: p.shape.height * plateWide, H: p.shape.height}), env)
-	return size
+	return p.BoxWidget.Layout(c, env)
 }
 
-func (p *onPlate) Paint(dst *ggui.Canvas, r ggui.Rect) {
+func (p *plate) Paint(dst *ggui.Canvas, r ggui.Rect) {
 	ink := rgb(p.color[0])
 	if lightGround(dst.Env()) {
 		ink = rgb(p.color[1])
@@ -286,7 +313,6 @@ func (p *onPlate) Paint(dst *ggui.Canvas, r ggui.Rect) {
 			dst.FillGradientRect(r, ggui.LinearGradient(0, ggui.GradientStop{Color: faint, Offset: min(start, 1)}, ggui.GradientStop{Color: clear, Offset: start + veil/r.Size.W}))
 		}, func(dst *ggui.Canvas) { dst.Paint(p.picture, at) })
 	})
-	dst.Paint(p.BoxWidget, r)
 }
 
 // doingLine is what an account is doing as a line under its name: an icon

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ironpark/ggui"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
@@ -67,4 +69,39 @@ func TestLivingFace(t *testing.T) {
 	h.p.Move(at.Rect.Center())
 	h.p.Advance(100 * time.Millisecond)
 	h.wait("the moving picture", func() bool { return net.has(face+".gif?size=128") && net.has("passthrough=true") })
+}
+
+// A conversation wears the nameplate of the other while the pointer is
+// over it or it is the shown one, and else goes without.
+func TestConversationNameplate(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(h.m.OpenFriends)
+	h.named("Marlow")
+	// The account's own bar at the bottom has one too, which shows that
+	// they are found.
+	own := 0
+	plates := func() int {
+		n := 0
+		own = 0
+		for _, node := range h.p.Semantics().Nodes(ggui.RoleImage) {
+			switch {
+			case node.Name != "Nameplate":
+			case node.Rect.Origin.Y < 600:
+				n++
+			default:
+				own++
+			}
+		}
+		return n
+	}
+	h.wait("the account's own nameplate", func() bool { plates(); return own == 1 })
+	if n := plates(); n != 0 {
+		t.Errorf("%d nameplates on conversations left alone", n)
+	}
+	row, _ := h.p.Find("Marlow")
+	h.p.Move(row.Center())
+	h.wait("the nameplate", func() bool { return plates() == 1 })
+	h.shot("dm-plate", desktop)
+	h.p.Move(ggui.Pt(700, 700))
+	h.wait("no nameplate", func() bool { return plates() == 0 })
 }
