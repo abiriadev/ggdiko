@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -277,15 +278,16 @@ func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) {
 	u.Set(m.Draft, draft+s.Text+" ")
 }
 
-// draftColors picks out in the composer what was chosen from a list and
-// will be sent as more than its letters: a mention, a server's emoji. The
-// editor draws text alone, so an emoji shows as its name, in the color of
-// a mention.
-func (m *Model) draftColors(text string) []widget.TextColor {
+// draftAtoms makes one thing in the composer of each completion that was
+// chosen from a list and will be sent as more than its letters: a mention
+// is a chip, as a message shows it, and a server's emoji its picture. The
+// draft keeps the words that were put in.
+func (m *Model) draftAtoms(text string) []widget.TextAtom {
 	if len(m.accepted) == 0 || text == "" {
 		return nil
 	}
-	var out []widget.TextColor
+	size := m.shape.FontSize * emojiSize / 16
+	var out []widget.TextAtom
 	for i := 0; i < len(text); {
 		step := 1
 		if c := text[i]; c == '@' || c == ':' || c == '#' {
@@ -296,11 +298,40 @@ func (m *Model) draftColors(text string) []widget.TextColor {
 			}
 		}
 		if step > 1 {
-			out = append(out, widget.TextColor{Start: i, End: i + step, Color: mentionColor})
+			word := text[i : i+step]
+			atom := widget.TextAtom{Start: i, End: i + step, Text: word, Color: mentionColor, Background: mentionFill}
+			if id, animated, ok := emojiToken(m.accepted[word]); ok {
+				atom.Width = size
+				atom.Widget = widget.AsyncImage(emojiURL(id, animated)).Loader(loadImage).
+					Size(size, size).Fit(ggui.FitContain).Alt(word).
+					Placeholder(widget.EmptyBox().Size(size, size)).
+					Fallback(widget.Text(word).Color(theme.MutedFg).NoWrap())
+			}
+			out = append(out, atom)
 		}
 		i += step
 	}
 	return out
+}
+
+// emojiToken reads Discord's token of a server's emoji, "<:name:id>" or
+// "<a:name:id>" for one that moves.
+func emojiToken(token string) (id backend.ID, animated, ok bool) {
+	rest, found := strings.CutPrefix(token, "<")
+	rest, closed := strings.CutSuffix(rest, ">")
+	if !found || !closed {
+		return 0, false, false
+	}
+	rest, animated = strings.CutPrefix(rest, "a")
+	parts := strings.Split(rest, ":")
+	if len(parts) != 3 || parts[0] != "" {
+		return 0, false, false
+	}
+	n, err := strconv.ParseUint(parts[2], 10, 64)
+	if err != nil {
+		return 0, false, false
+	}
+	return backend.ID(n), animated, true
 }
 
 // suggestionsView is the list of completions above the composer.

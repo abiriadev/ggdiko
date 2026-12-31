@@ -2,6 +2,8 @@ github.com/VoiceBlender/rnnoise-go v0.4.0 h1:8nL0aP11acbvGzjR4GHj3H65+v+Ah/jO2Ws
 github.com/VoiceBlender/rnnoise-go v0.4.0/go.mod h1:BUtrncDe1lkAL0Hu5bWCLWxztywbBaRVwm4QKju+oxM=
 github.com/abiriadev/arikawa/v3 v3.6.1-0.20261230154940-dc536594faf9 h1:5e+B0GBcCztmzhOZMOAV7SG2+IA+G/TRreBsIskKjsA=
 github.com/abiriadev/arikawa/v3 v3.6.1-0.20261230154940-dc536594faf9/go.mod h1:9MX3wV40TsekV7asxhQmZpWH0xyXz1lD1WuAykPkHfo=
+github.com/abiriadev/ggui v0.17.2-0.20261231004212-000740a8e043 h1:jS64PcfmUUWFz2gWz0EgBI9VSTnVl9cZJrV8OVuKSs0=
+github.com/abiriadev/ggui v0.17.2-0.20261231004212-000740a8e043/go.mod h1:Zt3N9WoMKIOXTCTUNAE6BTTv1Cndc6ueERUDx/WNuHs=
 github.com/abiriadev/ningen/v3 v3.0.1-0.20261230232124-fa98bb687d35 h1:e171guJ2cwf/M7zCo37P5kKSNOI7im2nQoE03zSZ9oY=
 github.com/abiriadev/ningen/v3 v3.0.1-0.20261230232124-fa98bb687d35/go.mod h1:JSqSCBN5MAI9yjAO6tZlSayXM9KWx+8q3EhhlkCuscM=
 github.com/andybalholm/brotli v1.2.7 h1:UgafRPGMam5ySHfRkhthMqOFA6IFoeF3D7mWIDLjG5A=
@@ -42,8 +44,6 @@ github.com/gorilla/websocket v1.5.3 h1:saDtZ6Pbx/0u+bgYQ3q96pZgCzfhKXGPqt7kZ72aN
 github.com/gorilla/websocket v1.5.3/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
 github.com/ironpark/ggfx v0.22.0 h1:Pc9nx0XCjX3/S/4shx1+vh8DUKcbAe/UprKtfSgdg6w=
 github.com/ironpark/ggfx v0.22.0/go.mod h1:7rURxGodRopsBOdvGq+Ku6hMXxr8ZwnVnS3ePRnbOm8=
-github.com/ironpark/ggui v0.46.0 h1:B0XAHuw4tvbU7ElxecXsjID5yS37hug9hxE+Y1qiEJ8=
-github.com/ironpark/ggui v0.46.0/go.mod h1:Zt3N9WoMKIOXTCTUNAE6BTTv1Cndc6ueERUDx/WNuHs=
 github.com/ironpark/ggui/icons/lucide v0.0.0-20261230065926-1b380ecce2d4 h1:TdH3JBxXU/fVMFZanxAQUyUSyenXer/xDaEsJd6tuZU=
 github.com/ironpark/ggui/icons/lucide v0.0.0-20261230065926-1b380ecce2d4/go.mod h1:UIMad4HNLblpWOk+jvPgCyiFZz7HCt4z/SPuxt5m9wU=
 github.com/ironpark/ggwd v0.11.1 h1:8qO5g0+WEZdD+vQWGNdCpHACpArOoNUNs8P372LCCTg=

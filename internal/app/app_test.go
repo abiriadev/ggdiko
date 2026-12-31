@@ -1,12 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/ironpark/ggui/platform"
 	"image"
 	"image/png"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1578,3 +1581,52 @@ func TestDiscover(t *testing.T) {
 		return h.p.Read(h.m.Page) == PageChat && h.p.Read(h.m.Guild) == was && h.p.Read(h.m.Channel).Valid()
 	})
 }
+
+// What was chosen from a list is one thing in the composer: a mention is a
+// chip, a server's emoji its picture, and a Backspace takes either whole.
+func TestComposerAtoms(t *testing.T) {
+	// The emoji's picture, where Discord would serve it.
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, demoPicture("sunset")); err != nil {
+		t.Fatal(err)
+	}
+	was := imageClient.Transport
+	t.Cleanup(func() { imageClient.Transport = was })
+	imageClient.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(picture.Bytes()))}, nil
+	})
+	h := ready(t, desktop)
+	h.wait("the members", func() bool { return len(h.p.Read(h.m.Members).Rows) > 0 })
+	h.s.SetEmojis(h.p.Read(h.m.Guild), backend.Emoji{ID: 77, Name: "partyparrot"})
+	h.p.Set(h.m.Draft, "tea with @ma")
+	h.p.Do(func(u ggui.UI) { h.m.AcceptSuggestion(u, 0) })
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, u.Peek(h.m.Draft)+"in #ra") })
+	h.p.Do(func(u ggui.UI) { h.m.AcceptSuggestion(u, 0) })
+	h.p.Do(func(u ggui.UI) { h.m.InsertEmoji(u, backend.Emoji{ID: 77, Name: "partyparrot"}) })
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, u.Peek(h.m.Draft)+"ok") })
+	const want = "tea with @Marlow in #random :partyparrot: ok"
+	if got := h.p.Read(h.m.Draft); got != want {
+		t.Fatalf("draft = %q", got)
+	}
+	h.p.Settle(2 * time.Second)
+	h.shot("composer-atoms", desktop)
+	// From the end: over "ok" and the space, then the emoji at once.
+	h.p.Key("Backspace", "Backspace", "Backspace", "Backspace")
+	if got := h.p.Read(h.m.Draft); got != "tea with @Marlow in #random " {
+		t.Fatalf("draft after the emoji went = %q", got)
+	}
+	h.p.Key("Backspace", "Backspace")
+	if got := h.p.Read(h.m.Draft); got != "tea with @Marlow in " {
+		t.Fatalf("draft after the channel went = %q", got)
+	}
+	h.p.Tap("Send")
+	h.wait("the message", func() bool {
+		msgs := h.p.Read(h.m.Messages)
+		return msgs[len(msgs)-1].Content == "tea with <@"+fake.DemoFriend.ID.String()+"> in"
+	})
+}
+
+// roundTrip answers the requests of an http.Client.
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

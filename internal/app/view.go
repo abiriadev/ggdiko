@@ -576,7 +576,7 @@ func composerView(m *Model) ggui.Widget {
 		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Style(ggui.TextStyle{Size: m.shape.FontSize}).
 			Placeholder(title).
-			Colors(m.draftColors).
+			Atoms(m.draftAtoms).
 			OnKey(func(ev ggui.KeyEvent) bool {
 				// Enter sends; with Shift it breaks the line, as the
 				// editor does on its own.
