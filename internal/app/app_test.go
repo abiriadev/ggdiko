@@ -1375,7 +1375,16 @@ func TestJumpFromAPin(t *testing.T) {
 	}
 	h.p.Tap("Pinned Messages")
 	h.wait("the pin", func() bool { _, ok := h.p.Find("Jump to message"); return ok })
-	h.shot("pins", desktop)
+	// Under the pointer it has what takes the pin off, which asks first.
+	h.p.Tap("Unpin Message")
+	h.see("You sure you want to remove this pinned message?")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("unpin", desktop)
+	h.p.Tap("Cancel")
+	if !h.has("Jump to message") {
+		h.p.Tap("Pinned Messages")
+		h.wait("the pin", func() bool { return h.has("Jump to message") })
+	}
 	h.p.Tap("Jump to message")
 	h.wait("the jump", func() bool { return h.p.Read(h.m.Jumped).ID == first.ID })
 	h.p.Frame()

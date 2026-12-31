@@ -1138,14 +1138,14 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 	if msg.Content != "" {
 		entries = append(entries, ui.MenuItem("Copy Text", copyText).Leading(lucide.Copy.Icon().Size(16)))
 	}
-	// Anyone may pin in a direct message. In a server it takes a
-	// permission the client does not work out yet.
-	if kind == backend.KindDM || kind == backend.KindGroupDM {
+	if m.mayPin(msg.ChannelID) {
 		label, pin := "Pin Message", true
 		if msg.Pinned {
 			label, pin = "Unpin Message", false
 		}
-		entries = append(entries, ui.MenuItem(label, func(u ggui.UI) { m.PinMessage(u, msg, pin) }).Leading(lucide.Pin.Icon().Size(16)))
+		entries = append(entries, ui.MenuItem(label, func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.askPin(u, msg, pin) })
+		}).Leading(lucide.Pin.Icon().Size(16)))
 	}
 	entries = append(entries, m.savedEntries(msg)...)
 	entries = append(entries,

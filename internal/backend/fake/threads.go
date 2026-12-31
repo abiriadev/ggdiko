@@ -67,7 +67,8 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 		msgs := s.messages[t.Channel.ID]
 		t.Messages = max(t.Messages, len(msgs))
 		if len(msgs) > 0 {
-			t.First, t.Last = msgs[0], msgs[len(msgs)-1].Time
+			t.First, t.Latest, t.Last = msgs[0], msgs[len(msgs)-1], msgs[len(msgs)-1].Time
+			t.Owner = msgs[0].Author
 		}
 		t.People = nil
 		for _, m := range msgs {

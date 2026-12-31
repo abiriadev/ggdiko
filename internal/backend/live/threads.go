@@ -49,6 +49,8 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 	}
 	if parent, err := s.state.Cabinet.Channel(c.ParentID); err == nil {
 		out.Post = parent.Type == discord.GuildForum
+		// A thread is as its channel says.
+		out.CanPin = s.rights(parent.GuildID).has(*parent, permissionPin)
 	}
 	out.Unread, out.Mentions = s.unreadIn(c)
 	return out
@@ -117,6 +119,12 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 					t.People = append(t.People, s.user(m.User, parent.GuildID))
 				}
 			}
+		}
+		if m, err := s.state.Cabinet.Member(parent.GuildID, c.OwnerID); err == nil {
+			t.Owner = s.user(m.User, parent.GuildID)
+		}
+		if seen, err := s.state.Cabinet.Messages(c.ID); err == nil && len(seen) > 0 && seen[0].ID == c.LastMessageID {
+			t.Latest = s.message(seen[0])
 		}
 		t.Pinned = c.Flags&discord.PinnedThread != 0
 		for _, tag := range parent.AvailableTags {

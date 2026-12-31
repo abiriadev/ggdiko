@@ -430,6 +430,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			Slowmode:  c.UserRateLimit.Duration(),
 			CanManage: may.Has(discord.PermissionManageChannels),
 			CanPermit: may.Has(discord.PermissionManageRoles),
+			CanPin:    may.Has(permissionPin),
 			ReadOnly:  known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
 		}
 		if out[i].Kind.Readable() {

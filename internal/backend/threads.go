@@ -14,6 +14,10 @@ type Thread struct {
 	Last time.Time
 	// First is the message it begins with, or with a zero ID unknown.
 	First Message
+	// Latest is what was last said in it, where the client has seen it,
+	// and Owner who began it, where it is known.
+	Latest Message
+	Owner  User
 	// Tags name the forum's tags it carries.
 	Tags []string
 	// People are some of those in it, and Members counts them all.

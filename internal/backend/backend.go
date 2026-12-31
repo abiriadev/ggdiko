@@ -273,6 +273,8 @@ type Channel struct {
 	// CanManage is whether it may change the channel, and CanPermit
 	// whether it may change who can do what there.
 	CanManage, CanPermit bool
+	// CanPin is whether it may pin messages there.
+	CanPin bool
 	// ReadOnly is true where the account may read but not write, and
 	// CanWebhook where it may make webhooks, which following another
 	// server's announcements into the channel takes.

@@ -60,6 +60,9 @@ func (r rights) in(c discord.Channel) (may discord.Permissions, ok bool) {
 	return may, err == nil
 }
 
+// permissionPin is that to pin messages, which the library does not name.
+const permissionPin discord.Permissions = 1 << 51
+
 func (r rights) has(c discord.Channel, wanted discord.Permissions) bool {
 	may, ok := r.in(c)
 	return ok && may.Has(wanted)

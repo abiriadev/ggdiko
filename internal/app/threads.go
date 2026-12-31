@@ -192,30 +192,44 @@ func threadsButton(m *Model) ggui.Widget {
 			// As Discord's: its name, a field to find a thread by its
 			// name, and what starts one.
 			query, filter := ggui.State(""), ggui.State(postFilter{})
-			find := widget.Box(widget.Row(
-				lucide.Search.Icon().Size(16).Color(theme.MutedFg),
-				widget.Expanded(widget.TextInput(query).Lines(1).Name("Search threads").Placeholder("Search for Thread Name").
-					Style(ggui.TextStyle{Size: 14}).OnChange(func(q string) { ggui.RunAction(ggui.SetTo(filter, postFilter{query: q})) })),
-			).Gap(8).Align(widget.AlignCenter)).Height(32).Pad(0, 8).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
+			writing := ggui.State(false)
+			edge := ggui.Map(writing, func(on bool) color.Color {
+				if on {
+					return blurple
+				}
+				return theme.InputBorder
+			})
+			// The frame is under the field, which is not to be made anew,
+			// and lose the focus, as its line changes.
+			frame := ggui.View(edge, func(line color.Color) ggui.Widget {
+				return widget.EmptyBox().Size(230, 32).Radius(8).Fill(inputFill).Border(1, line)
+			})
+			find := widget.Stack(frame).Over(widget.Within(widget.Box(widget.Row(
+				lucide.Search.Icon().Size(16).Color(subtleColor),
+				widget.Expanded(hinted(hintColor, widget.TextInput(query).Lines(1).Name("Search threads").Placeholder("Search for Thread Name").
+					Style(ggui.TextStyle{Size: 14}).OnChange(func(q string) { ggui.RunAction(ggui.SetTo(filter, postFilter{query: q})) }))),
+			).Gap(7).Align(widget.AlignCenter)).Size(230, 32).Pad(0, 12, 0, 8)).
+				OnFocus(func(in bool) { ggui.RunAction(ggui.SetTo(writing, in)) }), ggui.EdgeInsets{})
 			head := widget.Box(widget.Row(
-				glyph("thread", 20).Color(subtleColor),
-				widget.Text("Threads").Size(16).Weight(ggui.WeightSemibold).NoWrap(),
+				glyph("thread", 24).Color(subtleColor),
+				widget.Padding(widget.Text("Threads").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap(), 0, 16, 0, 8),
 				widget.EmptyBox().Size(1, 24).Fill(theme.Border),
-				widget.Expanded(find),
+				widget.Padding(find, 0, 0, 0, 16),
+				widget.Spacer(),
 				ui.Button("Create", func(u ggui.UI) {
 					u.Set(open, false)
 					m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, backend.Message{ChannelID: s.thread.id}) })
 				}).Size(ui.ButtonSmall).Name("Create Thread"),
-			).Gap(12).Align(widget.AlignCenter)).Height(48).Pad(0, 16)
-			return widget.Column(
+			).Align(widget.AlignCenter)).Height(48).Pad(0, 16)
+			return widget.Box(widget.Column(
 				head,
 				ui.Divider(),
 				widget.Box(widget.Scroll(widget.Padding(threadList(m, s.thread.id, "This channel has no threads.", filter, func(u ggui.UI, id backend.ID) {
 					u.Set(open, false)
 					m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
-				}), 8, 16, 16, 16))).MaxHeight(pinsMaxHeight),
-			).Stretch()
-		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).Width(threadsWidth).Pad(0)
+				}), 8, 24, 72, 16))).MinHeight(threadsMinHeight).MaxHeight(pinsMaxHeight),
+			).Stretch()).Radius(8).Clip().Fill(theme.Card)
+		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).AlignOffset(-1).Gap(8).Width(threadsWidth + 2).Pad(0)
 		popover.Trigger().BindVariant(litWhile(open, toolLook)).Size(tool32)
 		return ui.Tooltip(popover, "Threads")
 	})
@@ -372,7 +386,6 @@ func threadRows(m *Model, l ThreadList, f postFilter, empty string, more ggui.Ac
 	{
 		{
 			rows := make([]ggui.Widget, 0, len(l.Threads)+2)
-			archived := false
 			// What a forum pins is first, whenever it was last answered,
 			// and the rest as they were last answered.
 			threads := slices.DeleteFunc(slices.Clone(l.Threads), func(t backend.Thread) bool { return !f.shows(t) })
@@ -385,6 +398,12 @@ func threadRows(m *Model, l ThreadList, f postFilter, empty string, more ggui.Ac
 				case a.Archived != b.Archived && b.Archived:
 					return -1
 				case a.Archived != b.Archived:
+					return 1
+				case !a.Archived && !a.Channel.Post && a.Channel.Joined != b.Channel.Joined:
+					// Those the account is in are before the others.
+					if a.Channel.Joined {
+						return -1
+					}
 					return 1
 				}
 				if f.byDate {
@@ -399,23 +418,31 @@ func threadRows(m *Model, l ThreadList, f postFilter, empty string, more ggui.Ac
 				}
 				return b.Last.Compare(a.Last)
 			})
-			// A channel's threads are headed as Discord heads them: how
-			// many are active, and then the older ones.
+			// A channel's threads are headed as Discord heads them: those
+			// the account is in, the others that are active, and the older
+			// ones.
 			posts := slices.ContainsFunc(threads, func(t backend.Thread) bool { return t.Channel.Post })
-			heading := func(text string) ggui.Widget {
-				return widget.Padding(widget.Text(text).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg), 4, 0, 0, 0)
-			}
-			if active := len(threads) - len(slices.DeleteFunc(slices.Clone(threads), func(t backend.Thread) bool { return !t.Archived })); !posts && active > 0 {
-				rows = append(rows, heading(countOf(active, "active thread")))
-			}
-			for _, t := range threads {
-				if t.Pinned {
-					rows = append(rows, threadCard(m, t, func(u ggui.UI) { show(u, t.Channel.ID) }))
-					continue
+			under := func(t backend.Thread) string {
+				switch {
+				case t.Archived:
+					return "older threads"
+				case t.Channel.Joined:
+					return "joined threads"
 				}
-				if t.Archived && !archived {
-					archived = true
-					rows = append(rows, heading("older threads"))
+				return "other active threads"
+			}
+			count := map[string]int{}
+			for _, t := range threads {
+				count[under(t)]++
+			}
+			last := ""
+			for _, t := range threads {
+				if head := under(t); !posts && head != last {
+					last = head
+					if !t.Archived {
+						head = strconv.Itoa(count[head]) + " " + head
+					}
+					rows = append(rows, widget.Box(widget.Align(widget.Text(head).Size(14).Weight(ggui.WeightMedium).NoWrap()).At(0, .5)).Height(24))
 				}
 				rows = append(rows, threadCard(m, t, func(u ggui.UI) { show(u, t.Channel.ID) }))
 			}
@@ -431,11 +458,10 @@ func threadRows(m *Model, l ThreadList, f postFilter, empty string, more ggui.Ac
 			case !l.done:
 				rows = append(rows, ui.Button("Show more", more).Outline())
 			}
-			gap := 8.0
 			if posts {
-				gap = 16
+				return widget.Padding(widget.Column(rows...).Gap(16).Stretch(), 0, 0, 12, 0)
 			}
-			return widget.Padding(widget.Column(rows...).Gap(gap).Stretch(), 0, 0, 12, 0)
+			return widget.Column(rows...).Gap(8).Stretch()
 		}
 	}
 }
@@ -519,74 +545,50 @@ var postButton = ui.NewVariant("post", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: panelFill.In(t), Hover: panelFill.In(t), Label: theme.Fg, Border: cardLine.In(t)}
 })
 
-// threadCard is one thread of a list.
+// threadCard is one thread of a list: its name, what was last said in it,
+// and some of those in it at the end.
 func threadCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
 	if t.Channel.Post {
 		return postCard(m, t, open)
 	}
-	var parts []ggui.Widget
-	if len(t.Tags) > 0 || t.Pinned {
-		var tags []ggui.Widget
-		if t.Pinned {
-			tags = append(tags, widget.Box(widget.Center(lucide.Pin.Icon().Size(12).Color(badgeText))).Size(22, 22).Radius(11).Fill(blurple))
-		}
-		emoji := map[string]backend.Emoji{}
-		if m.session != nil {
-			for _, tag := range m.session.Tags(t.Channel.ParentID) {
-				emoji[tag.Name] = tag.Emoji
-			}
-		}
-		for _, tag := range t.Tags {
-			tags = append(tags, widget.Box(tagFace(tag, emoji[tag], 12)).Pad(2, 8).Radius(11).Fill(theme.Card).Border(1, theme.Border))
-		}
-		parts = append(parts, widget.Wrap(tags...).Gap(6).RunGap(4))
-	}
-	title := []ggui.Widget{widget.Expanded(widget.Text(t.Channel.Name).Size(16).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
+	title := []ggui.Widget{widget.Flexible(widget.Text(t.Channel.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).NoWrap().Ellipsis())}
 	if t.Channel.Unread {
 		title = append(title, unreadMark(t.Channel))
 	}
-	parts = append(parts, widget.Row(title...).Gap(8).Align(widget.AlignCenter))
-	var thumb backend.Picture
-	if t.First.ID.Valid() {
-		text := previewText(m, t.First.Content)
-		if text == "" && len(t.First.Attachments) > 0 {
+	ago := shortAgo(t.Last, m.Now())
+	small := func(text string) *widget.TextWidget {
+		return widget.Text(text).Size(14).LineHeight(18.0 / 14).NoWrap()
+	}
+	var line []ggui.Widget
+	switch {
+	case t.Archived && t.Owner.ID.Valid():
+		line = []ggui.Widget{
+			widget.Padding(face(t.Owner, 16), 0, 8, 0, 0), small("Started by "), small(t.Owner.Name).Weight(ggui.WeightSemibold),
+			widget.Padding(small("\u2022").Color(barLine), 0, 8), small("Last active " + ago),
+		}
+	case t.Archived:
+		line = []ggui.Widget{small("Last active " + ago)}
+	case t.Latest.ID.Valid():
+		text := previewText(m, t.Latest.Content)
+		if text == "" && len(t.Latest.Attachments) > 0 {
 			text = "(a file)"
 		}
-		parts = append(parts, widget.RichText(
-			widget.Span(t.First.Author.Name+": ").Weight(ggui.WeightMedium).Color(strongColor),
-			widget.Span(text),
-		).Size(13).Color(theme.MutedFg).NoWrap().Ellipsis())
-		thumb = postPicture(t.First)
+		line = []ggui.Widget{
+			widget.Padding(face(t.Latest.Author, 16), 0, 8, 0, 0),
+			widget.Flexible(widget.RichText(
+				widget.Span(t.Latest.Author.Name).Weight(ggui.WeightSemibold), widget.Span(": "), widget.Span(text).Size(16),
+			).Size(14).LineHeight(20.0 / 14).NoWrap().Ellipsis()),
+			widget.Padding(small("\u2022"), 0, 6), small(ago),
+		}
+	default:
+		line = []ggui.Widget{small("No recent messages"), widget.Padding(small("\u2022"), 0, 6), small(ago)}
 	}
-	var foot []ggui.Widget
-	if len(t.First.Reactions) > 0 {
-		// The most given answer stands for them all.
-		top := slices.MaxFunc(t.First.Reactions, func(a, b backend.Reaction) int { return a.Count - b.Count })
-		foot = append(foot, widget.Box(widget.Row(
-			emojiGlyph(top.Emoji, 14),
-			widget.Text(strconv.Itoa(top.Count)).Size(12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap(),
-		).Gap(6).Align(widget.AlignCenter)).Pad(2, 8).Radius(8).Fill(theme.Card))
-	}
-	foot = append(foot, widget.Row(
-		lucide.MessageCircle.Icon().Size(13).Color(theme.MutedFg),
-		ui.Caption(countOf(t.Messages, "message")).NoWrap(),
-	).Gap(4).Align(widget.AlignCenter))
-	if !t.Last.IsZero() {
-		foot = append(foot, widget.EmptyBox().Size(3, 3).Radius(2).Fill(theme.Border), ui.Caption(shortAgo(t.Last, m.Now())).NoWrap())
-	}
-	parts = append(parts, widget.Row(foot...).Gap(8).Align(widget.AlignCenter))
-	var card ggui.Widget = widget.Column(parts...).Gap(6).Stretch()
-	if thumb.URL != "" {
-		card = widget.Row(
-			widget.Expanded(card),
-			widget.Box(widget.AsyncImage(backend.Resized(thumb.URL, 2*postThumb, 2*postThumb)).Loader(loadImage).
-				Size(postThumb, postThumb).Fit(ggui.FitCover).Placeholder(widget.EmptyBox().Size(postThumb, postThumb).Fill(theme.Muted))).
-				Size(postThumb, postThumb).Radius(8).Clip(),
-		).Gap(12).Align(widget.AlignCenter)
-	}
-	// Some of those in a thread are at the end of its card, and how many
-	// more there are.
-	if n := len(t.People); n > 0 && !t.Channel.Post && thumb.URL == "" {
+	parts := []ggui.Widget{widget.Expanded(widget.Column(
+		widget.Row(title...).Gap(8).Align(widget.AlignCenter),
+		widget.Box(widget.Row(line...).Align(widget.AlignCenter)).Height(20),
+	).Stretch())}
+	// How many more there are than those shown is after them.
+	if n := len(t.People); n > 0 {
 		const most = 5
 		faces := make([]ggui.Widget, 0, most+1)
 		for _, who := range t.People[:min(n, most)] {
@@ -596,11 +598,16 @@ func threadCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
 			faces = append(faces, widget.Box(widget.Center(widget.Text("+"+strconv.Itoa(more)).Size(11).Weight(ggui.WeightSemibold).NoWrap())).
 				Height(24).MinWidth(24).Pad(0, 6).Radius(12).Fill(theme.Muted))
 		}
-		card = widget.Row(widget.Expanded(card), widget.Row(faces...).Gap(-6).Align(widget.AlignCenter)).Gap(12).Align(widget.AlignCenter)
+		parts = append(parts, widget.Row(faces...).Gap(-6).Align(widget.AlignCenter))
 	}
-	// A card has a line around it, as Discord's has.
-	return ui.ButtonWith(card, open).Outline().Start().Pad(12, 12).Radius(8).Name("Open " + t.Channel.Name)
+	return ui.ButtonWith(widget.Box(widget.Row(parts...).Gap(16).Align(widget.AlignCenter)).Height(40), open).
+		Variant(threadButton).Start().Pad(16).Radius(8).Name("Open " + t.Channel.Name)
 }
+
+// threadButton is a thread's card.
+var threadButton = ui.NewVariant("thread-card", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: t.Popover, Hover: overlayFill.In(t), Label: t.Fg, HoverLabel: t.Fg, Border: cardLine.In(t)}
+})
 
 // postThumb is the side of the picture at the corner of a post's card.
 const postThumb = 72
