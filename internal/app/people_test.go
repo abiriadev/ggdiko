@@ -304,3 +304,41 @@ func TestCloseConversation(t *testing.T) {
 	h.p.Tap("Leave Group")
 	h.gone("Marlow, Clyde")
 }
+
+// A menu opened before the whole profile is here stays open when it comes.
+func TestProfileMenuOutlivesLoading(t *testing.T) {
+	loaded := func(h *harness) {
+		t.Helper()
+		h.wait("the profile", func() bool { return h.s.ProfileAsks() > 0 })
+		h.p.Settle(300 * time.Millisecond)
+	}
+	h := ready(t, desktop)
+	h.s.Delay = 1500 * time.Millisecond
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.p.Tap("More about Marlow")
+	h.named("Block")
+	if h.s.ProfileAsks() != 0 {
+		t.Skip("the profile was here before the menu could be opened")
+	}
+	loaded(h)
+	h.see("Friends Since")
+	if !h.has("Block") {
+		t.Error("the menu closed when the profile came")
+	}
+	h.p.Key("escape")
+	h.p.Key("escape")
+	h.gone("Friends Since")
+
+	// Nor does one close as an older profile is asked for again.
+	later := h.m.Now().Add(2 * profileFresh)
+	h.m.Now = func() time.Time { return later }
+	asked := h.s.ProfileAsks()
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.p.Tap("Moderate Marlow")
+	h.named("Change Nickname")
+	h.wait("the profile again", func() bool { return h.s.ProfileAsks() > asked })
+	h.p.Settle(300 * time.Millisecond)
+	if !h.has("Change Nickname") {
+		t.Error("the menu closed when the profile was read again")
+	}
+}

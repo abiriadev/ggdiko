@@ -48,8 +48,7 @@ var bannerButton = ui.NewVariant("banner", func(*theme.Theme) ui.ButtonStyle {
 // It is shown at once with what the session already knows, and filled in
 // when Discord's answer is here.
 func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
-	state := ggui.State(profileState{loading: true, profile: backend.Profile{User: who}}).
-		WithEqual(func(a, b profileState) bool { return false })
+	state, menus := newProfileState(who), newProfileMenus()
 	note, draft := ggui.State(""), ggui.State("")
 	allRoles := ggui.State(false)
 	if s := m.session; s != nil {
@@ -76,7 +75,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			Over(widget.Align(widget.Padding(
 				opens(profileFace(m, st, popoutFace, popoutRing, 16)), 61-popoutRing, 0, 0, 16-popoutRing,
 			)).Left().Top()).
-			Over(widget.Align(widget.Padding(popoutButtons(m, p, shut), 8, 12, 0, 0)).Right().Top()).
+			Over(widget.Align(widget.Padding(popoutButtons(m, p, shut, menus.more), 8, 12, 0, 0)).Right().Top()).
 			Over(popoutSaying(m, st))
 
 		// The names.
@@ -183,7 +182,7 @@ var popoutGlass = color.NRGBA{255, 255, 255, 24}
 
 // popoutButtons are the round buttons over a card's banner: to ask the
 // account to be a friend, and the menu of what else can be done with it.
-func popoutButtons(m *Model, p backend.Profile, shut ggui.Action) ggui.Widget {
+func popoutButtons(m *Model, p backend.Profile, shut ggui.Action, open *ggui.StateValue[bool]) ggui.Widget {
 	if p.User.ID == m.self {
 		return ggui.Empty()
 	}
@@ -200,6 +199,7 @@ func popoutButtons(m *Model, p backend.Profile, shut ggui.Action) ggui.Widget {
 	}
 	menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), m.userEntries(p.User)...).Name("More")
 	menu.Trigger().Variant(bannerButton).Pad(0).Radius(16)
+	menu.Popup().BindOpen(open)
 	out = append(out, widget.Box(menu).Size(32, 32))
 	for i, w := range out[:len(out)-1] {
 		out[i] = widget.Box(w).Size(32, 32)

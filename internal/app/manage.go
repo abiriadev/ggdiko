@@ -743,7 +743,7 @@ var timeouts = []time.Duration{time.Minute, 5 * time.Minute, 10 * time.Minute, t
 
 // moderateButton is the menu of what the account may do to a member of a
 // server, or nothing.
-func moderateButton(m *Model, g backend.Guild, p backend.Profile, reload func(), dismiss func()) ggui.Widget {
+func moderateButton(m *Model, g backend.Guild, p backend.Profile, reload func(), dismiss func()) *ui.MenuWidget {
 	var entries []ui.MenuEntry
 	post := func(open func(ggui.UI)) ggui.Action { return func(ggui.UI) { m.port.Post(open) } }
 	who := p.User

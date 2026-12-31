@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -608,6 +609,20 @@ type profileState struct {
 	profile backend.Profile
 }
 
+// newProfileState is the profile of an account before anything of it is
+// here. The same profile read again changes nothing that is shown.
+func newProfileState(who backend.User) *ggui.StateValue[profileState] {
+	return ggui.State(profileState{loading: true, profile: backend.Profile{User: who}}).
+		WithEqual(func(a, b profileState) bool { return reflect.DeepEqual(a, b) })
+}
+
+// profileMenus say which menus of a profile are open. They outlive the
+// buttons, which are made anew as more of the profile gets here: a menu
+// opened before that stays open.
+type profileMenus struct{ more, moderate *ggui.StateValue[bool] }
+
+func newProfileMenus() profileMenus { return profileMenus{ggui.State(false), ggui.State(false)} }
+
 // The sizes of a profile, as Discord's own window of one is measured.
 const (
 	profileWidth        = 962
@@ -624,8 +639,7 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 		return
 	}
 	guild := u.Peek(m.Guild)
-	state := ggui.State(profileState{loading: true, profile: backend.Profile{User: who}}).
-		WithEqual(func(a, b profileState) bool { return false })
+	state := newProfileState(who)
 	note := ggui.State("")
 	var shown ggui.OverlayHandle
 	dismiss := func() { shown.Dismiss() }
@@ -754,7 +768,7 @@ func profileSection(title string, body ggui.Widget) ggui.Widget {
 // them, and beside the card what it is doing and what it has in common
 // with this one. A profile with a theme is drawn in its colors throughout.
 func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], note *ggui.StateValue[string], reload, dismiss func()) ggui.Widget {
-	tab := ggui.State(0)
+	tab, menus := ggui.State(0), newProfileMenus()
 	return ggui.View(state, func(st profileState) ggui.Widget {
 		p := st.profile
 		look := m.profileLook(p)
@@ -796,9 +810,12 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			parts = append(parts, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
 				var moderate ggui.Widget
 				if loaded && !p.Joined.IsZero() { // a member still, and it is known what may be done
-					moderate = moderateButton(m, g, p, reload, dismiss)
+					if menu := moderateButton(m, g, p, reload, dismiss); menu != nil {
+						menu.Popup().BindOpen(menus.moderate)
+						moderate = menu
+					}
 				}
-				return profileActions(m, p.User, relationIn(cs, p.User.ID), dismiss, moderate)
+				return profileActions(m, p.User, relationIn(cs, p.User.ID), dismiss, moderate, menus.more)
 			}))
 		} else {
 			buttons := []ggui.Widget{ui.ButtonWith(widget.Row(
@@ -1033,7 +1050,7 @@ var (
 // profileActions are the buttons of a profile, by what the account is to
 // this one: to write to it, what there is to do about being friends, and
 // the rest under a menu, as Discord has them.
-func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func(), moderate ggui.Widget) ggui.Widget {
+func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func(), moderate ggui.Widget, open *ggui.StateValue[bool]) ggui.Widget {
 	set := func(to backend.Relation) ggui.Action {
 		return func(u ggui.UI) { m.SetRelation(u, who.ID, to) }
 	}
@@ -1080,6 +1097,7 @@ func profileActions(m *Model, who backend.User, r backend.Relation, dismiss func
 	}
 	menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), more...).Name("More about " + who.Name)
 	menu.Trigger().Secondary().Size(ui.ButtonIcon)
+	menu.Popup().BindOpen(open)
 	buttons = append(buttons, ui.Tooltip(menu, "More"))
 	if moderate != nil {
 		buttons = append(buttons, moderate)
