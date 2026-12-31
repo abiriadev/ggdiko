@@ -290,7 +290,9 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	var under ggui.Widget
 	if c.Kind == backend.KindDM {
 		under = doingLine(c.Doing, !c.Peer.Bot, false)
-		face = withStatus(adorned(picture(c.IconURL, c.Name, 32, 16), c.Peer, 32), c.Status, theme.Sidebar)
+		peer := c.Peer
+		peer.AvatarURL, peer.Name = c.IconURL, c.Name
+		face = withStatus(livingFace(peer, 32, hover), c.Status, theme.Sidebar)
 		if c.Peer.Tag != "" || c.Peer.Bot {
 			names = append(names, authorTag(m, c.Peer))
 		}

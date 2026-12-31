@@ -668,7 +668,8 @@ func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.
 		words = widget.Column(name, line)
 		text = widget.Box(widget.Column(text, nudged(line, 0, -2)).Stretch()).Height(34)
 	}
-	pic := face(mem.User, 32)
+	hover := ggui.State(false)
+	pic := livingFace(mem.User, 32, hover)
 	if !away {
 		pic = withStatus(pic, mem.Status, theme.Bg)
 	}
@@ -677,6 +678,7 @@ func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.
 		widget.Expanded(text),
 	).Gap(12).Align(widget.AlignCenter), open).
 		Variant(platedRow(mem.User)).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, words, listPlate(42, 52))
+	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	if !away {
 		return row
 	}

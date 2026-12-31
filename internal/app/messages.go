@@ -552,6 +552,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if shape.hidden {
 		return m.withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
 	}
+	hover := ggui.State(false)
 	var lead ggui.Widget
 	if m.shape.Compact {
 		lead = compactLead(m, msg, shape)
@@ -650,7 +651,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		header = append(header, widget.Padding(stampText(m.stamp(msg.Time)), 2, 0, 0, room))
 		named := widget.Box(widget.Row(header...).Align(widget.AlignCenter)).Height(m.shape.FontSize * lineSpace)
 		row = widget.Padding(widget.Row(
-			widget.Padding(opensProfile(m, msg.Author, face(msg.Author, avatarSize)), 2, 0, 0, 0),
+			widget.Padding(opensProfile(m, msg.Author, livingFace(msg.Author, avatarSize, hover)), 2, 0, 0, 0),
 			widget.Expanded(widget.Column(named, body).Stretch()),
 		).Gap(inset-avatarSize).Align(widget.AlignStart), 2, 24, 2, left)
 		if msg.Reply.ID.Valid() {
@@ -672,7 +673,6 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		}
 		row = threadSpine(m, row, left, top)
 	}
-	hover := ggui.State(false)
 	if m.shape.Compact {
 		// The time is smaller than the words, and let down to their line. In
 		// a run it is only seen under the pointer.

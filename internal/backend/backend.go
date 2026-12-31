@@ -429,6 +429,15 @@ func MovingFace(url string) string {
 	return url
 }
 
+// MovingFrame is the address of the frame worn around a picture as it
+// moves. Other addresses are returned as they are.
+func MovingFrame(url string) string {
+	if !strings.HasPrefix(url, "https://cdn.discordapp.com/avatar-decoration-presets/") {
+		return url
+	}
+	return strings.Replace(url, "passthrough=false", "passthrough=true", 1)
+}
+
 // Resized is the address of a picture on Discord's media proxy scaled to
 // about width by height. Addresses elsewhere are returned as they are.
 func Resized(url string, width, height int) string {

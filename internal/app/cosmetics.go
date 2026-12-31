@@ -100,15 +100,55 @@ func adorned(pic ggui.Widget, u backend.User, size float64) ggui.Widget {
 	if u.Decoration == "" {
 		return pic
 	}
+	return withFrame(pic, u.Decoration, u.Decoration, size)
+}
+
+// withFrame puts the frame at url around a picture, and until it is here the
+// one at still.
+func withFrame(pic ggui.Widget, still, url string, size float64) ggui.Widget {
+	if url == "" {
+		return pic
+	}
 	// The frame is laid out on the picture and painted larger about its
 	// middle: a Stack's layer cannot be given room past the stack.
-	frame := widget.AsyncImage(u.Decoration).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt("Avatar decoration")
+	at := func(img *widget.AsyncImageWidget) *widget.AsyncImageWidget {
+		return img.Size(size, size).Fit(ggui.FitContain).Alt("Avatar decoration")
+	}
+	frame := at(widget.AsyncImage(still).Loader(loadImage))
+	if url != still {
+		frame = at(movingOver(url, frame))
+	}
 	return widget.Stack(pic).Over(widget.Transform(frame).Scale(decorationScale))
 }
 
 // face is an account's picture with the frame it wears.
 func face(u backend.User, size float64) ggui.Widget {
 	return adorned(picture(u.AvatarURL, u.Name, size, size/2), u, size)
+}
+
+// livingFace is face, moving while over: a picture and a frame that move
+// do so only under the pointer, as in Discord.
+func livingFace(u backend.User, size float64, over ggui.Source[bool]) ggui.Widget {
+	moving, frame := backend.MovingFace(u.AvatarURL), backend.MovingFrame(u.Decoration)
+	if moving == u.AvatarURL && frame == u.Decoration {
+		return face(u, size)
+	}
+	return ggui.View(over, func(over bool) ggui.Widget {
+		if !over {
+			return face(u, size)
+		}
+		pic := picture(u.AvatarURL, u.Name, size, size/2)
+		if moving != u.AvatarURL {
+			pic = widget.Box(movingOver(moving, pic).Size(size, size).Fit(ggui.FitCover)).Size(size, size).Radius(size / 2).Clip()
+		}
+		return withFrame(pic, u.Decoration, frame, size)
+	})
+}
+
+// movingOver is a picture that moves, with what stands still in its place
+// until it is here.
+func movingOver(url string, still ggui.Widget) *widget.AsyncImageWidget {
+	return widget.AsyncImage(url).Loader(loadImage).Placeholder(still).Fallback(still)
 }
 
 // rowPlated is a row over a nameplate: the pointer over it lightens the
@@ -217,29 +257,36 @@ func (p *onPlate) Paint(dst *ggui.Canvas, r ggui.Rect) {
 // voice, where talks is set, is one more thing it does, and is told by
 // itself only where it does nothing else.
 func doingLine(d backend.Doing, icons, talks bool) ggui.Widget {
+	return doingWords(d, icons, talks, 12)
+}
+
+// doingWords is doingLine in words of a size. The larger ones, of the list
+// of friends, name what the account does beside its own words too.
+func doingWords(d backend.Doing, icons, talks bool, size float64) ggui.Widget {
+	high, named := size+4, size > 12
 	text := func(s string) *widget.TextWidget {
-		return widget.Text(s).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
+		return widget.Text(s).Size(size).LineHeight(high / size).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
 	}
 	var parts []ggui.Widget
 	if talks {
 		d.More++
 	}
 	if d.Kind == backend.DoingNothing && talks {
-		parts = append(parts, voiceMark(12))
+		parts = append(parts, voiceMark(size))
 		if d.Says == "" {
 			parts = append(parts, text(inVoice).Color(channelColor))
 		}
 	}
 	if d.Kind != backend.DoingNothing {
 		if icon := map[backend.DoingKind]string{backend.DoingPlay: "playing", backend.DoingListen: "music", backend.DoingWatch: "watching"}[d.Kind]; icons && icon != "" {
-			parts = append(parts, ui.Tooltip(widget.SVGFrom(art(icon)).Size(12, 12).Color(doingColor), d.Hint))
+			parts = append(parts, ui.Tooltip(widget.SVGFrom(art(icon)).Size(size, size).Color(doingColor), d.Hint))
 		}
-		if d.Says == "" || !icons {
+		if d.Says == "" || !icons || named {
 			parts = append(parts, widget.Flexible(text(d.Name)))
 		}
 		if d.More > 0 {
 			more := text("+" + strconv.Itoa(d.More))
-			if d.Says != "" {
+			if d.Says != "" && !named {
 				more = more.Color(doingColor)
 			}
 			parts = append(parts, more)
@@ -247,10 +294,10 @@ func doingLine(d backend.Doing, icons, talks bool) ggui.Widget {
 	}
 	if own := d.Emoji.Name != "" || d.Says != ""; own {
 		if len(parts) > 0 {
-			parts = append(parts, widget.Text("\u2022").Size(12).LineHeight(16.0/12))
+			parts = append(parts, widget.Text("\u2022").Size(size).LineHeight(high/size))
 		}
 		if d.Emoji.Name != "" {
-			parts = append(parts, widget.Box(ownEmoji(d.Emoji, 14)).Size(14, 14))
+			parts = append(parts, widget.Box(ownEmoji(d.Emoji, size+2)).Size(size+2, size+2))
 		}
 		if d.Says != "" {
 			parts = append(parts, widget.Flexible(text(d.Says)))
@@ -259,7 +306,7 @@ func doingLine(d backend.Doing, icons, talks bool) ggui.Widget {
 	if len(parts) == 0 {
 		return nil
 	}
-	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(16)
+	return widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(high)
 }
 
 // ownEmoji is the picture of the emoji in an account's status.

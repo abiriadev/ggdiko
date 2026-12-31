@@ -517,11 +517,15 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 		if over {
 			ground, circle = theme.Secondary, theme.Sidebar
 		}
-		pic := adorned(picture(c.User.AvatarURL, name, 32, 16), c.User, 32)
+		pic := livingFace(c.User, 32, hover)
 		if isFriend(c) {
 			pic = withStatus(pic, c.Status, theme.Bg)
 		}
-		names := []ggui.Widget{widget.Flexible(widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
+		style := c.User.Style()
+		if !over {
+			style.Effect, style.Colors = 0, nil // which shows under the pointer
+		}
+		names := []ggui.Widget{widget.Flexible(styledName(name, style, nameType{size: 16, line: 1.25, weight: ggui.WeightSemibold, lines: 1}))}
 		if over && !pending && c.User.Username != "" {
 			names = append(names, widget.Padding(widget.Text(c.User.Username).Size(14).LineHeight(16.0/14).Weight(ggui.WeightMedium).NoWrap(), 0, 0, 0, 5))
 		}
@@ -554,11 +558,15 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 		default:
 			buttons = append(buttons, button(lucide.X.Icon(), "Cancel", "Cancel friend request to "+name, theme.Destructive, none))
 		}
+		var said ggui.Widget = widget.Text(line).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightMedium).Color(lineColor).NoWrap().Ellipsis()
+		if doing := doingWords(c.Doing, !c.User.Bot, false, 14); doing != nil && isFriend(c) {
+			said = doing
+		}
 		face := widget.Box(widget.Row(
 			pic,
 			widget.Expanded(widget.Column(
 				widget.Row(names...).Align(widget.AlignCenter),
-				widget.Text(line).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(lineColor).NoWrap().Ellipsis(),
+				said,
 			).Stretch()),
 			widget.EmptyBox().Width(float64(len(buttons)*46-10)),
 		).Gap(12).Align(widget.AlignCenter)).Height(61).Pad(0, 10).Radius(8).Fill(ground)
@@ -1260,7 +1268,7 @@ func profileFace(m *Model, st profileState, size, ring, dot float64) ggui.Widget
 			Pad(ring).Radius(size/2 + ring).Fill(theme.Card)
 		if p.User.Decoration != "" {
 			// The frame is around the picture, not around its ring.
-			pic = widget.Stack(pic).Over(adorned(widget.EmptyBox().Size(size, size), p.User, size),
+			pic = widget.Stack(pic).Over(withFrame(widget.EmptyBox().Size(size, size), p.User.Decoration, backend.MovingFrame(p.User.Decoration), size),
 				ggui.EdgeInsets{Left: ring, Top: ring, Right: ring, Bottom: ring})
 		}
 		status, known := p.Status, !st.loading && st.err == ""
