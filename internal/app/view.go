@@ -763,8 +763,7 @@ func (m *Model) intoComposer(text func(ggui.UI) string) bool {
 }
 
 // nudged paints a widget moved by dx, dy without moving what is around
-// it: ggui takes a negative inset of a Stack's layer for none, so what is
-// to reach past the edge of what it lies on is moved there in painting.
+// it, in a Stack, a Column or wherever it is.
 func nudged(w ggui.Widget, dx, dy float64) ggui.Widget {
 	return widget.Transform(w).Translate(dx, dy)
 }
