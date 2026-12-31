@@ -382,3 +382,9 @@ func DefaultOptions() Options {
 type OptionsChanged struct{}
 
 func (OptionsChanged) event() {}
+
+// Refused is an error that says to the user, in Discord's words, why
+// something asked for was not done.
+type Refused string
+
+func (r Refused) Error() string { return string(r) }

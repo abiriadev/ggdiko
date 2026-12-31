@@ -1,14 +1,18 @@
 package app
 
 import (
+	"context"
 	"image/color"
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -60,8 +64,8 @@ func channelPane(m *Model) ggui.Widget {
 	// Over the direct messages is what finds a conversation: the quick
 	// switcher, as in Discord.
 	find := widget.Box(widget.Column(widget.Expanded(ui.ButtonWith(
-		widget.Text("Find or start a conversation").Size(14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(), m.OpenSwitcher,
-	).Secondary().Radius(8).Name("Find or start a conversation"))).Stretch()).Height(headerHeight).Pad(8)
+		widget.Text("Find or start a conversation").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(), m.OpenSwitcher,
+	).Secondary().Pad(0, 12).Radius(8).Name("Find or start a conversation"))).Stretch()).Height(headerHeight).Pad(8)
 	// shownKey is the row that is shown: the friends page, or a channel.
 	shownKey := ggui.Derived(func(r ggui.Read) string {
 		switch r.Get(m.Page) {
@@ -118,16 +122,24 @@ func channelPane(m *Model) ggui.Widget {
 			rows := channelRows(m, s.channels, shownKey)
 			if home {
 				heading := widget.Padding(widget.Row(
-					widget.Expanded(widget.Text("Direct Messages").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap()),
-					ui.Tooltip(ui.ButtonWith(lucide.Plus.Icon().Size(16).Color(theme.MutedFg), m.newMessageDialog).
-						Ghost().Size(ui.ButtonIconSmall).Name("Create DM"), "Create DM"),
-				).Align(widget.AlignCenter), 8, 4, 0, 8)
-				rows = append([]ggui.Widget{friendsRow(m, shownKey), widget.Padding(ui.Divider(), 8, 0, 0, 0), heading}, rows...)
+					widget.Expanded(widget.Text("Direct Messages").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap()),
+					ui.Tooltip(widget.Box(ui.ButtonWith(lucide.Plus.Icon().Size(16), m.newMessageDialog).
+						Variant(headerIcon).Pad(4).Radius(4).Name("Create Message")).Size(24, 24), "Create Message"),
+				).Align(widget.AlignCenter), 0, 4, 2, 8)
+				top := []ggui.Widget{friendsRow(m, shownKey)}
+				for _, p := range homePlaces {
+					top = append(top, homeRow(m, p.icon(), p.name, ggui.Const(false), ggui.Empty(), func(ggui.UI) { _ = platform.OpenURL(p.url) }))
+				}
+				rows = append(append(top, widget.Padding(ui.Divider(), 11, 0, 10, 0), heading), rows...)
 			}
 			if !home {
 				rows = append(pageRows(m, s.guild, shownKey), rows...)
 			}
-			body := widget.Padding(widget.Column(rows...).Gap(2).Stretch(), 13, 8, 17, 8)
+			top := 13.0
+			if home {
+				top = 9
+			}
+			body := widget.Padding(widget.Column(rows...).Gap(2).Stretch(), top, 8, 17, 8)
 			if home {
 				return sideScroll(widget.Scroll(body))
 			}
@@ -187,16 +199,138 @@ const friendsKey = "friends"
 
 func friendsRow(m *Model, shownKey ggui.Source[string]) ggui.Widget {
 	shown := ggui.Equal(shownKey, friendsKey)
-	return listRow("Friends", shown, false, widget.Row(
-		lucide.Users.Icon().Size(20),
-		widget.Expanded(widget.Text("Friends").Size(textSize).NoWrap()),
-		ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
-			if n := incoming(cs); n > 0 {
-				return mentionBadge(n)
+	return homeRow(m, lucide.Users.Icon(), "Friends", shown, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
+		if n := incoming(cs); n > 0 {
+			return mentionBadge(n)
+		}
+		return ggui.Empty()
+	}), m.OpenFriends)
+}
+
+// homeRow is a row over the direct messages: an icon, a name, and what may
+// be at its end.
+func homeRow(m *Model, icon *icons.Widget, name string, shown ggui.Source[bool], end ggui.Widget, act ggui.Action) ggui.Widget {
+	return homeListRow(name, shown, false, widget.Row(
+		icon.Size(20),
+		widget.Expanded(widget.Text(name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()),
+		end,
+	).Gap(12).Align(widget.AlignCenter), act).Pad(m.shape.rowPad()+4, 16, m.shape.rowPad()+4, 8)
+}
+
+// homePlaces are what Discord offers over the direct messages that this
+// client has no page of: they open in the browser.
+var homePlaces = []struct {
+	name, url string
+	icon      func() *icons.Widget
+}{
+	{"Nitro", "https://discord.com/store", lucide.CircleGauge.Icon},
+	{"Shop", "https://discord.com/shop", lucide.Store.Icon},
+	{"Quests", "https://discord.com/quest-home", lucide.Swords.Icon},
+}
+
+// The looks of a row of the home column, which is brighter at rest than
+// one of a server's channels.
+var homeQuiet = ui.NewVariant("home-row", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Hover: t.Accent, Label: t.MutedFg, HoverLabel: strongColor}
+})
+
+func homeListRow(name string, shown ggui.Source[bool], unread bool, content ggui.Widget, act ggui.Action) *ui.ButtonWidget {
+	return listRow(name, shown, unread, content, act).BindVariant(ggui.Map(shown, func(on bool) *ui.ButtonVariant {
+		switch {
+		case on:
+			return rowShown
+		case unread:
+			return rowUnread
+		}
+		return homeQuiet
+	}))
+}
+
+// directRow is a conversation of the direct messages: a taller row, with a
+// face, what the other is doing or how many there are, and the button that
+// takes it off the list while the pointer is there.
+func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Action) ggui.Widget {
+	name := widget.Text(c.Name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+	face, under, shut := groupFace(c), c.Activity, "Close DM"
+	names := []ggui.Widget{widget.Flexible(name)}
+	if c.Kind == backend.KindDM {
+		face = withStatus(adorned(picture(c.IconURL, c.Name, 32, 16), c.Peer, 32), c.Status, theme.Sidebar)
+		if c.Peer.Tag != "" || c.Peer.Bot {
+			names = append(names, authorTag(m, c.Peer))
+		}
+	} else {
+		shut = "Leave Group"
+		if under = ""; c.Members > 0 {
+			under = plural(c.Members, "Member", "Members")
+		}
+	}
+	lines := []ggui.Widget{widget.Row(names...).Gap(4).Align(widget.AlignCenter)}
+	if under != "" {
+		lines = append(lines, nudged(widget.Text(under).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis(), 0, -1))
+	}
+	hover := ggui.State(false)
+	end := ggui.View(hover, func(over bool) ggui.Widget {
+		switch {
+		case over:
+			return widget.EmptyBox().Width(24)
+		case c.Unread:
+			return unreadMark(c)
+		}
+		return ggui.Empty()
+	})
+	row := homeListRow(c.Name, shown, c.Unread, widget.Row(
+		face, widget.Expanded(widget.Column(lines...).Stretch()), end,
+	).Gap(12).Align(widget.AlignCenter), open).Pad(0, 8)
+	button := ggui.If(hover, func() ggui.Widget {
+		return widget.Box(ui.ButtonWith(lucide.X.Icon().Size(18), func(u ggui.UI) { m.closeDM(u, c) }).
+			Variant(headerIcon).Pad(3).Name(shut+" "+c.Name)).Size(24, 24)
+	})
+	return widget.Within(widget.Stack(widget.Box(row).Height(2*m.shape.rowPad()+32)).
+		Over(widget.Align(button).Right(), ggui.EdgeInsets{Right: 8})).
+		OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+}
+
+// plural is a count with the word for one or for many.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// groupFace is the picture of a group: its own, or two of those in it, one
+// over the corner of the other.
+func groupFace(c backend.Channel) ggui.Widget {
+	if c.IconURL != "" || c.Faces[1] == "" {
+		return picture(c.IconURL, c.Name, 32, 16)
+	}
+	const size, ring = 64.0 / 3, 2.0
+	front := widget.Box(picture(c.Faces[1], c.Name, size, size/2)).Pad(ring).Radius(size/2 + ring).Fill(theme.Sidebar)
+	return widget.Box(widget.Stack(widget.EmptyBox().Size(32, 32)).
+		Over(widget.Align(picture(c.Faces[0], c.Name, size, size/2)).Left().Top()).
+		Over(nudged(widget.Align(front).Right().Bottom(), ring, ring))).Size(32, 32)
+}
+
+// closeDM takes a conversation off the list. A group is left, which is
+// asked about first.
+func (m *Model) closeDM(u ggui.UI, c backend.Channel) {
+	shut := func(u ggui.UI) {
+		m.do("The conversation was not closed", func(ctx context.Context, s backend.Session) error {
+			return s.CloseDM(ctx, c.ID)
+		}, func(u ggui.UI) {
+			if u.Peek(m.Channel) == c.ID {
+				m.OpenFriends(u)
 			}
-			return ggui.Empty()
-		}),
-	).Gap(12).Align(widget.AlignCenter), m.OpenFriends).Pad(m.shape.rowPad()+4, 10)
+		})
+	}
+	if c.Kind != backend.KindGroupDM {
+		shut(u)
+		return
+	}
+	m.confirm(u, "Leave '"+c.Name+"'", []widget.TextSpan{
+		widget.Span("Are you sure you want to leave "), widget.Span(c.Name).Weight(ggui.WeightBold),
+		widget.Span("? You won't be able to rejoin this group unless you are re-invited."),
+	}, "Leave Group", shut)
 }
 
 // openChannel shows a channel of the list; a voice channel is joined as it
@@ -353,16 +487,7 @@ func channelRow(m *Model, c backend.Channel, shownKey ggui.Source[string], last 
 		return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.channelEntries(c) })
 	}
 	if c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
-		// A conversation is a taller row, with a face.
-		face := picture(c.IconURL, c.Name, 32, 16)
-		if c.Kind == backend.KindDM {
-			face = withStatus(face, c.Status, theme.Sidebar)
-		}
-		parts := []ggui.Widget{face, name}
-		if c.Unread {
-			parts = append(parts, unreadMark(c))
-		}
-		return menu(listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(12).Align(widget.AlignCenter), open).Pad(m.shape.rowPad(), 8))
+		return menu(directRow(m, c, shown, open))
 	}
 
 	if c.Kind == backend.KindThread {

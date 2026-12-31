@@ -468,7 +468,12 @@ func (s *Session) directMessages() []backend.Channel {
 		}
 		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
 			ch.Peer = s.user(c.DMRecipients[0], 0)
-			ch.Status, _ = s.presence(c.DMRecipients[0].ID)
+			ch.Status, ch.Activity = s.presence(c.DMRecipients[0].ID)
+		} else {
+			ch.Members = len(c.DMRecipients) + 1
+			for i := range min(len(c.DMRecipients), len(ch.Faces)) {
+				ch.Faces[i] = sized(c.DMRecipients[i].AvatarURLWithType(discord.PNGImage), 64)
+			}
 		}
 		ch.Unread, ch.Mentions = s.unread(c)
 		out = append(out, ch)

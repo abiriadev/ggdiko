@@ -71,7 +71,8 @@ func TestRelationRequests(t *testing.T) {
 	m.handle("DELETE /api/v9/users/@me/relationships/103", record)
 	ctx := context.Background()
 	for _, err := range []error{
-		s.Befriend(ctx, "hazel"),
+		s.Befriend(ctx, "hazel", ""),
+		s.Befriend(ctx, "hazel", "hi"),
 		s.SetRelation(ctx, 103, backend.RelationFriend),
 		s.SetRelation(ctx, 103, backend.RelationBlocked),
 		s.SetRelation(ctx, 103, backend.RelationNone),
@@ -80,7 +81,8 @@ func TestRelationRequests(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	want := []string{`POST {"discriminator":null,"username":"hazel"}`, `PUT {}`, `PUT {"type":2}`, `DELETE null`}
+	want := []string{`POST {"discriminator":null,"username":"hazel"}`,
+		`POST {"discriminator":null,"note":"hi","username":"hazel"}`, `PUT {}`, `PUT {"type":2}`, `DELETE null`}
 	if !slices.Equal(got, want) {
 		t.Errorf("asked %q, want %q", got, want)
 	}

@@ -99,8 +99,8 @@ func Demo(at time.Time) *Session {
 		backend.Talker{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan", AvatarURL: "demo:forest"}, Muted: true},
 	)
 
-	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM, Peer: DemoFriend, IconURL: DemoFriend.AvatarURL})
-	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM})
+	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM, Activity: "Playing Go", Peer: DemoFriend, IconURL: DemoFriend.AvatarURL})
+	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM, Members: 3, Faces: [2]string{DemoFriend.AvatarURL, DemoBot.AvatarURL}})
 
 	t := at.Add(-26 * time.Hour)
 	say := func(ch backend.ID, who backend.User, after time.Duration, text string) {

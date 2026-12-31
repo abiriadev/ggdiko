@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -117,22 +119,54 @@ func (m *Model) SetRelation(_ ggui.UI, id backend.ID, r backend.Relation) {
 	}, nil)
 }
 
-// AddFriend asks the account called what is typed to be a friend.
+// FriendAnswer is what came of the last friend request: nothing yet when
+// both are empty.
+type FriendAnswer struct{ sent, failed string }
+
+// friendRefused is Discord's answer to a name that nobody can be asked by.
+const friendRefused = "Hm, didn\u2019t work. Double check that the username is correct."
+
+// AddFriend asks the account called what is typed to be a friend, with the
+// note beside it.
 func (m *Model) AddFriend(u ggui.UI) {
 	name := strings.TrimPrefix(strings.TrimSpace(u.Peek(m.FriendDraft)), "@")
 	if name == "" {
 		return
 	}
-	m.do("The request was not sent", func(ctx context.Context, s backend.Session) error {
-		return s.Befriend(ctx, name)
-	}, func(u ggui.UI) {
+	if strings.ContainsFunc(name, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '.' || r == '\\')
+	}) {
+		u.Set(m.FriendAnswer, FriendAnswer{failed: friendRefused})
+		return
+	}
+	note := strings.TrimSpace(strings.ReplaceAll(u.Peek(m.FriendNote), "\n", " "))
+	m.attempt(func(ctx context.Context, s backend.Session) error {
+		return s.Befriend(ctx, name, note)
+	}, func(u ggui.UI, err error) {
+		if err != nil {
+			said := friendRefused
+			var refused backend.Refused
+			if errors.As(err, &refused) {
+				said = string(refused)
+			}
+			u.Set(m.FriendAnswer, FriendAnswer{failed: said})
+			return
+		}
 		u.Set(m.FriendDraft, "")
-		ui.Toast("Friend request sent", "To "+name+".").Success().Show(u)
+		u.Set(m.FriendNote, "")
+		u.Set(m.FriendAnswer, FriendAnswer{sent: name})
 	})
 }
 
 // MessageUser shows the direct messages with an account.
-func (m *Model) MessageUser(_ ggui.UI, id backend.ID) {
+func (m *Model) MessageUser(_ ggui.UI, id backend.ID) { m.openDM(id, nil) }
+
+// CallUser shows the direct messages with an account and calls it there.
+func (m *Model) CallUser(_ ggui.UI, id backend.ID) {
+	m.openDM(id, func(u ggui.UI, channel backend.ID) { m.JoinCall(u, channel) })
+}
+
+func (m *Model) openDM(id backend.ID, then func(ggui.UI, backend.ID)) {
 	var channel backend.ID
 	m.do("The conversation could not be opened", func(ctx context.Context, s backend.Session) (err error) {
 		channel, err = s.OpenDM(ctx, id)
@@ -141,119 +175,267 @@ func (m *Model) MessageUser(_ ggui.UI, id backend.ID) {
 		m.lastChannel[backend.Home] = channel
 		u.Set(m.Page, PageChat)
 		m.showGuild(u, backend.Home)
+		if then != nil {
+			then(u, channel)
+		}
 	})
 }
 
+// friendsTab is a tab of the friends page.
+type friendsTab struct {
+	label, empty string
+	keep         func(backend.Contact) bool
+}
+
+func isFriend(c backend.Contact) bool   { return c.Relation == backend.RelationFriend }
+func isIncoming(c backend.Contact) bool { return c.Relation == backend.RelationIncoming }
+func isOutgoing(c backend.Contact) bool { return c.Relation == backend.RelationOutgoing }
+
 // The tabs of the friends page. The last is where a friend is added.
-var friendsTabs = []struct {
-	label, heading, empty string
-	keep                  func(backend.Contact) bool
-}{
-	{"Online", "Online", "No one's around to play with Wumpus.", func(c backend.Contact) bool {
-		return c.Relation == backend.RelationFriend && c.Status != backend.StatusOffline
+var friendsTabs = []friendsTab{
+	{"Online", "There are no friends online at this time. Check back later!", func(c backend.Contact) bool {
+		return isFriend(c) && c.Status != backend.StatusOffline
 	}},
-	{"All", "All friends", "You have no friends here yet.", func(c backend.Contact) bool { return c.Relation == backend.RelationFriend }},
-	{"Pending", "Pending", "There are no pending friend requests.", func(c backend.Contact) bool {
-		return c.Relation == backend.RelationIncoming || c.Relation == backend.RelationOutgoing
+	{"All", "There are no current friends. Click \u201cAdd Friend\u201d to send friend requests.", isFriend},
+	{"Pending", "There are no pending friend requests. Click \u201cAdd Friend\u201d to send friend requests.", func(c backend.Contact) bool {
+		return isIncoming(c) || isOutgoing(c)
 	}},
-	{"Blocked", "Blocked", "You can't unblock the Wumpus.", func(c backend.Contact) bool { return c.Relation == backend.RelationBlocked }},
 }
 
 // friendsAdd is the tab that adds a friend.
-const friendsAdd = 4
+const friendsAdd = 3
 
-// friendsHeader is the head of the friends page: its name, and its tabs
-// beside it, as Discord has them.
-func friendsHeader(m *Model) ggui.Widget {
-	pending := ggui.Map(m.Contacts, incoming)
-	parts := []ggui.Widget{
-		lucide.Users.Icon().Size(20).Color(subtleColor), headerTitle(ggui.Const("Friends")),
-		widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Border),
-	}
-	for i, t := range friendsTabs {
-		var label ggui.Widget = widget.Text(t.label).Size(16).Weight(ggui.WeightMedium).NoWrap()
-		if t.label == "Pending" {
-			label = widget.Row(label, ggui.View(pending, func(n int) ggui.Widget {
-				if n == 0 {
-					return ggui.Empty()
-				}
-				return mentionBadge(n)
-			})).Gap(6).Align(widget.AlignCenter)
-		}
-		// The shown tab is filled as the shown channel is: a quiet button's
-		// own mark of being selected is the color of a hovered one, which on
-		// Onyx is all but black.
-		parts = append(parts, ggui.View(ggui.Equal(m.FriendsTab, i), func(shown bool) ggui.Widget {
-			look := rowQuiet
-			if shown {
-				look = rowShown
-			}
-			return ui.ButtonWith(label, ggui.SetTo(m.FriendsTab, i)).Variant(look).Size(ui.ButtonSmall).Radius(8).
-				Selected(shown).Name(t.label)
-		}))
-	}
-	parts = append(parts, ui.Button("Add Friend", ggui.SetTo(m.FriendsTab, friendsAdd)).Size(ui.ButtonSmall).Radius(8).Name("Add Friend"))
-	return widget.Row(parts...).Gap(12).Align(widget.AlignCenter)
+// The looks of the friends page's tabs.
+var (
+	pillQuiet = ui.NewVariant("pill", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: t.Secondary, Label: subtleColor, HoverLabel: strongColor}
+	})
+	pillShown = ui.NewVariant("pill-shown", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: t.SidebarAccent, Hover: t.SidebarAccent, Label: strongColor, HoverLabel: strongColor}
+	})
+	pillBrand = ui.NewVariant("pill-brand", func(t *theme.Theme) ui.ButtonStyle {
+		faint := blurple
+		return ui.ButtonStyle{Fill: color.NRGBA{faint.R, faint.G, faint.B, 0x29}, Label: brandColor, HoverLabel: brandColor}
+	})
+)
+
+// headerIcon is the look of a button of a header's end: an icon of 20 in a square of
+// 32 that brightens under the pointer, as Discord's do.
+var headerIcon = ui.NewVariant("header-icon", func(*theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
+})
+
+func headerButton(icon *icons.Widget, name string, act ggui.Action) ggui.Widget {
+	return ui.Tooltip(widget.Box(ui.ButtonWith(icon.Size(20), act).Variant(headerIcon).Pad(6).Radius(8).Name(name)).Size(32, 32), name)
 }
 
-// friendsPage lists the account's friends, requests and blocks, or adds
-// a friend; beside it is what the friends are doing.
-func friendsPage(m *Model) ggui.Widget {
-	query := ggui.State("")
-	type shown struct {
-		tab   int
-		query string
+// friendsHeader is the head of the friends page: its name, its tabs beside
+// it, of which only those with something in them show, and at the end the
+// button that makes a group.
+func friendsHeader(m *Model) ggui.Widget {
+	type head struct {
+		tab, asked int
+		tabs       [friendsAdd]bool
 	}
-	now := ggui.Derived(func(r ggui.Read) shown {
-		return shown{r.Get(m.FriendsTab), strings.ToLower(strings.TrimSpace(r.Get(query)))}
+	now := ggui.Derived(func(r ggui.Read) head {
+		cs := r.Get(m.Contacts)
+		h := head{tab: r.Get(m.FriendsTab), asked: incoming(cs)}
+		for i, t := range friendsTabs {
+			h.tabs[i] = slices.ContainsFunc(cs, t.keep)
+		}
+		return h
 	})
-	list := ggui.View(now, func(s shown) ggui.Widget {
-		t := friendsTabs[min(s.tab, len(friendsTabs)-1)]
-		return ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
-			var rows []ggui.Widget
-			for _, c := range cs {
-				if t.keep(c) && (s.query == "" || strings.Contains(strings.ToLower(c.User.Name), s.query) ||
-					strings.Contains(strings.ToLower(c.User.Username), s.query)) {
-					rows = append(rows, ui.Divider(), contactRow(m, c))
-				}
+	return ggui.View(now, func(h head) ggui.Widget {
+		var tabs []ggui.Widget
+		for i, t := range friendsTabs {
+			if !h.tabs[i] {
+				continue
 			}
-			if len(rows) == 0 {
-				return widget.Center(widget.Text(t.empty).Size(16).Color(theme.MutedFg).Align(0.5))
+			var label ggui.Widget = widget.Text(t.label).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()
+			if t.label == "Pending" && h.asked > 0 {
+				label = widget.Row(label, mentionBadge(h.asked)).Gap(8).Align(widget.AlignCenter)
 			}
-			head := widget.Padding(widget.Text(t.heading+" \u2014 "+strconv.Itoa(len(rows)/2)).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg), 16, 8, 12, 8)
-			return widget.Scroll(widget.Column(append([]ggui.Widget{head}, rows...)...).Stretch())
+			look := pillQuiet
+			if h.tab == i {
+				look = pillShown
+			}
+			tabs = append(tabs, widget.Box(ui.ButtonWith(label, ggui.SetTo(m.FriendsTab, i)).Variant(look).Pad(4, 12).Radius(8).
+				Selected(h.tab == i).Name(t.label)).Height(32))
+		}
+		look := ui.ButtonPrimary
+		if h.tab == friendsAdd {
+			look = pillBrand
+		}
+		tabs = append(tabs, widget.Box(ui.ButtonWith(widget.Text("Add Friend").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap(),
+			ggui.SetTo(m.FriendsTab, friendsAdd)).Variant(look).Pad(4, 12).Radius(8).Name("Add Friend")).Height(32))
+		return widget.Row(
+			widget.Expanded(widget.Row(
+				lucide.Users.Icon().Size(20).Color(channelColor),
+				widget.Padding(headerTitle(ggui.Const("Friends")), 0, 12, 0, 6),
+				widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.SidebarAccent),
+				widget.Padding(widget.Row(tabs...).Gap(16).Align(widget.AlignCenter), 0, 0, 0, 12),
+			).Align(widget.AlignCenter)),
+			headerButton(lucide.MessageCirclePlus.Icon(), "New Group DM", m.newMessageDialog),
+		).Align(widget.AlignCenter)
+	})
+}
+
+// friendsPage lists the account's friends, its requests, or adds a friend;
+// beside it is what the friends are doing.
+func friendsPage(m *Model) ggui.Widget {
+	// What is searched for in each of the tabs is its own.
+	queries := make([]*ggui.StateValue[string], len(friendsTabs))
+	for i := range queries {
+		queries[i] = ggui.State("")
+	}
+	lists := ggui.View(m.FriendsTab, func(tab int) ggui.Widget {
+		if tab >= friendsAdd {
+			return addFriendPage(m)
+		}
+		t, query := friendsTabs[tab], queries[tab]
+		none := ggui.Map(m.Contacts, func(cs []backend.Contact) bool { return !slices.ContainsFunc(cs, t.keep) })
+		return ggui.If(none, func() ggui.Widget {
+			said := []ggui.Widget{widget.Text(t.empty).Size(16).LineHeight(1.25).Color(theme.MutedFg).Align(0.5)}
+			if t.label == "All" {
+				said = append(said, ui.Button("Add Friend", ggui.SetTo(m.FriendsTab, friendsAdd)).Name("Add a friend"))
+			}
+			return widget.Center(widget.Box(widget.Column(said...).Gap(20).Align(widget.AlignCenter)).MaxWidth(440))
+		}).Else(func() ggui.Widget {
+			find := field(widget.Row(
+				lucide.Search.Icon().Size(16).Color(theme.Fg),
+				widget.Expanded(widget.TextInput(query).Name("Search friends").Placeholder("Search").Style(ggui.TextStyle{Size: 16})),
+			).Gap(11).Align(widget.AlignCenter), 40)
+			return widget.Column(widget.Padding(find, 12, 16, 8, 24), widget.Expanded(friendsList(m, tab, query))).Stretch()
 		})
 	})
-	find := widget.Box(widget.Row(
-		widget.Expanded(widget.TextInput(query).Name("Search friends").Placeholder("Search").Style(ggui.TextStyle{Size: 16})),
-		lucide.Search.Icon().Size(18).Color(theme.MutedFg),
-	).Gap(8).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
-	friends := widget.Padding(widget.Column(find, widget.Expanded(list)).Stretch(), 16, 24, 0, 24)
-
-	noName := ggui.Map(m.FriendDraft, isBlank)
-	add := widget.Padding(widget.Column(
-		widget.Text("Add Friend").Size(20).Weight(ggui.WeightSemibold),
-		widget.Text("You can add friends with their Discord username.").Size(16),
-		widget.EmptyBox().Height(4),
-		widget.Box(widget.Row(
-			widget.Expanded(widget.TextInput(m.FriendDraft).Name("Username").
-				Placeholder("Enter a username").Style(ggui.TextStyle{Size: 16}).
-				OnSubmit(func(string) { ggui.RunAction(m.AddFriend) })),
-			ui.Button("Send Friend Request", m.AddFriend).BindDisabled(noName).Size(ui.ButtonSmall).Radius(8),
-		).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 12, 0, 16).Radius(12).Fill(theme.Bg).Border(1, theme.Border),
-	).Gap(8).Stretch(), 20, 30)
 
 	// What the friends are doing is beside the list where there is room.
 	room := ggui.State(ggui.Size{})
 	active := ggui.If(ggui.Map(room, func(s ggui.Size) bool { return s.W >= 2*activeNowWidth }), func() ggui.Widget {
 		return widget.Row(ui.Divider().Vertical(), activeNow(m)).Stretch()
 	})
-	return widget.Measured(widget.Row(
-		widget.Expanded(ggui.If(ggui.Equal(m.FriendsTab, friendsAdd), func() ggui.Widget { return add }).
-			Else(func() ggui.Widget { return friends })),
-		active,
-	).Stretch(), room)
+	return widget.Measured(widget.Row(widget.Expanded(lists), active).Stretch(), room)
 }
+
+// friendsList is the accounts of a tab that a query names.
+func friendsList(m *Model, tab int, query ggui.Source[string]) ggui.Widget {
+	type shown struct {
+		query string
+		cs    []backend.Contact
+	}
+	now := ggui.Derived(func(r ggui.Read) shown {
+		return shown{strings.ToLower(strings.TrimSpace(r.Get(query))), r.Get(m.Contacts)}
+	}).WithEqual(func(a, b shown) bool { return a.query == b.query && slices.Equal(a.cs, b.cs) })
+	return ggui.View(now, func(s shown) ggui.Widget {
+		var rows []ggui.Widget
+		add := func(title string, keep func(backend.Contact) bool) {
+			var found []ggui.Widget
+			for _, c := range s.cs {
+				if keep(c) && (s.query == "" || strings.Contains(strings.ToLower(c.User.Name), s.query) ||
+					strings.Contains(strings.ToLower(c.User.Username), s.query)) {
+					found = append(found, contactRow(m, c))
+				}
+			}
+			if len(found) == 0 {
+				return
+			}
+			rows = append(rows, widget.Padding(widget.Text(title+" \u2014 "+strconv.Itoa(len(found))).
+				Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(theme.Fg), 16, 20, 16, 24))
+			rows = append(rows, found...)
+		}
+		switch t := friendsTabs[tab]; t.label {
+		case "Pending":
+			add("Received", isIncoming)
+			add("Sent", isOutgoing)
+		case "All":
+			add("All friends", t.keep)
+		default:
+			add(t.label, t.keep)
+		}
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 0, 8, 0))
+	})
+}
+
+// addFriendPage asks an account to be a friend by its name.
+func addFriendPage(m *Model) ggui.Widget {
+	noName := ggui.Map(m.FriendDraft, isBlank)
+	left := ggui.Map(m.FriendNote, func(s string) int { return friendNoteMost - utf8.RuneCountInString(s) })
+	ask := widget.Row(
+		widget.Expanded(widget.TextInput(m.FriendDraft).Name("Username").
+			Placeholder("Enter a username").Style(ggui.TextStyle{Size: 16}).
+			OnChange(func(string) { ggui.RunAction(ggui.SetTo(m.FriendAnswer, FriendAnswer{})) }).
+			OnSubmit(func(string) { ggui.RunAction(m.AddFriend) })),
+		ui.Button("Send Friend Request", m.AddFriend).BindDisabled(noName).Size(ui.ButtonSmall),
+	).Gap(16).Align(widget.AlignCenter)
+	note := widget.Column(
+		widget.Box(widget.TextInput(m.FriendNote).Multiline().Name("Friend request note").Placeholder("Personalize your request (Optional)").
+			Filter(func(s string) string { return cutTo(s, friendNoteMost) }).Style(ggui.TextStyle{Size: 16})).Height(41),
+		widget.Padding(ggui.View(left, func(n int) ggui.Widget {
+			tint := color.Color(subtleColor)
+			if n <= 0 {
+				tint = theme.Destructive
+			}
+			return widget.Align(widget.Text(strconv.Itoa(n)).Size(14).LineHeight(18.0 / 14).Color(tint)).Right()
+		}), 7, 0, 0, 0),
+	).Stretch()
+	edge := ggui.Map(m.FriendAnswer, func(a FriendAnswer) color.Color {
+		switch {
+		case a.failed != "":
+			return theme.Destructive
+		case a.sent != "":
+			return goodColor
+		}
+		return theme.InputBorder
+	})
+	answer := ggui.View(m.FriendAnswer, func(a FriendAnswer) ggui.Widget {
+		text := func(c color.Color, spans ...widget.TextSpan) ggui.Widget {
+			return widget.RichText(spans...).Size(14).LineHeight(18.0 / 14).Color(c)
+		}
+		switch {
+		case a.failed != "":
+			return text(theme.Destructive, widget.Span(a.failed))
+		case a.sent != "":
+			return text(goodColor, widget.Span("Success! Your friend request to "),
+				widget.Span(a.sent).Weight(ggui.WeightBold), widget.Span(" was sent."))
+		}
+		return text(subtleColor, widget.Span("What you write here will also show up in your DM if you become friends."))
+	})
+	heading := func(s string) ggui.Widget {
+		return widget.Text(s).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor)
+	}
+	under := func(s string) ggui.Widget {
+		return widget.Text(s).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(theme.Fg)
+	}
+	discover := ui.ButtonWith(widget.Row(
+		widget.Box(widget.Center(lucide.Compass.Icon().Size(24).Color(color.White))).Size(36, 36).Radius(8).Fill(statusOnline),
+		widget.Text("Explore Discoverable Servers").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap(),
+		lucide.ChevronRight.Icon().Size(20).Color(subtleColor),
+	).Gap(8).Align(widget.AlignCenter), m.OpenDiscover).Variant(framedCard).Pad(10, 23, 10, 15).Radius(8).Name("Explore Discoverable Servers")
+	return widget.Scroll(widget.Column(
+		widget.Padding(widget.Column(
+			heading("Add Friend"),
+			widget.Padding(under("You can add friends with their Discord username."), 8, 0, 16, 0),
+			widget.Box(widget.Column(
+				widget.Box(ask).Height(56),
+				ui.Divider(),
+				widget.Padding(note, 12, 0),
+			).Stretch()).Pad(1, 13).Radius(16).Fill(inputFill).Border(1, theme.InputBorder).BindBorderColor(edge),
+			widget.Padding(answer, 8, 0, 0, 0),
+		).Stretch(), 20, 30),
+		ui.Divider(),
+		widget.Padding(widget.Column(heading("Other Places to Make Friends"),
+			under("Find friends through other accounts or explore new communities.")).Gap(8).Stretch(), 20, 30),
+		widget.Padding(widget.Align(discover).Left(), 0, 20, 20, 20),
+	).Stretch())
+}
+
+// friendNoteMost is how long the note of a friend request may be.
+const friendNoteMost = 120
+
+// framedCard is the look of the way to the public servers.
+var framedCard = ui.NewVariant("framed-card", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Hover: t.Secondary, Label: t.Fg, HoverLabel: t.Fg, Border: t.Border}
+})
 
 const activeNowWidth = 360
 
@@ -265,28 +447,34 @@ func activeNow(m *Model) ggui.Widget {
 			if c.Relation != backend.RelationFriend || c.Activity == "" || c.Status == backend.StatusOffline {
 				continue
 			}
-			cards = append(cards, widget.Box(widget.Row(
-				withStatus(face(c.User, 32), c.Status, theme.Card),
+			cards = append(cards, ui.ButtonWith(widget.Row(
+				withStatus(face(c.User, 32), c.Status, panelFill),
 				widget.Expanded(widget.Column(
-					widget.Text(c.User.Name).Size(14).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
-					widget.Text(c.Activity).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+					widget.Text(c.User.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+					widget.Text(c.Activity).Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap().Ellipsis(),
 				).Gap(0).Stretch()),
-			).Gap(12).Align(widget.AlignCenter)).Pad(12).Radius(8).Fill(theme.Card).Border(1, theme.Border))
+			).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, c.User) }).
+				Variant(activeCard).Start().Pad(16).Radius(8).Name("Activity of "+c.User.Name))
 		}
 		if len(cards) == 0 {
-			return widget.Padding(widget.Column(
-				widget.Text("It's quiet for now...").Size(16).Weight(ggui.WeightSemibold).Align(0.5),
-				widget.Text("When a friend starts an activity\u2014like playing a game or hanging out on voice\u2014we'll show it here!").
-					Size(14).Color(theme.MutedFg).Align(0.5),
-			).Gap(4).Align(widget.AlignCenter), 8, 8)
+			return widget.Box(widget.Column(
+				widget.Text("It's quiet for now...").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).Align(0.5),
+				widget.Text("When a friend starts an activity\u2014like playing a game or hanging out on voice\u2014we\u2019ll show it here!").
+					Size(14).LineHeight(18.0/14).Color(subtleColor).Align(0.5),
+			).Gap(4).Stretch()).Pad(16).Radius(8).Fill(panelFill)
 		}
 		return widget.Column(cards...).Gap(8).Stretch()
 	})
-	return widget.Box(widget.Column(
-		widget.Text("Active Now").Size(20).Weight(ggui.WeightSemibold),
+	return widget.Box(widget.Scroll(widget.Padding(widget.Column(
+		widget.Text("Active Now").Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor),
 		body,
-	).Gap(16).Stretch()).Width(activeNowWidth).Pad(16)
+	).Gap(9).Stretch(), 14, 16))).Width(activeNowWidth)
 }
+
+// activeCard is the look of a friend who is doing something.
+var activeCard = ui.NewVariant("active-card", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: panelFill.In(t), Hover: t.Secondary, Label: t.Fg, HoverLabel: t.Fg}
+})
 
 func incoming(cs []backend.Contact) int {
 	n := 0
@@ -298,57 +486,101 @@ func incoming(cs []backend.Contact) int {
 	return n
 }
 
+// bareRow is the look of a row that draws its own ground.
+var bareRow = ui.NewVariant("bare-row", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Label: t.Fg, HoverLabel: t.Fg}
+})
+
 // contactRow is one account of the friends page, with what can be done
-// about it.
+// about it: 61 tall, over a line that hides while the pointer is there.
 func contactRow(m *Model, c backend.Contact) ggui.Widget {
 	id, name := c.User.ID, c.User.Name
-	line := c.Activity
+	hover := ggui.State(false)
+	pending := isIncoming(c) || isOutgoing(c)
+	line, lineColor := c.Activity, color.Color(theme.MutedFg)
+	label := "Open conversation with " + name
+	act := func(u ggui.UI) { m.MessageUser(u, id) }
 	switch {
-	case c.Relation == backend.RelationIncoming:
-		line = "Asks to be your friend"
-	case c.Relation == backend.RelationOutgoing:
-		line = "Friend request sent"
-	case c.Relation == backend.RelationBlocked:
-		line = "Blocked"
+	case pending:
+		line, lineColor = c.User.Username, subtleColor
+		label = "View pending friend request from " + name
+		if isOutgoing(c) {
+			label = "View pending friend request to " + name
+		}
+		act = func(u ggui.UI) { m.ShowProfile(u, c.User) }
 	case line == "":
 		line = statusName(c.Status)
 	}
-	face := adorned(picture(c.User.AvatarURL, name, 36, 18), c.User, 36)
-	if c.Relation == backend.RelationFriend {
-		face = withStatus(face, c.Status, theme.Bg)
-	}
-	who := ui.ButtonWith(widget.Row(
-		face,
-		widget.Expanded(widget.Column(
-			widget.Text(name).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
-			widget.Text(line).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
-		).Stretch()),
-	).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, c.User) }).
-		Ghost().Start().Pad(10, 8).Radius(8).Name("Profile of " + name)
-	row := []ggui.Widget{widget.Expanded(who)}
-	button := func(label string, r backend.Relation) *ui.ButtonWidget {
-		return ui.Button(label, func(u ggui.UI) { m.SetRelation(u, id, r) }).Outline().Size(ui.ButtonSmall).Name(label + " " + name)
-	}
-	switch c.Relation {
-	case backend.RelationFriend:
-		row = append(row,
-			ui.Tooltip(ui.ButtonWith(lucide.MessageCircle.Icon().Size(16), func(u ggui.UI) { m.MessageUser(u, id) }).
-				Ghost().Size(ui.ButtonIconSmall).Name("Message "+name), "Message"),
-			ui.Tooltip(ui.ButtonWith(lucide.UserMinus.Icon().Size(16), func(u ggui.UI) { m.confirmUnfriend(u, c.User) }).
-				Ghost().Size(ui.ButtonIconSmall).Name("Remove "+name), "Remove Friend"))
-	case backend.RelationIncoming:
-		row = append(row, button("Accept", backend.RelationFriend), button("Ignore", backend.RelationNone))
-	case backend.RelationOutgoing:
-		row = append(row, button("Cancel", backend.RelationNone))
-	case backend.RelationBlocked:
-		row = append(row, button("Unblock", backend.RelationNone))
-	}
-	return widget.Row(row...).Gap(4).Align(widget.AlignCenter)
+	row := ggui.View(hover, func(over bool) ggui.Widget {
+		ground, circle := color.Color(color.Transparent), theme.Bg
+		if over {
+			ground, circle = theme.Secondary, theme.Sidebar
+		}
+		pic := adorned(picture(c.User.AvatarURL, name, 32, 16), c.User, 32)
+		if isFriend(c) {
+			pic = withStatus(pic, c.Status, theme.Bg)
+		}
+		names := []ggui.Widget{widget.Flexible(widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
+		if over && !pending && c.User.Username != "" {
+			names = append(names, widget.Padding(widget.Text(c.User.Username).Size(14).LineHeight(16.0/14).Weight(ggui.WeightMedium).NoWrap(), 0, 0, 0, 5))
+		}
+		if c.User.Tag != "" {
+			names = append(names, widget.Padding(authorTag(m, c.User), 0, 0, 0, 4))
+		}
+		button := func(icon *icons.Widget, label, name string, lit color.Color, act ggui.Action) ggui.Widget {
+			look := ui.NewVariant("contact", func(t *theme.Theme) ui.ButtonStyle {
+				return ui.ButtonStyle{Fill: circle.In(t), Hover: circle.In(t), Label: subtleColor, HoverLabel: lit}
+			})
+			return ui.Tooltip(widget.Box(ui.ButtonWith(icon.Size(20), act).Variant(look).Pad(8).Radius(18).Name(name)).Size(36, 36), label)
+		}
+		var buttons []ggui.Widget
+		none := func(u ggui.UI) { m.SetRelation(u, id, backend.RelationNone) }
+		switch {
+		case isFriend(c):
+			more := ui.MenuWith(lucide.EllipsisVertical.Icon().Size(20),
+				ui.MenuItem("Start Voice Call", func(u ggui.UI) { m.CallUser(u, id) }),
+				ui.MenuItem("Remove Friend", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.confirmUnfriend(u, c.User) }) }).Destructive(),
+			).Name("More options for " + name)
+			more.Trigger().Variant(ui.NewVariant("contact-more", func(t *theme.Theme) ui.ButtonStyle {
+				return ui.ButtonStyle{Fill: circle.In(t), Hover: circle.In(t), Label: subtleColor, HoverLabel: strongColor}
+			})).Pad(8).Radius(18)
+			buttons = append(buttons, button(lucide.MessageCircle.Icon(), "Message", "Message "+name, strongColor, act),
+				ui.Tooltip(widget.Box(more).Size(36, 36), "More"))
+		case isIncoming(c):
+			buttons = append(buttons,
+				button(lucide.Check.Icon(), "Accept", "Accept friend request from "+name, goodColor, func(u ggui.UI) { m.SetRelation(u, id, backend.RelationFriend) }),
+				button(lucide.X.Icon(), "Ignore", "Ignore friend request from "+name, theme.Destructive, none))
+		default:
+			buttons = append(buttons, button(lucide.X.Icon(), "Cancel", "Cancel friend request to "+name, theme.Destructive, none))
+		}
+		face := widget.Box(widget.Row(
+			pic,
+			widget.Expanded(widget.Column(
+				widget.Row(names...).Align(widget.AlignCenter),
+				widget.Text(line).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(lineColor).NoWrap().Ellipsis(),
+			).Stretch()),
+			widget.EmptyBox().Width(float64(len(buttons)*46-10)),
+		).Gap(12).Align(widget.AlignCenter)).Height(61).Pad(0, 10).Radius(8).Fill(ground)
+		return widget.Stack(ui.ButtonWith(face, act).Variant(bareRow).Start().Pad(0).Radius(8).Name(label)).
+			Over(widget.Align(widget.Row(buttons...).Gap(10)).Right(), ggui.EdgeInsets{Right: 10})
+	})
+	edge := ggui.View(hover, func(over bool) ggui.Widget {
+		if over {
+			return widget.EmptyBox().Height(1)
+		}
+		return ui.Divider()
+	})
+	return ui.ContextMenuFunc(widget.Within(widget.Column(
+		widget.Padding(edge, 0, 20, 0, 30),
+		widget.Padding(row, 0, 10, 0, 14),
+	).Stretch()).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) }),
+		func() []ui.MenuEntry { return m.userEntries(c.User) })
 }
 
 func (m *Model) confirmUnfriend(u ggui.UI, who backend.User) {
-	u.Present(ui.AlertDialog("Remove "+who.Name+"?", "They will no longer be your friend.").
-		Confirm("Remove", func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationNone) }).Destructive())
+	m.confirm(u, "Remove '"+who.Name+"'", []widget.TextSpan{
+		widget.Span("Are you sure you want to remove "), widget.Span(who.Name).Weight(ggui.WeightBold), widget.Span(" from your friends?"),
+	}, "Remove Friend", func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationNone) })
 }
 
 func (m *Model) confirmBlock(u ggui.UI, who backend.User) {
@@ -1091,12 +1323,7 @@ const groupLimit = 10
 // newMessageDialog picks friends to write to, as Discord's New Message
 // does: one opens the direct message with them, more make a group.
 func (m *Model) newMessageDialog(u ggui.UI) {
-	var friends []backend.User
-	for _, c := range u.Peek(m.Contacts) {
-		if c.Relation == backend.RelationFriend {
-			friends = append(friends, c.User)
-		}
-	}
+	friends := slices.DeleteFunc(slices.Clone(u.Peek(m.Contacts)), func(c backend.Contact) bool { return !isFriend(c) })
 	query := ggui.State("")
 	picked := ggui.State([]backend.ID(nil))
 	var dialog ggui.OverlayHandle
@@ -1133,47 +1360,80 @@ func (m *Model) newMessageDialog(u ggui.UI) {
 	}
 	list := ggui.View(ggui.Map(query, func(q string) string { return strings.ToLower(strings.TrimSpace(q)) }), func(q string) ggui.Widget {
 		var rows []ggui.Widget
-		for _, who := range friends {
+		for _, c := range friends {
+			who := c.User
 			if q != "" && !strings.Contains(strings.ToLower(who.Name), q) && !strings.Contains(strings.ToLower(who.Username), q) {
 				continue
 			}
 			on := ggui.Map(picked, func(ids []backend.ID) bool { return slices.Contains(ids, who.ID) })
-			box := ggui.View(on, func(on bool) ggui.Widget {
-				if on {
-					return widget.Box(widget.Center(lucide.Check.Icon().Size(14).Color(color.White))).Size(20, 20).Radius(4).Fill(blurple)
-				}
-				return widget.Box(widget.EmptyBox()).Size(20, 20).Radius(4).Border(1, theme.MutedFg)
-			})
 			rows = append(rows, ui.ButtonWith(widget.Row(
-				picture(who.AvatarURL, who.Name, 32, 16),
+				withStatus(face(who, 32), c.Status, theme.Card),
 				widget.Expanded(widget.Column(
-					widget.Text(who.Name).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
-					widget.Text(who.Username).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+					widget.Text(who.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(theme.Fg).NoWrap().Ellipsis(),
+					widget.Text(who.Username).Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap().Ellipsis(),
 				).Gap(0).Stretch()),
-				box,
-			).Gap(12).Align(widget.AlignCenter), toggle(who.ID)).Ghost().Start().Pad(6, 8).Radius(8).
+				ggui.View(on, checkMark),
+			).Gap(8).Align(widget.AlignCenter), toggle(who.ID)).Ghost().Start().Pad(6, 8).Radius(8).
 				BindSelected(on).Name("Pick "+who.Name))
 		}
 		if len(rows) == 0 {
-			return widget.Padding(ui.Caption("No friends found."), 8, 0)
+			none := "No friends match that search."
+			if len(friends) == 0 {
+				none = "No friends to message yet"
+			}
+			return widget.Padding(widget.Text(none).Size(14).Color(theme.MutedFg).Align(0.5), 24, 0)
 		}
-		return widget.Scroll(widget.Column(rows...).Gap(2).Stretch())
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 12, 16, 12, 16))
 	})
 	count := ggui.Map(picked, func(ids []backend.ID) string {
 		return fmt.Sprintf("%d / %d member limit", len(ids)+1, groupLimit)
 	})
-	none := ggui.IsEmpty(picked)
-	dialog = u.Present(ui.Dialog("New Message", widget.Column(
-		widget.TextOf(count).Size(14).Color(theme.MutedFg),
-		widget.Box(widget.TextInput(query).Name("Search friends").Placeholder("Search").Style(ggui.TextStyle{Size: 16})).
-			Height(40).Pad(8, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
-		ui.Caption("Add friends to a group DM."),
-		widget.Box(list).Height(220),
-	).Gap(8).Stretch()).Name("New Message").Width(480).
-		Footer(widget.Row(
-			widget.Expanded(ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary()),
-			widget.Expanded(ui.Button("Create Message", create).BindDisabled(none)),
-		).Gap(8)))
+	label := ggui.Map(picked, func(ids []backend.ID) string {
+		if len(ids) > 1 {
+			return "Create Group Message"
+		}
+		return "Create Message"
+	})
+	dialog = modal{
+		title: "New Message",
+		under: widget.TextOf(count).Size(16).LineHeight(1.25).Color(subtleColor),
+		body: widget.Column(
+			field(widget.AutoFocus(widget.TextInput(query).Name("Search friends").Placeholder("Search").Style(ggui.TextStyle{Size: 16})), 42),
+			widget.Text("Add friends or server members to group DMs.").Size(12).LineHeight(16.0/12).Color(subtleColor),
+		).Gap(4).Stretch(),
+		more: widget.Box(list).Height(356), line: true,
+		buttons: []*ui.ButtonWidget{
+			ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary(),
+			ui.ButtonWith(widget.TextOf(label).NoWrap(), create).BindName(label),
+		},
+	}.show(u)
+}
+
+// checkMark is the box of a choice that may be made with others, 20 to a
+// side.
+func checkMark(on bool) ggui.Widget {
+	if on {
+		return widget.Box(widget.Center(lucide.Check.Icon().Size(16).Color(color.White))).Size(20, 20).Radius(4).Fill(blurple)
+	}
+	return widget.EmptyBox().Size(20, 20).Radius(4).Fill(color.NRGBA{A: 0x14}).Border(1, checkEdge)
+}
+
+// checkEdge is the line around a box that is not checked.
+var checkEdge = color.NRGBA{0x97, 0x97, 0x9f, 0xa3}
+
+// field is a line to type in as Discord draws one: a dark ground, and a
+// line around it that is blue while it has the keyboard.
+func field(input ggui.Widget, height float64) ggui.Widget {
+	focused := ggui.State(false)
+	edge := ggui.Map(focused, func(on bool) color.Color {
+		if on {
+			return blurple
+		}
+		return theme.InputBorder
+	})
+	return widget.Within(widget.Box(widget.Row(widget.Expanded(input)).Align(widget.AlignCenter)).Height(height).Pad(0, 12).Radius(8).
+		Fill(inputFill).Border(1, theme.InputBorder).BindBorderColor(edge)).
+		OnFocus(func(on bool) { ggui.RunAction(ggui.SetTo(focused, on)) })
 }
 
 // profileBadges are the badges Discord gives a profile, each a little

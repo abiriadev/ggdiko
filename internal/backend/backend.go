@@ -249,8 +249,14 @@ type Channel struct {
 	// Slowmode, when not zero, is how long one must wait between
 	// messages there.
 	Slowmode time.Duration
-	// Peer is the other account of a direct message.
-	Peer User
+	// Peer is the other account of a direct message, and Activity what it
+	// is doing.
+	Peer     User
+	Activity string
+	// Members is how many a group has, the account among them, and Faces
+	// the pictures of two of the others, for a group with none of its own.
+	Members int
+	Faces   [2]string
 	// CanInvite is whether the account may make invites to the channel.
 	CanInvite bool
 	// CanManage is whether it may change the channel, and CanPermit
@@ -946,8 +952,10 @@ type Session interface {
 	Glimpse(guild, user ID) Profile
 	// SetNote replaces the account's private note about another.
 	SetNote(ctx context.Context, user ID, note string) error
-	// Befriend asks the account with a username to be a friend.
-	Befriend(ctx context.Context, username string) error
+	// Befriend asks the account with a username to be a friend, with a note
+	// to it that may be empty. An answer of Discord's that says why not is a
+	// Refused.
+	Befriend(ctx context.Context, username, note string) error
 	// SetRelation asks another account to be a friend or accepts that it
 	// asked (RelationFriend), blocks it (RelationBlocked), or ends what
 	// there is (RelationNone). The change arrives as a RelationsChanged.
@@ -955,6 +963,8 @@ type Session interface {
 	// OpenDM is the direct message channel with another account, made if
 	// there is none.
 	OpenDM(ctx context.Context, user ID) (ID, error)
+	// CloseDM takes a direct message off the list, or leaves a group.
+	CloseDM(ctx context.Context, channel ID) error
 	// OpenGroup makes a group direct message with several accounts.
 	OpenGroup(ctx context.Context, users []ID) (ID, error)
 	// Emojis are the custom emoji of a guild, none for Home.

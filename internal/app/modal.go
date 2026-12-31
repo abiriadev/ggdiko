@@ -1,0 +1,105 @@
+package app
+
+import (
+	"image/color"
+
+	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
+)
+
+// modalWidth is how wide Discord's usual dialog is.
+const modalWidth = 480.0
+
+// modal is a dialog laid out as Discord's: a heading of 20 with a line
+// under it if there is one, a button in the corner that closes, the body,
+// and at the foot the buttons, which share the width.
+type modal struct {
+	title string
+	// under is the line below the title, and body what the dialog is
+	// about; either may be nil.
+	under, body ggui.Widget
+	// more goes under the body from edge to edge, as a list does.
+	more ggui.Widget
+	// buttons are the ones at the foot, the last the one to go ahead with.
+	buttons []*ui.ButtonWidget
+	width   float64
+	// quiet leaves out the button that closes.
+	quiet bool
+	// line draws a line over the buttons, for a body that scrolls.
+	line bool
+}
+
+// show opens the dialog.
+func (d modal) show(u ggui.UI) ggui.OverlayHandle {
+	var shown ggui.OverlayHandle
+	head := []ggui.Widget{widget.Text(d.title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor)}
+	if d.under != nil {
+		head = append(head, d.under)
+	}
+	right := 24.0
+	if !d.quiet {
+		right = 60
+	}
+	parts := []ggui.Widget{widget.Padding(widget.Column(head...).Gap(8).Stretch(), 24, right, 0, 24)}
+	if d.body != nil {
+		parts = append(parts, widget.Padding(d.body, 16, 24, 0, 24))
+	}
+	if d.more != nil {
+		parts = append(parts, d.more)
+	}
+	if len(d.buttons) > 0 {
+		gap := 24.0
+		if d.line {
+			parts = append(parts, ui.Divider())
+			gap = 16
+		}
+		buttons := make([]ggui.Widget, len(d.buttons))
+		for i, b := range d.buttons {
+			buttons[i] = widget.Expanded(b.Size(ui.ButtonLarge))
+		}
+		parts = append(parts, widget.Padding(widget.Row(buttons...).Gap(8), gap, 24, 24, 24))
+	} else {
+		parts = append(parts, widget.EmptyBox().Height(24))
+	}
+	width := d.width
+	if width == 0 {
+		width = modalWidth
+	}
+	var box ggui.Widget = widget.Box(widget.Column(parts...).Stretch()).Width(width).Radius(12).Fill(theme.Card).
+		Border(1, theme.Border).Shadow(dialogShadow)
+	if !d.quiet {
+		shut := ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).
+			Ghost().Pad(0).Radius(8).Name("Close")
+		box = widget.Stack(box).Over(widget.Align(widget.Box(shut).Size(40, 40)).At(1, 0), ggui.EdgeInsets{Top: 9, Right: 9})
+	}
+	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
+		Scrim: theme.Scrim,
+		Build: func(func()) ggui.Widget {
+			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, d.title)), 56, 24)
+		},
+	}))
+	return shown
+}
+
+// dialogShadow is the shadow under a dialog.
+var dialogShadow = ggui.ShadowStyle{Offset: ggui.Pt(0, 12), Blur: 24, Color: color.NRGBA{A: 0x3d}}
+
+// confirm asks before something is done that cannot be taken back, or is
+// not to be done by mistake.
+func (m *Model) confirm(u ggui.UI, title string, text []widget.TextSpan, button string, act ggui.Action) {
+	var shown ggui.OverlayHandle
+	shown = modal{
+		title: title, body: widget.RichText(text...).Size(16).LineHeight(1.25),
+		buttons: []*ui.ButtonWidget{
+			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
+			ui.Button(button, func(u ggui.UI) {
+				shown.Dismiss()
+				act(u)
+			}).Destructive(),
+		},
+	}.show(u)
+}

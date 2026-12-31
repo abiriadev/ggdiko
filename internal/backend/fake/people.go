@@ -109,7 +109,7 @@ func (s *Session) SetNote(ctx context.Context, user backend.ID, note string) err
 	return nil
 }
 
-func (s *Session) Befriend(ctx context.Context, username string) error {
+func (s *Session) Befriend(ctx context.Context, username, _ string) error {
 	if err := s.wait(ctx); err != nil {
 		return err
 	}
@@ -185,6 +185,21 @@ func (s *Session) OpenDM(ctx context.Context, user backend.ID) (backend.ID, erro
 	return id, nil
 }
 
+func (s *Session) CloseDM(ctx context.Context, channel backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.channels[backend.Home] = slices.DeleteFunc(slices.Clone(s.channels[backend.Home]), func(c backend.Channel) bool { return c.ID == channel })
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	return nil
+}
+
 func (s *Session) OpenGroup(ctx context.Context, users []backend.ID) (backend.ID, error) {
 	if err := s.wait(ctx); err != nil {
 		return 0, err
@@ -206,7 +221,7 @@ func (s *Session) OpenGroup(ctx context.Context, users []backend.ID) (backend.ID
 	if len(names) != len(users) {
 		return 0, errors.New("fake: unknown user")
 	}
-	s.AddDM(backend.Channel{ID: id, Name: strings.Join(names, ", "), Kind: backend.KindGroupDM})
+	s.AddDM(backend.Channel{ID: id, Name: strings.Join(names, ", "), Kind: backend.KindGroupDM, Members: len(users) + 1})
 	return id, nil
 }
 

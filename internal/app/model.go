@@ -214,6 +214,10 @@ type Model struct {
 	Changes     *ggui.StateValue[int]
 	FriendDraft *ggui.StateValue[string]
 	FriendsTab  *ggui.StateValue[int]
+	// FriendNote goes with a friend request, and FriendAnswer is what came
+	// of the last one.
+	FriendNote   *ggui.StateValue[string]
+	FriendAnswer *ggui.StateValue[FriendAnswer]
 
 	// Fresh is the message the shown channel was read up to when it was
 	// opened, if it held more: those after it are new. 0 is for none.
@@ -328,6 +332,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Changes = ggui.State(0)
 	m.FriendDraft = ggui.State("")
 	m.FriendsTab = ggui.State(0)
+	m.FriendNote = ggui.State("")
+	m.FriendAnswer = ggui.State(FriendAnswer{})
 	m.SuggestAt = ggui.State(0)
 	m.Commands = ggui.State(commandList{}).WithEqual(func(a, b commandList) bool { return false })
 	m.suggestOff = ggui.State("\x00")
@@ -507,6 +513,8 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Contacts, nil)
 	u.Set(m.FriendDraft, "")
 	u.Set(m.FriendsTab, 0)
+	u.Set(m.FriendNote, "")
+	u.Set(m.FriendAnswer, FriendAnswer{})
 	m.resetSearch(u)
 	m.stashed = ""
 }

@@ -40,22 +40,22 @@ func (h *harness) relation(id backend.ID) backend.Relation {
 func TestFriendsPage(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(h.m.OpenFriends)
-	h.named("Profile of Marlow") // the one online
-	if _, ok := h.p.Find("Profile of Rowan"); ok {
+	h.named("Open conversation with Marlow") // the one online
+	if _, ok := h.p.Find("Open conversation with Rowan"); ok {
 		t.Error("a friend who is offline is among those online")
 	}
 	h.shot("friends-online", desktop)
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.FriendsTab, 1) })
-	h.named("Profile of Rowan")
+	h.named("Open conversation with Rowan")
 	h.shot("friends", desktop)
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.FriendsTab, 2) })
-	h.named("Accept Hazel")
+	h.named("Accept friend request from Hazel")
 	h.shot("friends-pending", desktop)
 	h.p.Tap("Add Friend")
 	h.named("Username")
 	h.shot("friends-add", desktop)
 	h.p.Tap("Pending")
-	h.p.Tap("Accept Hazel")
+	h.p.Tap("Accept friend request from Hazel")
 	h.wait("the new friend", func() bool { return h.relation(105) == backend.RelationFriend })
 
 	// The page outlasts what refreshes the channels under it.
@@ -80,12 +80,12 @@ func TestAddFriend(t *testing.T) {
 		h.m.AddFriend(u)
 	})
 	h.wait("the request", func() bool { return h.relation(fake.DemoBot.ID) == backend.RelationOutgoing })
-	h.see("Friend request sent")
+	h.wait("the answer", func() bool { return h.p.Read(h.m.FriendAnswer).sent == "clyde" })
 	h.p.Do(func(u ggui.UI) {
-		u.Set(h.m.FriendDraft, "no-one")
+		u.Set(h.m.FriendDraft, "no_one")
 		h.m.AddFriend(u)
 	})
-	h.see("The request was not sent")
+	h.wait("the refusal", func() bool { return h.p.Read(h.m.FriendAnswer).failed == friendRefused })
 }
 
 func TestProfile(t *testing.T) {
@@ -152,13 +152,13 @@ func TestProfileTabs(t *testing.T) {
 func TestNewMessage(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Tap("Direct Messages")
-	h.p.Tap("Create DM")
+	h.p.Tap("Create Message")
 	h.see("1 / 10 member limit")
 	h.p.Tap("Pick Marlow")
 	h.p.Tap("Pick Rowan")
 	h.see("3 / 10 member limit")
 	h.shot("new-message", desktop)
-	h.p.Tap("Create Message")
+	h.p.Tap("Create Group Message")
 	h.wait("the group to open", func() bool { return h.p.Read(h.m.Current).Name == "Marlow, Rowan" })
 }
 
@@ -167,7 +167,9 @@ func TestNewMessage(t *testing.T) {
 func TestProfileIsKept(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.wait("Discord to be asked", func() bool { return h.s.ProfileAsks() > 0 })
 	h.see("tea club")
+	h.named("Note")
 	asked := h.s.ProfileAsks()
 	h.p.Key("Escape")
 	h.gone("tea club")
@@ -278,4 +280,27 @@ func TestEffectLayersAreTimed(t *testing.T) {
 	}
 	// One that loops without a rest never goes.
 	playLayer(context.Background(), backend.EffectLayer{Length: time.Millisecond, Loop: true}, func(bool) { t.Error("a layer that loops on its own was hidden") })
+}
+
+// A conversation is taken off the list from its row; a group asks first.
+func TestCloseConversation(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.OpenFriends(u) })
+	row, ok := h.p.Find("Marlow")
+	if !ok {
+		t.Fatal("no row of the conversation")
+	}
+	h.p.Move(row.Center())
+	h.named("Close DM Marlow")
+	h.shot("home-hover", desktop)
+	h.p.Tap("Close DM Marlow")
+	h.gone("Marlow")
+	group, _ := h.p.Find("Marlow, Clyde")
+	h.p.Move(group.Center())
+	h.named("Leave Group Marlow, Clyde")
+	h.p.Tap("Leave Group Marlow, Clyde")
+	h.see("Leave 'Marlow, Clyde'")
+	h.shot("leave-group", desktop)
+	h.p.Tap("Leave Group")
+	h.gone("Marlow, Clyde")
 }

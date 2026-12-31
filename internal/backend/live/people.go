@@ -68,13 +68,30 @@ func from(context string) httputil.RequestOption {
 	})
 }
 
-func (s *Session) Befriend(ctx context.Context, username string) error {
+// befriendRefusals are Discord's words for why a friend request was not
+// sent, by the code of its answer. %s is the name asked for.
+var befriendRefusals = map[httputil.ErrorCode]string{
+	80000: "%s is not accepting friend requests. They\u2019ll have to add you to become friends.",
+	30002: "You've maxed out your friend list. Welcome to the elite 1,000 friends club!",
+	80007: "You're already friends with that user!",
+	20026: "Your account has limited access",
+}
+
+func (s *Session) Befriend(ctx context.Context, username, note string) error {
 	body := struct {
 		Username      string  `json:"username"`
 		Discriminator *string `json:"discriminator"`
-	}{Username: username}
-	return s.state.Client.WithContext(ctx).FastRequest("POST", api.EndpointMe+"/relationships",
+		Note          string  `json:"note,omitempty"`
+	}{Username: username, Note: note}
+	err := s.state.Client.WithContext(ctx).FastRequest("POST", api.EndpointMe+"/relationships",
 		httputil.WithJSONBody(body), from(`{"location":"Add Friend"}`))
+	var failed *httputil.HTTPError
+	if errors.As(err, &failed) {
+		if text := befriendRefusals[failed.Code]; text != "" {
+			return backend.Refused(strings.Replace(text, "%s", username, 1))
+		}
+	}
+	return err
 }
 
 func (s *Session) SetRelation(ctx context.Context, user backend.ID, r backend.Relation) error {
@@ -91,6 +108,11 @@ func (s *Session) SetRelation(ctx context.Context, user backend.ID, r backend.Re
 			from(`{"location":"User Profile"}`))
 	}
 	return errors.New("not a relation to ask for")
+}
+
+func (s *Session) CloseDM(ctx context.Context, channel backend.ID) error {
+	// The gateway says that the channel is gone.
+	return s.state.Client.WithContext(ctx).FastRequest("DELETE", api.EndpointChannels+channel.String()+"?silent=false", from(`{}`))
 }
 
 func (s *Session) OpenDM(ctx context.Context, user backend.ID) (backend.ID, error) {
