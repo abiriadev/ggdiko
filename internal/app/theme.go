@@ -350,6 +350,12 @@ var (
 	// says something went well.
 	brandColor = theme.Var("brand")
 	goodColor  = theme.Var("good")
+	// dropFill marks where what is dragged would go, and dropTint the
+	// folder that would take it.
+	dropFill = color.RGBA{0x3d, 0x9e, 0x60, 0xff}
+	dropTint = color.NRGBA{0x00, 0x85, 0x44, 0x47}
+	// slotFill is the place that what is dragged has left.
+	slotFill = color.NRGBA{0x95, 0x95, 0xa2, 0x29}
 	// inputFill is the ground of a field.
 	inputFill = theme.Input
 	// stopLine is the line of a slider and the marks on it, and knobLine the

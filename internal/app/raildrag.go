@@ -147,6 +147,31 @@ func (m *Model) dropOnRail(u ggui.UI, drag railDrag, to railSpot, where railDrop
 	}
 }
 
+// moveOnRail puts an entry of the rail first or last.
+func (m *Model) moveOnRail(u ggui.UI, drag railDrag, last bool) {
+	entries := railOf(u.Peek(m.Guilds))
+	if len(entries) == 0 {
+		return
+	}
+	end, where := entries[0], dropBefore
+	if last {
+		end, where = entries[len(entries)-1], dropAfter
+	}
+	to := railSpot{folder: end.Folder.ID}
+	if to.folder == 0 {
+		to.guild = end.Guilds[0]
+	}
+	m.dropOnRail(u, drag, to, where)
+}
+
+// moveMenu offers to put an entry of the rail first or last.
+func (m *Model) moveMenu(drag railDrag) ui.MenuEntry {
+	return ui.Submenu("Move to...",
+		ui.MenuItem("First in List", func(u ggui.UI) { m.moveOnRail(u, drag, false) }),
+		ui.MenuItem("Last in List", func(u ggui.UI) { m.moveOnRail(u, drag, true) }),
+	)
+}
+
 // SetFolder gives a folder another name and color.
 func (m *Model) SetFolder(u ggui.UI, f backend.Folder) {
 	entries := railOf(u.Peek(m.Guilds))
@@ -161,18 +186,31 @@ func (m *Model) SetFolder(u ggui.UI, f backend.Folder) {
 
 // railZone makes an entry of the rail something to drag, and a place to
 // drop what is dragged: at its edges to go beside it, and where joins is
-// set on its middle to join it. A mark shows where a drop would go.
-func railZone(m *Model, over *ggui.StateValue[railHover], spot railSpot, drag railDrag, joins bool, child ggui.Widget) ggui.Widget {
+// set on its middle to join it. A mark shows where a drop would go. The
+// face is what follows the pointer, an empty slot staying in its place,
+// and size how wide and tall the entry is.
+func railZone(m *Model, over *ggui.StateValue[railHover], spot railSpot, drag railDrag, joins bool, size float64, face, child ggui.Widget) ggui.Widget {
 	where := func(d widget.Dropped[railDrag]) railDrop {
 		switch y := d.Pos.Y / max(d.Size.H, 1); {
-		case !joins && d.Before(), joins && y < 0.28:
-			return dropBefore
-		case !joins, y > 0.72:
+		case y > 0.8:
 			return dropAfter
+		case !joins, y < 0.35:
+			return dropBefore
 		}
 		return dropInto
 	}
-	zone := widget.DropZone(widget.DragSource(child, drag), func(d widget.Dropped[railDrag]) {
+	held := ggui.State(false)
+	shown := ggui.View(held, func(held bool) ggui.Widget {
+		if !held {
+			return child
+		}
+		return widget.Box(widget.Center(widget.EmptyBox().Size(guildIconSize, guildIconSize).Radius(guildIconRadius).
+			Fill(slotFill).Border(1, rowTint).Dashed(3, 3))).Size(size, size)
+	})
+	source := widget.DragSource(shown, drag).Preview(face).
+		OnDragStart(func() { ggui.RunAction(ggui.SetTo(held, true)) }).
+		OnDragEnd(func(bool) { ggui.RunAction(ggui.SetTo(held, false)) })
+	zone := widget.DropZone(source, func(d widget.Dropped[railDrag]) {
 		ggui.RunAction(func(u ggui.UI) {
 			u.Set(over, railHover{})
 			m.dropOnRail(u, d.Value, spot, where(d))
@@ -199,9 +237,19 @@ func railZone(m *Model, over *ggui.StateValue[railHover], spot railSpot, drag ra
 		if w < 0 {
 			return ggui.Empty()
 		}
-		return dropMark(railDrop(w), guildIconRadius)
+		// A line across the gap, and beside what would take it a dot.
+		line := dropLine(0x47)
+		switch railDrop(w) {
+		case dropBefore:
+			return nudged(widget.Column(line, widget.Spacer()).Stretch(), 0, -6)
+		case dropAfter:
+			return nudged(widget.Column(widget.Spacer(), line).Stretch(), 0, 6)
+		}
+		return widget.Align(line.Size(16, 16).Radius(8)).Left()
 	})
-	return widget.Stack(zone).Over(mark, ggui.EdgeInsets{})
+	// They begin 4 from the window's edge.
+	out := 4 - (m.shape.railWidth()-size)/2
+	return widget.Stack(zone).Over(mark, ggui.EdgeInsets{Left: out, Right: out})
 }
 
 // folderDialog is Discord's Folder Settings: a folder's name and color.

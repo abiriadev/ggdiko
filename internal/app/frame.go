@@ -113,9 +113,14 @@ func railPill(selected, unread, over ggui.Source[bool]) ggui.Widget {
 
 // railRow is an entry of the rail with the pill at the window's edge.
 func railRow(m *Model, selected, unread ggui.Source[bool], entry ggui.Widget) ggui.Widget {
+	return railRowAt(m.shape.pad(), selected, unread, entry)
+}
+
+// railRowAt is railRow for an entry that begins at x.
+func railRowAt(x float64, selected, unread ggui.Source[bool], entry ggui.Widget) ggui.Widget {
 	over := ggui.State(false)
 	return widget.Row(
-		widget.Box(railPill(selected, unread, over)).Width(m.shape.pad()),
+		widget.Box(railPill(selected, unread, over)).Width(x),
 		widget.Within(entry).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) }),
 	)
 }

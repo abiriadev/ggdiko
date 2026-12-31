@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"image/color"
 	"slices"
 
 	"github.com/ironpark/ggui"
@@ -51,17 +52,20 @@ func channelTarget(channels []backend.Channel, moved, onto backend.ID, before bo
 	return to.ParentID, 0, true
 }
 
-// dropMark shows where a drop would go: a line at an edge, or a ring
-// around what it would join.
-func dropMark(where railDrop, radius float64) ggui.Widget {
-	line := widget.EmptyBox().Height(3).Radius(2).Fill(blurple)
-	switch where {
-	case dropBefore:
-		return widget.Column(line, widget.Spacer()).Stretch()
-	case dropAfter:
-		return widget.Column(widget.Spacer(), line).Stretch()
+// dropLine is the line that shows where a drop would go, across the gap
+// beside a row.
+func dropLine(shade uint8) *widget.BoxWidget {
+	return widget.EmptyBox().Height(4).Radius(2).Fill(dropFill).
+		Shadow(ggui.ShadowStyle{Blur: 3, Color: color.NRGBA{A: shade}})
+}
+
+// channelDropMark shows where a channel would go: above the row, or under it,
+// as it does for a category, which it would be the first of.
+func channelDropMark(where railDrop) ggui.Widget {
+	if where == dropBefore {
+		return nudged(widget.Column(dropLine(0x66), widget.Spacer()).Stretch(), 0, -2)
 	}
-	return widget.EmptyBox().Radius(radius).Border(2, blurple)
+	return nudged(widget.Column(widget.Spacer(), dropLine(0x66)).Stretch(), 0, 2)
 }
 
 // channelZone makes a channel's row something to drag, for one who may
@@ -115,7 +119,7 @@ func channelZone(m *Model, c backend.Channel, row ggui.Widget) ggui.Widget {
 		if w < 0 {
 			return ggui.Empty()
 		}
-		return dropMark(railDrop(w), 8)
+		return channelDropMark(railDrop(w))
 	})
 	return widget.Stack(zone).Over(mark, ggui.EdgeInsets{})
 }

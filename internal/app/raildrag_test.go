@@ -112,6 +112,21 @@ func TestRailDrag(t *testing.T) {
 	drag(center("\ud55c\uae00 \uc11c\ubc84"), top)
 	h.wait("the servers to change places", func() bool { return rail() == fmt.Sprintf("%d %d", long, lodge) })
 
+	// While one is held over the other an empty slot is in its place, and
+	// the other shows the folder it would become.
+	h.p.Press(center("Maple Lodge"))
+	h.p.Move(center("Maple Lodge").Add(ggui.Pt(0, -12)))
+	h.p.Move(center("\ud55c\uae00 \uc11c\ubc84"))
+	h.shot("rail-held", desktop)
+	for _, name := range []string{"Maple Lodge", "\ud55c\uae00 \uc11c\ubc84"} {
+		if _, ok := h.p.Find(name); ok {
+			t.Errorf("%s is still on the rail", name)
+		}
+	}
+	h.p.Move(ggui.Pt(700, 300))
+	h.p.Release(ggui.Pt(700, 300))
+	h.p.Frame()
+
 	// Onto the other: a folder of the two.
 	drag(center("Maple Lodge"), center("\ud55c\uae00 \uc11c\ubc84"))
 	h.wait("a folder of the two", func() bool { return rail() == fmt.Sprintf("[%d %d]", long, lodge) })
@@ -136,6 +151,15 @@ func TestRailDrag(t *testing.T) {
 	drag(center("Maple Lodge"), out)
 	h.wait("the server out of the folder", func() bool { return rail() == fmt.Sprintf("%d [%d]", lodge, long) })
 	h.shot("rail-dragged", desktop)
+
+	// Its menu puts it back, and closes every folder.
+	h.p.ClickButton(center("Tea"), ggui.MouseButtonRight)
+	h.p.Tap("Move to...")
+	h.p.Tap("First in List")
+	h.wait("the folder first", func() bool { return rail() == fmt.Sprintf("[%d] %d", long, lodge) })
+	h.p.ClickButton(center("Tea"), ggui.MouseButtonRight)
+	h.p.Tap("Close All Folders")
+	h.wait("the folder closed", func() bool { return len(h.p.Read(h.m.OpenFolders)) == 0 })
 }
 
 func TestChannelTarget(t *testing.T) {

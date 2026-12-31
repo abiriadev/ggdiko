@@ -12,6 +12,7 @@ import (
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/icons"
+	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -248,8 +249,20 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 	}
 	// It is dragged to another place, into a folder, or onto a server
 	// on its own to make a folder of the two.
-	entry := railZone(m, over, railSpot{guild: g.ID}, railDrag{guild: g.ID}, g.Folder.ID == 0,
-		voiceBadge(m, g.ID, railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions)))
+	spot, drag := railSpot{guild: g.ID}, railDrag{guild: g.ID}
+	badged := voiceBadge(m, g.ID, railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
+	face := icon
+	if g.IconURL == "" {
+		face = widget.Box(icon).Radius(guildIconRadius).Fill(rowTint)
+	}
+	entry := railZone(m, over, spot, drag, g.Folder.ID == 0, guildIconSize, face,
+		// It shows the folder it would become.
+		ggui.View(ggui.Equal(over, railHover{spot, dropInto}), func(on bool) ggui.Widget {
+			if on {
+				return folderFace([]backend.Guild{g}, rowTint, guildIconSize)
+			}
+			return badged
+		}))
 	return railRow(m, selected, ggui.Const(g.Unread),
 		ui.ContextMenuFunc(entry, func() []ui.MenuEntry {
 			// In the order of Discord's menu, which has no icons here.
@@ -291,6 +304,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 					entries = append(entries, e.entry)
 				}
 			}
+			entries = append(entries, ui.MenuSeparator(), m.moveMenu(drag))
 			if !g.Owned {
 				entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
 			}
@@ -312,6 +326,47 @@ func initials(name string) string {
 	return string(out)
 }
 
+// folderSize is how wide and tall a folder is, folderRadius how round.
+const (
+	folderSize   = guildIconSize + 8
+	folderRadius = 16
+)
+
+// folderFace is a closed folder: the first four of its servers, small. The
+// corners that are the folder's are rounder than the others.
+func folderFace(guilds []backend.Guild, fill color.Color, size float64) ggui.Widget {
+	mini, round, radius := 19.0, 13.0, float64(folderRadius)
+	if size < folderSize {
+		mini, round, radius = 16, 10, guildIconRadius
+	}
+	var lines []ggui.Widget
+	for i, pair := range slices.Collect(slices.Chunk(guilds[:min(len(guilds), 4)], 2)) {
+		var small []ggui.Widget
+		for j, g := range pair {
+			corners := ggui.AllCorners(4)
+			switch 2*i + j {
+			case 0:
+				corners.TopLeft = round
+			case 1:
+				corners.TopRight = round
+			case 2:
+				corners.BottomLeft = round
+			case 3:
+				corners.BottomRight = round
+			}
+			var face ggui.Widget = picture(g.IconURL, g.Name, mini, 0)
+			if g.IconURL == "" {
+				face = widget.Box(widget.Center(widget.Text(initials(g.Name)).Size(10).LineHeight(2).Color(theme.Fg).NoWrap())).
+					Size(mini, mini).Fill(theme.Bg)
+			}
+			small = append(small, widget.Box(face).Corners(corners).Clip())
+		}
+		lines = append(lines, widget.Row(small...).Gap(2))
+	}
+	pad := (size - 2*mini - 2) / 2
+	return widget.Box(widget.Column(lines...).Gap(2)).Size(size, size).Pad(pad).Radius(radius).Fill(fill)
+}
+
 // folderEntry is a folder: a button that opens it, and once open its
 // servers under it, on a ground of their own.
 func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.Widget {
@@ -331,20 +386,24 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 	holdsShown := ggui.Map(m.Guild, func(cur backend.ID) bool {
 		return slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.ID == cur })
 	})
+	// Something dragged would go into it.
+	spot := railSpot{folder: e.folder.ID}
+	takes := ggui.Equal(over, railHover{spot, dropInto})
 	unread, mentions := false, 0
 	for _, g := range e.guilds {
 		unread = unread || g.Unread
 		mentions += g.Mentions
 	}
-	button := func(content ggui.Widget, fill color.Color) ggui.Widget {
+	drag := railDrag{folder: e.folder.ID}
+	button := func(content ggui.Widget) ggui.Widget {
 		tip := ui.Tooltip(
-			ui.ButtonWith(widget.Box(widget.Center(content)).Size(guildIconSize, guildIconSize).Radius(guildIconRadius).Fill(fill), func(u ggui.UI) { m.ToggleFolder(u, e.folder.ID) }).
-				Ghost().Pad(0).Radius(guildIconRadius).Name(name),
+			ui.ButtonWith(content, func(u ggui.UI) { m.ToggleFolder(u, e.folder.ID) }).
+				Ghost().Pad(0).Radius(folderRadius).Name(name),
 			name,
 		).Side(widget.PopupRight)
 		// The folder is dragged as a whole, and takes a server dropped
 		// on it.
-		zone := railZone(m, over, railSpot{folder: e.folder.ID}, railDrag{folder: e.folder.ID}, true, tip)
+		zone := railZone(m, over, spot, drag, true, folderSize, folderFace(e.guilds, shutFill, folderSize), tip)
 		return ui.ContextMenuFunc(zone, func() []ui.MenuEntry {
 			return []ui.MenuEntry{
 				ui.MenuItem("Mark Folder As Read", func(u ggui.UI) {
@@ -360,52 +419,44 @@ func folderEntry(m *Model, e railEntry, over *ggui.StateValue[railHover]) ggui.W
 					m.MarkAllRead(u, ids...)
 				}).Disabled(!unread),
 				ui.MenuSeparator(),
+				m.moveMenu(drag),
+				ui.MenuSeparator(),
 				ui.MenuItem("Folder Settings", func(ggui.UI) {
 					m.port.Post(func(u ggui.UI) { m.folderDialog(u, e.folder) })
 				}),
+				ui.MenuItem("Close All Folders", func(u ggui.UI) { u.Set(m.OpenFolders, nil) }),
 			}
 		})
 	}
+	lead := m.shape.pad() - 4
 	return ggui.View(open, func(open bool) ggui.Widget {
-		if open {
-			rows := []ggui.Widget{railRow(m, ggui.Const(false), ggui.Const(false), button(glyph("folder", 24).Color(tint), color.Transparent))}
-			for _, g := range e.guilds {
-				rows = append(rows, guildEntry(m, g, over))
-			}
-			// The ground is as wide as the icons, with a little around them.
-			ground := widget.Row(
-				widget.EmptyBox().Width(m.shape.pad()-4),
-				widget.Expanded(widget.EmptyBox().Radius(guildIconRadius+4).Fill(openFill)),
-			).Stretch()
-			return widget.Stack(widget.Padding(widget.Column(rows...).Gap(m.shape.railGap()), 4, 4, 4, 0)).Under(ground)
-		}
-		if !slices.ContainsFunc(e.guilds, func(g backend.Guild) bool { return g.IconURL != "" }) {
-			// Initials cannot be read that small.
-			return railRow(m, holdsShown, ggui.Const(unread), railBadge(button(glyph("folder", 24).Color(tint), shutFill), mentions))
-		}
-		// Closed, it shows the first four of its servers, small.
-		// The corners that are the folder's are rounder than the others.
-		var lines []ggui.Widget
-		for i, pair := range slices.Collect(slices.Chunk(e.guilds[:min(len(e.guilds), 4)], 2)) {
-			var small []ggui.Widget
-			for j, g := range pair {
-				round := ggui.AllCorners(4)
-				switch 2*i + j {
-				case 0:
-					round.TopLeft = 10
-				case 1:
-					round.TopRight = 10
-				case 2:
-					round.BottomLeft = 10
-				case 3:
-					round.BottomRight = 10
+		if !open {
+			face := widget.Stack(folderFace(e.guilds, shutFill, folderSize)).Under(ggui.View(takes, func(on bool) ggui.Widget {
+				if !on {
+					return ggui.Empty()
 				}
-				small = append(small, widget.Box(picture(g.IconURL, g.Name, 16, 0)).Corners(round).Clip())
-			}
-			lines = append(lines, widget.Box(widget.Row(small...).Gap(2)).Width(34))
+				return widget.EmptyBox().Radius(guildIconRadius).Fill(dropTint).Border(1, dropFill)
+			}))
+			return railRowAt(lead, holdsShown, ggui.Const(unread), railBadge(button(face), mentions))
 		}
-		return railRow(m, holdsShown, ggui.Const(unread),
-			railBadge(button(widget.Box(widget.Column(lines...).Gap(2)).Size(34, 34), shutFill), mentions),
-		)
+		icon := widget.Box(widget.Center(glyph("folder", 18).Color(tint))).Size(folderSize, folderSize)
+		rows := make([]ggui.Widget, len(e.guilds))
+		for i, g := range e.guilds {
+			rows[i] = guildEntry(m, g, over)
+		}
+		// The ground is as wide as the icons, with a little around them.
+		ground := widget.Row(
+			widget.EmptyBox().Width(lead),
+			ggui.View(takes, func(on bool) ggui.Widget {
+				if on {
+					return widget.EmptyBox().Width(folderSize).Radius(folderRadius).Fill(dropTint).Border(1, dropFill)
+				}
+				return widget.EmptyBox().Width(folderSize).Radius(folderRadius).Fill(openFill).Border(1, theme.Border)
+			}),
+		).Stretch()
+		return widget.Stack(widget.Column(
+			railRowAt(lead, ggui.Const(false), ggui.Const(false), button(icon)),
+			widget.Padding(widget.Column(rows...).Gap(m.shape.railGap()), 4, 0),
+		)).Under(ground)
 	})
 }

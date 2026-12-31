@@ -127,13 +127,13 @@ func (m *Model) waitingGuilds() ggui.Source[[]waiting] {
 	return ggui.Derived(func(r ggui.Read) []waiting {
 		var out []waiting
 		y, gap := 0.0, m.shape.railGap()
-		add := func(mentions int) {
+		add := func(size float64, mentions int) {
 			if mentions > 0 {
-				out = append(out, waiting{y, y + guildIconSize, true})
+				out = append(out, waiting{y, y + size, true})
 			}
-			y += guildIconSize + gap
+			y += size + gap
 		}
-		add(r.Get(m.HomeUnread))
+		add(guildIconSize, r.Get(m.HomeUnread))
 		y += 1 + gap // the line under it
 		open := r.Get(m.OpenFolders)
 		for _, e := range railEntries(r.Get(m.Guilds)) {
@@ -141,16 +141,18 @@ func (m *Model) waitingGuilds() ggui.Source[[]waiting] {
 			for _, g := range e.guilds {
 				mentions += g.Mentions
 			}
-			if e.folder.ID == 0 || !slices.Contains(open, e.folder.ID) {
-				add(mentions)
-				continue
+			switch {
+			case e.folder.ID == 0:
+				add(guildIconSize, mentions)
+			case !slices.Contains(open, e.folder.ID):
+				add(folderSize, mentions)
+			default:
+				y += folderSize + 4
+				for _, g := range e.guilds {
+					add(guildIconSize, g.Mentions)
+				}
+				y += 4
 			}
-			y += 4
-			add(0)
-			for _, g := range e.guilds {
-				add(g.Mentions)
-			}
-			y += 4
 		}
 		return out
 	}).WithEqual(slices.Equal)
