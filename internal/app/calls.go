@@ -60,9 +60,15 @@ func (m *Model) ToggleShare(u ggui.UI) {
 	m.startShare(u)
 }
 
+// startShare asks for a screen and shares it. While it asks, another press
+// does not ask again.
 func (m *Model) startShare(u ggui.UI) {
+	if !m.shareAsked.CompareAndSwap(false, true) {
+		return
+	}
 	withSound := u.Peek(m.ShareSound)
 	m.do("The screen could not be shared", func(ctx context.Context, s backend.Session) error {
+		defer m.shareAsked.Store(false)
 		// The dialog of the system waits for the user, however long.
 		err := s.ShareScreen(context.WithoutCancel(ctx), withSound)
 		if errors.Is(err, backend.ErrNothingChosen) {

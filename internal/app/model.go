@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ggstaxx/ggwd"
@@ -185,6 +186,8 @@ type Model struct {
 	// CallFull is whether the call has the whole screen, on fullCall.
 	CallFull *ggui.StateValue[bool]
 	fullCall ggui.OverlayHandle
+	// shareAsked is whether the account is being asked what to share.
+	shareAsked atomic.Bool
 	// watchAsked is whose screen is on its way, and spoke when those in
 	// the call spoke last.
 	watchAsked *ggui.StateValue[backend.ID]

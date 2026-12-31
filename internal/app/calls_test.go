@@ -86,7 +86,8 @@ func TestVoiceChannel(t *testing.T) {
 	// The account shares its own, unless the user chooses nothing.
 	h.s.SetShareErr(backend.ErrNothingChosen)
 	h.p.Tap("Share Your Screen")
-	h.wait("the asking", func() bool { return h.s.ShareTries() == 1 })
+	// Under load the asking takes a while: what is set below is for the next.
+	h.wait("the asking to end", func() bool { return h.s.ShareTries() == 1 && !h.m.shareAsked.Load() })
 	h.p.Settle(300 * time.Millisecond)
 	if h.s.Call().Sharing || h.has("could not be shared") {
 		t.Error("choosing nothing shares, or is told of as a failure")
@@ -234,4 +235,25 @@ func TestCallTime(t *testing.T) {
 			t.Errorf("callTime(%v) = %q, want %q", d, got, want)
 		}
 	}
+}
+
+// A second press while the system asks what to share does not ask again.
+func TestShareAskedOnce(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.JoinCall(u, fake.DemoVoice) })
+	h.wait("the call", func() bool { return h.p.Read(h.m.Call).State == backend.CallOn })
+	h.p.Do(func(u ggui.UI) {
+		h.m.ToggleShare(u)
+		h.m.ToggleShare(u)
+	})
+	h.wait("the screen shared", func() bool { return h.p.Read(h.m.Call).Sharing && !h.m.shareAsked.Load() })
+	h.p.Settle(300 * time.Millisecond)
+	if n := h.s.ShareTries(); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	// Once it has ended, it is asked again.
+	h.p.Do(h.m.ToggleShare)
+	h.wait("no longer shared", func() bool { return !h.p.Read(h.m.Call).Sharing })
+	h.p.Do(h.m.ToggleShare)
+	h.wait("the screen shared again", func() bool { return h.p.Read(h.m.Call).Sharing && h.s.ShareTries() == 2 })
 }
