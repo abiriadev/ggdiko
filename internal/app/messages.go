@@ -181,8 +181,10 @@ func messageList(m *Model) ggui.Widget {
 				}
 				// Reaching the first loaded message asks for the ones
 				// before it. This runs while painting: the request waits
-				// for the frame to end.
-				if !v.CanScrollStart && len(v.VisibleMessageIDs) > 0 {
+				// for the frame to end. With no message there yet, only
+				// air, the first page may arrive by then, and a second one
+				// would be asked for that nobody scrolled to.
+				if !v.CanScrollStart && firstSeen(order, v) >= 0 {
 					port.Post(m.LoadOlder)
 				}
 			})

@@ -311,6 +311,10 @@ func TestPageKeys(t *testing.T) {
 	if now := h.m.transcript.Position(); now <= up {
 		t.Errorf("Page Down went from %v to %v", up, now)
 	}
+	// Nothing asked for the messages before these.
+	if n := len(h.p.Read(h.m.Messages)); n != pageSize {
+		t.Errorf("%d messages were loaded, want %d", n, pageSize)
+	}
 }
 
 // TestEscapeReads has Escape, and the bar's button, be done with what was
