@@ -2,12 +2,18 @@ package live
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 
+	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/gateway"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
 // A server tag is the few letters of a server an account wears beside
@@ -109,6 +115,88 @@ func (b *tagBook) note(id string, primary any) {
 		b.tags = map[discord.UserID]serverTag{}
 	}
 	b.tags[user] = tag
+}
+
+// wears sets the tag of an account to what Discord says it is now.
+func (b *tagBook) wears(id discord.UserID, g *discord.PrimaryGuild) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	t, ok := tagOf(g)
+	if !ok {
+		delete(b.tags, id)
+		return
+	}
+	if b.tags == nil {
+		b.tags = map[discord.UserID]serverTag{}
+	}
+	b.tags[id] = t
+}
+
+// tagOf is the tag an account says it wears, if it wears one.
+func tagOf(g *discord.PrimaryGuild) (serverTag, bool) {
+	if g == nil || g.Tag == "" || !g.GuildID.IsValid() || g.Enabled != nil && !*g.Enabled {
+		return serverTag{}, false
+	}
+	return serverTag{guild: g.GuildID, text: g.Tag, badge: string(g.Badge)}, true
+}
+
+// keepOffered reads which tags the account's servers offer their members.
+// The library's guild has no place for them, so they are read from the raw
+// answer to signing in, which ningen has the library keep.
+func (s *Session) keepOffered() {
+	s.state.PreHandler.AddSyncHandler(func(ev *gateway.ReadyEvent) {
+		offered := offeredTags(ev.RawEventBody)
+		s.mu.Lock()
+		s.offered = offered
+		s.mu.Unlock()
+	})
+}
+
+// offeredTags are the tags of the servers in the answer to signing in.
+func offeredTags(ready []byte) map[discord.GuildID]serverTag {
+	var a struct {
+		Guilds []struct {
+			ID      discord.GuildID `json:"id"`
+			Profile *struct {
+				Tag   string `json:"tag"`
+				Badge string `json:"badge"`
+			} `json:"profile"`
+		} `json:"guilds"`
+	}
+	if err := json.Unmarshal(ready, &a); err != nil {
+		slog.Debug("the tags of the servers", "err", err)
+		return nil
+	}
+	out := map[discord.GuildID]serverTag{}
+	for _, g := range a.Guilds {
+		if g.Profile != nil && g.Profile.Tag != "" {
+			out[g.ID] = serverTag{guild: g.ID, text: g.Profile.Tag, badge: g.Profile.Badge}
+		}
+	}
+	return out
+}
+
+func (s *Session) ServerTags() []backend.ServerTag {
+	s.mu.Lock()
+	offered := s.offered
+	s.mu.Unlock()
+	var out []backend.ServerTag
+	for _, g := range s.Guilds() {
+		t, ok := offered[discord.GuildID(g.ID)]
+		if ok {
+			out = append(out, backend.ServerTag{Guild: g.ID, Name: g.Name, IconURL: g.IconURL, Text: t.text, Badge: t.badgeURL()})
+		}
+	}
+	return out
+}
+
+func (s *Session) WearTag(ctx context.Context, guild backend.ID) error {
+	return s.changeMe(ctx, "PUT", api.EndpointUsers+"@me/clan", map[string]any{
+		"identity_guild_id": idOrNull(guild), "identity_enabled": guild.Valid(),
+	})
 }
 
 // badgeURL is the address of a tag's little picture.

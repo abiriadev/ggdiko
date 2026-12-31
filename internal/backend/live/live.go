@@ -65,6 +65,8 @@ type Session struct {
 	subs    map[int]func(backend.Event)
 	nextSub int
 	calls   calls
+	// offered are the tags the account's servers have for their members.
+	offered map[discord.GuildID]serverTag
 }
 
 var _ backend.Session = (*Session)(nil)
@@ -85,6 +87,7 @@ func Connect(ctx context.Context, token string) (backend.Session, error) {
 		commands: map[backend.ID]placeCommands{},
 	}
 	s.keepOverrides()
+	s.keepOffered()
 	// The handler is synchronous so that events reach subscribers in the
 	// order Discord sent them; subscribers only queue work.
 	s.state.AddSyncHandler(s.handle)
@@ -146,6 +149,9 @@ func (s *Session) handle(ev any) {
 			s.mu.Unlock()
 			s.emit(backend.GuildsChanged{})
 		}
+	case *gateway.UserUpdateEvent:
+		// The account was changed, here or in another client.
+		s.nowMe(ev.User)
 	case *gateway.UserGuildSettingsUpdateEvent:
 		s.emit(backend.GuildsChanged{})
 	case *ws.BackgroundErrorEvent:
@@ -1277,10 +1283,13 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 		AvatarURL: sized(u.AvatarURLWithType(discord.PNGImage), 128),
 		Bot:       u.Bot,
 	}
-	if t, ok := s.tags.of(u.ID); ok {
+	// What the account itself says goes before what was read of it earlier.
+	t, ok := tagOf(u.PrimaryGuild)
+	if u.PrimaryGuild == nil {
+		t, ok = s.tags.of(u.ID)
+	}
+	if ok {
 		out.Tag, out.TagBadge, out.TagGuild = t.text, t.badgeURL(), backend.ID(t.guild)
-	} else if g := u.PrimaryGuild; g != nil && g.Tag != "" && g.GuildID.IsValid() && (g.Enabled == nil || *g.Enabled) {
-		out.Tag, out.TagBadge, out.TagGuild = g.Tag, serverTag{guild: g.GuildID, text: g.Tag, badge: string(g.Badge)}.badgeURL(), backend.ID(g.GuildID)
 	}
 	out.Decoration, out.Nameplate = decorationURL(u.AvatarDecoration), nameplateURL(u.Collectibles)
 	if st := u.DisplayNameStyles; st != nil {

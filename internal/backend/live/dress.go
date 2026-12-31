@@ -206,16 +206,29 @@ func (s *Session) Wear(ctx context.Context, kind backend.CollectibleKind, id bac
 // patchMe changes the account itself, and keeps what Discord answers it
 // is now.
 func (s *Session) patchMe(ctx context.Context, body map[string]any) error {
+	return s.changeMe(ctx, "PATCH", api.EndpointUsers+"@me", body)
+}
+
+// changeMe asks for a change that Discord answers with the account as it
+// then is.
+func (s *Session) changeMe(ctx context.Context, method, path string, body map[string]any) error {
 	var now discord.User
-	if err := s.ask(ctx, &now, "PATCH", api.EndpointUsers+"@me", body); err != nil {
+	if err := s.ask(ctx, &now, method, path, body); err != nil {
 		return err
 	}
-	if now.ID.IsValid() {
-		me := s.user(now, 0)
-		s.mu.Lock()
-		s.me = me
-		s.mu.Unlock()
-		s.emit(backend.SelfChanged{})
-	}
+	s.nowMe(now)
 	return nil
+}
+
+// nowMe keeps what Discord says the account is now.
+func (s *Session) nowMe(now discord.User) {
+	if !now.ID.IsValid() {
+		return
+	}
+	s.tags.wears(now.ID, now.PrimaryGuild)
+	me := s.user(now, 0)
+	s.mu.Lock()
+	s.me = me
+	s.mu.Unlock()
+	s.emit(backend.SelfChanged{})
 }

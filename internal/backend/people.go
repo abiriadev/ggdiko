@@ -233,8 +233,25 @@ type Collectible struct {
 	Picture string
 }
 
+// ServerTag is the tag of one of the account's servers, which the account
+// can wear beside its name.
+type ServerTag struct {
+	// Guild is the server, and Name and IconURL what it is known by.
+	Guild         ID
+	Name, IconURL string
+	// Text is the few letters of the tag, and Badge the address of its
+	// little picture.
+	Text, Badge string
+}
+
 // Dresser is how an account changes how it looks to others.
 type Dresser interface {
+	// ServerTags are the tags the account can wear, in the order it keeps
+	// its servers.
+	ServerTags() []ServerTag
+	// WearTag puts the tag of a server on in place of the one worn, and
+	// with Home takes it off. It arrives as a SelfChanged.
+	WearTag(ctx context.Context, guild ID) error
 	// OwnProfile reads the account's profile: everywhere for Home, else in
 	// a server.
 	OwnProfile(ctx context.Context, guild ID) (OwnProfile, error)

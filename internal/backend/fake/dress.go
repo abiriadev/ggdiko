@@ -2,6 +2,8 @@ package fake
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -10,6 +12,36 @@ import (
 type dress struct {
 	profiles map[backend.ID]backend.OwnProfile
 	bought   []backend.Collectible
+	tags     []backend.ServerTag
+}
+
+// SetServerTags gives the account servers whose tags it can wear.
+func (s *Session) SetServerTags(tags ...backend.ServerTag) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dress.tags = tags
+}
+
+func (s *Session) ServerTags() []backend.ServerTag {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.dress.tags)
+}
+
+func (s *Session) WearTag(ctx context.Context, guild backend.ID) error {
+	return s.manage(ctx, func() error {
+		if guild == backend.Home {
+			s.me.Tag, s.me.TagBadge, s.me.TagGuild = "", "", 0
+			return nil
+		}
+		for _, t := range s.dress.tags {
+			if t.Guild == guild {
+				s.me.Tag, s.me.TagBadge, s.me.TagGuild = t.Text, t.Badge, t.Guild
+				return nil
+			}
+		}
+		return errors.New("fake: the server has no tag")
+	}, backend.SelfChanged{})
 }
 
 // SetCollectibles gives the account things to wear.
