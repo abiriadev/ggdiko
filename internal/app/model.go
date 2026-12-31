@@ -229,6 +229,8 @@ type Model struct {
 	// to 5, or 0, and EmojiUses how often each emoji was.
 	SkinTone  *ggui.StateValue[int]
 	EmojiUses *ggui.StateValue[map[string]int]
+	// Trusted are the sites whose links are followed without asking.
+	Trusted *ggui.StateValue[[]string]
 	// Folded are the categories whose channels are put away.
 	Folded *ggui.StateValue[map[backend.ID]bool]
 	// SearchHints is whether what the search field offers is open.
@@ -397,6 +399,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.ShowSearch = ggui.State(false)
 	m.ThreadsOpen = ggui.State(false)
 	m.SkinTone = ggui.State(0)
+	m.Trusted = ggui.State([]string(nil)).WithEqual(slices.Equal[[]string])
 	m.EmojiUses = ggui.State(map[string]int(nil)).WithEqual(maps.Equal[map[string]int])
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])

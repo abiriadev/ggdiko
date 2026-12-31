@@ -1,21 +1,20 @@
 package app
 
 import (
-	"sync"
-
-	"github.com/ggstaxx/ggcode/syntax"
-	"github.com/ggstaxx/ggcode/treesitter"
 	"image/color"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/ggstaxx/ggcode/syntax"
+	"github.com/ggstaxx/ggcode/treesitter"
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
-	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -41,9 +40,16 @@ const (
 // inlineStyle is what the spans around a piece of text make of it.
 type inlineStyle struct {
 	bold, italic, underline, strike, spoiler bool
+	// hidden is whether it is in a spoiler that is not to be seen yet, and
+	// reveal shows that.
+	hidden bool
+	reveal func()
 	// weight is that of text not in bold, where it is not the usual.
 	weight ggui.FontWeight
+	// link is the address the text goes to, and masked whether it says
+	// something else than that.
 	link   string
+	masked bool
 	size   float64
 	color  color.Color
 }
@@ -52,9 +58,9 @@ type inlineStyle struct {
 type bodyBuilder struct {
 	m   *Model
 	msg backend.Message
-	// revealed is whether the message's spoilers are shown; it is made
-	// for the first paragraph that holds one.
-	revealed *ggui.StateValue[bool]
+	// spoilers are those of the message; they are made when the first is
+	// met.
+	spoilers *spoilers
 	// marks are words to pick out in the text, in lower case: those a
 	// search looked for.
 	marks []string
@@ -208,7 +214,7 @@ func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Wid
 		quoted := *b
 		quoted.ink = subtleColor
 		content := quoted.blocks(block.Children, depth+1, false)
-		b.revealed = quoted.revealed
+		b.spoilers = quoted.spoilers
 		// The bar is as tall as the quote: the row stretches it.
 		return widget.Row(
 			widget.EmptyBox().Width(4).Radius(4).Fill(quoteBar),
@@ -295,24 +301,33 @@ func jumboCount(nodes []markup.Inline) int {
 
 // text draws inline nodes as one paragraph.
 func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool) ggui.Widget {
-	spoilers := containsSpoiler(nodes)
+	count := countSpoilers(nodes)
 	lead := b.lead
 	b.lead = nil
-	if spoilers && b.revealed == nil {
-		b.revealed = ggui.State(b.m != nil && b.m.shape.OpenSpoilers)
+	first := 0
+	if count > 0 {
+		if b.spoilers == nil {
+			b.spoilers = &spoilers{
+				all:   b.m != nil && b.m.shape.OpenSpoilers,
+				shown: ggui.State(map[int]bool{}).WithEqual(func(a, b map[int]bool) bool { return false }),
+			}
+		}
+		first = b.spoilers.count
+		b.spoilers.count += count
 	}
-	build := func(revealed bool) []widget.TextSpan {
+	build := func(shown map[int]bool) []widget.TextSpan {
 		var spans []widget.TextSpan
 		if lead != nil {
 			spans = append(spans, widget.WidgetSpan(lead))
 		}
-		spans = b.spans(spans, nodes, style, revealed)
+		at := first
+		spans = b.spans(spans, nodes, style, shown, &at)
 		if edited {
 			spans = append(spans, b.editedSpan())
 		}
 		return spans
 	}
-	spans := build(spoilers && b.m != nil && b.m.shape.OpenSpoilers)
+	spans := build(nil)
 	rich := widget.RichText(spans...).Selectable()
 	switch {
 	case style.size == jumboEmojiSize:
@@ -322,34 +337,62 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 		// The text of a card.
 		rich = rich.Size(b.size).LineHeight(cardLineSpace)
 	}
-	if spoilers {
-		// The spans are made again when the spoilers are shown.
-		rich.BindSpans(ggui.Map(b.revealed, build))
+	if count > 0 {
+		// The spans are made again when a spoiler is shown.
+		rich.BindSpans(ggui.Map(b.spoilers.shown, build))
 	}
 	return rich
 }
 
-func containsSpoiler(nodes []markup.Inline) bool {
-	for _, n := range nodes {
-		if n.Kind == markup.Spoiler || containsSpoiler(n.Children) {
-			return true
-		}
-	}
-	return false
+// spoilers are the spoilers of a message, numbered from its beginning.
+type spoilers struct {
+	// all is whether they are all to be seen, and shown the ones that were
+	// tapped.
+	all   bool
+	shown *ggui.StateValue[map[int]bool]
+	count int
 }
 
-// spans appends the spans of nodes, drawn in style, to out.
-func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style inlineStyle, revealed bool) []widget.TextSpan {
+// show uncovers the spoiler numbered i.
+func (s *spoilers) show(i int) {
+	ggui.RunAction(func(u ggui.UI) {
+		now := maps.Clone(u.Peek(s.shown))
+		now[i] = true
+		u.Set(s.shown, now)
+	})
+}
+
+func countSpoilers(nodes []markup.Inline) int {
+	n := 0
+	for _, x := range nodes {
+		n += countSpoilers(x.Children)
+		if x.Kind == markup.Spoiler {
+			n++
+		}
+	}
+	return n
+}
+
+// open are the spans of nodes with nothing in them hidden.
+func (b *bodyBuilder) open(nodes []markup.Inline) []widget.TextSpan {
+	b.spoilers = &spoilers{all: true}
+	at := 0
+	return b.spans(nil, nodes, inlineStyle{}, nil, &at)
+}
+
+// spans appends the spans of nodes, drawn in style, to out. shown are the
+// spoilers to be seen, and at the number of the next one.
+func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style inlineStyle, shown map[int]bool, at *int) []widget.TextSpan {
 	for _, n := range nodes {
 		switch n.Kind {
 		case markup.Text:
 			for i, piece := range b.marked(n.Text) {
 				switch {
 				case piece == "":
-				case i%2 == 1 && (!style.spoiler || revealed):
-					out = append(out, b.styled(piece, style, revealed).Background(markFill).Radius(3))
+				case i%2 == 1 && !style.hidden:
+					out = append(out, b.styled(piece, style).Background(markFill).Radius(3))
 				default:
-					out = b.words(out, piece, style, revealed)
+					out = b.words(out, piece, style)
 				}
 			}
 		case markup.Bold, markup.Italic, markup.Underline, markup.Strike, markup.Spoiler, markup.Link:
@@ -357,7 +400,7 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 				// The address of a message or a channel of Discord's is a way
 				// there, said by the channel's name as Discord says it.
 				if guild, channel, message, ok := discordLink(n.URL); ok && markup.Plain(n.Children, func(markup.Inline) string { return "" }) == n.URL {
-					out = append(out, b.place(guild, channel, message, style, revealed))
+					out = append(out, b.place(guild, channel, message, style))
 					continue
 				}
 			}
@@ -373,18 +416,24 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 				inner.strike = true
 			case markup.Spoiler:
 				inner.spoiler = true
+				own := *at
+				*at++
+				if !b.spoilers.all && !shown[own] && !inner.hidden {
+					inner.hidden, inner.reveal = true, func() { b.spoilers.show(own) }
+				}
 			case markup.Link:
 				inner.link = n.URL
+				inner.masked = markup.Plain(n.Children, func(markup.Inline) string { return "" }) != n.URL
 			}
-			out = b.spans(out, n.Children, inner, revealed)
+			out = b.spans(out, n.Children, inner, shown, at)
 		case markup.CodeSpan:
 			size := b.textSize()
 			if style.size > 0 {
 				size = style.size
 			}
 			size *= 0.85
-			sp := b.styled(n.Text, style, revealed).Font(ggui.DefaultMonoFont()).Size(size).Pad(size*0.2+1, 1).Radius(4)
-			if !style.spoiler || revealed {
+			sp := b.styled(n.Text, style).Font(ggui.DefaultMonoFont()).Size(size).Pad(size*0.2+1, 1).Radius(4)
+			if !style.hidden {
 				sp = sp.Background(codeFill).Border(1, codeLine)
 			}
 			if b.size > 0 {
@@ -393,24 +442,28 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 			}
 			out = append(out, sp)
 		case markup.UserMention:
-			out = append(out, b.person(n, style, revealed))
+			out = append(out, b.person(n, style))
 		case markup.RoleMention:
-			out = append(out, b.mention(n, backend.MentionRole, "@", "unknown-role", style, revealed))
+			out = append(out, b.mention(n, backend.MentionRole, "@", "unknown-role", style))
 		case markup.ChannelMention:
 			id := backend.ID(n.ID)
 			name, known := b.msg.MentionName(backend.MentionChannel, id)
 			if !known {
 				name = "unknown"
 			}
-			out = append(out, b.channelChip(channelChip{id: id, name: name, unknown: !known}, style, revealed))
+			out = append(out, b.channelChip(channelChip{id: id, name: name, unknown: !known}, style))
 		case markup.CommandMention:
-			out = append(out, mentionChip(b.styled("/"+n.Text, style, revealed), style, revealed))
+			out = append(out, b.command(n.Text, style))
 		case markup.Everyone:
-			out = append(out, mentionChip(b.styled(n.Text, style, revealed), style, revealed))
+			out = append(out, mentionChip(b.styled(n.Text, style), style))
 		case markup.Emoji:
+			if style.hidden {
+				out = append(out, b.styled("\u2003", style))
+				continue
+			}
 			out = append(out, b.emoji(n, style))
 		case markup.Timestamp:
-			out = append(out, b.moment(time.Unix(int64(n.ID), 0), n.Format, style, revealed))
+			out = append(out, b.moment(time.Unix(int64(n.ID), 0), n.Format, style))
 		}
 	}
 	return out
@@ -418,10 +471,10 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 
 // moment is a time named in a message, in the words of the reader's clock,
 // which tells the whole of it under the pointer.
-func (b *bodyBuilder) moment(at time.Time, format string, style inlineStyle, revealed bool) widget.TextSpan {
+func (b *bodyBuilder) moment(at time.Time, format string, style inlineStyle) widget.TextSpan {
 	text := formatTimestamp(at, format, b.m.Now(), b.m.shape.clock())
-	if style.spoiler && !revealed {
-		return b.styled(text, style, revealed).Pad(2, 0).Radius(3)
+	if style.hidden {
+		return b.styled(text, style).Pad(2, 0).Radius(3)
 	}
 	size := b.textSize()
 	if style.size > 0 {
@@ -441,16 +494,16 @@ func (b *bodyBuilder) moment(at time.Time, format string, style inlineStyle, rev
 }
 
 // words appends text, drawn in style, with its emoji as pictures.
-func (b *bodyBuilder) words(out []widget.TextSpan, text string, style inlineStyle, revealed bool) []widget.TextSpan {
+func (b *bodyBuilder) words(out []widget.TextSpan, text string, style inlineStyle) []widget.TextSpan {
 	for _, p := range emoji.Split(text) {
 		switch {
 		case !p.Emoji:
 			// What asks for a picture has none to ask for here.
-			out = append(out, b.styled(strings.ReplaceAll(p.Text, "\uFE0F", ""), style, revealed))
-		case style.spoiler && !revealed:
-			out = append(out, b.styled("\u2003", style, revealed))
+			out = append(out, b.styled(strings.ReplaceAll(p.Text, "\uFE0F", ""), style))
+		case style.hidden:
+			out = append(out, b.styled("\u2003", style))
 		default:
-			out = append(out, widget.WidgetSpan(glyphPicture(p.Text, b.emojiSize(style))).Alt(p.Text))
+			out = append(out, widget.WidgetSpan(livelyEmoji(b.m, backend.Emoji{Name: p.Text}, glyphPicture(p.Text, b.emojiSize(style)))).Alt(p.Text))
 		}
 	}
 	return out
@@ -483,7 +536,7 @@ func glyphPicture(glyph string, size float64) ggui.Widget {
 }
 
 // styled is a span of text drawn in style.
-func (b *bodyBuilder) styled(text string, style inlineStyle, revealed bool) widget.TextSpan {
+func (b *bodyBuilder) styled(text string, style inlineStyle) widget.TextSpan {
 	sp := widget.Span(text)
 	switch {
 	case style.bold:
@@ -508,49 +561,72 @@ func (b *bodyBuilder) styled(text string, style inlineStyle, revealed bool) widg
 	}
 	if style.link != "" {
 		url := style.link
-		sp = sp.Color(linkColor).OnTap(func() { _ = platform.OpenURL(url) })
+		sp = sp.Color(linkColor).OnTap(func() {
+			if b.m != nil && style.masked {
+				b.m.port.Post(func(u ggui.UI) { b.m.follow(u, url) })
+				return
+			}
+			openURL(url)
+		})
 		if b.m != nil && b.m.shape.UnderlineLinks {
 			sp = sp.Underline()
 		}
 	}
-	if style.spoiler && !revealed {
+	if style.hidden {
 		// Hidden: the text is drawn in the color of its own background,
-		// and a tap shows every spoiler of the message.
-		reveal := b.revealed
-		sp = sp.Color(spoilerColor).Background(spoilerColor).Radius(4).Name("Spoiler").
-			OnTap(func() { ggui.RunAction(ggui.SetTo(reveal, true)) })
+		// and a tap shows it.
+		sp = sp.Color(spoilerColor).Background(spoilerColor).Radius(4).Name("Spoiler").OnTap(style.reveal)
 	} else if style.spoiler {
-		sp = sp.Background(theme.Secondary).Radius(4)
+		sp = sp.Background(veil(0.12)).Radius(4)
 	}
 	return sp
 }
 
 // mention is the name a mention token stands for, as a chip.
-func (b *bodyBuilder) mention(n markup.Inline, kind backend.MentionKind, sigil, unknown string, style inlineStyle, revealed bool) widget.TextSpan {
+func (b *bodyBuilder) mention(n markup.Inline, kind backend.MentionKind, sigil, unknown string, style inlineStyle) widget.TextSpan {
 	name, ok := b.msg.MentionName(kind, backend.ID(n.ID))
 	if !ok {
 		name = unknown
 	}
-	return mentionChip(b.styled(sigil+name, style, revealed), style, revealed)
+	return mentionChip(b.styled(sigil+name, style), style)
+}
+
+// command is the mention of a command, which a tap writes in the composer.
+func (b *bodyBuilder) command(name string, style inlineStyle) widget.TextSpan {
+	if style.hidden || b.m == nil {
+		return mentionChip(b.styled("/"+name, style), style)
+	}
+	m, size := b.m, b.textSize()
+	if style.size > 0 {
+		size = style.size
+	}
+	return widget.WidgetSpan(widget.Pointer(mentionBox(func(ink color.Color) ggui.Widget {
+		return widget.Text("/" + name).Size(size).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(ink).NoWrap()
+	})).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) {
+		u.Set(m.Draft, "/"+name+" ")
+		m.loadCommands(u)
+		m.composer.Focus()
+	})).Alt("/" + name)
 }
 
 // person is the mention of an account: its chip, which opens the small
 // card of the account as its name over a message does.
-func (b *bodyBuilder) person(n markup.Inline, style inlineStyle, revealed bool) widget.TextSpan {
+func (b *bodyBuilder) person(n markup.Inline, style inlineStyle) widget.TextSpan {
 	name, ok := b.msg.MentionName(backend.MentionUser, backend.ID(n.ID))
 	if !ok && b.size > 0 {
 		// Discord does not say who is meant in a card, and does not ask.
-		return mentionChip(b.styled("<@"+backend.ID(n.ID).String()+">", style, revealed), style, revealed)
+		return mentionChip(b.styled("<@"+backend.ID(n.ID).String()+">", style), style)
 	}
-	if !ok || (style.spoiler && !revealed) || b.m == nil {
-		return b.mention(n, backend.MentionUser, "@", "unknown-user", style, revealed)
+	if !ok || style.hidden || b.m == nil {
+		return b.mention(n, backend.MentionUser, "@", "unknown-user", style)
 	}
 	size := b.textSize()
 	if style.size > 0 {
 		size = style.size
 	}
-	chip := widget.Box(widget.Text("@"+name).Size(size).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap()).
-		Pad(0, 2).Radius(3).Fill(mentionFill)
+	chip := mentionBox(func(ink color.Color) ggui.Widget {
+		return widget.Text("@" + name).Size(size).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(ink).NoWrap()
+	})
 	who := backend.User{ID: backend.ID(n.ID), Name: name}
 	return widget.WidgetSpan(profilePopup(b.m, who, widget.PopupRight, func(open ggui.Action) ggui.Widget {
 		return widget.Pointer(chip).Cursor(ggui.CursorShapePointer).OnTap(open)
@@ -575,8 +651,8 @@ func discordLink(url string) (guild, channel, message backend.ID, ok bool) {
 
 // place is the chip that stands for the address of a channel or of a
 // message in one, and goes there.
-func (b *bodyBuilder) place(guild, channel, message backend.ID, style inlineStyle, revealed bool) widget.TextSpan {
-	return b.channelChip(channelChip{guild: guild, id: channel, message: message, name: b.m.channelName(channel)}, style, revealed)
+func (b *bodyBuilder) place(guild, channel, message backend.ID, style inlineStyle) widget.TextSpan {
+	return b.channelChip(channelChip{guild: guild, id: channel, message: message, name: b.m.channelName(channel)}, style)
 }
 
 // channelChip is what the chip of a channel names. message is a message in
@@ -591,18 +667,14 @@ type channelChip struct {
 // channelChip is the chip of a channel: the mark of its kind and its name,
 // and for a message in it an arrow and the mark of a message. A tap goes
 // there.
-func (b *bodyBuilder) channelChip(c channelChip, style inlineStyle, revealed bool) widget.TextSpan {
+func (b *bodyBuilder) channelChip(c channelChip, style inlineStyle) widget.TextSpan {
 	name := "#" + c.name
-	if style.spoiler && !revealed || b.m == nil {
-		return mentionChip(b.styled(name, style, revealed), style, revealed)
+	if style.hidden || b.m == nil {
+		return mentionChip(b.styled(name, style), style)
 	}
 	m, size := b.m, b.textSize()
 	if style.size > 0 {
 		size = style.size
-	}
-	words := widget.Text(c.name).Size(size).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(mentionColor).NoWrap()
-	if c.unknown {
-		words = words.Italic()
 	}
 	kind := ggui.Map(m.Channels, func(list []backend.Channel) backend.ChannelKind {
 		if i := slices.IndexFunc(list, func(ch backend.Channel) bool { return ch.ID == c.id }); i >= 0 {
@@ -610,23 +682,29 @@ func (b *bodyBuilder) channelChip(c channelChip, style inlineStyle, revealed boo
 		}
 		return backend.KindText
 	})
-	parts := []ggui.Widget{
-		widget.Padding(ggui.View(kind, func(k backend.ChannelKind) ggui.Widget {
-			return widget.Styled(channelMark(k, size)).Color(mentionColor)
-		}), 0, size/4, 0, 0),
-		words,
+	look := func(ink color.Color) ggui.Widget {
+		words := widget.Text(c.name).Size(size).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(ink).NoWrap()
+		if c.unknown {
+			words = words.Italic()
+		}
+		parts := []ggui.Widget{
+			widget.Padding(ggui.View(kind, func(k backend.ChannelKind) ggui.Widget {
+				return widget.Styled(channelMark(k, size)).Color(ink)
+			}), 0, size/4, 0, 0),
+			words,
+		}
+		if c.message.Valid() {
+			parts = append(parts,
+				widget.Padding(lucide.ChevronRight.Icon().Size(size*0.75).Color(ink), 0, 1, 0, 3),
+				widget.Padding(lucide.MessageCircle.Icon().Size(size).Color(ink), 0, size/4, 0, 0),
+			)
+		}
+		return widget.Row(parts...).Align(widget.AlignCenter)
 	}
-	if c.message.Valid() {
-		parts = append(parts,
-			widget.Padding(lucide.ChevronRight.Icon().Size(size*0.75).Color(mentionColor), 0, 1, 0, 3),
-			widget.Padding(lucide.MessageCircle.Icon().Size(size).Color(mentionColor), 0, size/4, 0, 0),
-		)
-	}
-	chip := widget.Box(widget.Row(parts...).Align(widget.AlignCenter)).Pad(0, 2).Radius(3).Fill(mentionFill)
 	if c.unknown {
-		return widget.WidgetSpan(chip).Alt(name)
+		return widget.WidgetSpan(widget.Box(look(mentionColor)).Pad(0, 2).Radius(3).Fill(mentionFill)).Alt(name)
 	}
-	return widget.WidgetSpan(widget.Pointer(chip).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) {
+	return widget.WidgetSpan(widget.Pointer(mentionBox(look)).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) {
 		m.port.Post(func(u ggui.UI) { m.goTo(u, c.guild, c.id, c.message) })
 	})).Alt(name)
 }
@@ -642,8 +720,21 @@ func (m *Model) goTo(u ggui.UI, guild, channel, message backend.ID) {
 	m.OpenMessage(u, backend.Message{ID: message, ChannelID: channel})
 }
 
-func mentionChip(sp widget.TextSpan, style inlineStyle, revealed bool) widget.TextSpan {
-	if style.spoiler && !revealed {
+// mentionBox is the chip of a mention that can be tapped, which fills with
+// Discord's color under the pointer. look draws what is in it with an ink.
+func mentionBox(look func(ink color.Color) ggui.Widget) ggui.Widget {
+	hover := ggui.State(false)
+	return widget.Within(ggui.View(hover, func(over bool) ggui.Widget {
+		fill, ink := color.Color(mentionFill), color.Color(mentionColor)
+		if over {
+			fill, ink = blurple, color.White
+		}
+		return widget.Box(look(ink)).Pad(0, 2).Radius(3).Fill(fill)
+	})).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+}
+
+func mentionChip(sp widget.TextSpan, style inlineStyle) widget.TextSpan {
+	if style.hidden {
 		return sp
 	}
 	return sp.Color(mentionColor).Background(mentionFill).Radius(3).Pad(2, 0).Weight(ggui.WeightMedium)
@@ -658,7 +749,7 @@ func (b *bodyBuilder) emoji(n markup.Inline, style inlineStyle) widget.TextSpan 
 		Size(size, size).Fit(ggui.FitContain).Alt(name).
 		Placeholder(widget.EmptyBox().Size(size, size)).
 		Fallback(widget.Text(name).LineHeight(lineSpace).NoWrap())
-	return widget.WidgetSpan(img).Alt(name)
+	return widget.WidgetSpan(livelyEmoji(b.m, backend.Emoji{ID: backend.ID(n.ID), Name: n.Text, Animated: n.Animated}, img)).Alt(name)
 }
 
 // emojiURL is where Discord's CDN serves a custom emoji.

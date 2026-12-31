@@ -259,7 +259,7 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 // in a message.
 func topicLine(m *Model, topic string) *widget.RichTextWidget {
 	b := &bodyBuilder{m: m}
-	spans := b.spans(nil, plainCode(markup.ParseInline(strings.Join(strings.Fields(topic), " "))), inlineStyle{}, true)
+	spans := b.open(plainCode(markup.ParseInline(strings.Join(strings.Fields(topic), " "))))
 	return widget.RichText(spans...).Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap().Ellipsis()
 }
 
@@ -304,7 +304,7 @@ func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
 			lines = append(lines, widget.EmptyBox().Height(22))
 			continue
 		}
-		spans := b.spans(nil, plainCode(markup.ParseInline(line)), inlineStyle{}, true)
+		spans := b.open(plainCode(markup.ParseInline(line)))
 		lines = append(lines, widget.RichText(spans...).Size(16).LineHeight(1.375).Color(theme.Fg))
 	}
 	body := widget.Column(lines...).Stretch()

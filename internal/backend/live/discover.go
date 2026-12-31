@@ -156,3 +156,31 @@ func (s *Session) Invited(ctx context.Context, code string) (backend.Discovered,
 	out.Members, out.Online = max(out.Members, in.Members), max(out.Online, in.Online)
 	return out, nil
 }
+
+func (s *Session) EmojiSource(ctx context.Context, emoji backend.ID) (backend.Discovered, []backend.Emoji, error) {
+	var in struct {
+		Guild *struct {
+			discoverable
+			Emojis []discord.Emoji `json:"emojis"`
+		} `json:"guild"`
+	}
+	if err := s.ask(ctx, &in, "GET", api.Endpoint+"emojis/"+emoji.String()+"/source", nil); err != nil {
+		var status *httputil.HTTPError
+		if errors.As(err, &status) && status.Status == 404 {
+			err = nil // an unknown server: one that is not open to all
+		}
+		return backend.Discovered{}, nil, err
+	}
+	if in.Guild == nil {
+		return backend.Discovered{}, nil, nil
+	}
+	out := in.Guild.discovered()
+	out.Discoverable = true
+	var others []backend.Emoji
+	for _, e := range in.Guild.Emojis {
+		if e.Available {
+			others = append(others, backend.Emoji{ID: backend.ID(e.ID), Name: e.Name, Animated: e.Animated})
+		}
+	}
+	return out, others, nil
+}

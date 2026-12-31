@@ -108,7 +108,11 @@ func hoverPop(m *Model, anchor ggui.Widget, gap float64, build func(shut func())
 		}
 		return widget.Within(build(shut)).OnHover(hover)
 	})
-	return widget.Popup(widget.Within(anchor).OnHover(hover), card).BindOpen(open).Modal(false).FocusOnOpen(false).
+	// A press is about something else than what is told of.
+	return widget.Popup(widget.Within(anchor).OnHover(hover).OnDown(func(ggui.PointerEvent) {
+		turn++
+		shut()
+	}), card).BindOpen(open).Modal(false).FocusOnOpen(false).
 		MatchAnchorWidth(false).Side(widget.PopupTop).Align(widget.PopupCenter).Gap(gap)
 }
 

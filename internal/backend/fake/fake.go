@@ -1078,6 +1078,20 @@ func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Disc
 	return backend.Discovered{}, errors.New("fake: unknown server")
 }
 
+// EmojiSource knows the emoji of the first server Discover has: any of
+// more than 9000.
+func (s *Session) EmojiSource(ctx context.Context, emoji backend.ID) (backend.Discovered, []backend.Emoji, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Discovered{}, nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if all := s.discover[backend.DiscoverHome]; len(all) > 0 && emoji > 9000 {
+		return all[0], nil, nil
+	}
+	return backend.Discovered{}, nil, nil
+}
+
 func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]backend.Discovered, int, error) {
 	if err := s.wait(ctx); err != nil {
 		return nil, 0, err

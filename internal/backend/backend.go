@@ -967,6 +967,9 @@ type Session interface {
 	// Invited is the server an invite leads to, without going there; the
 	// zero value if it leads nowhere, or no longer.
 	Invited(ctx context.Context, code string) (Discovered, error)
+	// EmojiSource is the server a custom emoji is from, with its emoji, if
+	// anyone may join that; the zero Discovered otherwise.
+	EmojiSource(ctx context.Context, emoji ID) (Discovered, []Emoji, error)
 	// CreateGuild makes a server of the account's own from one of
 	// Discord's templates, and answers with its ID. It arrives as a
 	// GuildsChanged.
