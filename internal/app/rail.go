@@ -76,7 +76,7 @@ func muteEntries(what string, muted bool, set func(ggui.UI, backend.Mute)) []ui.
 		d     time.Duration
 	}{
 		{"For 15 Minutes", 15 * time.Minute}, {"For 1 Hour", time.Hour}, {"For 3 Hours", 3 * time.Hour},
-		{"For 8 Hours", 8 * time.Hour}, {"For 24 Hours", 24 * time.Hour}, {"Until I Turn It Back On", 0},
+		{"For 8 Hours", 8 * time.Hour}, {"For 24 Hours", 24 * time.Hour}, {"Until I turn it back on", 0},
 	} {
 		times = append(times, ui.MenuItem(t.label, func(u ggui.UI) { set(u, backend.Mute{On: true, For: t.d}) }))
 	}

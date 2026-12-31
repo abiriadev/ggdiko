@@ -100,14 +100,14 @@ func clientView(m *Model) ggui.Widget {
 			widget.Expanded(widget.Row(guildRail(m), channelPane(m)).Stretch()),
 			accountPanel(m),
 		).Stretch()).Width(s.railWidth() + channelsWidth).Fill(theme.Sidebar)
-		client := withShortcuts(m, widget.Column(
+		client := withShortcuts(m, widget.Within(widget.Column(
 			titleBar(m),
 			widget.Expanded(widget.Row(
 				side,
 				ui.Divider().Vertical(),
 				widget.Expanded(chatPane(m)),
 			).Stretch()),
-		).Stretch())
+		).Stretch()).OnKey(func(ev ggui.KeyEvent) bool { return typeIntoComposer(m, ev) }))
 		if s.StillMotion {
 			return ggui.Provide(ggui.ReducedMotionKey, true, client)
 		}
@@ -602,6 +602,48 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 		Variant(platedRow(mem.User)).Start().Pad(m.shape.rowPad(), 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, 8)
 }
 
+// typeIntoComposer sends a letter or a digit typed while something of the
+// client other than a text field has the keys to the message field, as
+// Discord does: the field takes the keys and the character. Keys held
+// with Ctrl, Alt or the command key are shortcuts and are left alone, and
+// so is all of it where there is no message field.
+func typeIntoComposer(m *Model, ev ggui.KeyEvent) bool {
+	if ev.Kind != ggui.KeyPress || ev.Mods.Ctrl || ev.Mods.Alt || ev.Mods.Meta || ev.IMEInputSource {
+		return false
+	}
+	var typed rune
+	switch {
+	case ev.Key >= ggui.KeyA && ev.Key <= ggui.KeyZ:
+		typed = 'a' + rune(ev.Key-ggui.KeyA)
+		if ev.Mods.Shift {
+			typed -= 'a' - 'A'
+		}
+	case ev.Key >= ggui.KeyDigit0 && ev.Key <= ggui.KeyDigit9 && !ev.Mods.Shift:
+		typed = '0' + rune(ev.Key-ggui.KeyDigit0)
+	default:
+		return false
+	}
+	taken := false
+	ggui.RunAction(func(u ggui.UI) {
+		cur := u.Peek(m.Current)
+		if u.Peek(m.Page) != PageChat || !cur.ID.Valid() || cur.ReadOnly || cur.Kind == backend.KindForum {
+			return
+		}
+		draft := u.Peek(m.Draft) + string(typed)
+		u.Set(m.Draft, draft)
+		m.composer.Focus()
+		// The caret goes after what was typed, where the next letter is
+		// to go, once the field has the new text.
+		m.port.Post(func(ggui.UI) {
+			if m.input != nil {
+				m.input.Select(len(draft), len(draft))
+			}
+		})
+		taken = true
+	})
+	return taken
+}
+
 // nudged paints a widget moved by dx, dy without moving what is around
 // it: ggui takes a negative inset of a Stack's layer for none, so what is
 // to reach past the edge of what it lies on is moved there in painting.
@@ -749,7 +791,7 @@ func composerView(m *Model) ggui.Widget {
 	field := ggui.View(title, func(title string) ggui.Widget {
 		// It has the keys as soon as its channel opens, to write or paste
 		// into.
-		return widget.AutoFocus(widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
+		input := widget.TextInput(m.Draft).Lines(1).Name("Message").Key("composer").
 			Style(ggui.TextStyle{Size: m.shape.FontSize}).
 			Placeholder(title).
 			Atoms(m.shownAtoms).
@@ -821,7 +863,10 @@ func composerView(m *Model) ggui.Widget {
 					return true
 				}
 				return false
-			}))
+			})
+		// The field as it is now, for what moves its caret from outside.
+		m.input = input
+		return widget.AutoFocus(input)
 	})
 	empty := ggui.Derived(func(r ggui.Read) bool { return isBlank(r.Get(m.Draft)) && len(r.Get(m.Pending)) == 0 })
 	// An edit changes the text alone.
@@ -831,7 +876,7 @@ func composerView(m *Model) ggui.Widget {
 	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
 	box := widget.Box(widget.Column(scheduleBar(m), pendingView(m), widget.Row(
 		attachMenu(m, editing),
-		widget.Expanded(widget.Box(field).Pad(10, 4).MaxHeight(composerMaxHeight)),
+		widget.Expanded(widget.Box(m.composer.Attach(field)).Pad(10, 4).MaxHeight(composerMaxHeight)),
 		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, tabGIFs, chosen).BindDisabled(editing),
 		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, tabStickers, chosen).BindDisabled(editing),
 		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", nil, tabEmoji, chosen),

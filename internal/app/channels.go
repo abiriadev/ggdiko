@@ -273,6 +273,53 @@ func (m *Model) ToggleCategory(u ggui.UI, id backend.ID) {
 	u.Set(m.Folded, folded)
 }
 
+// FoldAll folds every category of the shown server, as Discord's
+// "Collapse All Categories" does.
+func (m *Model) FoldAll(u ggui.UI) {
+	folded := maps.Clone(u.Peek(m.Folded))
+	if folded == nil {
+		folded = map[backend.ID]bool{}
+	}
+	for _, c := range u.Peek(m.Channels) {
+		if c.Kind == backend.KindCategory {
+			folded[c.ID] = true
+		}
+	}
+	u.Set(m.Folded, folded)
+}
+
+// categoryEntries is the menu of a category, as Discord's: it marks its
+// channels read, folds it or all of them, mutes it and says what the
+// account is told of in it.
+func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
+	var within []backend.ID
+	unread := false
+	ggui.RunAction(func(u ggui.UI) {
+		for _, ch := range u.Peek(m.Channels) {
+			if ch.ParentID == c.ID {
+				within = append(within, ch.ID)
+				unread = unread || ch.Unread
+			}
+		}
+	})
+	folded := ggui.Bind(func(r ggui.Read) bool { return r.Get(m.Folded)[c.ID] }, func(u ggui.UI, _ bool) { m.ToggleCategory(u, c.ID) })
+	entries := []ui.MenuEntry{
+		ui.MenuItem("Mark As Read", func(u ggui.UI) { m.MarkAllRead(u, within...) }).Disabled(!unread),
+		ui.MenuSeparator(),
+		ui.MenuCheck("Collapse Category", folded),
+		ui.MenuItem("Collapse All Categories", func(u ggui.UI) { m.FoldAll(u) }),
+		ui.MenuSeparator(),
+	}
+	entries = append(entries, muteEntries("Category", c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, c.GuildID, c.ID, mute) })...)
+	entries = append(entries, ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...))
+	if c.CanManage {
+		entries = append(entries, ui.MenuSeparator(),
+			ui.MenuItem("Edit Category", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.editChannelDialog(u, c) }) }),
+			ui.MenuItem("Create Channel", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.newChannelDialog(u, c.GuildID, c.ID) }) }))
+	}
+	return m.withID(entries, "Copy Category ID", c.ID)
+}
+
 // categoryRow is the heading over the channels of a category: a tap on it
 // folds the category.
 func categoryRow(m *Model, c backend.Channel) ggui.Widget {
@@ -294,7 +341,8 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 	}
 	gap := m.shape.categoryGap()
 	// A channel dropped on the heading goes into the category.
-	return channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(24+gap).Pad(gap, 0, 0, 8))
+	row := channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(24+gap).Pad(gap, 0, 0, 8))
+	return ui.ContextMenuFunc(row, func() []ui.MenuEntry { return m.categoryEntries(c) })
 }
 
 // channelRow is one channel, or one conversation of the direct messages.

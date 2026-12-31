@@ -302,6 +302,46 @@ func TestSendAndReceive(t *testing.T) {
 	}
 }
 
+// The message field has the keys as a channel opens, as in Discord, and a
+// letter typed while a button has them goes to it. A category's menu folds
+// it, and all of them.
+func TestFocusAndCategoryMenu(t *testing.T) {
+	h := ready(t, desktop)
+	h.open(fake.DemoDev)
+	h.p.Text("a")
+	h.wait("typing into the opened channel", func() bool { return h.p.Read(h.m.Draft) == "a" })
+	h.open(fake.DemoRandom)
+	h.p.Text("b")
+	h.wait("typing into the next channel", func() bool { return strings.HasSuffix(h.p.Read(h.m.Draft), "b") })
+	h.p.Set(h.m.Draft, "")
+
+	// A button takes the keys when tapped; a letter then goes to the field.
+	h.p.Tap("Members")
+	h.p.Key("h")
+	h.wait("the letter in the field", func() bool { return h.p.Read(h.m.Draft) == "h" })
+	h.p.Frame()
+	h.p.Text("i")
+	h.wait("the field to have the keys again", func() bool { return h.p.Read(h.m.Draft) == "hi" })
+	h.p.Set(h.m.Draft, "")
+
+	var category backend.Channel
+	for _, c := range h.p.Read(h.m.Channels) {
+		if c.Kind == backend.KindCategory {
+			category = c
+			break
+		}
+	}
+	entries := h.m.categoryEntries(category)
+	if len(entries) < 6 {
+		t.Fatalf("the category's menu has %d entries", len(entries))
+	}
+	h.p.Do(func(u ggui.UI) { h.m.FoldAll(u) })
+	if !h.p.Read(h.m.Folded)[category.ID] {
+		t.Fatalf("%s is not folded by folding all", category.Name)
+	}
+	h.p.Do(func(u ggui.UI) { h.m.ToggleCategory(u, category.ID) })
+}
+
 func TestSendFailureKeepsDraft(t *testing.T) {
 	h := ready(t, desktop)
 	h.s.SendErr = errors.New("no permission")

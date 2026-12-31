@@ -28,7 +28,7 @@ var discoverTabs = []struct {
 
 // discoverCard is how wide and how tall the picture of a server's card is.
 const (
-	discoverCardWidth  = 288
+	discoverCardWidth  = 280
 	discoverCardBanner = 140
 )
 
@@ -136,8 +136,13 @@ func discoverPage(m *Model) ggui.Widget {
 			} else {
 				left = nil
 				for _, t := range discoverTabs {
+					// The shown tab is filled, as the Friends page's.
+					look := rowQuiet
+					if t.category == q.Category {
+						look = rowShown
+					}
 					left = append(left, ui.Button(t.name, func(u ggui.UI) { load(u, backend.DiscoverQuery{Category: t.category}) }).
-						Ghost().Size(ui.ButtonSmall).Selected(t.category == q.Category).Name("Discover "+t.name))
+						Variant(look).Size(ui.ButtonSmall).Radius(8).Selected(t.category == q.Category).Name("Discover "+t.name))
 				}
 			}
 			return widget.Row(widget.Expanded(widget.Scroll(widget.Row(left...).Gap(2).Align(widget.AlignCenter)).Horizontal().Bar(color.Transparent)))
@@ -173,7 +178,9 @@ func discoverPage(m *Model) ggui.Widget {
 				cards[i] = discoverCard(m, d)
 			}
 			if len(cards) > 0 {
-				out = append(out, widget.Wrap(cards...).Gap(16))
+				// As Discord's grid: as many columns as fit with none
+				// narrower than 280, the cards as wide as their column.
+				out = append(out, widget.GridFill(discoverCardWidth, cards...).Gap(16))
 			}
 			switch {
 			case s.loading:
@@ -187,7 +194,8 @@ func discoverPage(m *Model) ggui.Widget {
 				next.Offset = len(s.list)
 				out = append(out, widget.Align(ui.Button("Load More", func(u ggui.UI) { load(u, next) }).Secondary().Name("Load More")).Left())
 			}
-			return widget.Scroll(widget.Padding(widget.Column(out...).Gap(16).Stretch(), 16, 16, 32, 16))
+			// Discord's page is no wider than 1300.
+			return widget.Scroll(widget.Align(widget.Box(widget.Padding(widget.Column(out...).Gap(16).Stretch(), 16, 24, 32, 24)).MaxWidth(1300)).Left().Top())
 		})
 		return widget.Column(
 			widget.Box(widget.Row(widget.Expanded(bar), field).Gap(12).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16),
@@ -241,7 +249,7 @@ func discoverCard(m *Model, d backend.Discovered) ggui.Widget {
 		).Gap(8).Stretch(), 12, 16, 16, 16),
 	).Stretch()
 	return widget.Box(ui.ButtonWith(card, func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.discoveredDialog(u, d) }) }).
-		Ghost().Pad(0).Radius(8).Name("Server "+d.Name)).Width(discoverCardWidth).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border)
+		Ghost().Pad(0).Radius(8).Name("Server "+d.Name)).Radius(8).Clip().Fill(theme.Card).Border(1, theme.Border)
 }
 
 // discoveredDialog says all Discover knows of a server.

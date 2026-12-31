@@ -180,8 +180,17 @@ func friendsHeader(m *Model) ggui.Widget {
 				return mentionBadge(n)
 			})).Gap(6).Align(widget.AlignCenter)
 		}
-		parts = append(parts, ui.ButtonWith(label, ggui.SetTo(m.FriendsTab, i)).Ghost().Size(ui.ButtonSmall).Radius(8).
-			BindSelected(ggui.Equal(m.FriendsTab, i)).Name(t.label))
+		// The shown tab is filled as the shown channel is: a quiet button's
+		// own mark of being selected is the color of a hovered one, which on
+		// Onyx is all but black.
+		parts = append(parts, ggui.View(ggui.Equal(m.FriendsTab, i), func(shown bool) ggui.Widget {
+			look := rowQuiet
+			if shown {
+				look = rowShown
+			}
+			return ui.ButtonWith(label, ggui.SetTo(m.FriendsTab, i)).Variant(look).Size(ui.ButtonSmall).Radius(8).
+				Selected(shown).Name(t.label)
+		}))
 	}
 	parts = append(parts, ui.Button("Add Friend", ggui.SetTo(m.FriendsTab, friendsAdd)).Size(ui.ButtonSmall).Radius(8).Name("Add Friend"))
 	return widget.Row(parts...).Gap(12).Align(widget.AlignCenter)

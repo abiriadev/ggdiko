@@ -17,6 +17,7 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/platform"
+	"github.com/ironpark/ggui/widget"
 	"github.com/ironpark/ggwd"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -196,6 +197,11 @@ type Model struct {
 	// heldUnread is the channel that was marked unread by hand, which
 	// being shown does not mark read.
 	heldUnread backend.ID
+	// composer focuses the message field: when a channel opens, and when
+	// something is typed elsewhere in the client.
+	composer ggui.FocusRef
+	// input is the message field as last built, or nil.
+	input *widget.TextInputWidget
 
 	// Page is what the wide pane shows.
 	Page *ggui.StateValue[Page]
@@ -785,6 +791,9 @@ func (m *Model) SelectChannel(u ggui.UI, id backend.ID) {
 }
 
 func (m *Model) showChannel(u ggui.UI, id backend.ID) {
+	// Showing the channel already shown again, as a reconnect does, is no
+	// opening of it.
+	opened := u.Peek(m.Channel) != id || u.Peek(m.Page) != PageChat
 	u.Set(m.Page, PageChat)
 	m.heldUnread = 0
 	if u.Peek(m.Channel) != id {
@@ -800,6 +809,13 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 		u.Set(m.History, History{})
 		u.Set(m.Members, backend.MemberList{})
 		return
+	}
+	// The message field of a channel takes the keys as the channel opens,
+	// as in Discord; a channel with none, a forum or one that cannot be
+	// written in, leaves them where they are. Nothing is asked of a field
+	// that is not there: the asking would wait for one.
+	if cur := u.Peek(m.Current); opened && !cur.ReadOnly && cur.Kind != backend.KindForum {
+		m.composer.Focus()
 	}
 	m.refreshMembers(u)
 	m.lastChannel[u.Peek(m.Guild)] = id
