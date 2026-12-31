@@ -342,3 +342,35 @@ func TestProfileMenuOutlivesLoading(t *testing.T) {
 		t.Error("the menu closed when the profile was read again")
 	}
 }
+
+// The header of a direct message has its own buttons, and makes a group of
+// it and some friends.
+func TestAddToDM(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, backend.Home) })
+	h.named("Add to DM")
+	h.named("Start Voice Call")
+	if h.has("Notification Settings") {
+		t.Error("a direct message has the bell of a channel")
+	}
+	h.shot("dm", desktop)
+	h.p.Tap("Add to DM")
+	h.see("2 / 10 member limit")
+	h.shot("dm-add", desktop)
+	var other string
+	for _, c := range h.p.Read(h.m.Contacts) {
+		if isFriend(c) && c.User.ID != h.p.Read(h.m.Current).Peer.ID {
+			other = c.User.Name
+		}
+	}
+	if h.has("Pick " + h.p.Read(h.m.Current).Name) {
+		t.Error("the one written to can be picked again")
+	}
+	if other == "" {
+		t.Skip("the demo has one friend only")
+	}
+	h.p.Tap("Pick " + other)
+	h.see("3 / 10 member limit")
+	h.p.Tap("Create Group Message")
+	h.wait("the group", func() bool { return h.p.Read(h.m.Current).Kind == backend.KindGroupDM })
+}

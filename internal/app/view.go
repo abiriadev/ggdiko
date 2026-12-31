@@ -349,6 +349,27 @@ func chatPane(m *Model) ggui.Widget {
 	})
 }
 
+// aside is what a button of the header has beside a chat: the members, or
+// in a direct message the other's profile.
+type aside struct{ shown, dm bool }
+
+// addToDMButton makes a group of a direct message and some friends.
+func addToDMButton(m *Model) ggui.Widget {
+	peer := ggui.Map(m.Current, func(c backend.Channel) backend.ID {
+		if c.Kind != backend.KindDM {
+			return 0
+		}
+		return c.Peer.ID
+	})
+	return ggui.View(peer, func(id backend.ID) ggui.Widget {
+		if !id.Valid() {
+			return ggui.Empty()
+		}
+		return ui.Tooltip(ui.ButtonWith(glyph("invite", 20), func(u ggui.UI) { m.pickFriends(u, id) }).
+			Variant(toolLook).Size(tool32).Name("Add to DM"), "Add to DM")
+	})
+}
+
 func channelPage(m *Model) ggui.Widget {
 	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
 	// A thread is named after the channel it is in.
@@ -400,7 +421,7 @@ func channelPage(m *Model) ggui.Widget {
 				return ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
 					return backend.Channel{Name: c.Name, IconURL: c.IconURL, Status: c.Status}
 				}), func(c backend.Channel) ggui.Widget {
-					return withStatus(picture(c.IconURL, c.Name, 24, 12), c.Status, theme.Bg)
+					return withStatus(picture(c.IconURL, c.Name, 20, 10), c.Status, theme.Bg)
 				})
 			}
 			if name := kindGlyph(k); name != "" {
@@ -458,6 +479,7 @@ func channelPage(m *Model) ggui.Widget {
 		widget.Expanded(about),
 		connBadge(m),
 		callButton(m),
+		addToDMButton(m),
 		threadsButton(m),
 		muteButton(m),
 		ggui.View(forum, func(f backend.Channel) ggui.Widget {
@@ -466,13 +488,21 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return pinsButton(m)
 		}),
-		ggui.View(m.ShowMembers, func(on bool) ggui.Widget {
-			look, tip := toolLook, "Show Member List"
+		ggui.View(ggui.Derived(func(r ggui.Read) aside {
+			return aside{r.Get(m.ShowMembers), r.Get(m.Current).Kind == backend.KindDM}
+		}), func(now aside) ggui.Widget {
+			look, tip, on := toolLook, "Show ", now.shown
 			if on {
-				look, tip = toolOn, "Hide Member List"
+				look, tip = toolOn, "Hide "
+			}
+			mark := ggui.Widget(glyph("members", 20))
+			if now.dm {
+				tip, mark = tip+"User Profile", glyph("profile", 20)
+			} else {
+				tip += "Member List"
 			}
 			return ui.Tooltip(
-				ui.ButtonWith(glyph("members", 20), func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
+				ui.ButtonWith(mark, func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
 					Variant(look).Size(tool32).Name("Members").Selected(on),
 				tip,
 			)

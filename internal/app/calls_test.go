@@ -136,11 +136,11 @@ func TestCallInDirectMessage(t *testing.T) {
 	// The conversation has a button to call, which becomes the one to leave.
 	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, backend.Home) })
 	h.p.Do(func(u ggui.UI) { h.m.SelectChannel(u, fake.DemoDMFriend) })
-	h.wait("the button", func() bool { return h.sees(ggui.RoleButton, "Call") })
-	h.p.Tap("Call")
+	h.wait("the button", func() bool { return h.sees(ggui.RoleButton, "Start Voice Call") })
+	h.p.Tap("Start Voice Call")
 	h.wait("the call", func() bool { return h.s.Call().Channel == fake.DemoDMFriend && h.has("Marlow") })
 	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, fake.DemoGuild) })
-	if h.sees(ggui.RoleButton, "Call") {
+	if h.sees(ggui.RoleButton, "Start Voice Call") {
 		t.Error("a channel of a server has a button to call")
 	}
 }

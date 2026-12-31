@@ -1361,17 +1361,26 @@ const groupLimit = 10
 
 // newMessageDialog picks friends to write to, as Discord's New Message
 // does: one opens the direct message with them, more make a group.
-func (m *Model) newMessageDialog(u ggui.UI) {
-	friends := slices.DeleteFunc(slices.Clone(u.Peek(m.Contacts)), func(c backend.Contact) bool { return !isFriend(c) })
+func (m *Model) newMessageDialog(u ggui.UI) { m.pickFriends(u, 0) }
+
+// pickFriends picks friends to write to. With the other of a direct
+// message those picked make a group with them.
+func (m *Model) pickFriends(u ggui.UI, with backend.ID) {
+	friends := slices.DeleteFunc(slices.Clone(u.Peek(m.Contacts)), func(c backend.Contact) bool { return !isFriend(c) || c.User.ID == with })
 	query := ggui.State("")
 	picked := ggui.State([]backend.ID(nil))
 	var dialog ggui.OverlayHandle
+	// already is how many the group has before any are picked.
+	already := 1
+	if with.Valid() {
+		already = 2
+	}
 	toggle := func(id backend.ID) ggui.Action {
 		return func(u ggui.UI) {
 			now := slices.Clone(u.Peek(picked))
 			if i := slices.Index(now, id); i >= 0 {
 				now = slices.Delete(now, i, i+1)
-			} else if len(now) < groupLimit-1 {
+			} else if len(now) < groupLimit-already {
 				now = append(now, id)
 			}
 			u.Set(picked, now)
@@ -1383,6 +1392,9 @@ func (m *Model) newMessageDialog(u ggui.UI) {
 			return
 		}
 		dialog.Dismiss()
+		if with.Valid() {
+			ids = append([]backend.ID{with}, ids...)
+		}
 		if len(ids) == 1 {
 			m.MessageUser(u, ids[0])
 			return
@@ -1425,16 +1437,20 @@ func (m *Model) newMessageDialog(u ggui.UI) {
 		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 12, 16, 12, 16))
 	})
 	count := ggui.Map(picked, func(ids []backend.ID) string {
-		return fmt.Sprintf("%d / %d member limit", len(ids)+1, groupLimit)
+		return fmt.Sprintf("%d / %d member limit", len(ids)+already, groupLimit)
 	})
 	label := ggui.Map(picked, func(ids []backend.ID) string {
-		if len(ids) > 1 {
+		if len(ids)+already > 2 {
 			return "Create Group Message"
 		}
 		return "Create Message"
 	})
+	title := "New Message"
+	if with.Valid() {
+		title = "Add to DM"
+	}
 	dialog = modal{
-		title: "New Message",
+		title: title,
 		under: widget.TextOf(count).Size(16).LineHeight(1.25).Color(subtleColor),
 		body: widget.Column(
 			field(widget.AutoFocus(widget.TextInput(query).Name("Search friends").Placeholder("Search").Style(ggui.TextStyle{Size: 16})), 42),

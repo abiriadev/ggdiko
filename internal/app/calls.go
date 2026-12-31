@@ -310,11 +310,11 @@ func callButton(m *Model) ggui.Widget {
 		case !p.channel.Valid():
 			return ggui.Empty()
 		case p.in:
-			return ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(18), m.LeaveCall).
-				Ghost().Size(ui.ButtonIconSmall).Name("Leave call"), "Leave call")
+			return ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(20), m.LeaveCall).
+				Variant(toolLook).Size(tool32).Name("Leave call"), "Leave call")
 		}
-		return ui.Tooltip(ui.ButtonWith(lucide.Phone.Icon().Size(20).Color(subtleColor), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
-			Ghost().Size(ui.ButtonIconSmall).Name("Call"), "Call")
+		return ui.Tooltip(ui.ButtonWith(glyph("phone", 20), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
+			Variant(toolLook).Size(tool32).Name("Start Voice Call"), "Start Voice Call")
 	})
 }
 

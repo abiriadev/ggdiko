@@ -140,8 +140,9 @@ func muteButton(m *Model) ggui.Widget {
 		notify    backend.Notify
 	}
 	cur := ggui.Map(m.Current, func(c backend.Channel) state {
-		if c.Kind == backend.KindThread {
-			// A thread is muted another way, which the client lacks.
+		if c.Kind == backend.KindThread || c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
+			// A thread is muted another way, which the client lacks, and a
+			// direct message from its menu.
 			return state{}
 		}
 		return state{c.ID, c.GuildID, c.Muted, c.Notify}
