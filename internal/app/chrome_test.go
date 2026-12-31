@@ -184,3 +184,24 @@ func TestWaitingBars(t *testing.T) {
 	}
 	h.shot("waiting-shown", ggui.Sz(1000, 360))
 }
+
+// TestTitleMenu opens the menu of the shown channel's name, and that of
+// what the account is told of in it.
+func TestTitleMenu(t *testing.T) {
+	h := ready(t, desktop)
+	at, ok := h.p.Find("Notification Settings")
+	if !ok {
+		t.Fatal("no notification settings")
+	}
+	h.p.Tap("Notification Settings")
+	h.see("Use Category Default")
+	h.shot("bell-menu", desktop)
+	h.p.Key("escape")
+	h.gone("Use Category Default")
+	h.p.ClickButton(ggui.Pt(430, at.Center().Y), ggui.MouseButtonRight)
+	h.see("Copy Channel ID")
+	if h.has("Mark As Read") {
+		t.Error("the menu of the name offers to mark the shown channel read")
+	}
+	h.shot("title-menu", desktop)
+}

@@ -420,10 +420,10 @@ func searchField(m *Model) ggui.Widget {
 		return "Search"
 	})
 	field := ggui.View(place, func(place string) ggui.Widget {
-		return ui.TextField(m.SearchDraft).Ghost().Name("Search").Key("search").Placeholder(place).
+		return m.searchAt.Attach(ui.TextField(m.SearchDraft).Ghost().Name("Search").Key("search").Placeholder(place).
 			Style(ggui.TextStyle{Size: 14, Weight: ggui.WeightMedium}).
 			OnChange(func(string) { ggui.RunAction(open) }).
-			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })
+			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) }))
 	})
 	// The glass gives way to what clears the field once there is something.
 	end := ggui.View(ggui.NotEqual(m.SearchDraft, ""), func(typed bool) ggui.Widget {

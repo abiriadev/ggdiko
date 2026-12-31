@@ -200,6 +200,8 @@ type Model struct {
 	// composer focuses the message field: when a channel opens, and when
 	// something is typed elsewhere in the client.
 	composer ggui.FocusRef
+	// searchAt focuses the search field of the header.
+	searchAt ggui.FocusRef
 	// What the keyboard opens as well as the pointer: the pins, the inbox,
 	// and the panel of the composer at each of its tabs.
 	pinsOpen, inboxOpen               *ggui.StateValue[bool]

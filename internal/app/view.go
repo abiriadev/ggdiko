@@ -415,7 +415,11 @@ func channelPage(m *Model) ggui.Widget {
 				lucide.ChevronRight.Icon().Size(16).Color(theme.MutedFg),
 			).Gap(8).Align(widget.AlignCenter)
 		}),
-		widget.Box(headerTitle(name)).MaxWidth(360),
+		ui.ContextMenuFunc(widget.Box(headerTitle(name)).MaxWidth(360), func() []ui.MenuEntry {
+			var cur backend.Channel
+			ggui.RunAction(func(u ggui.UI) { cur = u.Peek(m.Current) })
+			return m.titleEntries(cur)
+		}),
 		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
 			if c.Kind != backend.KindAnnouncement {
 				return backend.Channel{}

@@ -98,6 +98,10 @@ func TestShortcuts(t *testing.T) {
 		h.p.Key("escape")
 		h.wait(k.chord+" to close", func() bool { return !h.p.Read(k.open) })
 	}
+	h.p.Key("ctrl+f")
+	h.p.Text("tea")
+	h.wait("the search field to take the keys", func() bool { return h.p.Read(h.m.SearchDraft) == "tea" })
+	h.p.Key("escape")
 	h.p.Key("ctrl+slash")
 	h.see("Previous unread channel")
 	h.shot("shortcuts", desktop)

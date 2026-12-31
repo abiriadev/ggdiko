@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -479,12 +480,14 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 // categoryRow is the heading over the channels of a category: a tap on it
 // folds the category.
 func categoryRow(m *Model, c backend.Channel) ggui.Widget {
-	chevron := ggui.View(ggui.Map(m.Folded, func(f map[backend.ID]bool) bool { return f[c.ID] }), func(folded bool) ggui.Widget {
-		if folded {
-			return lucide.ChevronRight.Icon().Size(12)
+	// The arrow turns as the category is folded.
+	turn := ggui.TweenOf(ggui.Map(m.Folded, func(f map[backend.ID]bool) float64 {
+		if f[c.ID] {
+			return -math.Pi / 2
 		}
-		return lucide.ChevronDown.Icon().Size(12)
-	})
+		return 0
+	}), 100*time.Millisecond)
+	chevron := widget.Transform(lucide.ChevronDown.Icon().Size(12)).BindRotate(turn)
 	parts := []ggui.Widget{
 		widget.Expanded(widget.Align(ui.ButtonWith(widget.Row(
 			widget.Flexible(widget.Text(c.Name).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
@@ -643,6 +646,27 @@ func (m *Model) toldOf(c backend.Channel) backend.Notify {
 	return backend.NotifyAll
 }
 
+// titleEntries are what the menu of the shown channel's name in the header
+// offers: Discord has muting first there.
+func (m *Model) titleEntries(c backend.Channel) []ui.MenuEntry {
+	guild := c.GuildID
+	if !c.ID.Valid() || !guild.Valid() || guild == backend.Home || c.Kind == backend.KindThread {
+		return m.channelEntries(c)
+	}
+	entries := muteEntries("Channel", c.Muted, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })
+	entries = append(entries,
+		told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()),
+		ui.MenuSeparator())
+	if c.CanInvite {
+		entries = append(entries, m.posted("Invite to Channel", func(u ggui.UI) { m.inviteDialog(u, c) }))
+	}
+	entries = append(entries, ui.MenuItem("Copy Link", func(ggui.UI) { ggui.CurrentClipboard().Write(channelLink(guild, c.ID)) }))
+	if c.CanManage {
+		entries = append(entries, ui.MenuSeparator(), m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
+	}
+	return m.withID(entries, "Copy Channel ID", c.ID)
+}
+
 // channelEntries are what the menu of a channel in the list offers, in
 // the order of Discord's.
 func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
@@ -664,7 +688,7 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 		entries = append(entries, m.posted(to, func(u ggui.UI) { m.inviteDialog(u, c) }))
 	}
 	if !direct {
-		where := "https://discord.com/channels/" + guild.String() + "/" + c.ID.String()
+		where := channelLink(guild, c.ID)
 		entries = append(entries, ui.MenuItem("Copy Link", copies(where)), ui.MenuSeparator())
 		if c.Kind.Speaks() {
 			// What is written beside the talk, without joining it.

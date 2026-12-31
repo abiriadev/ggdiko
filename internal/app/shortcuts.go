@@ -83,6 +83,13 @@ func init() {
 			{"cmd+shift+h", "Get help", func(*Model) ggui.Action {
 				return func(ggui.UI) { _ = platform.OpenURL(helpURL) }
 			}},
+			{"cmd+f", "Search", func(m *Model) ggui.Action {
+				return func(u ggui.UI) {
+					if u.Peek(m.Page) == PageChat && u.Peek(m.Channel).Valid() {
+						m.searchAt.Focus()
+					}
+				}
+			}},
 			{"cmd+slash", "Keyboard shortcuts", func(m *Model) ggui.Action { return m.shortcutsDialog }},
 		}},
 	}

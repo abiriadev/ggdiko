@@ -141,7 +141,7 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 			if ink == color.White {
 				badgeInk = color.Black
 			}
-			badge := widget.Box(widget.Center(lucide.Globe.Icon().Size(12).Color(badgeInk))).Size(18, 18).Radius(9).Fill(ink)
+			badge := widget.Stack(glyph("seal", 20).Color(ink)).Over(widget.Center(lucide.Globe.Icon().Size(11).Color(badgeInk)))
 			face = append([]ggui.Widget{widget.Padding(badge, 0, 8, 0, 0)}, face...)
 		}
 		menu := ui.MenuWith(widget.Row(face...).Align(widget.AlignCenter), entries...).Name("Server Menu")

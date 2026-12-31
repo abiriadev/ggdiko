@@ -110,7 +110,24 @@ func notifyEntries(m *Model, guild, channel backend.ID, now backend.Notify) []ui
 	}
 	out := make([]ui.MenuEntry, len(levels))
 	for i, n := range levels {
-		out[i] = ui.MenuRadio(n.String(), at, n)
+		if n != backend.NotifyDefault {
+			out[i] = ui.MenuRadio(n.String(), at, n)
+			continue
+		}
+		// What is taken over says what that is now.
+		from := backend.Channel{GuildID: guild, ID: channel}
+		if m.session != nil {
+			for _, c := range m.session.Channels(guild) {
+				if c.ID == channel {
+					from.ParentID = c.ParentID
+				}
+			}
+		}
+		label := n.String()
+		if from.ParentID.Valid() {
+			label = "Use Category Default"
+		}
+		out[i] = ui.MenuRadio(label, at, n).Description(m.toldOf(from).String())
 	}
 	return out
 }
