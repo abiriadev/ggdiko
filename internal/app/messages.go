@@ -632,7 +632,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		after := func(w ggui.Widget, room float64) ggui.Widget { return widget.Padding(w, 0, 0, 0, room) }
 		header := []ggui.Widget{
 			// A long name gives way to the time after it.
-			widget.Flexible(opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, true))),
+			widget.Flexible(opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, true, nil))),
 		}
 		if msg.Author.Bot || msg.Author.Tag != "" {
 			header = append(header, after(authorTag(m, msg.Author), 4))
@@ -871,7 +871,7 @@ func threadSpine(m *Model, row ggui.Widget, left, top float64) ggui.Widget {
 // wanted. It begins a little before the words' other lines do.
 func compactLead(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	hang := compactHang
-	parts := []ggui.Widget{opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, false))}
+	parts := []ggui.Widget{opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, false, nil))}
 	if m.shape.CompactAvatars {
 		hang -= 1.6
 		parts = append([]ggui.Widget{opensProfile(m, msg.Author, picture(msg.Author.AvatarURL, msg.Author.Name, 16, 8))}, parts...)

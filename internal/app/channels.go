@@ -277,12 +277,12 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	// The effect of the name shows under the pointer and on the shown one.
 	var name ggui.Widget = plain
 	if style := c.Peer.Style(); len(style.Colors) > 0 {
-		lit := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(shown) })
-		name = ggui.View(lit, func(on bool) ggui.Widget {
-			if !on {
+		state := ggui.Derived(func(r ggui.Read) [2]bool { return [2]bool{r.Get(hover), r.Get(shown)} })
+		name = ggui.View(state, func(on [2]bool) ggui.Widget {
+			if !on[0] && !on[1] {
 				return plain
 			}
-			return styledName(c.Name, style, nameType{size: textSize, line: 1.25, weight: ggui.WeightMedium, lines: 1})
+			return styledName(c.Name, style, nameType{size: textSize, line: 1.25, weight: ggui.WeightMedium, lines: 1, moves: on[0]})
 		})
 	}
 	face, shut := groupFace(c), "Close DM"

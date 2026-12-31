@@ -92,6 +92,9 @@ type nameType struct {
 	// color of a name that asks for none, or nil for strongColor.
 	light bool
 	ink   color.Color
+	// moves is whether its effect does, as on a profile and under the
+	// pointer.
+	moves bool
 }
 
 // text is a run of the name in one color.
@@ -113,7 +116,7 @@ func (l nameType) text(name string, font int, ink color.Color) *widget.TextWidge
 }
 
 // styledName is a display name as its account styled it: in the style's
-// font, with its effect as Discord draws it at rest.
+// font, with its effect as Discord draws it, moving or at rest.
 func styledName(name string, st backend.NameStyle, l nameType) ggui.Widget {
 	if l.ink == nil {
 		l.ink = strongColor
@@ -156,34 +159,60 @@ func styledName(name string, st backend.NameStyle, l nameType) ggui.Widget {
 		}}
 	case namePrism:
 		// The colors come round to the first, about once in the name.
-		return &inkedName{TextWidget: l.text(name, st.Font, white), fill: runs(append(colors, main), prismCycle(name, st.Font, l.size))}
+		text, colors, cycle := l.text(name, st.Font, white), append(colors, main), prismCycle(name, st.Font, l.size)
+		if l.moves {
+			return rolled(text, colors, cycle)
+		}
+		fill := runs(colors, cycle)
+		return &inkedName{TextWidget: text, fill: func(dst *ggui.Canvas, r ggui.Rect) { fill(dst, r, 0) }}
 	case nameNeon:
-		return l.text(name, st.Font, white).
+		text := l.text(name, st.Font, white).
 			Outline((1+.04*l.size)/2, fromHSL(h, min(1, sat*1.2), min(.6, light+.1))).
 			Shadow(ggui.ShadowStyle{Blur: 4 + .12*l.size, Color: main})
+		if l.moves {
+			return flickered(text, l.text(name, st.Font, white), fromHSL(h, min(1, sat*1.1+.1), .85))
+		}
+		return text
 	case nameToon:
 		// Discord shows the first quarter of a run four times as tall as
 		// the name, which it moves through under the pointer.
-		return l.text(name, st.Font, white).
-			Outline((1.6+.04*l.size)/2, at(max(.12, light*.4))).
+		text := l.text(name, st.Font, white).Outline((1.6+.04*l.size)/2, at(max(.12, light*.4)))
+		if l.moves {
+			pale, bright := at(light*1.6), at(light*1.2)
+			return swept(text, l.text(name, st.Font, white), ggui.LinearGradient(math.Pi/2,
+				ggui.GradientStop{Color: white}, ggui.GradientStop{Color: pale, Offset: .08}, ggui.GradientStop{Color: bright, Offset: .15},
+				ggui.GradientStop{Color: main, Offset: .25}, ggui.GradientStop{Color: pale, Offset: .45}, ggui.GradientStop{Color: main, Offset: .55},
+				ggui.GradientStop{Color: white, Offset: .75}, ggui.GradientStop{Color: pale, Offset: .83}, ggui.GradientStop{Color: bright, Offset: .9},
+				ggui.GradientStop{Color: main, Offset: 1}))
+		}
+		return text.
 			Gradient(ggui.LinearGradient(math.Pi/2,
 				ggui.GradientStop{Color: white}, ggui.GradientStop{Color: at(light * 1.6), Offset: .32},
 				ggui.GradientStop{Color: at(light * 1.2), Offset: .6}, ggui.GradientStop{Color: main, Offset: 1}))
 	case namePop:
 		// What lies behind is the letters with their outline, lower.
 		line := (1.2 + .04*l.size) / 2
-		return l.text(name, st.Font, white).
-			Outline(line, at(light*.2)).
+		text := l.text(name, st.Font, white).Outline(line, at(light*.2))
+		if l.moves {
+			// Only the shadow is painted of what stays: its letters have
+			// no ink.
+			behind := l.text(name, st.Font, color.Transparent).Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, .08*l.size), Spread: line, Color: main})
+			return hopped(text, behind, l.size)
+		}
+		return text.
 			Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, .08*l.size), Spread: line, Color: main})
 	case nameGummy:
 		spans := make([]widget.TextSpan, 0, len(name))
+		var letters []*widget.TextWidget
 		n := 0
 		for _, r := range name {
-			sp := widget.Span(string(r))
+			sp, ink := widget.Span(string(r)), main
 			if r != ' ' {
-				sp = sp.Color(colors[n%len(colors)])
+				ink = colors[n%len(colors)]
+				sp = sp.Color(ink)
 				n++
 			}
+			letters = append(letters, l.text(string(r), st.Font, ink))
 			spans = append(spans, sp)
 		}
 		t := widget.RichText(spans...).Style(ggui.TextStyle{
@@ -195,21 +224,28 @@ func styledName(name string, st backend.NameStyle, l nameType) ggui.Widget {
 		case l.lines > 1:
 			t = t.MaxLines(l.lines).Ellipsis()
 		}
+		if l.moves {
+			return &squished{RichTextWidget: t, letters: letters}
+		}
 		return t
 	}
 	return l.text(name, st.Font, main)
 }
 
 // runs fills with the colors from left to right, over and over, once in
-// every cycle.
-func runs(colors []color.RGBA, cycle float64) func(*ggui.Canvas, ggui.Rect) {
+// every cycle, moved to the right by what it is given.
+func runs(colors []color.RGBA, cycle float64) func(*ggui.Canvas, ggui.Rect, float64) {
 	stops := make([]color.Color, len(colors))
 	for i, c := range colors {
 		stops[i] = c
 	}
 	g := ggui.LinearGradient(0, ggui.Stops(stops...)...)
-	return func(dst *ggui.Canvas, r ggui.Rect) {
-		for x := 0.0; x < r.Size.W; x += cycle {
+	return func(dst *ggui.Canvas, r ggui.Rect, by float64) {
+		by = math.Mod(by, cycle)
+		if by > 0 {
+			by -= cycle
+		}
+		for x := by; x < r.Size.W; x += cycle {
 			dst.FillGradientRect(ggui.Rct(ggui.Pt(r.Origin.X+x, r.Origin.Y), ggui.Size{W: cycle, H: r.Size.H}), g)
 		}
 	}

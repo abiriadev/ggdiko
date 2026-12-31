@@ -639,13 +639,14 @@ func memberList(m *Model) ggui.Widget {
 // which for one that talks is to be in voice. open shows its card.
 func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.Widget {
 	who, away := mem.User, mem.Status == backend.StatusOffline
+	hover := ggui.State(false)
 	if mem.Color != 0 {
 		who.Color = mem.Color
 	}
 	// A name with no color is gray here, and lit under the pointer.
 	var name ggui.Widget = widget.Text(who.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
 	if who.Color != 0 || who.Color2 != 0 || who.NameFont != 0 {
-		name = roleNamed(m, who, textSize, ggui.WeightMedium, true)
+		name = roleNamed(m, who, textSize, ggui.WeightMedium, true, hover)
 	}
 	// The tag of a server and the gem of one who boosts this one follow
 	// the name, as in Discord, which shows no role's picture here.
@@ -668,7 +669,6 @@ func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.
 		words = widget.Column(name, line)
 		text = widget.Box(widget.Column(text, nudged(line, 0, -2)).Stretch()).Height(34)
 	}
-	hover := ggui.State(false)
 	pic := livingFace(mem.User, 32, hover)
 	if !away {
 		pic = withStatus(pic, mem.Status, theme.Bg)

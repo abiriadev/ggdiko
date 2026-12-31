@@ -30,8 +30,9 @@ func gradientStops(first, second, third uint32) []color.RGBA {
 
 // gradientName fills a name with the colors of a gradient role, which run
 // from left to right and back to the first in every hundred units, as
-// Discord has them, and a little darker on a light ground.
-func gradientName(text *widget.TextWidget, first, second, third uint32) ggui.Widget {
+// Discord has them, and a little darker on a light ground. While over, if
+// that is given, they move to the right and glow around the name.
+func gradientName(text *widget.TextWidget, first, second, third uint32, over ggui.Source[bool]) ggui.Widget {
 	stops := gradientStops(first, second, third)
 	stops = append(stops, stops[0])
 	dark := make([]color.RGBA, len(stops))
@@ -39,14 +40,42 @@ func gradientName(text *widget.TextWidget, first, second, third uint32) ggui.Wid
 		dark[i] = mixed(c, rgb(0), .15)
 	}
 	const cycle = 100
-	onDark, onLight := runs(stops, cycle), runs(dark, cycle)
-	return &inkedName{TextWidget: text, fill: func(dst *ggui.Canvas, r ggui.Rect) {
-		if lightGround(dst.Env()) {
-			onLight(dst, r)
-			return
+	filled := func(alpha float64) func(*ggui.Canvas, ggui.Rect, float64) {
+		onDark, onLight := runs(faded(stops, alpha), cycle), runs(faded(dark, alpha), cycle)
+		return func(dst *ggui.Canvas, r ggui.Rect, by float64) {
+			if lightGround(dst.Env()) {
+				onLight(dst, r, by)
+				return
+			}
+			onDark(dst, r, by)
 		}
-		onDark(dst, r)
-	}}
+	}
+	fill := filled(1)
+	still := &inkedName{TextWidget: text, fill: func(dst *ggui.Canvas, r ggui.Rect) { fill(dst, r, 0) }}
+	if over == nil {
+		return still
+	}
+	glow := filled(.7)
+	return ggui.View(over, func(over bool) ggui.Widget {
+		if !over {
+			return still
+		}
+		return &movingName{TextWidget: text, draw: func(dst *ggui.Canvas, r ggui.Rect, t float64) {
+			by := cycle * phase(t, 1.5)
+			dst.Blur(r, 4, func(dst *ggui.Canvas) { inkText(dst, text, r, func(dst *ggui.Canvas) { glow(dst, r, by) }) })
+			inkText(dst, text, r, func(dst *ggui.Canvas) { fill(dst, r, by) })
+		}}
+	})
+}
+
+// faded are the colors let through in part.
+func faded(colors []color.RGBA, alpha float64) []color.RGBA {
+	out := make([]color.RGBA, len(colors))
+	for i, c := range colors {
+		of := func(v uint8) uint8 { return uint8(float64(v)*alpha + .5) }
+		out[i] = color.RGBA{of(c.R), of(c.G), of(c.B), of(c.A)}
+	}
+	return out
 }
 
 // lightGround is whether the client is drawn in dark on a light ground.
@@ -56,8 +85,9 @@ func lightGround(env ggui.Env) bool {
 }
 
 // nameLabel is an account's name in the font it chose and the color of
-// its role, or the colors of a gradient one. plain leaves those out.
-func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, plain bool) ggui.Widget {
+// its role, or the colors of a gradient one, which move while over. plain
+// leaves those out.
+func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, plain bool, over ggui.Source[bool]) ggui.Widget {
 	ink := nameInk(u)
 	if plain {
 		ink = strongColor
@@ -70,16 +100,24 @@ func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, p
 		text = text.Ellipsis()
 	}
 	if u.Color2 != 0 && !plain {
-		return gradientName(text, u.Color, u.Color2, u.Color3)
+		return gradientName(text, u.Color, u.Color2, u.Color3, over)
 	}
 	return text
 }
 
 // roleNamed is the name of an account as the client's shape has role
-// colors shown: in the name, as a dot beside it, or not at all.
-func roleNamed(m *Model, u backend.User, size float64, weight ggui.FontWeight, ellipsis bool) ggui.Widget {
+// colors shown: in the name, as a dot beside it, or not at all. Those of a
+// gradient move while over, or with none given under the pointer.
+func roleNamed(m *Model, u backend.User, size float64, weight ggui.FontWeight, ellipsis bool, over ggui.Source[bool]) ggui.Widget {
 	plain := m.shape.PlainNames || u.Color == 0
-	label := nameLabel(u, size, weight, ellipsis, plain)
+	var label ggui.Widget
+	if u.Color2 != 0 && !plain && over == nil {
+		own := ggui.State(false)
+		label = widget.Within(nameLabel(u, size, weight, ellipsis, plain, own)).
+			OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(own, on)) })
+	} else {
+		label = nameLabel(u, size, weight, ellipsis, plain, over)
+	}
 	if !m.shape.PlainNames || !m.shape.RoleDots || u.Color == 0 {
 		return label
 	}
@@ -324,7 +362,7 @@ func roleName(r backend.Role) ggui.Widget {
 	if r.Color2 == 0 {
 		return name
 	}
-	return gradientName(name, r.Color, r.Color2, r.Color3)
+	return gradientName(name, r.Color, r.Color2, r.Color3, nil)
 }
 
 // mixed is a on its way to b: by 0 it is a, by 1 it is b.

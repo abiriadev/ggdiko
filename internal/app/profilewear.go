@@ -242,7 +242,7 @@ func (ed *profileEdits) styleDialog(ggui.UI) {
 			widget.Box(widget.Column(face(me, 80), styledName(name, now, nameType{size: 20, weight: ggui.WeightSemibold})).Gap(12)).
 				Pad(16).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
 			widget.Box(widget.Row(face(me, 40), widget.Expanded(widget.Column(
-				nameLabel(me, 16, ggui.WeightMedium, true, false), widget.Text("does anyone read this?").Size(16),
+				nameLabel(me, 16, ggui.WeightMedium, true, false, nil), widget.Text("does anyone read this?").Size(16),
 			).Stretch())).Gap(16)).Pad(16).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
 			plateRow(me, 282, true),
 		).Gap(16).Stretch()

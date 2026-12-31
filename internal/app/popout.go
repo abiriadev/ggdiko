@@ -126,7 +126,7 @@ type smallCard struct {
 // tag it wears and its badges.
 func (c smallCard) names() ggui.Widget {
 	p := c.st.profile
-	name, below := c.opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light})), 0.0
+	name, below := c.opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light, moves: true})), 0.0
 	if p.User.Bot {
 		name, below = widget.Row(widget.Flexible(name), authorTag(c.m, p.User)).Gap(4).Align(widget.AlignCenter), 8
 	}

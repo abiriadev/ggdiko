@@ -525,7 +525,7 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 		if !over {
 			style.Effect, style.Colors = 0, nil // which shows under the pointer
 		}
-		names := []ggui.Widget{widget.Flexible(styledName(name, style, nameType{size: 16, line: 1.25, weight: ggui.WeightSemibold, lines: 1}))}
+		names := []ggui.Widget{widget.Flexible(styledName(name, style, nameType{size: 16, line: 1.25, weight: ggui.WeightSemibold, lines: 1, moves: over}))}
 		if over && !pending && c.User.Username != "" {
 			names = append(names, widget.Padding(widget.Text(c.User.Username).Size(14).LineHeight(16.0/14).Weight(ggui.WeightMedium).NoWrap(), 0, 0, 0, 5))
 		}
@@ -827,7 +827,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			handle = append(handle, popoutTag(m, p.User))
 		}
 		handle = append(handle, profileBadges(m, p, look, 20))
-		name, below := styledName(p.User.Name, p.NameStyle, nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light}), 0.0
+		name, below := styledName(p.User.Name, p.NameStyle, nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light, moves: true}), 0.0
 		if p.User.Bot {
 			// A bot's tag is by its name, and its handle a little lower.
 			name, below = widget.Row(widget.Flexible(name), authorTag(m, p.User)).Gap(4).Align(widget.AlignCenter), 8

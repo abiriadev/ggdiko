@@ -489,7 +489,7 @@ func plateRow(u backend.User, width float64, named bool) ggui.Widget {
 	var who, words ggui.Widget = widget.EmptyBox().Size(32, 32).Radius(16).Fill(theme.Fg.Alpha(0.3)),
 		widget.EmptyBox().Size(111, 14).Radius(8).Fill(theme.Fg.Alpha(0.3))
 	if named {
-		who, words = face(u, 32), nameLabel(u, 16, ggui.WeightMedium, true, true)
+		who, words = face(u, 32), nameLabel(u, 16, ggui.WeightMedium, true, true, nil)
 	}
 	return nameplated(widget.Box(widget.Row(who, widget.Flexible(words)).Gap(12).Align(widget.AlignCenter)).Size(width, 42).Pad(0, 8), u, words, listPlate(42, 52))
 }
