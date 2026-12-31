@@ -84,6 +84,9 @@ func placed(all []discord.Channel, order []backend.Place) []map[string]any {
 				if p.Parent.Valid() {
 					change["parent_id"] = p.Parent.String()
 				}
+				if p.Sync {
+					change["lock_permissions"] = true
+				}
 			} else if was.Position == position {
 				continue
 			}

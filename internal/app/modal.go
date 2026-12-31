@@ -31,6 +31,8 @@ type modal struct {
 	width   float64
 	// quiet leaves out the button that closes.
 	quiet bool
+	// stacked has the buttons one over the other.
+	stacked bool
 	// near has the body right under the heading, as a text that goes with
 	// it is.
 	near bool
@@ -45,15 +47,16 @@ type modal struct {
 // show opens the dialog.
 func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	var shown ggui.OverlayHandle
-	head := []ggui.Widget{widget.Text(d.title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor)}
+	// The title leaves room for the button that closes.
+	right := 0.0
+	if !d.quiet {
+		right = 36
+	}
+	head := []ggui.Widget{widget.Padding(widget.Text(d.title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor), 0, right, 0, 0)}
 	if d.under != nil {
 		head = append(head, d.under)
 	}
-	right := 24.0
-	if !d.quiet {
-		right = 60
-	}
-	parts := []ggui.Widget{widget.Padding(widget.Column(head...).Gap(8).Stretch(), 24, right, 0, 24)}
+	parts := []ggui.Widget{widget.Padding(widget.Column(head...).Gap(8).Stretch(), 24, 24, 0, 24)}
 	if d.head != nil {
 		parts[0] = d.head
 	}
@@ -80,7 +83,14 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 		for i, b := range d.buttons {
 			buttons[i] = widget.Expanded(b.Size(ui.ButtonLarge))
 		}
-		parts = append(parts, widget.Padding(widget.Row(buttons...).Gap(8), gap, 24, 24, 24))
+		var foot ggui.Widget = widget.Row(buttons...).Gap(8)
+		if d.stacked {
+			for i, b := range d.buttons {
+				buttons[i] = b
+			}
+			foot = widget.Column(buttons...).Gap(8).Stretch()
+		}
+		parts = append(parts, widget.Padding(foot, gap, 24, 24, 24))
 	} else if !d.flush {
 		parts = append(parts, widget.EmptyBox().Height(24))
 	}

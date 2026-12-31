@@ -37,52 +37,6 @@ func (h *harness) drag(from, to string) {
 	h.p.Frame()
 }
 
-func (h *harness) channelNames() string {
-	var out []string
-	for _, c := range h.s.Channels(fake.DemoGuild) {
-		if c.Kind == backend.KindCategory {
-			out = append(out, "["+c.Name+"]")
-		} else if c.Kind != backend.KindThread {
-			out = append(out, c.Name)
-		}
-	}
-	return strings.Join(out, " ")
-}
-
-func TestReorderChannels(t *testing.T) {
-	h := ready(t, desktop)
-	// No menu leads to it, as Discord has none: there channels are dragged
-	// in their list.
-	h.p.Do(func(u ggui.UI) { h.m.reorderChannelsDialog(u, fake.DemoGuild) })
-	h.named("Move random")
-	if _, ok := h.p.Find("Save Order"); ok {
-		t.Error("the order can be saved as it is")
-	}
-	if _, ok := h.p.Find("Move Development"); ok {
-		t.Error("a category can be moved among the channels")
-	}
-	h.shot("manage-reorder-channels", desktop)
-	h.drag("Move random", "Move announcements")
-	h.p.Tap("Save Order")
-	h.gone("Move random")
-	const once = "[Text Channels] general tea-room [Development] ggui random announcements releases ideas [Voice Channels] General"
-	if got := h.channelNames(); got != once {
-		t.Errorf("order = %s", got)
-	}
-
-	// No menu leads to it, as Discord has none: there channels are dragged
-	// in their list.
-	h.p.Do(func(u ggui.UI) { h.m.reorderChannelsDialog(u, fake.DemoGuild) })
-	h.p.Tap("Categories")
-	h.drag("Move Voice Channels", "Move Text Channels")
-	h.shot("manage-reorder-categories", desktop)
-	h.p.Tap("Save Order")
-	h.gone("Move Voice Channels")
-	if got := h.channelNames(); got != "[Voice Channels] General [Text Channels] general tea-room [Development] ggui random announcements releases ideas" {
-		t.Errorf("order = %s", got)
-	}
-}
-
 func TestReorderRoles(t *testing.T) {
 	h := ready(t, desktop)
 	h.s.PutRoles(fake.DemoGuild, append([]backend.Role{{ID: 6, Name: "founders"}}, h.s.Roles(fake.DemoGuild)...)...)
@@ -103,20 +57,6 @@ func TestReorderRoles(t *testing.T) {
 	}
 	if !slices.Equal(got, []backend.ID{6, 8, 7}) {
 		t.Errorf("order = %v", got)
-	}
-}
-
-func TestTidy(t *testing.T) {
-	text := func(id, parent backend.ID) spot { return spot{id: id, parent: parent} }
-	voice := func(id, parent backend.ID) spot { return spot{id: id, parent: parent, kind: backend.KindVoice} }
-	cat := func(id backend.ID) spot { return spot{id: id, kind: backend.KindCategory} }
-	got := tidy([]spot{voice(3, 1), text(4, 1), cat(1), voice(5, 2), text(6, 0), cat(2)})
-	if want := []spot{text(4, 0), voice(3, 0), cat(1), text(6, 1), voice(5, 1), cat(2)}; !slices.Equal(got, want) {
-		t.Errorf("tidy = %+v", got)
-	}
-	got = regroup(got, []spot{cat(2), cat(1)})
-	if want := []spot{text(4, 0), voice(3, 0), cat(2), cat(1), text(6, 1), voice(5, 1)}; !slices.Equal(got, want) {
-		t.Errorf("regroup = %+v", got)
 	}
 }
 

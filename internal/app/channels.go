@@ -98,6 +98,15 @@ func channelPane(m *Model) ggui.Widget {
 		}
 		return sideRows(m, channels, r.Get(m.Call))
 	}).WithEqual(slices.Equal)
+	m.listed = func(u ggui.UI) []backend.Channel {
+		var out []backend.Channel
+		for _, row := range u.Peek(rows) {
+			if !row.talker.User.ID.Valid() && row.channel.Kind != backend.KindThread {
+				out = append(out, row.channel)
+			}
+		}
+		return out
+	}
 	heights := rowHeights[sideRow]{of: func(row sideRow) float64 { return row.height(m.shape) }, gap: 2}
 	listed := func(at func(ggui.Read) (float64, float64)) ggui.Widget {
 		return windowed(rows, heights, sideRow.key, at, func(row sideRow) ggui.Widget {
@@ -174,7 +183,7 @@ func channelPane(m *Model) ggui.Widget {
 		}
 		body := widget.Column(widget.Measured(over, lead),
 			widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(waits.size).H }), 0, 8, 17, 8)).Stretch()
-		return ui.ContextMenuFunc(waits.over(widget.Scroll(body), waitingRows(rows, heights, lead)),
+		return ui.ContextMenuFunc(dragEdges(waits, waits.over(widget.Scroll(body), waitingRows(rows, heights, lead))),
 			func() []ui.MenuEntry { return m.listEntries(s.id) })
 	})
 
@@ -571,7 +580,6 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 		parts = append(parts, categoryAdd(m, c))
 	}
 	gap := m.shape.categoryGap()
-	// A channel dropped on the heading goes into the category.
 	row := channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(22+gap).Pad(gap-1, 4, 0, 8))
 	if c.Muted {
 		row = widget.Opacity(row, .5)

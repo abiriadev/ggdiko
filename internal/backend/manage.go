@@ -190,7 +190,11 @@ type Ban struct {
 
 // Place is where a channel is to stand: after the one before it in a list
 // of them, in a category or, with no Parent, in none.
-type Place struct{ ID, Parent ID }
+type Place struct {
+	ID, Parent ID
+	// Sync gives a channel that comes into a category its permissions.
+	Sync bool
+}
 
 // AuditEntry is something done to a server, as its audit log keeps it.
 type AuditEntry struct {

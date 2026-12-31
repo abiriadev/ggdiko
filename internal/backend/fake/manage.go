@@ -397,6 +397,9 @@ func (s *Session) MoveChannels(ctx context.Context, guild backend.ID, order []ba
 				if c.ID == p.ID {
 					c.ParentID = p.Parent
 					out = append(out, c)
+					if sv := s.server(guild); p.Sync {
+						sv.overwrites[c.ID] = slices.Clone(sv.overwrites[p.Parent])
+					}
 				}
 			}
 		}

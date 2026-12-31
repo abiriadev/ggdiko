@@ -196,8 +196,11 @@ type Model struct {
 	spoke      map[backend.ID]time.Time
 	// Heard is how others are heard, where that was changed.
 	Heard *ggui.StateValue[map[heardKey]Heard]
-	// chanOver is where a channel being dragged is over the list.
-	chanOver *ggui.StateValue[channelHover]
+	// chanHeld is the channel being dragged along the list, chanOver the
+	// row it is over, and listed what is in the list but for threads.
+	chanHeld *ggui.StateValue[channelDrag]
+	chanOver *ggui.StateValue[backend.ID]
+	listed   func(ggui.UI) []backend.Channel
 	// accepted maps the completions put into drafts to Discord's tokens.
 	accepted map[string]string
 	// Typing names who is typing in the shown channel, the earliest
@@ -381,7 +384,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		return backend.Channel{}
 	})
 	m.SendAt = ggui.State(time.Time{})
-	m.chanOver = ggui.State(channelHover{})
+	m.chanHeld, m.chanOver = ggui.State(channelDrag{}), ggui.State(backend.ID(0))
 	m.VoiceChat = ggui.State(false)
 	m.VoiceNews = ggui.State(0)
 	m.CallNews = ggui.State([]backend.Message(nil)).WithEqual(equalMessages)

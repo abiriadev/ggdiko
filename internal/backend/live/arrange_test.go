@@ -84,6 +84,9 @@ func TestArrangeRequests(t *testing.T) {
 		{func() error {
 			return s.MoveChannels(ctx, 1000, []backend.Place{{ID: 1003}, {ID: 1004, Parent: 1003}, {ID: 1001}, {ID: 1002, Parent: 1001}, {ID: 1005, Parent: 1001}})
 		}, `PATCH /guilds/1000/channels [{"id":"1003","position":0},{"id":"1001","position":1}]`},
+		{func() error {
+			return s.MoveChannels(ctx, 1000, []backend.Place{{ID: 1001}, {ID: 1002, Parent: 1001}, {ID: 1003}, {ID: 1004, Parent: 1003}, {ID: 1005, Parent: 1003, Sync: true}})
+		}, `PATCH /guilds/1000/channels [{"id":"1005","lock_permissions":true,"parent_id":"1003","position":1}]`},
 		{func() error { return s.SetNickname(ctx, 1000, 101, "") }, `PATCH /guilds/1000/members/101 {"nick":""}`},
 		{func() error { return s.AddEmoji(ctx, 1000, "tea", picture) }, `POST /guilds/1000/emojis {"image":"data:image/png;base64,iVBORw0KGgo=","name":"tea"}`},
 		{func() error { return s.RenameEmoji(ctx, 1000, 55, "cup") }, `PATCH /guilds/1000/emojis/55 {"name":"cup"}`},
