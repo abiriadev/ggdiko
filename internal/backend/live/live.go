@@ -9,6 +9,7 @@ import (
 	"errors"
 	"github.com/diamondburned/arikawa/v3/utils/json/option"
 	"github.com/diamondburned/arikawa/v3/utils/sendpart"
+	"io"
 	"log/slog"
 	"mime/multipart"
 	"path"
@@ -662,8 +663,22 @@ type notedMessage struct {
 	Attachments []fileNote `json:"attachments"`
 }
 
+// WriteMultipart writes the files under the names their notes are matched
+// by: "files[0]", where arikawa has "file0".
 func (m notedMessage) WriteMultipart(body *multipart.Writer) error {
-	return sendpart.Write(body, m, m.Files)
+	if err := sendpart.Write(body, m, nil); err != nil {
+		return err
+	}
+	for i, f := range m.Files {
+		part, err := body.CreateFormFile("files["+strconv.Itoa(i)+"]", f.Name)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(part, f.Reader); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Session) Forward(ctx context.Context, to backend.ID, msg backend.Message) error {
