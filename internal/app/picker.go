@@ -2,6 +2,7 @@ package app
 
 import (
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,6 +26,8 @@ const (
 	pickerCell    = 48.0
 	pickerGlyph   = 32.0
 	pickerRail    = 48.0
+	// railStep is from one mark on the rail to the next.
+	railStep = 40.0
 	// pickerResults is how many emoji a search of the picker shows.
 	pickerResults = 72
 )
@@ -68,6 +71,13 @@ type pickerRow struct {
 	Folded bool
 }
 
+// Equal reports whether two rows show the same, which one of a search often
+// does after another key.
+func (a pickerRow) Equal(b pickerRow) bool {
+	return a.Key == b.Key && a.Heading == b.Heading && a.Title == b.Title && a.Icon == b.Icon &&
+		a.Server == b.Server && a.Folded == b.Folded && slices.Equal(a.Emojis, b.Emojis)
+}
+
 // pickerRows lays groups of emoji out in rows: each group under its
 // heading, the custom emoji of the server first. With a query it is the
 // emoji whose names match, under no heading.
@@ -78,20 +88,21 @@ func pickerRows(query string, custom []emojiGroup, folded ...map[string]bool) []
 		away = folded[0]
 	}
 	var head pickerRow
-	group := func(name string, emojis []pickerEmoji) {
+	group := func(name, key string, emojis []pickerEmoji) {
 		if len(emojis) == 0 {
 			return
 		}
+		key = cmpOr(key, name)
 		if name != "" {
-			head.Key, head.Heading, head.Folded = name, name, away[name]
+			head.Key, head.Heading, head.Folded = key, name, away[key]
 			rows = append(rows, head)
-			if away[name] {
+			if away[key] {
 				return
 			}
 		}
 		for at := 0; at < len(emojis); at += pickerColumns {
 			rows = append(rows, pickerRow{
-				Key:    name + "/" + strconv.Itoa(at),
+				Key:    key + "/" + strconv.Itoa(at),
 				Emojis: emojis[at:min(at+pickerColumns, len(emojis))],
 			})
 		}
@@ -107,7 +118,7 @@ func pickerRows(query string, custom []emojiGroup, folded ...map[string]bool) []
 		}
 		if query == "" {
 			head = pickerRow{Title: g.title, Icon: g.icon, Server: true}
-			group(g.name, own)
+			group(g.name, g.key, own)
 		}
 		found = append(found, own...)
 	}
@@ -115,7 +126,7 @@ func pickerRows(query string, custom []emojiGroup, folded ...map[string]bool) []
 		for _, e := range emoji.Search(query, pickerResults) {
 			found = append(found, pickerEmoji{Emoji: backend.Emoji{Name: e.Glyph}, Label: e.Name})
 		}
-		group("", found)
+		group("", "", found)
 		return rows
 	}
 	head = pickerRow{}
@@ -124,7 +135,7 @@ func pickerRows(query string, custom []emojiGroup, folded ...map[string]bool) []
 		for i, e := range g.Emojis {
 			list[i] = pickerEmoji{Emoji: backend.Emoji{Name: e.Glyph}, Label: e.Name}
 		}
-		group(g.Name, list)
+		group(g.Name, "", list)
 	}
 	return rows
 }
@@ -153,10 +164,32 @@ func pickerHeading(mark ggui.Widget, name string, folded bool, toggle ggui.Actio
 	).Gap(6).Align(widget.AlignCenter), toggle).Ghost().Pad(2, 4).Radius(4).Name("Fold " + name)
 }
 
+// pickerRailOf is the rail beside a tab's list: a button for each part of
+// it. Only the buttons in sight are made, so that a hundred servers cost no
+// more than the dozen that fit.
+func pickerRailOf[T any](src ggui.Source[[]T], key func(T) string, button func(T) ggui.Widget) ggui.Widget {
+	list := widget.VirtualList(src, key, func(_ ggui.Build, _ string, of ggui.Source[T]) ggui.Widget {
+		return ggui.View(of, func(of T) ggui.Widget { return widget.Padding(widget.Center(button(of)), 0, 0, 4, 0) })
+	}).EstimatedExtent(railStep)
+	return widget.Box(widget.Scroll(list)).Width(pickerRail).Pad(4, 0).Fill(theme.Bg)
+}
+
+// railButton is one mark on the rail.
+func railButton(mark ggui.Widget, name, says string, tap ggui.Action) ggui.Widget {
+	return ui.Tooltip(ui.ButtonWith(mark, tap).Ghost().Size(ui.ButtonIcon).Name(name), says)
+}
+
 // serverMark is a server's picture as the picker shows it, small beside
 // a heading and larger on the rail.
 func serverMark(icon, name string, size float64) ggui.Widget {
 	return picture(icon, name, size, size/3)
+}
+
+// railMark is one mark on the rail of the emoji: a group, or with no
+// heading the line between the servers and Discord's groups.
+type railMark struct {
+	key, heading, title, icon string
+	server                    bool
 }
 
 // toggled is set with one name more, or one less.
@@ -221,8 +254,13 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		query := ggui.State("")
 		folded := ggui.State(map[string]bool(nil)).WithEqual(maps.Equal[map[string]bool])
+		// What there is changes with the server, not with what is typed.
+		groups := ggui.Derived(func(r ggui.Read) []emojiGroup {
+			r.Get(m.Changes)
+			return m.emojiGroups(r.Get(m.Guild))
+		}).WithEqual(func(a, b []emojiGroup) bool { return slices.EqualFunc(a, b, emojiGroup.Equal) })
 		rows := ggui.Derived(func(r ggui.Read) []pickerRow {
-			return pickerRows(r.Get(query), m.emojiGroups(r.Get(m.Guild)), r.Get(folded))
+			return pickerRows(r.Get(query), r.Get(groups), r.Get(folded))
 		})
 		none := ggui.IsEmpty(rows)
 		over := ggui.State(pickerEmoji{})
@@ -237,7 +275,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 							mark = serverMark(row.Icon, cmpOr(row.Title, row.Heading), 16)
 						}
 						return widget.Box(widget.Align(pickerHeading(mark, cmpOr(row.Title, row.Heading), row.Folded, func(u ggui.UI) {
-							u.Set(folded, toggled(u.Peek(folded), row.Heading))
+							u.Set(folded, toggled(u.Peek(folded), row.Key))
 						})).Left().Bottom()).Height(pickerCell).Pad(0, 4, 6, 4)
 					}
 					cells := make([]ggui.Widget, len(row.Emojis))
@@ -256,30 +294,35 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji)) ggui.Widget {
 				})
 			}).ItemExtent(pickerCell)
 
-		// The rail goes to a group: its rows are all of one height.
-		rail := ggui.View(rows, func(rows []pickerRow) ggui.Widget {
-			var marks []ggui.Widget
-			servers := false
-			for i, row := range rows {
-				if row.Heading == "" {
-					continue
-				}
-				// The servers come first, by their pictures, and a line
-				// sets them off from Discord's own groups.
-				var mark ggui.Widget = groupIcon(row.Heading).Size(20).Color(subtleColor)
-				if row.Server {
-					mark, servers = serverMark(row.Icon, cmpOr(row.Title, row.Heading), 28), true
-				} else if servers {
-					marks, servers = append(marks, widget.Box(ui.Divider()).Width(28)), false
-				}
-				marks = append(marks, ui.Tooltip(
-					ui.ButtonWith(mark, func(ggui.UI) {
-						scroll.JumpTo(float64(i) * pickerCell)
-					}).Ghost().Size(ui.ButtonIcon).Name("Go to "+row.Heading),
-					cmpOr(row.Title, row.Heading),
-				))
+		// The servers come first on the rail, by their pictures, and a line
+		// sets them off from Discord's own groups.
+		marks := ggui.Map(groups, func(groups []emojiGroup) []railMark {
+			var out []railMark
+			for _, g := range groups {
+				out = append(out, railMark{key: g.key, heading: g.name, title: g.title, icon: g.icon, server: true})
 			}
-			return widget.Box(widget.Scroll(widget.Column(marks...).Gap(4).Align(widget.AlignCenter))).Width(pickerRail).Pad(4, 0).Fill(theme.Bg)
+			if len(out) > 0 {
+				out = append(out, railMark{})
+			}
+			for _, g := range emoji.Groups() {
+				out = append(out, railMark{key: g.Name, heading: g.Name})
+			}
+			return out
+		})
+		rail := pickerRailOf(marks, func(k railMark) string { return k.key }, func(k railMark) ggui.Widget {
+			if k.heading == "" {
+				return widget.Box(ui.Divider()).Width(28)
+			}
+			var mark ggui.Widget = groupIcon(k.heading).Size(20).Color(subtleColor)
+			if k.server {
+				mark = serverMark(k.icon, cmpOr(k.title, k.heading), 28)
+			}
+			return railButton(mark, "Go to "+k.heading, cmpOr(k.title, k.heading), func(u ggui.UI) {
+				// The rows are all of one height.
+				if i := slices.IndexFunc(u.Peek(rows), func(row pickerRow) bool { return row.Heading != "" && row.Key == k.key }); i >= 0 {
+					scroll.JumpTo(float64(i) * pickerCell)
+				}
+			})
 		})
 		foot := ggui.View(over, func(e pickerEmoji) ggui.Widget {
 			if e.Label == "" {

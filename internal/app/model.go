@@ -242,6 +242,11 @@ type Model struct {
 	lastChannel map[backend.ID]backend.ID // by guild
 	// placed is true once the session has been given its first screen.
 	placed bool
+	// guilds are the servers as they were read last, to look one up in.
+	guilds []backend.Guild
+	// reading is whether the servers are being read again, and what came
+	// up since: that they changed, or only what is read in them.
+	reading, guildsStale, readStale bool
 	// wantGuild is a server to show as soon as it is among the servers.
 	wantGuild backend.ID
 	// typers are who is typing, by channel and account.
@@ -386,9 +391,16 @@ func (m *Model) CustomEmojis(guild backend.ID) []backend.Emoji {
 type emojiGroup struct {
 	name   string
 	emojis []backend.Emoji
+	// key tells the group from another of the same name.
+	key string
 	// title and icon are the server's own name and picture, which head
 	// the group in the picker.
 	title, icon string
+}
+
+// Equal reports whether two groups are the same.
+func (g emojiGroup) Equal(o emojiGroup) bool {
+	return g.name == o.name && g.key == o.key && g.title == o.title && g.icon == o.icon && slices.Equal(g.emojis, o.emojis)
 }
 
 // thisServer is what the picker calls the emoji of the shown server.
@@ -402,15 +414,9 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 		return nil
 	}
 	premium := m.session.Premium()
-	// The servers are asked for once: the answer counts what is unread in
-	// each, and asked per server it took seconds in an account of many.
-	guilds := m.session.Guilds()
 	var out []emojiGroup
 	add := func(name string, id backend.ID) {
-		var g backend.Guild
-		if i := slices.IndexFunc(guilds, func(g backend.Guild) bool { return g.ID == id }); i >= 0 {
-			g = guilds[i]
-		}
+		g := m.guildNow(id)
 		var list []backend.Emoji
 		for _, e := range m.session.Emojis(id) {
 			if premium || !e.Animated {
@@ -418,12 +424,12 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 			}
 		}
 		if len(list) > 0 {
-			out = append(out, emojiGroup{name: name, emojis: list, title: g.Name, icon: g.IconURL})
+			out = append(out, emojiGroup{name: name, key: id.String(), emojis: list, title: g.Name, icon: g.IconURL})
 		}
 	}
 	add(thisServer, guild)
 	if premium {
-		for _, g := range guilds {
+		for _, g := range m.guilds {
 			if g.ID != guild {
 				add(g.Name, g.ID)
 			}
@@ -433,6 +439,7 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 }
 
 func (m *Model) reset() {
+	m.guilds = nil
 	m.logs = map[backend.ID]*channelLog{}
 	m.lastChannel = map[backend.ID]backend.ID{}
 	m.typers = map[backend.ID]map[backend.ID]typer{}
@@ -601,8 +608,8 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			return slices.Delete(slices.Clone(msgs), i, i+1)
 		})
 	case backend.GuildsChanged:
-		u.Set(m.Changes, u.Peek(m.Changes)+1)
-		m.refreshGuilds(u)
+		m.guildsStale = true
+		m.reread()
 	case backend.MembersNamed:
 		m.rename(u, ev)
 	case backend.MembersChanged:
@@ -632,7 +639,10 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		m.startTyping(u, ev.ChannelID, ev.User)
 	case backend.ReadChanged:
 		m.withdrawRead(ev.ChannelID)
-		m.refreshRead(u)
+		// The shown channels are few, and say it at once.
+		u.Set(m.Channels, m.session.Channels(u.Peek(m.Guild)))
+		m.readStale = true
+		m.reread()
 	case backend.ConnChanged:
 		if ev.State == backend.LoggedOut {
 			m.Logout(u)
@@ -724,15 +734,43 @@ func (m *Model) markRead(u ggui.UI) {
 	m.session.MarkRead(id, log.msgs[len(log.msgs)-1].ID)
 }
 
-// refreshRead reads the unread marks again: of the servers, of the shown
-// channels and of the direct messages.
-func (m *Model) refreshRead(u ggui.UI) {
-	if m.session == nil {
+// reread reads the servers again, off the UI thread and once for all the
+// events that come while it does: in an account of a hundred servers the
+// answer counts what is unread in thousands of channels, and the events
+// come by the dozen.
+func (m *Model) reread() {
+	if m.reading || m.session == nil {
 		return
 	}
-	u.Set(m.Guilds, m.session.Guilds())
-	cur := u.Peek(m.Guild)
-	u.Set(m.Channels, m.session.Channels(cur))
+	m.reading = true
+	s, changed := m.session, m.guildsStale
+	m.guildsStale, m.readStale = false, false
+	go func() {
+		guilds := s.Guilds()
+		m.port.Post(func(u ggui.UI) {
+			m.reading = false
+			switch {
+			case m.session != s:
+				// Another account's, whose own events may wait.
+			case changed:
+				u.Set(m.Changes, u.Peek(m.Changes)+1)
+				m.useGuilds(u, guilds)
+			default:
+				m.useRead(u, guilds)
+			}
+			if m.guildsStale || m.readStale {
+				m.reread()
+			}
+		})
+	}()
+}
+
+// useRead shows the unread marks as they were read again: of the servers,
+// of the shown channels and of the direct messages.
+func (m *Model) useRead(u ggui.UI, guilds []backend.Guild) {
+	m.guilds = guilds
+	u.Set(m.Guilds, guilds)
+	u.Set(m.Channels, m.session.Channels(u.Peek(m.Guild)))
 	m.countHome(u)
 }
 
@@ -748,7 +786,13 @@ func (m *Model) refreshGuilds(u ggui.UI) {
 	if m.session == nil {
 		return
 	}
-	guilds := m.session.Guilds()
+	m.useGuilds(u, m.session.Guilds())
+}
+
+// useGuilds takes up the servers as they were read, and leaves one that is
+// gone.
+func (m *Model) useGuilds(u ggui.UI, guilds []backend.Guild) {
+	m.guilds = guilds
 	u.Set(m.Guilds, guilds)
 	m.countHome(u)
 	cur := u.Peek(m.Guild)

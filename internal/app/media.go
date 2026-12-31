@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,26 +41,10 @@ func (m *Model) SendGIF(u ggui.UI, g backend.GIF) {
 	m.deliver(u, backend.Outgoing{Content: g.URL}, "")
 }
 
-// stickerView draws a sticker, or names one that cannot be drawn.
+// stickerView draws a sticker, or names one that cannot be drawn. It moves
+// when the account has them move.
 func stickerView(st backend.Sticker, size float64) ggui.Widget {
-	named := widget.Box(widget.Center(widget.Column(
-		lucide.Sticker.Icon().Size(24).Color(theme.MutedFg),
-		ui.Caption(st.Name),
-	).Gap(4).Align(widget.AlignCenter))).Size(size, size).Radius(8).Fill(theme.Muted)
-	if st.URL == "" {
-		return named
-	}
-	draw := func(plays bool) ggui.Widget {
-		if st.Lottie {
-			return lottieView(st, size, named, !plays)
-		}
-		load := loadImage
-		if !plays {
-			load = loadStill
-		}
-		return widget.AsyncImage(st.URL).Loader(load).Size(size, size).Fit(ggui.FitContain).Alt(st.Name).
-			Placeholder(widget.EmptyBox().Size(size, size)).Fallback(named)
-	}
+	draw := stickerDrawn(st, size)
 	switch moves().Stickers {
 	case backend.AnimateTouched:
 		return touched(draw)
@@ -67,6 +52,44 @@ func stickerView(st backend.Sticker, size float64) ggui.Widget {
 		return draw(false)
 	}
 	return draw(true)
+}
+
+// stickerChoice draws a sticker to choose, which moves only under the
+// pointer: as in Discord, and a picker full of moving ones is dear to draw.
+func stickerChoice(st backend.Sticker, size float64) ggui.Widget {
+	draw := stickerDrawn(st, size)
+	if moves().Stickers == backend.AnimateNever || st.Still == "" && !st.Lottie {
+		return draw(false)
+	}
+	return touched(draw)
+}
+
+// stickerDrawn is what draws a sticker, moving or still.
+func stickerDrawn(st backend.Sticker, size float64) func(plays bool) ggui.Widget {
+	named := widget.Box(widget.Center(widget.Column(
+		lucide.Sticker.Icon().Size(24).Color(theme.MutedFg),
+		ui.Caption(st.Name),
+	).Gap(4).Align(widget.AlignCenter))).Size(size, size).Radius(8).Fill(theme.Muted)
+	return func(plays bool) ggui.Widget {
+		if st.URL == "" {
+			return named
+		}
+		if st.Lottie {
+			return lottieView(st, size, named, !plays)
+		}
+		// Twice the points, for a dense screen.
+		from := func(url string, load widget.ImageLoader) *widget.AsyncImageWidget {
+			return widget.AsyncImage(backend.StickerAt(url, int(2*size))).Loader(load).Size(size, size).Fit(ggui.FitContain).Alt(st.Name)
+		}
+		still := from(cmpOr(st.Still, st.URL), loadStill).Placeholder(widget.EmptyBox().Size(size, size)).Fallback(named)
+		if !plays {
+			return still
+		}
+		if st.Still == "" {
+			return from(st.URL, loadImage).Placeholder(widget.EmptyBox().Size(size, size)).Fallback(named)
+		}
+		return from(st.URL, loadImage).Placeholder(still).Fallback(still)
+	}
 }
 
 // justItsPicture reports whether a message's text is only the address of
@@ -140,6 +163,53 @@ type stickerRow struct {
 	Name, Icon string
 	Folded     bool
 	Stickers   []backend.Sticker
+	// From are the names of the servers the stickers are of.
+	From [stickerColumns]string
+}
+
+// Equal reports whether two rows show the same.
+func (a stickerRow) Equal(b stickerRow) bool {
+	return a.Key == b.Key && a.Heading == b.Heading && a.Name == b.Name && a.Icon == b.Icon && a.Folded == b.Folded &&
+		a.From == b.From && slices.Equal(a.Stickers, b.Stickers)
+}
+
+// stickerOver is the sticker the pointer is over, and the server it is of.
+type stickerOver struct {
+	sticker backend.Sticker
+	from    string
+}
+
+func sameShelves(a, b []stickerShelf) bool {
+	return slices.EqualFunc(a, b, func(a, b stickerShelf) bool {
+		return a.guild == b.guild && a.name == b.name && a.icon == b.icon && slices.Equal(a.stickers, b.stickers)
+	})
+}
+
+// stickerShelves are the stickers the account may send, by server: those of
+// the server it is in and, with Nitro, those of the others after them.
+func (m *Model) stickerShelves(guild backend.ID) []stickerShelf {
+	if m.session == nil {
+		return nil
+	}
+	sets := map[backend.ID]backend.StickerSet{}
+	for _, set := range m.session.StickerSets() {
+		sets[set.Guild] = set
+	}
+	var out []stickerShelf
+	add := func(id backend.ID, g backend.Guild) {
+		if set := sets[id]; len(set.Stickers) > 0 {
+			out = append(out, stickerShelf{id, cmpOr(cmpOr(set.Name, g.Name), "This Server"), g.IconURL, set.Stickers})
+		}
+	}
+	add(guild, m.guildNow(guild))
+	if m.session.Premium() {
+		for _, g := range m.guilds {
+			if g.ID != guild {
+				add(g.ID, g)
+			}
+		}
+	}
+	return out
 }
 
 // stickerPicker is the tab stickers are chosen from: those of the open
@@ -148,62 +218,34 @@ type stickerRow struct {
 // under its picture and name, with the servers down a rail, as in Discord.
 func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
-		type shelves struct {
-			note string
-			list []stickerShelf
-		}
 		query := ggui.State("")
-		all := ggui.State(shelves{note: "Loading..."}).WithEqual(never[shelves])
-		over := ggui.State(backend.Sticker{})
+		over := ggui.State(stickerOver{})
 		folded := ggui.State(map[string]bool(nil)).WithEqual(maps.Equal[map[string]bool])
-		b.Watch(m.Guild, func(u ggui.UI, guild backend.ID) ggui.Cleanup {
-			s := m.session
-			if s == nil {
-				return nil
-			}
-			return u.Async(guild, s.Stickers, func(u ggui.UI, got []backend.Sticker, err error) {
-				if err != nil {
-					u.Set(all, shelves{note: sentence(err)})
-					return
-				}
-				var out []stickerShelf
-				shelf := func(id backend.ID, name string, list []backend.Sticker) {
-					if len(list) == 0 {
-						return
-					}
-					g := m.guildNow(id)
-					out = append(out, stickerShelf{id, cmpOr(cmpOr(g.Name, name), "This Server"), g.IconURL, list})
-				}
-				shelf(guild, "", got)
-				// With Nitro the stickers of the other servers follow.
-				if s.Premium() {
-					for _, set := range s.StickerSets() {
-						if set.Guild != guild {
-							shelf(set.Guild, set.Name, set.Stickers)
-						}
-					}
-				}
-				if len(out) == 0 {
-					u.Set(all, shelves{note: "This place has no stickers."})
-					return
-				}
-				u.Set(all, shelves{list: out})
-			})
-		})
+		// Discord tells of every server's stickers as the session starts,
+		// so they are there at once.
+		all := ggui.Derived(func(r ggui.Read) []stickerShelf {
+			r.Get(m.Changes)
+			return m.stickerShelves(r.Get(m.Guild))
+		}).WithEqual(sameShelves)
 		rows := ggui.Derived(func(r ggui.Read) []stickerRow {
 			q, away := strings.ToLower(strings.TrimSpace(r.Get(query))), r.Get(folded)
 			var out []stickerRow
-			cut := func(key string, list []backend.Sticker) {
+			cut := func(key string, list []backend.Sticker, from func(int) string) {
 				for at := 0; at < len(list); at += stickerColumns {
-					out = append(out, stickerRow{Key: key + "/" + strconv.Itoa(at), Stickers: list[at:min(at+stickerColumns, len(list))]})
+					row := stickerRow{Key: key + "/" + strconv.Itoa(at), Stickers: list[at:min(at+stickerColumns, len(list))]}
+					for c := range row.Stickers {
+						row.From[c] = from(at + c)
+					}
+					out = append(out, row)
 				}
 			}
 			var hits []backend.Sticker
-			for _, sh := range r.Get(all).list {
+			var of []string
+			for _, sh := range r.Get(all) {
 				if q != "" {
 					for _, st := range sh.stickers {
 						if strings.Contains(strings.ToLower(st.Name), q) {
-							hits = append(hits, st)
+							hits, of = append(hits, st), append(of, sh.name)
 						}
 					}
 					continue
@@ -211,38 +253,26 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 				key := sh.guild.String()
 				out = append(out, stickerRow{Key: key, Heading: true, Name: sh.name, Icon: sh.icon, Folded: away[key]})
 				if !away[key] {
-					cut(key, sh.stickers)
+					cut(key, sh.stickers, func(int) string { return sh.name })
 				}
 			}
-			cut("found", hits)
+			cut("found", hits, func(i int) string { return of[i] })
 			return out
-		}).WithEqual(never[[]stickerRow])
+		}).WithEqual(func(a, b []stickerRow) bool { return slices.EqualFunc(a, b, stickerRow.Equal) })
 		note := ggui.Derived(func(r ggui.Read) string {
-			switch f := r.Get(all); {
-			case f.note != "":
-				return f.note
+			switch {
+			case len(r.Get(all)) == 0:
+				return "This place has no stickers."
 			case len(r.Get(rows)) == 0:
 				return "No stickers found."
 			}
 			return ""
 		})
-		// from names the server of the sticker under the pointer.
-		from := func(r ggui.Read, id backend.ID) string {
-			for _, sh := range r.Get(all).list {
-				for _, st := range sh.stickers {
-					if st.ID == id {
-						return sh.name
-					}
-				}
-			}
-			return ""
-		}
-		foot := ggui.View(over, func(st backend.Sticker) ggui.Widget {
-			if st.Name == "" {
+		foot := ggui.View(over, func(o stickerOver) ggui.Widget {
+			if o.sticker.Name == "" {
 				return pickerInspector(lucide.Sticker.Icon().Size(24).Color(theme.MutedFg), "Pick a sticker", "")
 			}
-			named := ggui.Derived(func(r ggui.Read) string { return from(r, st.ID) })
-			return ggui.View(named, func(name string) ggui.Widget { return pickerInspector(stickerView(st, 28), st.Name, name) })
+			return pickerInspector(stickerDrawn(o.sticker, 28)(false), o.sticker.Name, o.from)
 		})
 		const gap = 12.0
 		list := widget.VirtualList(rows, func(r stickerRow) string { return r.Key },
@@ -259,11 +289,11 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 						if c < len(row.Stickers) {
 							st := row.Stickers[c]
 							cells[c] = widget.Expanded(widget.Within(
-								ui.ButtonWith(widget.Center(stickerView(st, stickerCell-8)), func(u ggui.UI) { pick(u, st) }).
+								ui.ButtonWith(widget.Center(stickerChoice(st, stickerCell-8)), func(u ggui.UI) { pick(u, st) }).
 									Ghost().Pad(4).Radius(4).Name("Sticker " + st.Name),
 							).OnHover(func(on bool) {
 								if on {
-									ggui.RunAction(ggui.SetTo(over, st))
+									ggui.RunAction(ggui.SetTo(over, stickerOver{st, row.From[c]}))
 								}
 							}))
 						}
@@ -272,19 +302,9 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 				})
 			}).EstimatedExtent(stickerCell + gap)
 		// The rail goes to a server's stickers.
-		rail := ggui.View(rows, func(rows []stickerRow) ggui.Widget {
-			var marks []ggui.Widget
-			for _, row := range rows {
-				if !row.Heading {
-					continue
-				}
-				marks = append(marks, ui.Tooltip(
-					ui.ButtonWith(serverMark(row.Icon, row.Name, 28), func(ggui.UI) { list.ScrollToKey(row.Key) }).
-						Ghost().Size(ui.ButtonIcon).Name("Go to the stickers of "+row.Name),
-					row.Name,
-				))
-			}
-			return widget.Box(widget.Scroll(widget.Column(marks...).Gap(4).Align(widget.AlignCenter))).Width(pickerRail).Pad(4, 0).Fill(theme.Bg)
+		rail := pickerRailOf(all, func(sh stickerShelf) string { return sh.guild.String() }, func(sh stickerShelf) ggui.Widget {
+			return railButton(serverMark(sh.icon, sh.name, 28), "Go to the stickers of "+sh.name, sh.name,
+				func(ggui.UI) { list.ScrollToKey(sh.guild.String()) })
 		})
 		return widget.Column(
 			pickerSearch(query, "Search stickers", "Find the perfect sticker"),

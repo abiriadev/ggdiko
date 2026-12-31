@@ -59,7 +59,7 @@ func (m *Model) unreadPlaces() []unreadPlace {
 		}
 	}
 	add(backend.Guild{ID: backend.Home, Name: "Direct Messages"})
-	for _, g := range m.session.Guilds() {
+	for _, g := range m.guilds {
 		add(g)
 	}
 	return out
@@ -148,7 +148,7 @@ func inboxPanel(m *Model, show func(u ggui.UI, guild, channel, message backend.I
 			}
 			guilds := map[backend.ID]backend.Guild{}
 			if m.session != nil {
-				for _, g := range m.session.Guilds() {
+				for _, g := range m.guilds {
 					guilds[g.ID] = g
 				}
 			}

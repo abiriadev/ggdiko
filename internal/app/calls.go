@@ -256,7 +256,7 @@ func (m *Model) callPlace(c backend.Call) string {
 	if c.Guild == backend.Home {
 		return name
 	}
-	for _, g := range m.session.Guilds() {
+	for _, g := range m.guilds {
 		if g.ID == c.Guild {
 			return name + " / " + g.Name
 		}

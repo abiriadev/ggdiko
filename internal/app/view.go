@@ -782,7 +782,7 @@ func (m *Model) followDialog(u ggui.UI, c backend.Channel) {
 	}
 	chosen := ggui.State(backend.ID(0))
 	var rows []ggui.Widget
-	for _, g := range m.session.Guilds() {
+	for _, g := range m.guilds {
 		for _, into := range m.session.Channels(g.ID) {
 			if !into.CanWebhook || into.Kind != backend.KindText {
 				continue

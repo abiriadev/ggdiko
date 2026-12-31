@@ -133,7 +133,7 @@ func savedList(m *Model, reminders bool, show func(u ggui.UI, guild, channel, me
 	return ggui.View(m.Saved, func(all []backend.Saved) ggui.Widget {
 		guilds := map[backend.ID]backend.Guild{}
 		if m.session != nil {
-			for _, g := range m.session.Guilds() {
+			for _, g := range m.guilds {
 				guilds[g.ID] = g
 			}
 		}

@@ -383,7 +383,7 @@ func (ed *profileEdits) chooser(leave func(ggui.Action) ggui.Action) ggui.Widget
 	title := "Main Profile"
 	guilds := []backend.Guild{{Name: title}}
 	if m.session != nil {
-		guilds = append(guilds, m.session.Guilds()...)
+		guilds = append(guilds, m.guilds...)
 	}
 	for _, g := range guilds {
 		if g.ID == ed.guild {

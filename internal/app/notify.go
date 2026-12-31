@@ -56,7 +56,7 @@ func (m *Model) placeName(guild, channel backend.ID) string {
 			name = "#" + c.Name
 		}
 	}
-	for _, g := range m.session.Guilds() {
+	for _, g := range m.guilds {
 		if g.ID == guild && name != "" {
 			return name + ", " + g.Name
 		} else if g.ID == guild {

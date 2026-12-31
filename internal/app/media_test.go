@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/abiriadev/ggdiko/internal/backend/fake"
+	"fmt"
 	"image"
 	"image/png"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +24,7 @@ import (
 	"github.com/ironpark/ggui/platform"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
+	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
 
 func (h *harness) last() backend.Message {
@@ -90,6 +95,109 @@ func TestPremiumPickers(t *testing.T) {
 	h.shot("picker-premium", desktop)
 	h.p.Tap(":hangul:")
 	h.wait("the emoji", func() bool { return strings.Contains(h.p.Read(h.m.Draft), "hangul") })
+}
+
+// An account in many servers has the stickers and emoji of them all in the
+// pickers. They open at once from what is known, cost no reading of the
+// servers, make only what is in sight, and load no picture twice.
+func TestPickersOfManyServers(t *testing.T) {
+	var asked sync.Map // by path
+	loads := func() (n int) {
+		asked.Range(func(_, v any) bool { n += int(v.(*atomic.Int32).Load()); return true })
+		return n
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, _ := asked.LoadOrStore(r.URL.Path, new(atomic.Int32))
+		n.(*atomic.Int32).Add(1)
+		png.Encode(w, image.NewNRGBA(image.Rect(0, 0, 8, 8)))
+	}))
+	defer srv.Close()
+
+	h := ready(t, desktop)
+	h.s.SetPremium(true)
+	const servers = 120
+	for i := range servers {
+		id := backend.ID(50000 + i)
+		// Some servers have one name.
+		h.s.AddGuild(backend.Guild{ID: id, Name: fmt.Sprintf("Burrow %d", i/2)}, backend.Channel{ID: id + 1000, Name: "den"})
+		var stickers []backend.Sticker
+		var emojis []backend.Emoji
+		for j := range 20 {
+			n := backend.ID(100000 + i*100 + j)
+			stickers = append(stickers, backend.Sticker{ID: n, Name: fmt.Sprintf("s%d-%d", i, j), URL: fmt.Sprintf("%s/%d", srv.URL, n)})
+			emojis = append(emojis, backend.Emoji{ID: n, Name: fmt.Sprintf("e%d_%d", i, j)})
+		}
+		h.s.SetStickers(id, stickers...)
+		h.s.SetEmojis(id, emojis...)
+	}
+	h.wait("the servers", func() bool { return len(h.p.Read(h.m.Guilds)) >= servers })
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, 50000) })
+	h.p.Settle(time.Second)
+	count := func(prefix string) (n int) {
+		for _, f := range h.p.FindAll(ggui.RoleButton) {
+			if strings.HasPrefix(f.Label, prefix) {
+				n++
+			}
+		}
+		return n
+	}
+
+	reads := h.s.GuildReads()
+	h.p.Tap("Stickers")
+	h.p.Frame()
+	if !h.has("Sticker s0-0") {
+		t.Error("the stickers are not there as the picker opens")
+	}
+	if n := count("Go to the stickers of "); n == 0 || n > 25 {
+		t.Errorf("the rail has made %d of its %d buttons", n, servers)
+	}
+	h.wait("the pictures", func() bool { return loads() >= 12 })
+	h.p.Settle(time.Second)
+	h.p.Key("escape")
+	h.gone("Sticker s0-0")
+	before := loads()
+	h.p.Tap("Stickers")
+	h.named("Sticker s0-0")
+	time.Sleep(100 * time.Millisecond)
+	h.p.Settle(time.Second)
+	if n := loads(); n != before {
+		t.Errorf("%d pictures were loaded again as the picker opened again", n-before)
+	}
+	h.typed("Search stickers", "s119-1")
+	h.named("Sticker s119-1")
+	if count("Go to the stickers of ") == 0 {
+		t.Error("the rail is gone while something is searched for")
+	}
+	h.p.Key("escape")
+
+	h.p.Tap("Emoji")
+	h.p.Frame()
+	if !h.has(":e0_0:") {
+		t.Error("the emoji are not there as the picker opens")
+	}
+	if n := count("Go to "); n == 0 || n > 25 {
+		t.Errorf("the emoji's rail has made %d buttons", n)
+	}
+	h.typed("Search emoji", "e119_1")
+	h.named(":e119_1:")
+	if n := h.s.GuildReads() - reads; n > 0 {
+		t.Errorf("the servers were read %d times for the pickers", n)
+	}
+}
+
+// What a hundred events change is read once or twice, not a hundred times.
+func TestEventsAreReadTogether(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Settle(time.Second)
+	before := h.s.GuildReads()
+	for i := range 100 {
+		h.s.AddGuild(backend.Guild{ID: backend.ID(60000 + i), Name: "Burrow"})
+	}
+	h.wait("the servers", func() bool { return len(h.p.Read(h.m.Guilds)) >= 100 })
+	h.p.Settle(time.Second)
+	if n := h.s.GuildReads() - before; n > 10 {
+		t.Errorf("the servers were read %d times", n)
+	}
 }
 
 func TestStickerThatCannotBeDrawnIsNamed(t *testing.T) {

@@ -21,11 +21,9 @@ import (
 
 // guildNow is a server as the session has it, or the zero one.
 func (m *Model) guildNow(id backend.ID) backend.Guild {
-	if m.session != nil {
-		for _, g := range m.session.Guilds() {
-			if g.ID == id {
-				return g
-			}
+	for _, g := range m.guilds {
+		if g.ID == id {
+			return g
 		}
 	}
 	return backend.Guild{}
