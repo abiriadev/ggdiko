@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -529,6 +530,20 @@ func searchHints(text string, home bool, known []backend.User, channels []backen
 	return slices.DeleteFunc(out, func(g searchHintGroup) bool { return len(g.rows) == 0 })
 }
 
+// FindHere opens the search with the shown channel to look in, as Ctrl+F
+// does in a server.
+func (m *Model) FindHere(u ggui.UI) {
+	cur := u.Peek(m.Current)
+	if u.Peek(m.Page) != PageChat || !cur.ID.Valid() {
+		return
+	}
+	if u.Peek(m.SearchDraft) == "" && u.Peek(m.Guild) != backend.Home && cur.Kind != backend.KindThread {
+		m.takeHint(u, searchHint{text: searchToken("in", cur.Name) + " "})
+		return
+	}
+	m.searchAt.Focus()
+}
+
 // searchField is the field of the header to search with. What can be
 // typed in it opens under it.
 func searchField(m *Model, width ggui.Source[float64]) ggui.Widget {
@@ -560,7 +575,8 @@ func searchField(m *Model, width ggui.Source[float64]) ggui.Widget {
 				}
 				return taken
 			}).
-			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) })
+			OnSubmit(func(string) { ggui.RunAction(m.SubmitSearch) }).
+			Atoms(searchChips)
 		m.searchInput = input.Input()
 		return hinted(hintColor, m.searchAt.Attach(input))
 	})
@@ -1041,6 +1057,118 @@ var jumpLook = ui.NewVariant("jump", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: t.Sidebar, Hover: t.Sidebar, Label: t.Fg}
 })
 
+// filterCount is how many filters a search has.
+func filterCount(q backend.SearchQuery) int {
+	n := 0
+	for _, on := range []bool{
+		q.Author.Valid(), q.Channel.Valid() && q.Guild != backend.Home, q.Mentions.Valid(), q.Has != "", q.AuthorType != "", q.Pinned != "",
+		q.After.Valid(), q.Before.Valid(),
+	} {
+		if on {
+			n++
+		}
+	}
+	for _, more := range []string{q.More.Authors, q.More.Mentions, q.More.Channels, q.More.Has, q.More.AuthorTypes} {
+		n += len(q.More.List(more))
+	}
+	return n
+}
+
+// shownPages are the numbers the bar under the results has: the first, the
+// last and those about the shown one, with 0 for those left out between.
+func shownPages(at, pages int) []int {
+	const most = 5 // before any are left out at the other end
+	if pages <= most+1 {
+		out := make([]int, pages)
+		for i := range out {
+			out[i] = i + 1
+		}
+		return out
+	}
+	from := min(max(at-1, 1), pages-2)
+	to := from + 2
+	if at < most {
+		from, to = 1, most
+	} else if at > pages-most+1 {
+		from, to = pages-most+1, pages
+	}
+	var out []int
+	if from > 1 {
+		out = append(out, 1, 0)
+	}
+	for i := from; i <= to; i++ {
+		out = append(out, i)
+	}
+	if to < pages {
+		out = append(out, 0, pages)
+	}
+	return out
+}
+
+// pageBar goes from one page of the results to another.
+func pageBar(page ggui.Binding[int], pages ggui.Source[int]) ggui.Widget {
+	type state struct{ at, pages int }
+	now := ggui.Derived(func(r ggui.Read) state { return state{r.Get(page), r.Get(pages)} })
+	return ggui.View(now, func(s state) ggui.Widget {
+		said := func(text string) *widget.TextWidget {
+			return widget.Text(text).Size(16).LineHeight(1.125).Weight(ggui.WeightSemibold).NoWrap()
+		}
+		step := func(name string, to int, parts ...ggui.Widget) ggui.Widget {
+			return ui.ButtonWith(widget.Row(parts...).Gap(4).Align(widget.AlignCenter), ggui.SetTo(page, to)).
+				Variant(pageQuiet).Pad(11, 8).Radius(4).Name(name).Disabled(to < 1 || to > s.pages)
+		}
+		row := []ggui.Widget{step("Previous", s.at-1, lucide.ChevronLeft.Icon().Size(16), said("Previous"))}
+		for _, n := range shownPages(s.at, s.pages) {
+			if n == 0 {
+				row = append(row, widget.Box(widget.Center(said("...").Color(subtleColor))).Size(28, 28))
+				continue
+			}
+			look := pageQuiet
+			if n == s.at {
+				look = pageLit
+			}
+			row = append(row, widget.Box(ui.ButtonWith(widget.Center(said(strconv.Itoa(n))), ggui.SetTo(page, n)).
+				Variant(look).Pad(0).Radius(14).Name("Page "+strconv.Itoa(n)).Selected(n == s.at)).Size(28, 28))
+		}
+		gap := 8.0
+		if s.pages > 5 {
+			gap = 2 // those left out and the last take the room
+		}
+		row = append(row, step("Next", s.at+1, said("Next"), lucide.ChevronRight.Icon().Size(16)))
+		return widget.Row(row...).Gap(gap).Align(widget.AlignCenter)
+	})
+}
+
+// The looks of the buttons of pageBar.
+var (
+	pageQuiet = ui.NewVariant("page", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: rowTint, Label: strongColor.In(t)}
+	})
+	pageLit = ui.NewVariant("page-lit", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: blurple, Hover: blurple, Label: color.White}
+	})
+)
+
+// searchChips are the filters in the search field that are written out,
+// each a chip with what it is about set off from its value.
+func searchChips(text string) []widget.TextAtom {
+	var out []widget.TextAtom
+	for _, at := range filterToken.FindAllStringSubmatchIndex(text, -1) {
+		if at[3] == len(text) || !strings.ContainsRune(" \t", rune(text[at[3]])) {
+			continue // still being typed
+		}
+		out = append(out, widget.TextAtom{Start: at[2], End: at[3],
+			Text: " " + text[at[4]:at[5]] + " " + strings.Trim(text[at[6]:at[7]], `"`) + " ", Color: strongColor, Background: chipFill})
+	}
+	return out
+}
+
+// filterToken is a filter with its value.
+var filterToken = regexp.MustCompile(`(?i)(?:^|\s)((from:|in:|has:|mentions:|before:|after:|during:|on:|authortype:|pinned:)("[^"]+"|[^\s"]+))`)
+
+// chipFill is the ground of a filter in the search field.
+var chipFill = color.NRGBA{0x97, 0x97, 0x9f, 0x29}
+
 // searchPane is what a search found: how much, the ways to narrow and
 // order it, the messages under the channels they are in, and the pages.
 func searchPane(m *Model) ggui.Widget {
@@ -1069,7 +1197,13 @@ func searchPane(m *Model) ggui.Widget {
 	})
 	head := widget.Box(widget.Row(
 		widget.Expanded(widget.TextOf(count).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
-		ui.ButtonWith(tool(lucide.SlidersHorizontal.Icon(), "Filters"), m.searchFilters).Secondary().Size(ui.ButtonSmall).Name("Filters"),
+		ggui.View(ggui.Map(m.Search, func(s Search) int { return filterCount(s.Query) }), func(n int) ggui.Widget {
+			label := "Filters"
+			if n > 0 {
+				label += " (" + strconv.Itoa(n) + ")"
+			}
+			return ui.ButtonWith(tool(lucide.SlidersHorizontal.Icon(), label), m.searchFilters).Secondary().Size(ui.ButtonSmall).Name("Filters")
+		}),
 		sort,
 	).Gap(8).Align(widget.AlignCenter)).Height(48).Pad(0, 16)
 
@@ -1133,7 +1267,7 @@ func searchPane(m *Model) ggui.Widget {
 	page := ggui.Bind(func(r ggui.Read) int { return r.Get(m.Search).Page() }, m.SearchPage)
 	pages := ggui.Map(m.Search, func(s Search) int { return s.Pages() })
 	pager := ggui.If(ggui.Map(m.Search, func(s Search) bool { return s.Asked && s.Err == "" && s.Pages() > 1 }), func() ggui.Widget {
-		return widget.Padding(widget.Center(ui.Pagination(page, pages)), 12, 8)
+		return widget.Column(ui.Divider(), widget.Box(widget.Center(pageBar(page, pages))).Height(56)).Stretch()
 	})
 	return widget.Row(
 		ui.Divider().Vertical(),

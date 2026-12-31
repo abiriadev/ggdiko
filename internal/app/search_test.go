@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -86,7 +87,7 @@ func TestSearchPages(t *testing.T) {
 	}
 	h.see("180 Results")
 	h.shot("search-pages", desktop)
-	h.p.Do(func(u ggui.UI) { h.m.SearchPage(u, 2) })
+	h.p.Tap("Page 2")
 	h.wait("the next page", func() bool { s := h.p.Read(h.m.Search); return s.Page() == 2 && !s.Loading })
 	if got := h.p.Read(h.m.Search).Msgs; len(got) != backend.SearchPageSize || got[0].ID >= first.Msgs[24].ID {
 		t.Error("the pages overlap")
@@ -230,4 +231,43 @@ func TestSearchKeys(t *testing.T) {
 	if h.p.Read(h.m.Draft) != "hey" || h.p.Read(h.m.SearchDraft) != "" {
 		t.Errorf("the typing went to the search: %q", h.p.Read(h.m.SearchDraft))
 	}
+}
+
+func TestShownPages(t *testing.T) {
+	for _, c := range []struct {
+		at, pages int
+		want      []int
+	}{
+		{1, 5, []int{1, 2, 3, 4, 5}},
+		{1, 8, []int{1, 2, 3, 4, 5, 0, 8}},
+		{5, 9, []int{1, 0, 4, 5, 6, 0, 9}},
+		{9, 9, []int{1, 0, 5, 6, 7, 8, 9}},
+	} {
+		if got := shownPages(c.at, c.pages); !slices.Equal(got, c.want) {
+			t.Errorf("page %d of %d has %v, want %v", c.at, c.pages, got, c.want)
+		}
+	}
+}
+
+func TestSearchChips(t *testing.T) {
+	text := `tea from:marlow_k in:"tea room" has:li`
+	got := searchChips(text)
+	if len(got) != 2 || text[got[0].Start:got[0].End] != "from:marlow_k" || text[got[1].Start:got[1].End] != `in:"tea room"` {
+		t.Fatalf("chips = %+v", got)
+	}
+	if got[1].Text != " in: tea room " {
+		t.Errorf("the chip says %q", got[1].Text)
+	}
+	if n := filterCount(backend.SearchQuery{Author: 1, Has: "link", More: backend.SearchMore{Has: "image,file"}}); n != 4 {
+		t.Errorf("%d filters, want 4", n)
+	}
+	// Ctrl+F looks in the shown channel first.
+	h := ready(t, desktop)
+	h.p.Key("cmd+f")
+	h.wait("the filter", func() bool { return h.p.Read(h.m.SearchDraft) == "in:general " })
+	h.p.Text("tea")
+	if got := h.p.Read(h.m.SearchDraft); got != "in:general tea" {
+		t.Errorf("the field holds %q", got)
+	}
+	h.shot("search-here", desktop)
 }

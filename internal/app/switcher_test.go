@@ -127,9 +127,11 @@ func TestShortcuts(t *testing.T) {
 		h.p.Key("escape")
 		h.wait(k.chord+" to close", func() bool { return !h.p.Read(k.open) })
 	}
+	// As in Discord, it looks in the shown channel until that is taken away.
 	h.p.Key("ctrl+f")
+	h.wait("the shown channel to look in", func() bool { return h.p.Read(h.m.SearchDraft) == "in:general " })
 	h.p.Text("tea")
-	h.wait("the search field to take the keys", func() bool { return h.p.Read(h.m.SearchDraft) == "tea" })
+	h.wait("the search field to take the keys", func() bool { return h.p.Read(h.m.SearchDraft) == "in:general tea" })
 	h.p.Key("escape")
 	h.p.Key("ctrl+slash")
 	h.see("Previous unread channel")
