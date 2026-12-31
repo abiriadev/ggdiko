@@ -125,6 +125,9 @@ func framed(pane ggui.Widget) ggui.Widget {
 	return widget.Box(widget.Stack(inner).Over(line, ggui.EdgeInsets{Right: -2, Bottom: -2})).Clip()
 }
 
+// helpURL is where Discord answers questions.
+const helpURL = "https://support.discord.com"
+
 // titleBar is the strip across the top of the client, as Discord has it:
 // what is shown in the middle, and at its end the inbox and the way to
 // help.
@@ -162,7 +165,7 @@ func titleBar(m *Model) ggui.Widget {
 			Gap(8).Align(widget.AlignCenter)
 	})
 	help := ui.Tooltip(ui.ButtonWith(glyph("help", 18), func(ggui.UI) {
-		_ = platform.OpenURL("https://support.discord.com")
+		_ = platform.OpenURL(helpURL)
 	}).Variant(titleTool).Size(tool24).Name("Help"), "Help")
 	return widget.Box(widget.Stack(widget.Center(middle)).
 		Over(widget.Align(widget.Row(inboxButton(m), help).Gap(12).Align(widget.AlignCenter)).Right(), ggui.EdgeInsets{Right: 12})).
@@ -843,7 +846,7 @@ func composerView(m *Model) ggui.Widget {
 				}
 				// The editor keeps modified arrows to itself: the shortcuts
 				// made of them are run from here.
-				if (ev.Key == ggui.KeyArrowUp || ev.Key == ggui.KeyArrowDown) && runShortcut(m, ev) {
+				if slices.Contains([]ggui.KeyboardKey{ggui.KeyArrowUp, ggui.KeyArrowDown, ggui.KeyArrowLeft, ggui.KeyArrowRight}, ev.Key) && runShortcut(m, ev) {
 					return true
 				}
 				// Copied files and pictures are attached, where the editor
@@ -917,9 +920,9 @@ func composerView(m *Model) ggui.Widget {
 	box := widget.Box(widget.Column(scheduleBar(m), pendingView(m), widget.Row(
 		attachMenu(m, editing),
 		widget.Expanded(widget.Box(m.composer.Attach(field)).Pad(10, 4).MaxHeight(composerMaxHeight)),
-		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", nil, tabGIFs, chosen).BindDisabled(editing),
-		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", nil, tabStickers, chosen).BindDisabled(editing),
-		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", nil, tabEmoji, chosen),
+		pickerButton(m, lucide.ImagePlay.Icon().Size(20).Color(subtleColor), "GIFs", m.gifsOpen, tabGIFs, chosen).BindDisabled(editing),
+		pickerButton(m, lucide.Sticker.Icon().Size(20).Color(subtleColor), "Stickers", m.stickersOpen, tabStickers, chosen).BindDisabled(editing),
+		pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Emoji", m.emojiOpen, tabEmoji, chosen),
 		sendButton(m, empty),
 	).Gap(8).Align(widget.AlignEnd)).Stretch()).Pad(7, 12).Radius(8).Fill(theme.Muted).Border(1, theme.Border)
 	return widget.Padding(widget.Column(

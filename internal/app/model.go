@@ -200,6 +200,15 @@ type Model struct {
 	// composer focuses the message field: when a channel opens, and when
 	// something is typed elsewhere in the client.
 	composer ggui.FocusRef
+	// What the keyboard opens as well as the pointer: the pins, the inbox,
+	// and the panel of the composer at each of its tabs.
+	pinsOpen, inboxOpen               *ggui.StateValue[bool]
+	gifsOpen, stickersOpen, emojiOpen *ggui.StateValue[bool]
+	// been are the places shown, the oldest first, beenAt which of them is
+	// shown now, and lastGuild the server last shown.
+	been      []place
+	beenAt    int
+	lastGuild backend.ID
 	// input is the message field as last built, or nil.
 	input *widget.TextInputWidget
 
@@ -310,6 +319,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.SearchHints = ggui.State(false)
+	m.pinsOpen, m.inboxOpen = ggui.State(false), ggui.State(false)
+	m.gifsOpen, m.stickersOpen, m.emojiOpen = ggui.State(false), ggui.State(false), ggui.State(false)
 	m.SearchDraft = ggui.State("")
 	m.Search = ggui.State(Search{}).WithEqual(func(a, b Search) bool { return false })
 	m.ThemeMode = ggui.State(ThemeDark)
@@ -827,6 +838,7 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	}
 	m.refreshMembers(u)
 	m.lastChannel[u.Peek(m.Guild)] = id
+	m.visit(place{u.Peek(m.Guild), id})
 	m.publishTyping(u)
 	if u.Peek(m.Current).Kind == backend.KindForum {
 		// A forum holds posts, not messages of its own.

@@ -26,7 +26,7 @@ const (
 // inboxButton is the header's button that opens the inbox: what is unread
 // and where the account was mentioned, wherever it is.
 func inboxButton(m *Model) ggui.Widget {
-	open := ggui.State(false)
+	open := m.inboxOpen
 	popover := ui.PopoverWith(glyph("inbox", 18), ggui.If(open, func() ggui.Widget {
 		return inboxPanel(m, func(u ggui.UI, guild, channel, message backend.ID) {
 			u.Set(open, false)

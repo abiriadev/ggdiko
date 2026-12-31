@@ -74,6 +74,30 @@ func TestShortcuts(t *testing.T) {
 	h.wait("the channel before", func() bool { return h.p.Read(h.m.Channel) == fake.DemoGeneral })
 	h.p.Key("ctrl+alt+down")
 	h.wait("the next server", func() bool { return h.p.Read(h.m.Guild) != fake.DemoGuild })
+	// Back through what was shown, and forward again.
+	next := h.p.Read(h.m.Guild)
+	h.p.Key("alt+left")
+	h.wait("the place before", func() bool { return h.p.Read(h.m.Guild) == fake.DemoGuild && h.p.Read(h.m.Channel) == fake.DemoGeneral })
+	h.p.Key("alt+left")
+	h.wait("the one before that", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
+	h.p.Key("alt+right")
+	h.p.Key("alt+right")
+	h.wait("the way forward", func() bool { return h.p.Read(h.m.Guild) == next })
+	h.p.Key("ctrl+alt+right")
+	h.wait("the direct messages", func() bool { return h.p.Read(h.m.Guild) == backend.Home })
+	h.p.Key("ctrl+alt+right")
+	h.wait("the server last shown", func() bool { return h.p.Read(h.m.Guild) == next })
+	h.p.Key("alt+left")
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, fake.DemoGuild); h.m.SelectChannel(u, fake.DemoGeneral) })
+	for _, k := range []struct {
+		chord string
+		open  *ggui.StateValue[bool]
+	}{{"ctrl+p", h.m.pinsOpen}, {"ctrl+i", h.m.inboxOpen}, {"ctrl+e", h.m.emojiOpen}, {"ctrl+g", h.m.gifsOpen}, {"ctrl+s", h.m.stickersOpen}} {
+		h.p.Key(k.chord)
+		h.wait(k.chord+" to open", func() bool { return h.p.Read(k.open) })
+		h.p.Key("escape")
+		h.wait(k.chord+" to close", func() bool { return !h.p.Read(k.open) })
+	}
 	h.p.Key("ctrl+slash")
 	h.see("Previous unread channel")
 	h.shot("shortcuts", desktop)
