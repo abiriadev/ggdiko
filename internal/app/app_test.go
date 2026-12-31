@@ -336,6 +336,19 @@ func TestFocusAndCategoryMenu(t *testing.T) {
 	h.p.Frame()
 	h.p.Text("i")
 	h.wait("the field to have the keys again", func() bool { return h.p.Read(h.m.Draft) == "hi" })
+	// So do a mark typed with Shift and what is pasted.
+	h.p.Tap("Members")
+	h.p.Key("shift+1")
+	h.wait("the mark in the field", func() bool { return h.p.Read(h.m.Draft) == "hi!" })
+	held := clipboardFiles
+	clipboardFiles = func() []string { return nil }
+	t.Cleanup(func() { clipboardFiles = held })
+	clip := &platform.MemoryClipboard{}
+	clip.Write(" there")
+	h.p.SetClipboard(clip)
+	h.p.Tap("Members")
+	h.p.Key("cmd+v")
+	h.wait("the pasted words in the field", func() bool { return h.p.Read(h.m.Draft) == "hi! there" })
 	h.p.Set(h.m.Draft, "")
 
 	var category backend.Channel

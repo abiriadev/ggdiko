@@ -688,13 +688,24 @@ func memberRow(m *Model, mem backend.Member, open ggui.Action) ggui.Widget {
 	return dimmed(row, .3)
 }
 
-// typeIntoComposer sends a letter or a digit typed while something of the
+// typeIntoComposer sends what is typed or pasted while something of the
 // client other than a text field has the keys to the message field, as
-// Discord does: the field takes the keys and the character. Keys held
-// with Ctrl, Alt or the command key are shortcuts and are left alone, and
-// so is all of it where there is no message field.
+// Discord does: the field takes the keys and the character. Other keys
+// held with Ctrl, Alt or the command key are shortcuts and are left alone,
+// and so is all of it where there is no message field.
 func typeIntoComposer(m *Model, ev ggui.KeyEvent) bool {
-	if ev.Kind != ggui.KeyPress || ev.Mods.Ctrl || ev.Mods.Alt || ev.Mods.Meta || ev.IMEInputSource {
+	if ev.Kind != ggui.KeyPress {
+		return false
+	}
+	if ev.Key == ggui.KeyV && ev.Mods.Cmd() && !ev.Mods.Alt {
+		return m.intoComposer(func(u ggui.UI) string {
+			if m.PasteFiles(u) || m.PastePicture(u) {
+				return ""
+			}
+			return ggui.CurrentClipboard().Read()
+		})
+	}
+	if ev.Mods.Ctrl || ev.Mods.Alt || ev.Mods.Meta || ev.IMEInputSource {
 		return false
 	}
 	if ev.Key == ggui.KeyEscape && !ev.Mods.Shift {
@@ -702,25 +713,41 @@ func typeIntoComposer(m *Model, ev ggui.KeyEvent) bool {
 		ggui.RunAction(func(u ggui.UI) { caught = m.CatchUp(u) })
 		return caught
 	}
-	var typed rune
-	switch {
-	case ev.Key >= ggui.KeyA && ev.Key <= ggui.KeyZ:
-		typed = 'a' + rune(ev.Key-ggui.KeyA)
-		if ev.Mods.Shift {
-			typed -= 'a' - 'A'
-		}
-	case ev.Key >= ggui.KeyDigit0 && ev.Key <= ggui.KeyDigit9 && !ev.Mods.Shift:
-		typed = '0' + rune(ev.Key-ggui.KeyDigit0)
-	default:
+	typed := typedKeys[ev.Key]
+	if ev.Key >= ggui.KeyA && ev.Key <= ggui.KeyZ {
+		at := byte(ev.Key - ggui.KeyA)
+		typed = string([]byte{'a' + at, 'A' + at})
+	}
+	if typed == "" {
 		return false
 	}
+	if ev.Mods.Shift {
+		typed = typed[1:]
+	}
+	return m.intoComposer(func(ggui.UI) string { return typed[:1] })
+}
+
+// typedKeys are the characters of the keys that are not letters, without
+// Shift and with it. A key press says the key and not what the layout has
+// on it, so they are those of a US keyboard.
+var typedKeys = map[ggui.KeyboardKey]string{
+	ggui.KeyDigit1: "1!", ggui.KeyDigit2: "2@", ggui.KeyDigit3: "3#", ggui.KeyDigit4: "4$", ggui.KeyDigit5: "5%",
+	ggui.KeyDigit6: "6^", ggui.KeyDigit7: "7&", ggui.KeyDigit8: "8*", ggui.KeyDigit9: "9(", ggui.KeyDigit0: "0)",
+	ggui.KeyBackquote: "`~", ggui.KeyMinus: "-_", ggui.KeyEqual: "=+", ggui.KeyBracketLeft: "[{", ggui.KeyBracketRight: "]}",
+	ggui.KeyBackslash: "\\|", ggui.KeySemicolon: ";:", ggui.KeyQuote: "'\"", ggui.KeyComma: ",<", ggui.KeyPeriod: ".>",
+	ggui.KeySlash: "/?",
+}
+
+// intoComposer puts what text returns at the end of the draft and has the
+// message field take the keys. It reports whether there is such a field.
+func (m *Model) intoComposer(text func(ggui.UI) string) bool {
 	taken := false
 	ggui.RunAction(func(u ggui.UI) {
 		cur := u.Peek(m.Current)
 		if u.Peek(m.Page) != PageChat || !cur.ID.Valid() || cur.ReadOnly || cur.Kind == backend.KindForum {
 			return
 		}
-		draft := u.Peek(m.Draft) + string(typed)
+		draft := u.Peek(m.Draft) + text(u)
 		u.Set(m.Draft, draft)
 		m.composer.Focus()
 		// The caret goes after what was typed, where the next letter is
