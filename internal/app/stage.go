@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ggstaxx/ggvd/videoview"
@@ -630,7 +631,7 @@ func qualityPill(i backend.ScreenInfo) ggui.Widget {
 			Height(16).Pad(pad...).Corners(k).Fill(fill)
 	}
 	return ui.Tooltip(widget.Semantics(widget.Row(
-		part(about, color.RGBA{0xc9, 0xca, 0xce, 0xff}, color.RGBA{0x4f, 0x50, 0x5a, 0xff}, ggui.Corners{TopLeft: 8, BottomLeft: 8}, 0, 6, 0, 6),
+		part(strings.ToUpper(about), color.RGBA{0xc9, 0xca, 0xce, 0xff}, color.RGBA{0x4f, 0x50, 0x5a, 0xff}, ggui.Corners{TopLeft: 8, BottomLeft: 8}, 0, 6, 0, 6),
 		part("LIVE", color.White, badgeFill, ggui.Corners{TopRight: 8, BottomRight: 8}, 0, 6, 0, 6),
 	), ggui.RoleText, "Streaming quality "+about), "Streaming quality")
 }
