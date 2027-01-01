@@ -80,7 +80,7 @@ func clientView(m *Model) ggui.Widget {
 		// Onyx has the same ground on both sides, and a line between them.
 		ruled := ggui.Map(m.ThemeMode, func(t ThemeChoice) bool { return t == ThemeOnyx })
 		client := withShortcuts(m, widget.Within(widget.Measured(widget.Column(
-			titleBar(m),
+			atOnce(titleBar(m)),
 			widget.Expanded(widget.Row(
 				widget.Stack(side).Over(widget.Align(sideHandle(m)).Right()),
 				ggui.If(ruled, func() ggui.Widget { return ui.Divider().Vertical() }),
@@ -615,7 +615,7 @@ func channelPage(m *Model) ggui.Widget {
 	// A voice channel has its header over the call.
 	return ggui.If(ggui.Map(kind, backend.ChannelKind.Speaks), func() ggui.Widget { return body }).Else(func() ggui.Widget {
 		return widget.Column(
-			widget.Measured(header, room),
+			widget.Measured(atOnce(header), room),
 			ui.Divider(),
 			widget.Expanded(widget.Row(
 				widget.Expanded(widget.Column(ggui.If(webbed, func() ggui.Widget { return webBar(m) }), widget.Expanded(body)).Stretch()),

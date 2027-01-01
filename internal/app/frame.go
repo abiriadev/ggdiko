@@ -143,10 +143,17 @@ func inked(k backend.ChannelKind, size float64, ink color.Color) ggui.Widget {
 // while the pointer is over the list.
 func sideScroll(list *widget.ScrollWidget) ggui.Widget {
 	ink := &hoverInk{}
-	return widget.Within(list.Bar(ink)).OnHover(func(in bool) {
+	return atOnce(widget.Within(list.Bar(ink)).OnHover(func(in bool) {
 		ink.on = in
 		ggui.WakeAt(ggui.FrameTime())
-	})
+	}))
+}
+
+// atOnce has what is in w lit as soon as the pointer is over it: Discord
+// fades its buttons, but not the rows of its lists and the tools over the
+// chat.
+func atOnce(w ggui.Widget) ggui.Widget {
+	return theme.Override(func(t *theme.Tokens) { t.MotionFast = time.Nanosecond }, w)
 }
 
 // hoverInk is the color of a scrollbar while it is on, and none else.

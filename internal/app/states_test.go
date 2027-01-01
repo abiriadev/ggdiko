@@ -5,11 +5,13 @@ import (
 	"image/color"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/ggstaxx/ggfx"
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
+	"github.com/ironpark/ggui/widget"
 )
 
 var everyTheme = []ThemeChoice{ThemeLight, ThemeAsh, ThemeDark, ThemeOnyx}
@@ -115,5 +117,35 @@ func TestChosenPageIsLit(t *testing.T) {
 	x, y := int(at.Rect.Origin.X)+4, int(at.Rect.Origin.Y+at.Rect.Size.H/2)
 	if got := out.RGBAAt(x, y); got.R < 0x18 {
 		t.Errorf("the shown page is %v; want it lit", got)
+	}
+}
+
+// Under the pointer a row of a list is lit in the same frame, where a
+// button fades.
+func TestRowsLightAtOnce(t *testing.T) {
+	const wide, tall = 60, 20
+	lit := func(w ggui.Widget) color.RGBA {
+		p := ggui.NewProbe(provideLook(ggui.Const(Theme(ThemeDark, 1)), widget.Box(w).Size(wide, tall).Fill(color.Black)), ggui.Sz(wide, tall))
+		defer p.Close()
+		img := ggfx.NewImage(wide, tall)
+		defer img.Deallocate()
+		p.Advance(0)
+		p.Draw(img)
+		p.Move(ggui.Pt(wide/2, tall/2))
+		// One frame sees the pointer, and the next is drawn.
+		for range 2 {
+			p.Advance(time.Second / 60)
+			p.Draw(img)
+		}
+		out := image.NewRGBA(img.Bounds())
+		img.ReadPixels(out.Pix)
+		return out.RGBAAt(4, tall/2)
+	}
+	row := func() ggui.Widget {
+		return ui.ButtonWith(widget.EmptyBox().Size(wide, tall), func(ggui.UI) {}).Variant(rowQuiet).Pad(0).Name("A row")
+	}
+	faded, atonce := lit(row()), lit(atOnce(row()))
+	if atonce.R < 0x10 || faded.R >= atonce.R {
+		t.Errorf("a frame after the pointer came a row is %v at once and %v faded", atonce, faded)
 	}
 }
