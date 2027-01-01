@@ -1360,10 +1360,18 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 				text = "Click to see message"
 			}
 		}
-		said := previewLine(m, backend.Message{Content: r.Content, Mentions: r.Mentions, Edited: r.Edited}, nil)
-		if placeholder {
-			said = widget.Text(text).Size(size).LineHeight(18.0 / size).Color(theme.Fg).NoWrap().Ellipsis().Italic()
-		}
+		// The pointer on the words, and not on the name, makes them strong.
+		over := ggui.State(false)
+		said := widget.Within(ggui.View(over, func(over bool) ggui.Widget {
+			var ink color.Color = theme.Fg
+			if over {
+				ink = strongColor
+			}
+			if placeholder {
+				return widget.Text(text).Size(size).LineHeight(18.0 / size).Color(ink).NoWrap().Ellipsis().Italic()
+			}
+			return previewLine(m, backend.Message{Content: r.Content, Mentions: r.Mentions, Edited: r.Edited}, ink)
+		})).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })
 		var who ggui.Widget = badge
 		if !m.shape.Compact {
 			who = picture(r.Author.AvatarURL, r.Author.Name, 16, 8)
