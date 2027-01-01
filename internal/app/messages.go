@@ -277,7 +277,7 @@ func messageList(m *Model) ggui.Widget {
 			Over(widget.Align(messageKeys(m)).Bottom().Left()).
 			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
 			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(m, back, scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
-			Over(widget.Align(suggestionsView(m)).Bottom(), ggui.EdgeInsets{Top: 8, Left: 8, Right: 8, Bottom: 8})
+			Over(widget.Align(offersView(m.Offers)).Bottom(), ggui.EdgeInsets{Top: 8, Left: 8, Right: 8, Bottom: 8})
 	})
 }
 

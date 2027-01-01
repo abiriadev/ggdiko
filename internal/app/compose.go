@@ -43,6 +43,13 @@ var composeTool = ui.NewVariant("compose-tool", func(t *theme.Theme) ui.ButtonSt
 type halfTall struct {
 	*widget.BoxWidget
 	most float64
+	// drawn is told when it has been drawn.
+	drawn func()
+}
+
+func (h *halfTall) Paint(dst *ggui.Canvas, r ggui.Rect) {
+	dst.Paint(h.BoxWidget, r)
+	h.drawn()
 }
 
 // aboveChat is the title bar and the header with its line, which are of
@@ -112,15 +119,16 @@ func composerView(m *Model) ggui.Widget {
 			Style(ggui.TextStyle{Size: m.shape.FontSize, LineHeight: 1.375}).
 			Placeholder(title).
 			Atoms(m.shownAtoms).
+			ClaimKeys(m.Offers.claims).
 			OnKey(func(ev ggui.KeyEvent) bool { return composerKey(m, ev) })
 		// The field as it is now, for what moves its caret from outside.
-		m.input = input
+		m.Offers.input = input
 		return widget.AutoFocus(input)
 	})
 	empty := ggui.Derived(func(r ggui.Read) bool { return isBlank(r.Get(m.Draft)) && len(r.Get(m.Pending)) == 0 })
 	failed := ggui.NotEqual(m.SendErr, "")
 	// The buttons open the one panel, each at its own tab.
-	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
+	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.Offers.Insert}
 	// Beside a call there is room for the last two alone.
 	talk := ggui.Map(m.Current, func(c backend.Channel) bool {
 		return c.Kind == backend.KindVoice || c.Kind == backend.KindStage
@@ -141,7 +149,7 @@ func composerView(m *Model) ggui.Widget {
 			}),
 			sendButton(m, empty))...).Gap(8)
 	})
-	line := &halfTall{BoxWidget: widget.Box(widget.Row(
+	line := &halfTall{drawn: m.Offers.note, BoxWidget: widget.Box(widget.Row(
 		widget.Padding(attachMenu(m), 12, 0),
 		widget.Expanded(widget.Padding(withPlaceholder(m.composer.Attach(field)), 17, 0)),
 		widget.Padding(tools, 12, 0),
@@ -187,10 +195,7 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 	enter := ev.Key == ggui.KeyEnter || ev.Key == ggui.KeyNumpadEnter
 	// While completions are offered the keys choose among them.
 	switch {
-	case ev.Key == ggui.KeyArrowUp && run(func(u ggui.UI) bool { return m.MoveSuggestion(u, -1) }),
-		ev.Key == ggui.KeyArrowDown && run(func(u ggui.UI) bool { return m.MoveSuggestion(u, 1) }),
-		ev.Key == ggui.KeyEscape && run(m.DismissSuggestions),
-		(enter || ev.Key == ggui.KeyTab) && run(func(u ggui.UI) bool { return m.AcceptSuggestion(u, u.Peek(m.SuggestAt)) }):
+	case m.Offers.key(ev), ev.Key == ggui.KeyEscape && run(m.Offers.Dismiss):
 		return true
 	}
 	switch {
@@ -246,8 +251,8 @@ func (m *Model) focusDraft(u ggui.UI) {
 	m.composer.Focus()
 	end := len(u.Peek(m.Draft))
 	m.port.Post(func(ggui.UI) {
-		if m.input != nil {
-			m.input.Select(end, end)
+		if m.Offers.input != nil {
+			m.Offers.input.Select(end, end)
 		}
 	})
 }
@@ -672,11 +677,14 @@ func editBox(m *Model) ggui.Widget {
 	input := widget.TextInput(m.EditDraft).Lines(1).Name("Edit message").Key("edit").
 		Style(ggui.TextStyle{Size: m.shape.FontSize, LineHeight: 1.375}).
 		Atoms(m.shownAtoms).
+		ClaimKeys(m.EditOffers.claims).
 		OnKey(func(ev ggui.KeyEvent) bool {
 			if ev.Kind != ggui.KeyPress {
 				return false
 			}
 			switch {
+			case m.EditOffers.key(ev):
+				return true
 			case ev.Key == ggui.KeyEscape:
 				ggui.RunAction(m.CancelEdit)
 				return true
@@ -686,20 +694,21 @@ func editBox(m *Model) ggui.Widget {
 			}
 			return false
 		})
+	m.EditOffers.input = input
 	m.port.Post(func(u ggui.UI) {
 		end := len(u.Peek(m.EditDraft))
 		input.Select(end, end)
 	})
-	emoji := toolPicker(m, emojiMark(), "Add Emoji to the edit", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) { m.insertEmoji(u, m.EditDraft, e) }})
+	emoji := toolPicker(m, emojiMark(), "Add Emoji to the edit", nil, tabEmoji, picks{emoji: m.EditOffers.Insert})
 	link := func(word string, act ggui.Action) widget.TextSpan {
 		return widget.Span(word).Color(linkColor).Name(word + " the edit").OnTap(func() { ggui.RunAction(act) })
 	}
-	line := &halfTall{BoxWidget: widget.Box(widget.Row(
+	line := &halfTall{drawn: m.EditOffers.note, BoxWidget: widget.Box(widget.Row(
 		widget.Expanded(widget.Padding(withPlaceholder(widget.AutoFocus(input)), 17, 0)),
 		widget.Padding(emoji, 12, 0),
 	).Gap(16).Align(widget.AlignStart)).Pad(0, 12, 0, 15)}
 	return widget.Column(
-		widget.Padding(widget.Box(line).Radius(8).Fill(theme.Muted).Border(1, theme.Border), 8, 0, 0, 0),
+		widget.Padding(m.EditOffers.over(widget.Box(line).Radius(8).Fill(theme.Muted).Border(1, theme.Border)), 8, 0, 0, 0),
 		widget.Padding(widget.RichText(
 			widget.Span("escape to "), link("cancel", m.CancelEdit),
 			widget.Span(" \u2022 enter to "), link("save", m.SaveEdit),

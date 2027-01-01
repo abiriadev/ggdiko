@@ -35,6 +35,10 @@ type Suggestion struct {
 	// Detail tells apart two suggestions that read the same.
 	Detail  string
 	IconURL string
+	// User is the account the suggestion is, if it is one, and Status
+	// how it is there.
+	User    backend.ID
+	Status  backend.Status
 	Channel bool
 	Kind    backend.ChannelKind
 	// Many is of those a mention tells at once: everyone, or a role with
@@ -142,7 +146,7 @@ func suggest(draft string, people []backend.User, channels []backend.Channel, cu
 				continue
 			}
 			seen[u.ID] = true
-			add(Suggestion{Text: "@" + u.Name, Token: "<@" + u.ID.String() + ">", Detail: u.Username, IconURL: u.AvatarURL}, u.Name, u.Username)
+			add(Suggestion{Text: "@" + u.Name, Token: "<@" + u.ID.String() + ">", Detail: u.Username, IconURL: u.AvatarURL, User: u.ID}, u.Name, u.Username)
 		}
 	default:
 		for _, c := range channels {
@@ -249,89 +253,6 @@ func expandMentions(content string, accepted map[string]string) string {
 		}
 	}
 	return b.String()
-}
-
-// AcceptSuggestion completes the draft's last word with the suggestion at
-// index i. It reports whether there was one.
-func (m *Model) AcceptSuggestion(u ggui.UI, i int) bool {
-	list := u.Peek(m.Suggestions)
-	if i < 0 || i >= len(list) {
-		return false
-	}
-	s := list[i]
-	if s.Command != nil {
-		u.Set(m.SuggestAt, 0)
-		if len(s.Command.Fields) > 0 {
-			m.StartCommand(u, *s.Command)
-			return true
-		}
-		// Enter once more runs it.
-		m.command = *s.Command
-		u.Set(m.Draft, s.Text)
-		u.Set(m.suggestOff, s.Text)
-		return true
-	}
-	if s.Emoji.Name != "" {
-		if plain, ok := emoji.Untoned(s.Emoji.Name); ok && !s.Emoji.ID.Valid() {
-			s.Text = plain.Toned(u.Peek(m.SkinTone))
-			s.Token, s.Emoji.Name = s.Text, s.Text
-		}
-		m.useEmoji(u, s.Emoji)
-	}
-	draft := u.Peek(m.Draft)
-	_, at := lastWord(draft)
-	if s.Token != s.Text {
-		m.accepted[s.Text] = s.Token
-	}
-	u.Set(m.Draft, draft[:at]+s.Text+" ")
-	u.Set(m.SuggestAt, 0)
-	u.Set(m.suggestScroll, 0)
-	return true
-}
-
-// MoveSuggestion moves the chosen suggestion by d, around the ends. It
-// reports whether any is offered.
-func (m *Model) MoveSuggestion(u ggui.UI, d int) bool {
-	list := u.Peek(m.Suggestions)
-	n := len(list)
-	if n == 0 {
-		return false
-	}
-	at := ((u.Peek(m.SuggestAt)+d)%n + n) % n
-	u.Set(m.SuggestAt, at)
-	// The row is kept in sight, and the heading with the first.
-	top, tall, room := suggestTop(list, at)
-	from := top
-	if at == 0 {
-		from = 0
-	}
-	u.Set(m.suggestScroll, min(max(u.Peek(m.suggestScroll), top+tall-room), from))
-	return true
-}
-
-// DismissSuggestions hides the suggestions until the draft changes. It
-// reports whether any was offered.
-func (m *Model) DismissSuggestions(u ggui.UI) bool {
-	if len(u.Peek(m.Suggestions)) == 0 {
-		return false
-	}
-	u.Set(m.suggestOff, u.Peek(m.Draft))
-	return true
-}
-
-// InsertEmoji puts an emoji at the end of the draft, as the picker does.
-func (m *Model) InsertEmoji(u ggui.UI, e backend.Emoji) { m.insertEmoji(u, m.Draft, e) }
-
-func (m *Model) insertEmoji(u ggui.UI, to *ggui.StateValue[string], e backend.Emoji) {
-	s := emojiSuggestion(e)
-	if s.Token != s.Text {
-		m.accepted[s.Text] = s.Token
-	}
-	draft := u.Peek(to)
-	if draft != "" && !strings.HasSuffix(draft, " ") && !strings.HasSuffix(draft, "\n") {
-		draft += " "
-	}
-	u.Set(to, draft+s.Text+" ")
 }
 
 // shownAtoms are the atoms of the draft, where the client's shape has
@@ -520,14 +441,14 @@ func suggestTop(list []Suggestion, i int) (top, tall, room float64) {
 	return top, list[i].rowTall(), room
 }
 
-// suggestionsView is the list of completions above the composer.
-func suggestionsView(m *Model) ggui.Widget {
-	return ggui.View(m.Suggestions, func(list []Suggestion) ggui.Widget {
+// offersView is the list of completions above the field they are for.
+func offersView(o *Offers) ggui.Widget {
+	return ggui.View(o.List, func(list []Suggestion) ggui.Widget {
 		if len(list) == 0 {
 			return ggui.Empty()
 		}
 		if list[0].Command != nil {
-			return commandsView(m, list)
+			return commandsView(o, list)
 		}
 		// What is offered is headed by what it matches, as in Discord.
 		kind := "Members"
@@ -539,12 +460,13 @@ func suggestionsView(m *Model) ggui.Widget {
 		case first.Many:
 			kind = "Roles"
 		}
-		head := ggui.Map(m.Draft, func(draft string) string {
-			word, _ := lastWord(draft)
+		head := ggui.Combine(o.draft, o.caret, func(draft string, caret spot) string {
+			before, _ := o.before(draft, caret)
+			word, _ := lastWord(before)
 			if len(word) < 2 {
 				return kind
 			}
-			return kind + " matching " + word
+			return strings.Replace(kind, "Channels", "channels", 1) + " matching " + word
 		})
 		rows := []ggui.Widget{widget.Box(widget.Align(widget.TextOf(head).Style(line18).Color(subtleColor).NoWrap().Ellipsis()).Left()).Height(suggestHead).Pad(0, 8)}
 		for i, s := range list {
@@ -570,7 +492,8 @@ func suggestionsView(m *Model) ggui.Widget {
 					label = s.Text
 				}
 			default:
-				icon = picture(s.IconURL, label, 24, 12)
+				icon = widget.Stack(picture(s.IconURL, label, 24, 12)).
+					Over(nudged(widget.Align(statusMark(s.Status, 8, 3, theme.Card)).Right().Bottom(), 3, 3))
 			}
 			name := widget.Text(label).Size(16).LineHeight(1.25).Color(ink).NoWrap()
 			var row ggui.Widget = widget.Expanded(name.Ellipsis())
@@ -582,13 +505,29 @@ func suggestionsView(m *Model) ggui.Widget {
 			if icon != nil {
 				parts = []ggui.Widget{icon, row}
 			}
-			rows = append(rows, suggestRow(m, s, i, widget.Row(parts...).Gap(gap).Align(widget.AlignCenter)))
+			rows = append(rows, suggestRow(o, s, i, widget.Row(parts...).Gap(gap).Align(widget.AlignCenter)))
 		}
 		// As high as what is in it, up to a point.
 		top, tall, _ := suggestTop(list, len(list)-1)
-		return widget.Padding(suggestPane(widget.Box(widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 8, 8, 8)).BindOffset(m.suggestScroll)).
-			Height(min(top+tall+8, suggestHeight))), 0, 8)
+		pane := widget.Box(widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 8, 8, 8)).BindOffset(o.scroll)).
+			Height(min(top+tall+8, o.room))
+		if o.commands {
+			return widget.Padding(suggestPane(pane), 0, 8)
+		}
+		return suggestPane(pane.Width(offersWidth(list)))
 	})
+}
+
+// offersWidth is how wide completions that stand by themselves are: as
+// wide as the longest of them, within what Discord has.
+func offersWidth(list []Suggestion) float64 {
+	wide := editOffersWide
+	for _, s := range list {
+		if s.Many {
+			wide = max(wide, 9*float64(len(s.Text))+6*float64(len(s.Detail))+48)
+		}
+	}
+	return min(wide, editOffersMost)
 }
 
 // suggestPane is what the completions stand on.
@@ -598,10 +537,10 @@ func suggestPane(list ggui.Widget) ggui.Widget {
 
 // suggestRow is the row of the completion at i, which the pointer chooses
 // as it comes over it, and a tap takes.
-func suggestRow(m *Model, s Suggestion, i int, row ggui.Widget) ggui.Widget {
-	button := ui.ButtonWith(widget.Box(row).Height(s.rowTall()).Pad(0, 8), func(u ggui.UI) { m.AcceptSuggestion(u, i) }).
-		Variant(bareRow).Pad(0).Radius(3).Name("Complete " + s.Text).BindSelected(ggui.Equal(m.SuggestAt, i))
-	fill := ggui.Map(m.SuggestAt, func(at int) color.Color {
+func suggestRow(o *Offers, s Suggestion, i int, row ggui.Widget) ggui.Widget {
+	button := ui.ButtonWith(widget.Box(row).Height(s.rowTall()).Pad(0, 8), func(u ggui.UI) { o.Accept(u, i) }).
+		Variant(bareRow).Pad(0).Radius(3).Name("Complete " + s.Text).BindSelected(ggui.Equal(o.At, i))
+	fill := ggui.Map(o.At, func(at int) color.Color {
 		if at == i {
 			return rowTint
 		}
@@ -609,14 +548,14 @@ func suggestRow(m *Model, s Suggestion, i int, row ggui.Widget) ggui.Widget {
 	})
 	return widget.Within(widget.Box(button).Radius(3).BindFill(fill)).OnHover(func(over bool) {
 		if over {
-			ggui.RunAction(ggui.SetTo(m.SuggestAt, i))
+			ggui.RunAction(ggui.SetTo(o.At, i))
 		}
 	})
 }
 
 // commandsView is the list of commands above the composer: under the app
 // each is of, with the apps in a rail beside them that a tap goes to.
-func commandsView(m *Model, list []Suggestion) ggui.Widget {
+func commandsView(o *Offers, list []Suggestion) ggui.Widget {
 	var rail, rows []ggui.Widget
 	for i, s := range list {
 		c := s.Command
@@ -631,11 +570,11 @@ func commandsView(m *Model, list []Suggestion) ggui.Widget {
 			).Gap(4).Align(widget.AlignCenter)).Height(commandHead).Pad(0, 8))
 			top, _, _ := suggestTop(list, i)
 			rail = append(rail, ui.Tooltip(ui.ButtonWith(picture(c.AppIconURL, app, 32, 8), func(u ggui.UI) {
-				u.Set(m.SuggestAt, i)
-				u.Set(m.suggestScroll, top-commandHead)
+				u.Set(o.At, i)
+				u.Set(o.scroll, top-commandHead)
 			}).Variant(bareRow).Pad(0).Radius(8).Name("Commands of "+app), app))
 		}
-		rows = append(rows, suggestRow(m, s, i, widget.Row(
+		rows = append(rows, suggestRow(o, s, i, widget.Row(
 			widget.Expanded(widget.Column(
 				widget.Text(s.Text).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
 				widget.Text(c.Description).Size(12).LineHeight(16.0/12).Color(subtleColor).NoWrap().Ellipsis(),
@@ -648,6 +587,6 @@ func commandsView(m *Model, list []Suggestion) ggui.Widget {
 	height := min(top+tall+8, commandsHeight)
 	return suggestPane(widget.Box(widget.Row(
 		widget.Box(widget.Scroll(widget.Padding(widget.Column(rail...).Gap(8), 16, 8, 8, 8))).Width(48).Fill(theme.Sidebar),
-		widget.Expanded(widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 8)).BindOffset(m.suggestScroll)),
+		widget.Expanded(widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 8)).BindOffset(o.scroll)),
 	).Stretch()).Height(height))
 }

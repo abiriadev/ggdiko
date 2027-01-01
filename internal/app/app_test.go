@@ -1063,7 +1063,7 @@ func TestMentionAutocomplete(t *testing.T) {
 	h.wait("the members", func() bool { return len(h.p.Read(h.m.Members).Rows) > 0 })
 	h.p.Set(h.m.Draft, "ping @ma")
 	h.p.Frame()
-	list := h.p.Read(h.m.Suggestions)
+	list := h.p.Read(h.m.Offers.List)
 	// The account is first, then the role the account may mention.
 	if len(list) != 2 || list[0].Text != "@Marlow" || list[1].Text != "@maintainers" {
 		t.Fatalf("suggestions = %+v", list)
@@ -1073,15 +1073,15 @@ func TestMentionAutocomplete(t *testing.T) {
 	if got := h.p.Read(h.m.Draft); got != "ping @Marlow " {
 		t.Fatalf("draft after accepting = %q", got)
 	}
-	if len(h.p.Read(h.m.Suggestions)) != 0 {
+	if len(h.p.Read(h.m.Offers.List)) != 0 {
 		t.Fatal("suggestions still offered after one was accepted")
 	}
 
 	// A channel, chosen with the keys' actions.
 	h.p.Set(h.m.Draft, "ping @Marlow in #")
 	h.p.Do(func(u ggui.UI) {
-		h.m.MoveSuggestion(u, 1)
-		h.m.AcceptSuggestion(u, u.Peek(h.m.SuggestAt))
+		h.m.Offers.Move(u, 1)
+		h.m.Offers.Accept(u, u.Peek(h.m.Offers.At))
 	})
 	if got := h.p.Read(h.m.Draft); got != "ping @Marlow in #random " {
 		t.Fatalf("draft after a channel = %q", got)
@@ -1096,12 +1096,12 @@ func TestMentionAutocomplete(t *testing.T) {
 
 	// Dismissed, they stay away until the draft changes.
 	h.p.Set(h.m.Draft, "@")
-	h.p.Do(func(u ggui.UI) { h.m.DismissSuggestions(u) })
-	if len(h.p.Read(h.m.Suggestions)) != 0 {
+	h.p.Do(func(u ggui.UI) { h.m.Offers.Dismiss(u) })
+	if len(h.p.Read(h.m.Offers.List)) != 0 {
 		t.Fatal("suggestions offered after being dismissed")
 	}
 	h.p.Set(h.m.Draft, "@m")
-	if len(h.p.Read(h.m.Suggestions)) == 0 {
+	if len(h.p.Read(h.m.Offers.List)) == 0 {
 		t.Fatal("no suggestions after the draft changed")
 	}
 
@@ -1224,11 +1224,11 @@ func TestCustomEmojiIsSentAsItsToken(t *testing.T) {
 	h := ready(t, desktop)
 	h.s.SetEmojis(h.p.Read(h.m.Guild), backend.Emoji{ID: 77, Name: "partyparrot"})
 	h.p.Set(h.m.Draft, "gg :partyp")
-	list := h.p.Read(h.m.Suggestions)
+	list := h.p.Read(h.m.Offers.List)
 	if len(list) == 0 || list[0].Text != ":partyparrot:" {
 		t.Fatalf("suggestions = %+v", list)
 	}
-	h.p.Do(func(u ggui.UI) { h.m.AcceptSuggestion(u, 0) })
+	h.p.Do(func(u ggui.UI) { h.m.Offers.Accept(u, 0) })
 	if got := h.p.Read(h.m.Draft); got != "gg :partyparrot: " {
 		t.Fatalf("draft = %q", got)
 	}
@@ -1918,10 +1918,10 @@ func TestComposerAtoms(t *testing.T) {
 	h.wait("the members", func() bool { return len(h.p.Read(h.m.Members).Rows) > 0 })
 	h.s.SetEmojis(h.p.Read(h.m.Guild), backend.Emoji{ID: 77, Name: "partyparrot"})
 	h.p.Set(h.m.Draft, "tea with @ma")
-	h.p.Do(func(u ggui.UI) { h.m.AcceptSuggestion(u, 0) })
+	h.p.Do(func(u ggui.UI) { h.m.Offers.Accept(u, 0) })
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, u.Peek(h.m.Draft)+"in #ra") })
-	h.p.Do(func(u ggui.UI) { h.m.AcceptSuggestion(u, 0) })
-	h.p.Do(func(u ggui.UI) { h.m.InsertEmoji(u, backend.Emoji{ID: 77, Name: "partyparrot"}) })
+	h.p.Do(func(u ggui.UI) { h.m.Offers.Accept(u, 0) })
+	h.p.Do(func(u ggui.UI) { h.m.Offers.Insert(u, backend.Emoji{ID: 77, Name: "partyparrot"}) })
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, u.Peek(h.m.Draft)+"ok") })
 	const want = "tea with @Marlow in #random :partyparrot: ok"
 	if got := h.p.Read(h.m.Draft); got != want {

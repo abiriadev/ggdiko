@@ -786,8 +786,8 @@ func (m *Model) intoComposer(text func(ggui.UI) string) bool {
 		// The caret goes after what was typed, where the next letter is
 		// to go, once the field has the new text.
 		m.port.Post(func(ggui.UI) {
-			if m.input != nil {
-				m.input.Select(len(draft), len(draft))
+			if m.Offers.input != nil {
+				m.Offers.input.Select(len(draft), len(draft))
 			}
 		})
 		taken = true

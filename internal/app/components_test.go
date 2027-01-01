@@ -89,7 +89,7 @@ func TestCommands(t *testing.T) {
 		h.p.Frame()
 	}
 	draft("/")
-	h.wait("the commands", func() bool { return len(h.p.Read(h.m.Suggestions)) == 3 })
+	h.wait("the commands", func() bool { return len(h.p.Read(h.m.Offers.List)) == 3 })
 	h.shot("commands", desktop)
 	if h.s.TypingCalls != 0 {
 		t.Error("a command is told as typing")
@@ -97,7 +97,7 @@ func TestCommands(t *testing.T) {
 	// One with nothing to fill in is put in the draft, and sent runs.
 	draft("/te")
 	h.p.Tap("Complete /tea")
-	if got := h.p.Read(h.m.Draft); got != "/tea" || len(h.p.Read(h.m.Suggestions)) != 0 || len(h.s.Interactions()) != 0 {
+	if got := h.p.Read(h.m.Draft); got != "/tea" || len(h.p.Read(h.m.Offers.List)) != 0 || len(h.s.Interactions()) != 0 {
 		t.Fatalf("draft = %q", got)
 	}
 	h.p.Tap("Send")

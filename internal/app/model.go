@@ -153,19 +153,14 @@ type Model struct {
 	ShowMembers *ggui.StateValue[bool]
 	// SideWidth is how wide the servers and the channels are together.
 	SideWidth *ggui.StateValue[float64]
-	// Suggestions completes the word the draft ends with, and SuggestAt
-	// is the one chosen among them.
-	Suggestions *ggui.DerivedValue[[]Suggestion]
-	SuggestAt   *ggui.StateValue[int]
-	// suggestScroll is how far down the list of them shows.
-	suggestScroll *ggui.StateValue[float64]
+	// Offers completes the word being typed in the composer, and
+	// EditOffers the one in the message being edited.
+	Offers, EditOffers *Offers
 	// Commands are the slash commands of the shown channel.
 	Commands *ggui.StateValue[commandList]
 	// command is the one that was picked for the draft: several bots may
 	// have one of the same name.
 	command backend.Command
-	// suggestOff is the draft at which the suggestions were dismissed.
-	suggestOff *ggui.StateValue[string]
 	// Pending are the files the next message carries.
 	Pending *ggui.StateValue[[]backend.Upload]
 	// SendAt, when not zero, is when the next message is to be sent: it
@@ -304,8 +299,6 @@ type Model struct {
 	been      []place
 	beenAt    int
 	lastGuild backend.ID
-	// input is the message field as last built, or nil.
-	input *widget.TextInputWidget
 
 	// Page is what the wide pane shows.
 	Page *ggui.StateValue[Page]
@@ -492,39 +485,9 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.FriendsTab = ggui.State(0)
 	m.FriendNote = ggui.State("")
 	m.FriendAnswer = ggui.State(FriendAnswer{})
-	m.SuggestAt = ggui.State(0)
-	m.suggestScroll = ggui.State(0.0)
 	m.Commands = ggui.State(commandList{}).WithEqual(func(a, b commandList) bool { return false })
-	m.suggestOff = ggui.State("\x00")
-	m.Suggestions = ggui.Derived(func(r ggui.Read) []Suggestion {
-		draft := r.Get(m.Draft)
-		if known := r.Get(m.Commands); isCommand(draft) && known.channel == r.Get(m.Channel) && len(known.list) > 0 {
-			if draft == r.Get(m.suggestOff) {
-				return nil
-			}
-			if list := suggestCommands(draft, known.list); len(list) > 0 {
-				return list
-			}
-		}
-		if word, _ := lastWord(draft); !completes(word) || draft == r.Get(m.suggestOff) {
-			return nil
-		}
-		var custom []backend.Emoji
-		for _, g := range m.emojiGroups(r.Get(m.Guild)) {
-			custom = append(custom, g.emojis...)
-		}
-		out := suggest(draft, people(r.Get(m.Members), r.Get(m.Messages)), r.Get(m.Channels), custom)
-		if guild := r.Get(m.Guild); guild != backend.Home && m.session != nil {
-			var may backend.Permissions
-			for _, g := range r.Get(m.Guilds) {
-				if g.ID == guild {
-					may = g.May
-				}
-			}
-			out = append(out, suggestMany(draft, m.session.Roles(guild), may.Has(backend.MayMentionEveryone))...)
-		}
-		return out
-	})
+	m.Offers = newOffers(m, m.Draft, true, suggestHeight)
+	m.EditOffers = newOffers(m, m.EditDraft, false, editOffers)
 	m.reset()
 	return m
 }
