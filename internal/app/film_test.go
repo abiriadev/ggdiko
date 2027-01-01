@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,14 +21,16 @@ type fileOf struct {
 	*os.File
 	size int64
 	open *atomic.Int32
+	shut sync.Once
 }
 
-func (f fileOf) Close() error {
-	f.open.Add(-1)
+// Close may come twice: as the player is ended, and as it returns.
+func (f *fileOf) Close() error {
+	f.shut.Do(func() { f.open.Add(-1) })
 	return f.File.Close()
 }
 
-func (f fileOf) Size() int64 { return f.size }
+func (f *fileOf) Size() int64 { return f.size }
 
 // filmsOpen counts the files that players have open.
 var filmsOpen atomic.Int32
@@ -52,7 +55,7 @@ func onScreen(t *testing.T) (opened *[]string, world *ggautest.World) {
 			return nil, err
 		}
 		filmsOpen.Add(1)
-		return fileOf{f, info.Size(), &filmsOpen}, nil
+		return &fileOf{File: f, size: info.Size(), open: &filmsOpen}, nil
 	}
 	openPage = func(url string) { *opened = append(*opened, url) }
 	t.Cleanup(func() { openVideo, openPage = oldVideo, oldPage })
