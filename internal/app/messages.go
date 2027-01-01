@@ -157,6 +157,7 @@ func messageList(m *Model) ggui.Widget {
 				}
 				out = append(out, chat.MessageEntry{ID: olderID, Content: older})
 			}
+			clear(listed) // those let go of are not to be held here
 			listed = listed[:0]
 			if atStart {
 				listed = append(listed, first)
