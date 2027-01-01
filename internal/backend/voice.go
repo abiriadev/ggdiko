@@ -84,6 +84,18 @@ type Call struct {
 	Watching []ID
 }
 
+// Seat is where in the voice channels of the servers an account is.
+type Seat struct {
+	Guild, Channel ID
+	// Name is that of the channel, and Stage whether it is a stage.
+	Name  string
+	Stage bool
+	// Sharing is whether the account shares its screen there.
+	Sharing bool
+	// Connects is whether this account may come in.
+	Connects bool
+}
+
 // Voiced is what goes on in the voice channels of a server, as its icon
 // is marked.
 type Voiced int
@@ -156,6 +168,9 @@ type Caller interface {
 	// Talkers are those in a voice channel, or in the call of a direct
 	// message.
 	Talkers(channel ID) []Talker
+	// SeatOf is the voice channel of a server that an account is in, and
+	// false where it is in none that this one sees.
+	SeatOf(user ID) (Seat, bool)
 	// Voiced is what goes on in the voice channels of a server that the
 	// account sees and has not muted.
 	Voiced(guild ID) Voiced

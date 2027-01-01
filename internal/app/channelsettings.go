@@ -764,7 +764,7 @@ func addOverwrite(m *Model, c backend.Channel, list overwrites, then func(ggui.U
 		widget.Padding(widget.Column(label("Add:", ""), litField(40, widget.Padding(widget.Align(widget.AutoFocus(widget.TextInput(query).Name("Role/Member").Placeholder("Role/Member").
 			Style(ggui.TextStyle{Size: 16}).OnChange(seek))).At(0, .5), 0, 12))).Gap(8).Stretch(), 12, 12, 8, 12),
 		widget.Box(widget.Scroll(widget.Padding(rows, 4))).MaxHeight(208),
-	).Stretch()).Width(250).Radius(8).Fill(theme.Bg).Shadow(dialogShadow).Clip()
+	).Stretch()).Width(250).Radius(8).Fill(theme.Bg).Shadow(liftShadow...).Clip()
 }
 
 // permissionList is permissions by what they are about, each with what it

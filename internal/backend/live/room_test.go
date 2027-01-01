@@ -91,6 +91,12 @@ func TestVoiced(t *testing.T) {
 	if key := s.(*Session).streamOf(104); key != "guild:"+guildID+":"+voiceID+":104" {
 		t.Errorf("the screen is %q", key)
 	}
+	if got, ok := s.SeatOf(104); !ok || !got.Sharing || !got.Connects || got.Guild != 1000 || got.Name == "" {
+		t.Errorf("one who shares sits at %+v, %v", got, ok)
+	}
+	if got, ok := s.SeatOf(105); ok {
+		t.Errorf("one who does not talk sits at %+v", got)
+	}
 	state("104", nil, false)
 	state("101", nil, false)
 	eventually(t, "nobody left", func() bool { return s.Voiced(1000) == backend.VoicedNot })

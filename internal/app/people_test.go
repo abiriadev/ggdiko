@@ -410,3 +410,28 @@ func TestAddToDM(t *testing.T) {
 	h.p.Tap("Create Group Message")
 	h.wait("the group", func() bool { return h.p.Read(h.m.Current).Kind == backend.KindGroupDM })
 }
+
+// The small card tells of the voice channel an account is in, and of the
+// screen it shares there, with the way into the channel.
+func TestTalkCard(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.SetProfile(backend.Profile{User: fake.DemoFriend, Status: backend.StatusOnline})
+	rowan := backend.Talker{User: backend.User{ID: 7001, Name: "Rowan", Username: "rowan"}}
+	friend := backend.Talker{User: fake.DemoFriend}
+	h.s.SetTalkers(fake.DemoVoice, friend, rowan, rowan, rowan, rowan)
+	h.open(fake.DemoDev)
+	h.p.Tap("Profile of Marlow")
+	h.see("In voice")
+	h.see("in Maple Lodge")
+	h.shot("profile-talks", desktop)
+	h.p.Key("escape")
+	friend.Sharing = true
+	h.s.SetTalkers(fake.DemoVoice, friend, rowan, rowan, rowan, rowan)
+	h.p.Tap("Profile of Marlow")
+	h.see("Streaming")
+	h.shot("profile-streams", desktop)
+	h.p.Tap("Join Voice")
+	h.wait("the call", func() bool { return h.s.Call().State == backend.CallOn })
+	h.p.Tap("Profile of Marlow")
+	h.named("Open Voice")
+}

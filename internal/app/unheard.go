@@ -262,7 +262,7 @@ func (m *Model) askAway(u ggui.UI, who backend.User, a away) {
 			sized(ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary()),
 			sized(a.button(then(a.act))),
 		).Gap(12))).Right(), 16, 24),
-	).Stretch())).Width(444).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(dialogShadow)
+	).Stretch())).Width(444).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(liftShadow...)
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,

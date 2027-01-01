@@ -60,7 +60,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		look := m.profileLook(p)
 		self := p.User.ID == m.self
 
-		card := smallCard{m: m, st: st, look: look, opens: opens}
+		card := smallCard{m: m, st: st, look: look, opens: opens, shut: shut}
 		if !self {
 			card.note = noteButton(m, hover, p, func(u ggui.UI) { shut(u); m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
@@ -104,7 +104,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		}
 		rows = append(rows, card.head(menus, rim), widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body)))
 		if !self {
-			rows = append(rows, widget.Padding(popoutField(m, p, look, draft, shut), 8, 16, 12, 16))
+			rows = append(rows, widget.Padding(popoutField(m, p, look, draft, shut), 8, 16, 16, 16))
 		} else {
 			rows = append(rows, widget.EmptyBox().Height(4))
 		}
@@ -120,6 +120,8 @@ type smallCard struct {
 	st    profileState
 	look  profileLook
 	opens func(ggui.Widget) ggui.Widget
+	// shut closes the card before something else is shown.
+	shut ggui.Action
 	// note, if any, follows the name.
 	note ggui.Widget
 }
@@ -215,8 +217,16 @@ func (c smallCard) games(size float64) []ggui.Widget {
 
 func (c smallCard) does() []ggui.Widget {
 	p := c.st.profile
+	// A screen it shares comes first, and that it talks last.
+	talk, sharing := talkCard(c.m, p, c.look, c.shut)
+	if sharing {
+		return []ggui.Widget{c.opens(underCard(talk, len(p.Activities) > 0, c.look))}
+	}
 	if len(p.Activities) > 0 {
-		return []ggui.Widget{c.opens(popoutActivity(c.m, p.Activities, c.look))}
+		return []ggui.Widget{c.opens(popoutActivity(c.m, p.Activities, c.look, talk != nil))}
+	}
+	if talk != nil {
+		return []ggui.Widget{c.opens(talk)}
 	}
 	doing, what := popoutDoing(c.m, c.st)
 	if what == "" {
@@ -232,13 +242,13 @@ func (c smallCard) does() []ggui.Widget {
 func (l profileLook) framed(rows []ggui.Widget) ggui.Widget {
 	if !l.themed {
 		inner := widget.Box(widget.Column(rows...).Stretch()).Radius(8).Clip().Fill(theme.Card)
-		return widget.Box(inner).Width(popoutWidth+2).Radius(9).Border(1, theme.Border)
+		return widget.Box(inner).Width(popoutWidth+2).Radius(9).Border(1, theme.Border).Shadow(liftShadow...)
 	}
 	// The profile's own two colors are around the card as a thin frame, and
 	// under a veil within it.
 	inner := widget.Box(l.under(widget.Column(rows...).Stretch(), l.card, popoutBanner, 0)).Radius(6).Clip()
 	return l.over(widget.Box(l.under(widget.Padding(inner, 2), l.frame, popoutBanner, 0)).
-		Width(popoutWidth + 4).Radius(8).Clip())
+		Width(popoutWidth + 4).Radius(8).Clip().Shadow(liftShadow...))
 }
 
 // popoutButtons are the round buttons over a card's banner: to ask the
@@ -314,7 +324,7 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 	return ggui.View(state, func(st profileState) ggui.Widget {
 		p := st.profile
 		look := m.profileLook(p)
-		card := smallCard{m: m, st: st, look: look, opens: opens}
+		card := smallCard{m: m, st: st, look: look, opens: opens, shut: func(ggui.UI) {}}
 		if !who.System {
 			card.note = noteButton(m, hover, p, func(u ggui.UI) { m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
@@ -541,7 +551,7 @@ func popoutShared(p backend.Profile, look profileLook, self, large bool) ggui.Wi
 		}
 		parts = append(parts, widget.Row(part...).Gap(4).Align(widget.AlignCenter))
 	}
-	return widget.Align(widget.Box(widget.Row(parts...).Gap(6).Align(widget.AlignCenter)).Pad(4, 0)).Left()
+	return widget.Align(widget.Box(widget.Row(parts...).Gap(6).Align(widget.AlignCenter)).Pad(4, 0, 5, 0)).Left()
 }
 
 // longBio is whether what an account says of itself is more than a card

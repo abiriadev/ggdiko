@@ -103,6 +103,26 @@ func (s *Session) Talkers(channel backend.ID) []backend.Talker {
 	return slices.Clone(s.voices.talkers[channel])
 }
 
+func (s *Session) SeatOf(user backend.ID) (backend.Seat, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for channel, talkers := range s.voices.talkers {
+		guild := s.guildOfLocked(channel)
+		if guild == backend.Home {
+			continue
+		}
+		for _, t := range talkers {
+			if t.User.ID != user {
+				continue
+			}
+			at := slices.IndexFunc(s.channels[guild], func(c backend.Channel) bool { return c.ID == channel })
+			c := s.channels[guild][at]
+			return backend.Seat{Guild: guild, Channel: channel, Name: c.Name, Stage: c.Kind == backend.KindStage, Sharing: t.Sharing, Connects: true}, true
+		}
+	}
+	return backend.Seat{}, false
+}
+
 func (s *Session) Voiced(guild backend.ID) (out backend.Voiced) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

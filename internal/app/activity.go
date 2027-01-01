@@ -188,11 +188,16 @@ func shapedActivity(m *Model, a backend.Activity, look profileLook, shape activi
 
 // popoutActivity is what an account is doing on the small card of it: the
 // first thing, with the edge of another card under it where there is more.
-func popoutActivity(m *Model, list []backend.Activity, look profileLook) ggui.Widget {
+func popoutActivity(m *Model, list []backend.Activity, look profileLook, talks bool) ggui.Widget {
 	card := withPictures(m, list[:1], func(list []backend.Activity) ggui.Widget {
 		return shapedActivity(m, list[0], look, smallActivity)
 	})
-	if len(list) == 1 {
+	return underCard(card, len(list) > 1 || talks, look)
+}
+
+// underCard shows the edge of another card under one, where there is more.
+func underCard(card ggui.Widget, has bool, look profileLook) ggui.Widget {
+	if !has {
 		return card
 	}
 	more := widget.EmptyBox().Height(8).Corners(ggui.Corners{BottomLeft: 8, BottomRight: 8}).Fill(look.glass()).Border(1, look.edge())

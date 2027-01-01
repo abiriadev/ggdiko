@@ -1,8 +1,6 @@
 package app
 
 import (
-	"image/color"
-
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
@@ -111,7 +109,7 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 		width = modalWidth
 	}
 	var box ggui.Widget = widget.Box(widget.HugY(widget.Column(parts...).Stretch())).MaxHeight(800).Width(width).Radius(12).Clip().Fill(theme.Card).
-		Border(1, theme.Border).Shadow(dialogShadow)
+		Border(1, theme.Border).Shadow(liftShadow...)
 	if !d.quiet {
 		shut := ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).
 			Ghost().Pad(0).Radius(8).Name("Close")
@@ -127,8 +125,12 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	return shown
 }
 
-// dialogShadow is the shadow under a dialog.
-var dialogShadow = ggui.ShadowStyle{Offset: ggui.Pt(0, 12), Blur: 24, Color: color.NRGBA{A: 0x3d}}
+// liftShadow is the shadow under what floats: one of the two is clear in
+// each theme, for a light one is wider and fainter.
+var liftShadow = []ggui.ShadowStyle{
+	{Offset: ggui.Pt(0, 12), Blur: 24, Color: theme.Var("shade-dark")},
+	{Offset: ggui.Pt(0, 12), Blur: 36, Color: theme.Var("shade-light")},
+}
 
 // confirm asks before something is done that cannot be taken back, or is
 // not to be done by mistake.

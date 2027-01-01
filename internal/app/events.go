@@ -98,7 +98,7 @@ func (m *Model) eventsDialog(u ggui.UI, guild backend.ID) {
 	box := widget.Box(widget.HugY(widget.Column(
 		widget.Padding(widget.Row(head...).Align(widget.AlignCenter), 16, 24),
 		widget.Flexible(widget.Scroll(list)),
-	).Stretch())).Width(eventsWidth).Radius(12).Clip().Fill(theme.Card).Border(1, cardLine).Shadow(dialogShadow)
+	).Stretch())).Width(eventsWidth).Radius(12).Clip().Fill(theme.Card).Border(1, cardLine).Shadow(liftShadow...)
 	shown = present(u, "Events", box)
 }
 

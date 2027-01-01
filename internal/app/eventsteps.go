@@ -207,7 +207,7 @@ func (m *Model) eventSteps(u ggui.UI, guild backend.ID, was backend.GuildEvent) 
 			bars, ggui.View(step, page), said(failed),
 		).Stretch(), 16, 24, 16, 16))),
 		widget.Padding(foot, 16, 24, 16, 16),
-	).Stretch())).Width(482).Radius(12).Clip().Fill(theme.Card).Border(1, cardLine).Shadow(dialogShadow)
+	).Stretch())).Width(482).Radius(12).Clip().Fill(theme.Card).Border(1, cardLine).Shadow(liftShadow...)
 	shown = present(u, "Create Event", box)
 }
 
@@ -503,7 +503,7 @@ func dateField(day ggui.Binding[time.Time], name string, fixed bool) ggui.Widget
 	).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { u.Toggle(open) }).Variant(fieldLook).Start().Size(fieldSize).Name(name).Disabled(fixed),
 		ggui.If(open, func() ggui.Widget {
 			return widget.Box(ui.Calendar(day).Name(name+" calendar").OnChange(func(time.Time) { ggui.RunAction(ggui.SetTo(open, false)) })).
-				Pad(12).Radius(8).Fill(overlayFill).Border(1, cardLine).Shadow(dialogShadow)
+				Pad(12).Radius(8).Fill(overlayFill).Border(1, cardLine).Shadow(liftShadow...)
 		})).BindOpen(open).Side(widget.PopupBottom).Align(widget.PopupStart).Gap(4)
 }
 

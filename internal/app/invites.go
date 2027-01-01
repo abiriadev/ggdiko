@@ -251,7 +251,7 @@ func (m *Model) inviteTo(u ggui.UI, to backend.Channel, event backend.ID) {
 			widget.Padding(copyLine(state), 0, 0, 8, 0),
 			about,
 		).Gap(8).Stretch(), 24),
-	).Stretch())).Width(modalWidth).MaxHeight(inviteHigh).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(dialogShadow)).
+	).Stretch())).Width(modalWidth).MaxHeight(inviteHigh).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(liftShadow...)).
 		Over(widget.Align(widget.Box(shut).Size(40, 40)).At(1, 0), ggui.EdgeInsets{Top: 9, Right: 9})
 	shown = present(u, "Invite friends", box)
 	create(u, backend.DefaultInvite)

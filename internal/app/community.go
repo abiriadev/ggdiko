@@ -193,7 +193,7 @@ func (m *Model) communityDialog(u ggui.UI, guild backend.ID) {
 				).Align(widget.AlignCenter), 24),
 			).Stretch()
 		}
-		return widget.Stack(widget.Box(widget.HugY(inner)).Width(width).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(dialogShadow)).
+		return widget.Stack(widget.Box(widget.HugY(inner)).Width(width).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(liftShadow...)).
 			Over(widget.Align(widget.Box(shut).Size(40, 40)).At(1, 0), ggui.EdgeInsets{Top: 9, Right: 9})
 	})
 	shown = present(u, "Enable Community", box)

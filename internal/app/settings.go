@@ -477,7 +477,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			}
 			return widget.Box(widget.Column(rows...).Stretch()).Pad(8).Radius(8).Fill(look.glass()).Border(1, look.edge())
 		}
-		card := smallCard{m: m, st: st, look: look, opens: opens}
+		card := smallCard{m: m, st: st, look: look, opens: opens, shut: shut}
 		parts := append([]ggui.Widget{card.names()}, card.tells()...)
 		parts = append(parts, box(edit, how), box(accounts, copyID))
 		body := widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 4, 16, 16, 16)

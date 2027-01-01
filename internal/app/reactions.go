@@ -208,7 +208,7 @@ func reactedCard(m *Model, msg backend.Message, g given, all func()) ggui.Widget
 			if g.super && !g.me && !m.session.Premium() {
 				body = widget.Column(body, superOffer()).Gap(12).Stretch()
 			}
-			return fitContent(widget.Box(body).Pad(16).Radius(4).Fill(theme.Popover).Border(1, theme.Border).Shadow(dialogShadow), reactedWidth)
+			return fitContent(widget.Box(body).Pad(16).Radius(4).Fill(theme.Popover).Border(1, theme.Border).Shadow(liftShadow...), reactedWidth)
 		})
 	})
 }

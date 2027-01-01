@@ -62,6 +62,11 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 	for name, inks := range codeInks {
 		t = t.SetColor(theme.Var(name), rgb(inks[max(at, 0)]))
 	}
+	dark, light := color.NRGBA{A: 0x3d}, color.NRGBA{}
+	if choice == ThemeLight {
+		dark, light = color.NRGBA{}, color.NRGBA{A: 0x1f}
+	}
+	t = t.SetColor(theme.Var("shade-dark"), dark).SetColor(theme.Var("shade-light"), light)
 	for name, c := range veiled[choice].own() {
 		t = t.SetColor(theme.Var(name), c)
 	}

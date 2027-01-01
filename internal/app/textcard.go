@@ -295,7 +295,7 @@ func (l textLook) show(u ggui.UI, m *Model, a backend.Attachment, file fileText)
 			look.language(widget.PopupEnd),
 			widget.Padding(look.more(a), 0, 4, 0, 16),
 		).Align(widget.AlignCenter), 16, 15),
-	).Stretch())).MaxWidth(textViewerWidth).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(dialogShadow)
+	).Stretch())).MaxWidth(textViewerWidth).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(liftShadow...)
 	u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,

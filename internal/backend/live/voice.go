@@ -336,6 +336,33 @@ func (s *Session) Talkers(channel backend.ID) []backend.Talker {
 	return out
 }
 
+func (s *Session) SeatOf(user backend.ID) (backend.Seat, bool) {
+	at := map[discord.GuildID]discord.VoiceState{}
+	s.mu.Lock()
+	for guild, states := range s.calls.states {
+		if vs, ok := states[discord.UserID(user)]; ok && guild.IsValid() && vs.ChannelID.IsValid() {
+			at[guild] = vs
+		}
+	}
+	s.mu.Unlock()
+	var out backend.Seat
+	for guild, vs := range at {
+		c, err := s.state.Cabinet.Channel(vs.ChannelID)
+		if err != nil || out.Sharing && !vs.SelfStream {
+			continue
+		}
+		may := s.rights(guild)
+		if !may.has(*c, discord.PermissionViewChannel) {
+			continue
+		}
+		out = backend.Seat{
+			Guild: backend.ID(guild), Channel: backend.ID(c.ID), Name: c.Name, Stage: c.Type == discord.GuildStageVoice,
+			Sharing: vs.SelfStream, Connects: may.has(*c, discord.PermissionConnect),
+		}
+	}
+	return out, out.Channel.Valid()
+}
+
 func (s *Session) Voiced(guild backend.ID) backend.Voiced {
 	id := discord.GuildID(idOf(guild))
 	if guild == backend.Home {

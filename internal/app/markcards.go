@@ -21,7 +21,7 @@ func markCard(width float64, pic ggui.Widget, title, text string, button ggui.Wi
 			).Gap(4).Stretch()),
 		).Gap(16).Align(widget.AlignStart),
 		button,
-	).Gap(16).Stretch()).Width(width).Pad(16).Radius(8).Fill(theme.Popover).Shadow(dialogShadow)
+	).Gap(16).Stretch()).Width(width).Pad(16).Radius(8).Fill(theme.Popover).Shadow(liftShadow...)
 }
 
 // badge is a mark beside an author's name that opens a card at its right.

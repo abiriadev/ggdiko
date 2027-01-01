@@ -93,5 +93,5 @@ func (t toast) card() ggui.Widget {
 		parts = append([]ggui.Widget{glyph(mark, 20).Color(ink)}, parts...)
 	}
 	inner := widget.Box(widget.HugX(widget.Row(parts...).Gap(8).Align(widget.AlignCenter))).Pad(12).Radius(12).Fill(tint).Border(1, line)
-	return widget.Semantics(widget.Box(widget.Box(inner).Radius(12).Fill(ground).Shadow(dialogShadow)).MaxWidth(toastWidth), ggui.RoleStatus, t.text)
+	return widget.Semantics(widget.Box(widget.Box(inner).Radius(12).Fill(ground).Shadow(liftShadow...)).MaxWidth(toastWidth), ggui.RoleStatus, t.text)
 }

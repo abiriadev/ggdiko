@@ -58,7 +58,7 @@ func tipCard(pic ggui.Widget, title, under string) ggui.Widget {
 
 // tipBox is a tooltip of what is not only words.
 func tipBox(what ggui.Widget) ggui.Widget {
-	box := widget.Box(what).Pad(8, 12).Radius(8).Fill(theme.Popover).Border(1, theme.Border).Shadow(dialogShadow)
+	box := widget.Box(what).Pad(8, 12).Radius(8).Fill(theme.Popover).Border(1, theme.Border).Shadow(liftShadow...)
 	return widget.Column(box, widget.EmptyBox().Height(tipGap)).Align(widget.AlignCenter)
 }
 
@@ -345,5 +345,5 @@ func emojiCardBox(top ggui.Widget, more ...ggui.Widget) ggui.Widget {
 	for _, w := range more {
 		parts = append(parts, widget.Box(w).Pad(16).Fill(theme.Card))
 	}
-	return widget.Box(widget.Column(parts...).Stretch()).Width(emojiCardWidth).Radius(8).Clip().Fill(theme.Popover).Shadow(dialogShadow)
+	return widget.Box(widget.Column(parts...).Stretch()).Width(emojiCardWidth).Radius(8).Clip().Fill(theme.Popover).Shadow(liftShadow...)
 }

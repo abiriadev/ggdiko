@@ -216,6 +216,6 @@ func nitroOffer(u ggui.UI, sticker bool) {
 				widget.Expanded(widget.Box(nitroButton(16, 20)).Height(40)),
 			).Gap(8),
 		).Stretch(), 32),
-	).Stretch()).Width(496).Radius(8).Clip().Fill(theme.Card).Shadow(dialogShadow)
+	).Stretch()).Width(496).Radius(8).Clip().Fill(theme.Card).Shadow(liftShadow...)
 	shown = present(u, strings.ReplaceAll(title, "\n", " "), box)
 }
