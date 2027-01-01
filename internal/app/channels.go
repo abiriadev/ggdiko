@@ -560,7 +560,7 @@ func unfolded(m *Model, channels []backend.Channel, folded map[backend.ID]bool, 
 		case c.Kind != backend.KindThread && !c.ParentID.Valid():
 			category = 0
 		}
-		if !folded[category] || c.ID == at || c.Mentions > 0 || c.Unread && !c.Muted ||
+		if !folded[category] || c.ID == at || c.Mentions > 0 || c.Unread && !c.Muted && !c.Kind.Speaks() ||
 			c.Kind.Speaks() && m.session != nil && len(m.session.Talkers(c.ID)) > 0 {
 			out = append(out, c)
 		}
@@ -684,6 +684,10 @@ func channelRow(m *Model, r sideRow, shownKey ggui.Source[string]) ggui.Widget {
 // speakRow is the row of a channel that is no thread.
 func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, menu func(ggui.Widget) ggui.Widget) ggui.Widget {
 	c := r.channel
+	if c.Kind.Speaks() && !r.in {
+		// What is written beside a talk is news to those in it.
+		c.Unread = false
+	}
 	text := widget.Text(c.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
 	name := widget.Expanded(text)
 	// The icon keeps its color under the pointer, where the name is lit;

@@ -118,7 +118,7 @@ func waitingRows(rows ggui.Source[[]sideRow], h rowHeights[sideRow], lead ggui.S
 		}
 		for i, top := range h.tops(items)[:len(items)] {
 			row := items[i]
-			if c := row.channel; row.part == sideNone && !row.talker.User.ID.Valid() && c.Kind != backend.KindCategory && (c.Mentions > 0 || c.Unread && !c.Muted) {
+			if c := row.channel; row.part == sideNone && !row.talker.User.ID.Valid() && c.Kind != backend.KindCategory && (c.Mentions > 0 || c.Unread && !c.Muted && !c.Kind.Speaks()) {
 				out = append(out, waiting{over + top, over + top + h.of(row), c.Mentions > 0})
 			}
 		}

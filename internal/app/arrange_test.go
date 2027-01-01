@@ -274,4 +274,12 @@ func TestFoldCategory(t *testing.T) {
 	}
 	h.p.Tap("Fold Text Channels")
 	h.see("tea-room")
+
+	// What is written in a voice channel is no news to one who is not in it.
+	h.s.SetTalkers(fake.DemoVoice)
+	h.receive(fake.DemoVoice, "anyone here?")
+	h.wait("the news", func() bool { h.p.Frame(); return h.channelNamed("General").Unread })
+	h.shot("voice-unread", ggui.Sz(1100, 1000))
+	h.p.Tap("Fold Voice Channels")
+	h.gone("General")
 }
