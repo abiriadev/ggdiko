@@ -95,13 +95,7 @@ func mediaWith(m *Model, msg backend.Message, p backend.Picture, name, link stri
 	}
 	view := pictureWith(p, name, w, h, false, radius, func(u ggui.UI) { m.showMedia(u, msg, items, at) })
 	return ui.ContextMenuFunc(view, func() []ui.MenuEntry {
-		entries := messageEntries(m, msg)
-		if m.rightsTo(msg).react {
-			// Without the emoji at its head: a menu taller than the window
-			// is cut off in ggui v0.47.0, and this one is the longest.
-			entries = entries[1:]
-		}
-		entries = append(entries, ui.MenuSeparator())
+		entries := append(messageEntries(m, msg), ui.MenuSeparator())
 		return append(entries, mediaEntries(m, items[at])...)
 	})
 }

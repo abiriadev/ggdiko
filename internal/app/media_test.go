@@ -506,10 +506,13 @@ func TestMediaViewer(t *testing.T) {
 
 	// Its menu is the message's, and what can be done with the picture.
 	h.p.ClickButton(at, ggui.MouseButtonRight)
-	h.see("Save Image")
-	h.see("Open Link")
+	// It is taller than the window: what is at its foot is scrolled to.
 	h.see("Reply")
 	h.shot("picture-menu", desktop)
+	h.p.Key("end")
+	h.see("Save Image")
+	h.see("Open Link")
+	h.shot("picture-menu-end", desktop)
 	h.p.Tap("Copy Link")
 	h.wait("the link to be copied", func() bool { return ggui.CurrentClipboard().Read() == "demo:ocean" })
 

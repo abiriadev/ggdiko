@@ -85,21 +85,9 @@ func (m *Model) heardAs(k heardKey) hearing {
 	}
 }
 
-// menuSlider is a slider with its name in the place of a menu's entry. A
-// menu gives what leads an entry the room of an icon: this takes its own.
-type menuSlider struct{ *widget.BoxWidget }
-
-const menuSliderWidth = 182
-
-func (s menuSlider) Layout(_ ggui.Constraints, env ggui.Env) ggui.Size {
-	return s.BoxWidget.Layout(ggui.Tight(ggui.Sz(menuSliderWidth, 44)), env)
-}
-
+// sliderEntry is how loud something is heard, in a menu.
 func sliderEntry(name string, value ggui.Binding[float64]) ui.MenuEntry {
-	return ui.MenuItem("", nil).Name(name + " row").Leading(menuSlider{widget.Box(widget.Column(
-		widget.Text(name).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap(),
-		ui.Slider(value, 0, 200).Step(1).LargeStep(10).Name(name),
-	).Gap(6).Stretch())})
+	return ui.MenuSlider(name, value, 0, 200)
 }
 
 // silentEntry leaves those who show nothing out of the call's page.
