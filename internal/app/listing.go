@@ -252,6 +252,11 @@ func (m *Model) showAll(guild backend.ID) ui.MenuCheckEntry {
 	}, func(_ ggui.UI, on bool) { m.listAll(guild, on) }))
 }
 
+// pinChannel has a channel over the others, or no longer.
+func (m *Model) pinChannel(c backend.Channel, on bool) {
+	m.do("That did not work", func(ctx context.Context, s backend.Session) error { return s.PinChannel(ctx, c.GuildID, c.ID, on) }, nil)
+}
+
 // followEntries are what the menu of a channel offers to have it over the
 // others, or in the list at all.
 func (m *Model) followEntries(c backend.Channel) []ui.MenuEntry {
@@ -261,9 +266,7 @@ func (m *Model) followEntries(c backend.Channel) []ui.MenuEntry {
 		if c.Top {
 			name = "Unpin Channel"
 		}
-		out = append(out, ui.MenuItem(name, func(ggui.UI) {
-			m.do("That did not work", func(ctx context.Context, s backend.Session) error { return s.PinChannel(ctx, c.GuildID, c.ID, !c.Top) }, nil)
-		}))
+		out = append(out, ui.MenuItem(name, func(ggui.UI) { m.pinChannel(c, !c.Top) }))
 	}
 	if !m.guildNow(c.GuildID).Follows {
 		return out

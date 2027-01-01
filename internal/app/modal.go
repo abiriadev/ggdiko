@@ -27,6 +27,9 @@ type modal struct {
 	// buttons are the ones at the foot, the last the one to go ahead with.
 	buttons []*ui.ButtonWidget
 	width   float64
+	// beside stands at the left of the buttons, which then are no wider
+	// than they need.
+	beside ggui.Widget
 	// quiet leaves out the button that closes.
 	quiet bool
 	// stacked has the buttons one over the other.
@@ -94,6 +97,12 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 			buttons[i] = widget.Expanded(b.Size(ui.ButtonLarge))
 		}
 		var foot ggui.Widget = widget.Row(buttons...).Gap(8)
+		if d.beside != nil {
+			for i, b := range d.buttons {
+				buttons[i] = b
+			}
+			foot = widget.Row(widget.Expanded(d.beside), widget.Row(buttons...).Gap(8)).Gap(8).Align(widget.AlignCenter)
+		}
 		if d.stacked {
 			for i, b := range d.buttons {
 				buttons[i] = b

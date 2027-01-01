@@ -225,3 +225,90 @@ func TestSyncPermissions(t *testing.T) {
 		t.Errorf("its permissions are %+v", o)
 	}
 }
+
+// TestMoveMenu moves channels and categories from their menus, and says why
+// where they cannot be moved.
+func TestMoveMenu(t *testing.T) {
+	tall := ggui.Size{W: 1100, H: 900}
+	h := ready(t, tall)
+	order := func(want string) {
+		t.Helper()
+		h.wait("the order "+want, func() bool { h.p.Frame(); return h.channelNames() == want })
+	}
+	option := func(name string) {
+		t.Helper()
+		h.wait(name, func() bool { _, ok := h.p.FindSemantics(ggui.RoleMenuItem, name); return ok })
+	}
+	h.rightClick("random")
+	h.p.Tap("Move to...")
+	option("First in Category")
+	h.p.Tap("Category")
+	option("Uncategorized")
+	h.shot("channel-move", tall)
+	h.p.Tap("Development")
+	order("[Text Channels] general tea-room [Development] ggui announcements releases ideas random [Voice Channels] General")
+	h.rightClick("random")
+	h.p.Tap("Move to...")
+	h.p.Tap("First in Category")
+	order("[Text Channels] general tea-room [Development] random ggui announcements releases ideas [Voice Channels] General")
+	h.rightClick("random")
+	h.p.Tap("Move to...")
+	h.p.Tap("Category")
+	h.p.Tap("Uncategorized")
+	order("random [Text Channels] general tea-room [Development] ggui announcements releases ideas [Voice Channels] General")
+	h.rightClick("Fold Development")
+	h.p.Tap("Move to...")
+	h.p.Tap("First in List")
+	order("random [Development] ggui announcements releases ideas [Text Channels] general tea-room [Voice Channels] General")
+
+	// A pinned one stays where it is until it is not pinned.
+	pull := func(name string) {
+		t.Helper()
+		h.p.Frame()
+		n, ok := h.p.Find(name)
+		if !ok {
+			t.Fatalf("no %s in the list", name)
+		}
+		at := n.Rect.Center()
+		h.p.Press(at)
+		for i := 1; i <= 4; i++ {
+			h.p.Move(at.Add(ggui.Pt(0, float64(8*i))))
+		}
+		h.p.Release(at.Add(ggui.Pt(0, 32)))
+	}
+	was := h.channelNames()
+	h.rightClick("tea-room")
+	h.p.Tap("Pin Channel to Top")
+	h.wait("the channel pinned", func() bool { return h.channelNamed("tea-room").Top })
+	h.rightClick("tea-room")
+	h.named("Unpin Channel")
+	if h.has("Move to...") {
+		t.Error("a pinned channel can be moved")
+	}
+	h.p.Key("escape")
+	pull("tea-room")
+	h.see("Trying to reorder a pinned channel?")
+	h.shot("channel-pinned", tall)
+	h.p.Tap("Unpin Channel")
+	h.wait("the channel not pinned", func() bool { return !h.channelNamed("tea-room").Top })
+
+	// So does every one where only some are listed, which is said until
+	// it is not to be said again.
+	if err := h.s.FollowSome(context.Background(), fake.DemoGuild, true); err != nil {
+		t.Fatal(err)
+	}
+	h.wait("some channels listed", func() bool { return h.p.Read(h.m.Guilds)[0].Follows })
+	pull("general")
+	h.see("Trying to reorder channels?")
+	h.shot("channel-order", tall)
+	h.p.Tap("Don't show again")
+	h.p.Tap("Take Me There")
+	h.named("Show All Channels")
+	h.p.Key("escape")
+	h.gone("Show All Channels")
+	pull("general")
+	h.p.Settle(time.Second)
+	if h.has("Trying to reorder channels?") || h.channelNames() != was {
+		t.Errorf("it is said again, or the order is %s", h.channelNames())
+	}
+}

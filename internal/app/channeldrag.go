@@ -8,6 +8,7 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -122,6 +123,27 @@ func moveSpot(list []backend.Channel, moved, ref backend.ID) []backend.Channel {
 // rearranged is the order of a server's channels after one was dropped
 // where dropSpot says. It is nil where nothing changes.
 func rearranged(channels []backend.Channel, moved, ref, parent backend.ID) []backend.Place {
+	return reordered(channels, moved, parent, func(list []backend.Channel) []backend.Channel { return moveSpot(list, moved, ref) })
+}
+
+// sentTo is the order after a channel was put first or last of its kind in a
+// category, or a category first or last of all. It is nil where nothing
+// changes.
+func sentTo(channels []backend.Channel, moved, parent backend.ID, last bool) []backend.Place {
+	return reordered(channels, moved, parent, func(list []backend.Channel) []backend.Channel {
+		if len(list) == 0 {
+			return list
+		}
+		if last {
+			return moveSpot(list, moved, list[len(list)-1].ID)
+		}
+		return moveSpot(list, moved, list[0].ID)
+	})
+}
+
+// reordered is the order after move put a channel elsewhere among the
+// channels, or a category among the categories.
+func reordered(channels []backend.Channel, moved, parent backend.ID, move func([]backend.Channel) []backend.Channel) []backend.Place {
 	var categories, rest []backend.Channel
 	var was []backend.Place
 	for _, c := range channels {
@@ -136,9 +158,9 @@ func rearranged(channels []backend.Channel, moved, ref, parent backend.ID) []bac
 		was = append(was, backend.Place{ID: c.ID, Parent: c.ParentID})
 	}
 	if slices.ContainsFunc(categories, func(c backend.Channel) bool { return c.ID == moved }) {
-		categories = moveSpot(categories, moved, ref)
+		categories = move(categories)
 	} else {
-		rest = moveSpot(rest, moved, ref)
+		rest = slices.Clone(move(rest))
 		for i := range rest {
 			if rest[i].ID == moved {
 				rest[i].ParentID = parent
@@ -201,17 +223,22 @@ func (m *Model) dropChannel(u ggui.UI, moved channelDrag, onto backend.ID) {
 	if !ok || m.session == nil {
 		return
 	}
-	guild := u.Peek(m.Guild)
-	order := rearranged(m.session.Channels(guild), moved.id, ref, parent)
+	m.reorder(u, moved.id, parent, rearranged(m.session.Channels(u.Peek(m.Guild)), moved.id, ref, parent))
+}
+
+// reorder puts the channels of the shown server in another order, if it is
+// one, after a channel came into the category parent.
+func (m *Model) reorder(u ggui.UI, moved, parent backend.ID, order []backend.Place) {
 	if order == nil {
 		return
 	}
+	guild := u.Peek(m.Guild)
 	save := func() {
 		m.do("The channel was not moved", func(ctx context.Context, s backend.Session) error {
 			return s.MoveChannels(ctx, guild, order)
 		}, nil)
 	}
-	c, to, ask := m.unlike(u, moved.id, parent)
+	c, to, ask := m.unlike(u, moved, parent)
 	if !ask {
 		save()
 		return
@@ -286,6 +313,69 @@ func dropMark(before bool) ggui.Widget {
 	return nudged(widget.Column(widget.Spacer(), dropLine(0x66)).Stretch(), 0, 3)
 }
 
+// fixedOrder is why a channel stays where it is, as a dialog that says so,
+// or nil if it may be moved: only some of the channels are listed, or it is
+// pinned over them.
+func (m *Model) fixedOrder(c backend.Channel) ggui.Action {
+	switch {
+	case m.guildNow(c.GuildID).Follows:
+		return func(u ggui.UI) {
+			if !u.Peek(m.OrderTold) {
+				m.orderDialog(u)
+			}
+		}
+	case c.Top:
+		return func(u ggui.UI) { m.pinnedDialog(u, c) }
+	}
+	return nil
+}
+
+// orderDialog says that channels are moved only where all are shown, and
+// leads to where that is chosen.
+func (m *Model) orderDialog(u ggui.UI) {
+	var shown ggui.OverlayHandle
+	never := ggui.State(false)
+	leave := func(u ggui.UI) {
+		shown.Dismiss()
+		if u.Peek(never) {
+			u.Set(m.OrderTold, true)
+		}
+	}
+	shown = modal{
+		title: "Trying to reorder channels?", width: 480,
+		under: widget.RichText(
+			widget.Span("Turn on "), widget.Span("Show All Channels").Weight(ggui.WeightSemibold),
+			widget.Span(" in your server menu. You can reorder channels when this view is enabled."),
+		).Size(16).LineHeight(1.25).Color(subtleColor),
+		beside: widget.Row(checkBox("Don't show again", never, nil), widget.Text("Don't show again").Size(16).LineHeight(1.25).Color(theme.MutedFg)).
+			Gap(12).Align(widget.AlignCenter),
+		buttons: []*ui.ButtonWidget{
+			ui.Button("Cancel", leave).Secondary(),
+			ui.Button("Take Me There", func(u ggui.UI) {
+				leave(u)
+				m.port.Post(ggui.SetTo(m.serverMenuOpen, true))
+			}),
+		},
+	}.show(u)
+}
+
+// pinnedDialog says that a pinned channel is not moved, and unpins it.
+func (m *Model) pinnedDialog(u ggui.UI, c backend.Channel) {
+	var shown ggui.OverlayHandle
+	shown = modal{
+		title: "Trying to reorder a pinned channel?", width: 400,
+		under: widget.Text("Unpin this channel before reordering. Pinning is only for you, but channel order applies to everyone.").
+			Size(16).LineHeight(1.25).Color(subtleColor),
+		buttons: []*ui.ButtonWidget{
+			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
+			ui.Button("Unpin Channel", func(ggui.UI) {
+				shown.Dismiss()
+				m.pinChannel(c, false)
+			}),
+		},
+	}.show(u)
+}
+
 // channelZone makes the row of a channel, or a category's heading, something
 // to drag, for one who may move channels there, and a place to drop
 // another. What is not of the dragged one's kind is dim meanwhile.
@@ -299,6 +389,11 @@ func channelZone(m *Model, c backend.Channel, row ggui.Widget) ggui.Widget {
 	}
 	if !may {
 		return row
+	}
+	if why := m.fixedOrder(c); why != nil {
+		// Nothing takes this, and nothing is seen of it: what is dragged
+		// stays, and it is said why.
+		return widget.DragSource(row, struct{}{}).Preview(ggui.Empty()).OnDragStart(func() { m.port.Post(why) })
 	}
 	over := m.chanOver
 	self := channelDrag{c.ID, c.Kind}

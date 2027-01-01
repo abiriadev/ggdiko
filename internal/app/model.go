@@ -277,6 +277,11 @@ type Model struct {
 	// ChoseChannels is whether the note over the channels to choose from
 	// was put away.
 	ChoseChannels *ggui.StateValue[bool]
+	// OrderTold is whether it is not to be said again that channels are
+	// moved only where all are shown.
+	OrderTold *ggui.StateValue[bool]
+	// serverMenuOpen is whether the menu of the shown server is open.
+	serverMenuOpen *ggui.StateValue[bool]
 	// SkinTone is the tone the emoji that come in some are put in, from 1
 	// to 5, or 0, and EmojiUses how often each emoji was.
 	SkinTone  *ggui.StateValue[int]
@@ -509,7 +514,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.EmojiUses = ggui.State(map[string]int(nil)).WithEqual(maps.Equal[map[string]int])
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.VoiceOpen = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
-	m.ChoseChannels = ggui.State(false)
+	m.ChoseChannels, m.OrderTold, m.serverMenuOpen = ggui.State(false), ggui.State(false), ggui.State(false)
 	m.LiveHidden = ggui.State([]uint64(nil)).WithEqual(slices.Equal)
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.SearchHints = ggui.State(false)

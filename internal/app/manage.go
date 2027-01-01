@@ -109,7 +109,7 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 		}
 		return backend.Guild{}
 	})
-	open := ggui.State(false)
+	open := m.serverMenuOpen
 	return ggui.View(shown, func(g backend.Guild) ggui.Widget {
 		if !g.ID.Valid() {
 			return ggui.Empty()

@@ -47,6 +47,9 @@ type Prefs struct {
 	// ChoseChannels is whether the note over the channels to choose from
 	// was put away.
 	ChoseChannels bool `json:"chose_channels,omitempty"`
+	// OrderTold is whether it is not to be said again that channels are
+	// moved only where all are shown.
+	OrderTold bool `json:"order_told,omitempty"`
 	// Folded are the categories whose channels are put away.
 	Folded []uint64 `json:"folded,omitempty"`
 	// SkinTone is that of the emoji, and EmojiUses how often each was
@@ -122,7 +125,7 @@ func (p *Prefs) setShape(s Shape) {
 
 func (p Prefs) equal(o Prefs) bool {
 	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers && p.SideWidth == o.SideWidth && p.ChatWidth == o.ChatWidth &&
-		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded) && p.ChoseChannels == o.ChoseChannels && slices.Equal(p.VoiceOpen, o.VoiceOpen) && slices.Equal(p.LiveHidden, o.LiveHidden) &&
+		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded) && p.ChoseChannels == o.ChoseChannels && p.OrderTold == o.OrderTold && slices.Equal(p.VoiceOpen, o.VoiceOpen) && slices.Equal(p.LiveHidden, o.LiveHidden) &&
 		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses) && slices.Equal(p.Trusted, o.Trusted) && slices.Equal(p.WebTold, o.WebTold) &&
 		maps.Equal(p.Heard, o.Heard) && slices.Equal(p.NoNews, o.NoNews)
 }

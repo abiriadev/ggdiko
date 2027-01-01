@@ -431,30 +431,46 @@ func (m *Model) ownerEntries(c backend.Channel, voice bool) []ui.MenuEntry {
 	return append(out, m.posted("Delete Channel", func(u ggui.UI) { m.confirmDeleteChannel(u, c, nil) }).Destructive())
 }
 
-// moveEntry is the entry that moves a channel into another category, or
-// out of any.
-func (m *Model) moveEntry(c backend.Channel) ui.MenuEntry {
-	var channels []backend.Channel
-	if m.session != nil {
-		channels = m.session.Channels(c.GuildID)
+// moveEntries is the entry that moves a channel into another category, or a
+// channel or category first or last among its like, where the order can be
+// changed at all.
+func (m *Model) moveEntries(c backend.Channel) []ui.MenuEntry {
+	if m.session == nil || m.fixedOrder(c) != nil {
+		return nil
 	}
-	to := func(name string, id backend.ID) ui.MenuEntry {
-		return ui.MenuItem(name, func(u ggui.UI) {
-			// It goes to the end of the category.
-			after := backend.ID(0)
-			for _, o := range channels {
-				if o.ParentID == id && o.ID != c.ID && o.Kind != backend.KindThread && o.Kind != backend.KindCategory {
-					after = o.ID
-				}
-			}
-			m.MoveChannel(u, c.ID, id, after)
-		}).Disabled(c.ParentID == id)
+	channels := m.session.Channels(c.GuildID)
+	to := func(parent backend.ID, last bool) ggui.Action {
+		return func(u ggui.UI) { m.reorder(u, c.ID, parent, sentTo(channels, c.ID, parent, last)) }
 	}
-	places := []ui.MenuEntry{to("Uncategorized", 0), ui.MenuSeparator()}
+	places, others := []ui.MenuEntry{ui.MenuItem("Uncategorized", to(0, true)).Disabled(!c.ParentID.Valid()), ui.MenuSeparator()}, false
+	var like []backend.ID // those it is in order with
 	for _, o := range channels {
 		if o.Kind == backend.KindCategory {
-			places = append(places, to(o.Name, o.ID))
+			places = append(places, ui.MenuItem(o.Name, to(o.ID, true)).Disabled(c.ParentID == o.ID || !o.CanManage))
+			others = true
+		}
+		if o.Kind != backend.KindThread && o.ParentID == c.ParentID && alike(o.Kind, c.Kind) {
+			like = append(like, o.ID)
 		}
 	}
-	return ui.Submenu("Move to...", ui.Submenu("Category", places...))
+	var out []ui.MenuEntry
+	if others && c.Kind != backend.KindCategory {
+		out = append(out, ui.Submenu("Category", places...))
+	}
+	if len(like) > 1 {
+		if len(out) > 0 {
+			out = append(out, ui.MenuSeparator())
+		}
+		where := "Category"
+		if !c.ParentID.Valid() {
+			where = "List"
+		}
+		out = append(out,
+			ui.MenuItem("First in "+where, to(c.ParentID, false)).Disabled(like[0] == c.ID),
+			ui.MenuItem("Last in "+where, to(c.ParentID, true)).Disabled(like[len(like)-1] == c.ID))
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return []ui.MenuEntry{ui.MenuSeparator(), ui.Submenu("Move to...", out...)}
 }

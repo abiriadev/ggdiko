@@ -615,17 +615,15 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 	entries := []ui.MenuEntry{
 		ui.MenuItem("Mark As Read", func(u ggui.UI) { m.MarkAllRead(u, within...) }).Disabled(!unread),
 		ui.MenuSeparator(),
+	}
+	entries = append(append(entries, m.followEntries(c)...),
 		ui.MenuCheck("Collapse Category", folded),
 		ui.MenuItem("Collapse All Categories", func(u ggui.UI) { m.FoldAll(u) }),
-		ui.MenuSeparator(),
-	}
-	if follow := m.followEntries(c); len(follow) > 0 {
-		entries = append(append(entries, follow...), ui.MenuSeparator())
-	}
+		ui.MenuSeparator())
 	entries = append(entries, m.muteEntries("Category", c.Muted, c.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, c.GuildID, c.ID, mute) })...)
 	entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
-		entries = append(entries, ui.MenuSeparator(),
+		entries = append(append(entries, m.moveEntries(c)...), ui.MenuSeparator(),
 			m.posted("Edit Category", func(u ggui.UI) { m.editChannel(u, c) }),
 			m.posted("Delete Category", func(u ggui.UI) { m.confirmDeleteChannel(u, c, nil) }).Destructive())
 	}
@@ -927,7 +925,7 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 		entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
 	}
 	if c.CanManage && !direct {
-		entries = append(entries, ui.MenuSeparator(), m.moveEntry(c), ui.MenuSeparator(),
+		entries = append(append(entries, m.moveEntries(c)...), ui.MenuSeparator(),
 			m.posted("Edit Channel", func(u ggui.UI) { m.editChannel(u, c) }))
 		entries = append(entries, m.ownerEntries(c, false)...)
 	}

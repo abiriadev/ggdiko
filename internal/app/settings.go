@@ -38,7 +38,7 @@ func (m *Model) Prefs() ggui.Source[Prefs] {
 			}
 		}
 		slices.Sort(p.VoiceOpen)
-		p.LiveHidden, p.ChoseChannels = r.Get(m.LiveHidden), r.Get(m.ChoseChannels)
+		p.LiveHidden, p.ChoseChannels, p.OrderTold = r.Get(m.LiveHidden), r.Get(m.ChoseChannels), r.Get(m.OrderTold)
 		for id, on := range r.Get(m.Folded) {
 			if on {
 				p.Folded = append(p.Folded, uint64(id))
@@ -99,6 +99,7 @@ func (m *Model) UsePrefs(u ggui.UI, p Prefs) {
 	u.Set(m.VoiceOpen, open)
 	u.Set(m.LiveHidden, p.LiveHidden)
 	u.Set(m.ChoseChannels, p.ChoseChannels)
+	u.Set(m.OrderTold, p.OrderTold)
 	folded := map[backend.ID]bool{}
 	for _, id := range p.Folded {
 		folded[backend.ID(id)] = true
