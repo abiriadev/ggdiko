@@ -89,7 +89,7 @@ func attachmentsView(m *Model, msg backend.Message, files []backend.Attachment) 
 		cells := make([]cell, len(seen))
 		for i, a := range seen {
 			cells[i] = func(w, h float64) ggui.Widget {
-				return withFileTools(m, msg, a, coveredView(m, a, w, h, attachedPicture(m, msg, a, w, h, true)))
+				return withFileTools(m, msg, a, coveredView(m, a, w, h, func() ggui.Widget { return attachedPicture(m, msg, a, w, h, true) }))
 			}
 		}
 		parts = append(parts, mosaic(cells, mediaMaxWidth, mediaMaxWidth))
@@ -255,42 +255,64 @@ func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Wi
 	if a.Picture.URL != "" && (m == nil || m.shape.opts.Uploaded) {
 		w, h := fitWithin(a.Picture.Width, a.Picture.Height, mediaMaxWidth, mediaMaxHeight)
 		// Discord leaves a little under a picture by itself.
-		return widget.Padding(widget.Align(withFileTools(m, msg, a, coveredView(m, a, w, h, attachedPicture(m, msg, a, w, h, false)))).Left(), 0, 0, 3, 0)
+		return widget.Padding(widget.Align(withFileTools(m, msg, a, coveredView(m, a, w, h, func() ggui.Widget { return attachedPicture(m, msg, a, w, h, false) }))).Left(), 0, 0, 3, 0)
 	}
 	if a.Waveform != "" && m != nil {
 		return widget.Align(voiceCard(m.soundOf(a))).Left()
 	}
 	// Pictures sent as files may not be wanted: the file is named.
-	card := fileCard(a)
-	switch {
-	case showsText(a):
-		card = textCard(a)
-	case isAudio(a) && m != nil:
-		card = audioCard(m, a)
+	draw := func() ggui.Widget {
+		switch {
+		case showsText(a):
+			return textCard(a)
+		case isAudio(a) && m != nil:
+			return audioCard(m, a)
+		}
+		return fileCard(a)
 	}
-	return widget.Align(withFileTools(m, msg, a, coveredView(m, a, fileCardWidth, fileCardHeight, card))).Left()
+	card := draw
+	if a.Spoiler {
+		card = func() ggui.Widget { return covered(m, 8, draw, draw) }
+	}
+	return widget.Align(withFileTools(m, msg, a, card())).Left()
 }
 
-// coveredView is the view of a file, w by h, covered until it is asked for
-// if it is a spoiler: a picture is blurred, as Discord has it.
-func coveredView(m *Model, a backend.Attachment, w, h float64, view ggui.Widget) ggui.Widget {
+// coveredView is the view of a picture, w by h, covered until it is asked for
+// if it is a spoiler.
+func coveredView(m *Model, a backend.Attachment, w, h float64, draw func() ggui.Widget) ggui.Widget {
 	if !a.Spoiler {
-		return view
+		return draw()
 	}
-	revealed := ggui.State(m != nil && m.shape.OpenSpoilers)
-	word := widget.Box(widget.Text("SPOILER").Size(15).LineHeight(1).Weight(ggui.WeightSemibold).Color(rgb(0xe4e4e6)).NoWrap()).
-		Pad(8, 12).Radius(20).Fill(color.NRGBA{A: 0x99})
+	return covered(m, 8, func() ggui.Widget {
+		small := backend.Resized(a.Picture.URL, 64, 64*max(a.Picture.Height, 1)/max(a.Picture.Width, 1))
+		pic := widget.AsyncImage(small).Loader(loadImage).Size(w, h).Fit(ggui.FitCover).Placeholder(widget.EmptyBox().Size(w, h))
+		return widget.Box(widget.AspectRatio(w/h, pic)).MaxWidth(w)
+	}, draw)
+}
+
+// covered is what draw draws, under a cover until that is tapped: what under
+// draws shows through it blurred, as Discord has it.
+func covered(m *Model, radius float64, under, draw func() ggui.Widget) ggui.Widget {
+	revealed, over := ggui.State(m != nil && m.shape.OpenSpoilers), ggui.State(false)
+	either := func(off, on color.Color) ggui.Readable[color.Color] {
+		return ggui.Map(over, func(over bool) color.Color {
+			if over {
+				return on
+			}
+			return off
+		})
+	}
 	return ggui.View(revealed, func(shown bool) ggui.Widget {
 		if shown {
-			return view
+			return draw()
 		}
-		var under ggui.Widget = widget.EmptyBox().Fill(spoilerColor)
-		if a.Picture.URL != "" {
-			under = widget.Box(widget.Blur(widget.AsyncImage(backend.Resized(a.Picture.URL, 64, 64*max(a.Picture.Height, 1)/max(a.Picture.Width, 1))).
-				Loader(loadImage).Size(w, h).Fit(ggui.FitCover).Placeholder(widget.EmptyBox().Size(w, h).Fill(spoilerColor)), 22)).Clip()
-		}
-		cover := widget.Box(widget.AspectRatio(w/h, widget.Stack(under).Expand().Over(widget.Center(word)))).MaxWidth(w).Radius(8).Clip()
-		return ui.ButtonWith(cover, ggui.SetTo(revealed, true)).Ghost().Pad(0).Radius(8).Name("Show spoiler")
+		word := widget.Box(widget.Text("SPOILER").Size(15).LineHeight(1).Tracking(0.5/15).Weight(ggui.WeightSemibold).
+			BindColor(either(rgb(0xe4e4e6), color.White)).NoWrap()).
+			Pad(8, 12).Radius(20).BindFill(either(color.NRGBA{A: 0x99}, color.NRGBA{A: 0xe0}))
+		cover := widget.Box(widget.Stack(onlyDrawn{widget.Box(widget.Blur(under(), 44))}).Over(widget.Center(word))).
+			BindFill(either(spoilerColor, spoilerOver)).Radius(radius).Clip()
+		button := ui.ButtonWith(cover, ggui.SetTo(revealed, true)).Variant(bareRow).Pad(0).Radius(radius).Name("Show spoiler")
+		return widget.Within(button).OnHover(func(now bool) { ggui.RunAction(ggui.SetTo(over, now)) })
 	})
 }
 

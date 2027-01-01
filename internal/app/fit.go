@@ -326,6 +326,12 @@ func (t *tallRow) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
 	return size
 }
 
+// onlyDrawn is a widget that is to be seen and nothing else: it takes no
+// pointer and its words are not told to who cannot see it.
+type onlyDrawn struct{ *widget.BoxWidget }
+
+func (o onlyDrawn) Paint(dst *ggui.Canvas, r ggui.Rect) { o.BoxWidget.Paint(dst.Inert(), r) }
+
 // grounded lays a list that scrolls out at the foot of its room while its
 // rows do not fill it, as a chat begins at its composer. rows are the ones
 // the list has now.

@@ -160,7 +160,7 @@ type look struct {
 	dangerText                         color.RGBA // what is said of a danger, as in a menu
 	brand, good                        color.RGBA // text of the brand color, and of what went well
 	input                              color.RGBA // the ground of a field, let through
-	spoiler                            color.RGBA // hides a spoiler
+	spoiler, spoilerOver               color.RGBA // hides a spoiler, under the pointer
 	mention, mentionText               color.RGBA // a mention's chip
 	mentioned, mentionedBar            color.RGBA // a message that mentions the account, and the line down its edge
 	marked, rowHover                   color.RGBA // the message jumped to; the one under the pointer
@@ -242,7 +242,7 @@ func (p look) own() map[string]color.RGBA {
 		placeholder = rgb(0x84858d)
 	}
 	return map[string]color.RGBA{
-		"link": p.link, "spoiler": p.spoiler, "mention-text": p.mentionText, "mention": p.mention,
+		"link": p.link, "spoiler": p.spoiler, "spoiler-over": p.spoilerOver, "mention-text": p.mentionText, "mention": p.mention,
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
@@ -294,7 +294,7 @@ var looks = map[ThemeChoice]look{
 		text: rgb(0x2e2e34), strong: rgb(0x28282d), muted: rgb(0x6c6d76),
 		subtle: rgb(0x595a63), channel: rgb(0x666770),
 		link: rgb(0x006dd4), danger: rgb(0xd22d39), dangerText: rgb(0xb92733),
-		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
+		spoiler: rgb(0x8f9097), spoilerOver: rgb(0x70717a), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
 		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
 		rowHover: rgb(0xeeeeef), crown: rgb(0x945300), hint: rgb(0x696a73), thumb: rgb(0x8b8c94), wideThumb: rgb(0x8f9097), reactedText: rgb(0x273478),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.24,
@@ -308,7 +308,7 @@ var looks = map[ThemeChoice]look{
 		text: rgb(0xf3f3f4), strong: rgb(0xffffff), muted: rgb(0xabacb2),
 		subtle: rgb(0xc5c6ca), channel: rgb(0x999aa1),
 		link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
-		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
+		spoiler: rgb(0x7d7e87), spoilerOver: rgb(0x9d9ea5), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
 		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
 		rowHover: rgb(0x3d3e45), crown: rgb(0xfcb529), hint: rgb(0xa4a5ab), thumb: rgb(0x767780), wideThumb: rgb(0x7d7e87), reactedText: rgb(0xdfe4ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
@@ -322,7 +322,7 @@ var looks = map[ThemeChoice]look{
 		text: rgb(0xefeff1), strong: rgb(0xfbfbfb), muted: rgb(0x96979e),
 		subtle: rgb(0xabacb2), channel: rgb(0x81828a),
 		link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
-		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
+		spoiler: rgb(0x666770), spoilerOver: rgb(0x84858d), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
 		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
 		rowHover: rgb(0x28282d), crown: rgb(0xea9800), hint: rgb(0x8f9097), thumb: rgb(0x5f606a), wideThumb: rgb(0x666770), reactedText: rgb(0xb9c8ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
@@ -336,7 +336,7 @@ var looks = map[ThemeChoice]look{
 		text: rgb(0xd4d5d8), strong: rgb(0xdcdcdf), muted: rgb(0x81828a),
 		subtle: rgb(0x96979e), channel: rgb(0x7a7b83),
 		link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
-		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
+		spoiler: rgb(0x595a63), spoilerOver: rgb(0x767780), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
 		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
 		rowHover: rgb(0x121213), crown: rgb(0xce8100), hint: rgb(0x7d7e87), thumb: rgb(0x595a63), wideThumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
 		subtleVeil: 0.12, normalVeil: 0.2, strongVeil: 0.24,
@@ -397,6 +397,8 @@ var (
 	linkColor = theme.Var("link")
 	// spoilerColor hides a spoiler: its text and its background alike.
 	spoilerColor = theme.Var("spoiler")
+	// spoilerOver is that of a covered file under the pointer.
+	spoilerOver = theme.Var("spoiler-over")
 	// brandColor and goodColor are text of the brand's color, and text that
 	// says something went well.
 	brandColor = theme.Var("brand")

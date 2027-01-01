@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/widget"
@@ -152,4 +153,33 @@ func TestUnknownInCard(t *testing.T) {
 	h.open(fake.DemoRandom)
 	h.s.Receive(fake.DemoRandom, backend.Message{Author: fake.DemoBot, Embeds: []backend.Embed{{Description: "gone: <@4242424242>"}}})
 	h.see("gone: <@4242424242>")
+}
+
+// Files of all kinds are covered as pictures are, and a tap uncovers them.
+func TestCoveredFiles(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Set(h.m.ShowMembers, false)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Attachments: []backend.Attachment{
+		{ID: 1, Name: "hum.mp3", ContentType: "audio/mpeg", URL: "demo:hum", Size: 4000, Spoiler: true},
+		{ID: 2, Name: "thing.bin", URL: "demo:thing", Size: 4000, Spoiler: true},
+	}})
+	covers := func() int {
+		n := 0
+		for _, f := range h.p.FindAll("") {
+			if f.Label == "Show spoiler" {
+				n++
+			}
+		}
+		return n
+	}
+	h.wait("both covers", func() bool { return covers() == 2 })
+	h.gone("thing.bin")
+	h.p.Settle(time.Second)
+	h.shot("covered-files", desktop)
+	h.p.Tap("Show spoiler")
+	h.wait("the first alone to show", func() bool { return covers() == 1 })
+	h.p.Tap("Show spoiler")
+	h.see("thing.bin")
+	h.p.Settle(time.Second)
+	h.shot("uncovered-files", desktop)
 }

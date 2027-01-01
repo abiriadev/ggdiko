@@ -153,7 +153,7 @@ func (c *componentRow) media(files []backend.Attachment) ggui.Widget {
 		}
 	}
 	show := func(f backend.Attachment, w, h float64, cut bool) ggui.Widget {
-		return coveredView(nil, f, w, h, attachedPicture(nil, backend.Message{}, f, w, h, cut))
+		return coveredView(nil, f, w, h, func() ggui.Widget { return attachedPicture(nil, backend.Message{}, f, w, h, cut) })
 	}
 	if len(files) == 1 {
 		w, h := fitWithin(files[0].Picture.Width, files[0].Picture.Height, cardInner, mediaMaxHeight)
@@ -185,13 +185,7 @@ func (c *componentRow) card(item backend.Component) ggui.Widget {
 	if !item.Spoiler {
 		return widget.Align(draw()).Left()
 	}
-	revealed := ggui.State(false)
-	return widget.Align(ggui.View(revealed, func(shown bool) ggui.Widget {
-		if shown {
-			return draw()
-		}
-		return ui.Button("Show spoiler", ggui.SetTo(revealed, true)).Secondary()
-	})).Left()
+	return widget.Align(covered(c.m, 8, draw, draw)).Left()
 }
 
 // webLink reports whether a link of a bot's leads to the web, and not to
