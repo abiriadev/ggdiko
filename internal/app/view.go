@@ -500,7 +500,6 @@ func channelPage(m *Model) ggui.Widget {
 	official := ggui.Map(m.Current, func(c backend.Channel) bool { return c.Peer.System })
 	header := widget.Box(widget.Row(
 		widget.Expanded(about),
-		connBadge(m),
 		callButton(m),
 		threadsButton(m),
 		muteButton(m),
@@ -893,12 +892,6 @@ func statusColor(s backend.Status) color.Color {
 // headerTitle is the name of what a page shows, in its header.
 func headerTitle(name ggui.Source[string]) ggui.Widget {
 	return widget.TextOf(name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()
-}
-
-// connBadge says so when the session is not connected.
-func connBadge(m *Model) ggui.Widget {
-	down := ggui.NotEqual(m.Conn, backend.Connected)
-	return ggui.If(down, func() ggui.Widget { return ui.Badge("Reconnecting...") })
 }
 
 // followDialog asks which channel of the account's servers an
