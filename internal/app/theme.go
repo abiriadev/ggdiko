@@ -34,6 +34,10 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t.OverlayShadow, t.OverlayContact = p.shadow(), ggui.ShadowStyle{}
 		t.TooltipDelay = 0
 		t.Primary, t.PrimaryFg, t.PrimaryHover = blurple, badgeText, blurpleHover
+		if choice != ThemeLight {
+			// The blue that a browser lays under what is selected.
+			t.Selection = color.NRGBA{0x00, 0x41, 0xc6, 0xcc}
+		}
 		t.Secondary, t.SecondaryFg = veil(p.subtleVeil), p.strong
 		t.Muted, t.MutedFg = p.field, p.muted
 		t.Accent, t.AccentFg = veil(p.subtleVeil), p.strong
