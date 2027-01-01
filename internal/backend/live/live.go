@@ -254,6 +254,7 @@ func (s *Session) handle(ev any) {
 		if !ev.GuildID.IsValid() {
 			s.emit(backend.MembersChanged{GuildID: backend.Home})
 			s.emit(backend.GuildsChanged{})
+			s.emit(backend.RelationsChanged{}) // what friends are up to
 		}
 	case *channelOp:
 		if ev.kind == "RELATIONSHIP_UPDATE" {
