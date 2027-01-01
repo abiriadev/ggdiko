@@ -34,13 +34,20 @@ require (
 	github.com/bogdanfinn/websocket v1.5.9-barnius // indirect
 	github.com/ebitengine/hideconsole v1.0.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
+	github.com/gen2brain/aac v0.2.1 // indirect
 	github.com/godbus/dbus/v5 v5.2.4 // indirect
 	github.com/gogpu/naga v0.22.12 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
+	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
+	github.com/icza/bitio v1.1.0 // indirect
 	github.com/ironpark/svgx v0.6.0 // indirect
+	github.com/jfreymuth/oggvorbis v1.0.6 // indirect
 	github.com/jfreymuth/pulse v0.1.3 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/kolesa-team/go-webp/v2 v2.2.0 // indirect
+	github.com/mewkiz/flac v1.0.14 // indirect
+	github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d // indirect
+	github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 // indirect
 	github.com/molecule-man/go-brrr v1.2.0 // indirect
 	github.com/pion/opus v0.2.1-0.20261218211600-c483aaeea2a2 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
