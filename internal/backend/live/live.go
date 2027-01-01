@@ -1376,6 +1376,8 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		if th.ThreadMetadata != nil {
 			out.Thread.Archived = th.ThreadMetadata.Archived
 		}
+	case msg.Type == discord.ChannelPinnedMessage && msg.Reference != nil:
+		out.About = backend.ID(msg.Reference.MessageID)
 	case msg.Type == discord.ThreadCreatedMessage && msg.Reference != nil:
 		out.Thread = backend.ThreadRef{ID: backend.ID(msg.Reference.ChannelID), Name: msg.Content}
 	}

@@ -741,6 +741,8 @@ type Message struct {
 	System string
 	// Notice is what such a notice is about.
 	Notice Notice
+	// About is the message such a notice tells of, if it is known.
+	About ID
 	// Greet is the sticker that the account may greet someone who joined
 	// with, or has no ID where it may not.
 	Greet  Sticker
@@ -806,7 +808,7 @@ type Origin struct {
 // Equal reports whether two messages show the same.
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
-		m.Content == o.Content && m.System == o.System && m.Notice == o.Notice && m.Greet == o.Greet && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
+		m.Content == o.Content && m.System == o.System && m.Notice == o.Notice && m.About == o.About && m.Greet == o.Greet && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply.Equal(o.Reply) && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&

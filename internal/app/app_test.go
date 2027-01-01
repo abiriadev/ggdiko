@@ -1143,6 +1143,20 @@ func TestSuggestMany(t *testing.T) {
 	}
 }
 
+// The notice of a pin has the message and the pins a tap away.
+func TestPinNotice(t *testing.T) {
+	h := ready(t, desktop)
+	first := h.p.Read(h.m.Messages)[0].ID
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Notice: backend.NoticePin, About: first, System: "Marlow pinned a message to this channel."})
+	h.p.Settle(time.Second)
+	h.shot("pin-notice", desktop)
+	h.p.Tap("See all pinned messages")
+	h.wait("the pins", func() bool { return h.p.Read(h.m.pinsOpen) })
+	h.p.Key("escape")
+	h.p.Tap("Go to the pinned message")
+	h.wait("the jump", func() bool { return h.p.Read(h.m.Jumped).ID == first })
+}
+
 func TestSystemMessages(t *testing.T) {
 	h := ready(t, desktop)
 	channel := h.p.Read(h.m.Channel)

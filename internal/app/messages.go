@@ -912,6 +912,11 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		spans = append(spans, who, widget.Span(" started a thread: "),
 			strong(msg.Thread.Name, "Open thread "+msg.Thread.Name, func(u ggui.UI) { m.OpenThread(u, msg.Thread.ID) }),
 			widget.Span(". See all "), strong("threads", "See all threads", ggui.SetTo(m.ThreadsOpen, true)), widget.Span("."))
+	case msg.Notice == backend.NoticePin && msg.About.Valid():
+		// The message, and the way to all that are pinned.
+		spans = append(spans, who, widget.Span(" pinned "),
+			strong("a message", "Go to the pinned message", func(u ggui.UI) { m.jumpFrom(u, msg.About, msg.ID) }),
+			widget.Span(" to this channel. See all "), strong("pinned messages", "See all pinned messages", ggui.SetTo(m.pinsOpen, true)), widget.Span("."))
 	case named && msg.Author.Name != "":
 		spans = append(spans, widget.Span(before), who, widget.Span(after))
 	default:
@@ -974,7 +979,7 @@ func noticeMark(msg backend.Message) ggui.Widget {
 	case backend.NoticeBoost:
 		return widget.SVGFrom(art("boost")).Size(size, size).Color(rgb(0xff73fa))
 	case backend.NoticePin:
-		return lucide.Pin.Icon().Size(size).Color(noticeColor)
+		return glyph("pin", 18).Color(noticeColor)
 	case backend.NoticeCall:
 		return lucide.Phone.Icon().Size(size).Color(joinedColor)
 	case backend.NoticeEdit:
