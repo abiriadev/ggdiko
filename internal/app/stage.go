@@ -498,6 +498,7 @@ func callName(u backend.User, size, line float64, weight ggui.FontWeight, ink co
 
 // talkerFace is one account on its tile.
 func talkerFace(m *Model, t stageTile, awake ggui.Source[bool]) ggui.Widget {
+	mine := m.heardAs(heardKey{user: t.talker.User.ID}).muted
 	mark := ""
 	switch {
 	case t.talker.Deafened:
@@ -510,12 +511,16 @@ func talkerFace(m *Model, t stageTile, awake ggui.Source[bool]) ggui.Widget {
 		ink = color.RGBA{0xf1, 0x6b, 0x72, 0xff}
 	}
 	// With the pointer at rest only what is off stays.
-	foot := ggui.View(awake, func(on bool) ggui.Widget {
+	type state struct{ awake, mine bool }
+	now := ggui.Derived(func(r ggui.Read) state { return state{r.Get(awake), r.Get(mine)} })
+	foot := ggui.View(now, func(s state) ggui.Widget {
 		var parts []ggui.Widget
-		if mark != "" {
+		if s.mine {
+			parts = append(parts, widget.Semantics(glyph("mic-mine", 16).Color(color.White), ggui.RoleImage, mutedByYou))
+		} else if mark != "" {
 			parts = append(parts, glyph(mark, 16).Color(ink))
 		}
-		if on {
+		if s.awake {
 			parts = append(parts, widget.Flexible(tileLabel(t)))
 		}
 		if len(parts) == 0 {

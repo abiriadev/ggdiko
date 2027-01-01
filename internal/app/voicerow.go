@@ -128,9 +128,13 @@ func callTime(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
+// mutedByYou says of somebody that the account chose not to hear it.
+const mutedByYou = "Muted by you"
+
 // soundMarks are the marks of one who does not speak or does not hear, red
-// where that is the server's doing.
-func soundMarks(t backend.Talker) []ggui.Widget {
+// where that is the server's doing. mine is that the account does not
+// want to hear it.
+func soundMarks(t backend.Talker, mine bool) []ggui.Widget {
 	mark := func(name, label string, byServer bool) ggui.Widget {
 		var ink color.Color = channelColor
 		if byServer {
@@ -139,7 +143,10 @@ func soundMarks(t backend.Talker) []ggui.Widget {
 		return ui.Tooltip(glyph(name, 16).Color(ink), label)
 	}
 	var out []ggui.Widget
-	if t.Muted {
+	switch {
+	case mine:
+		out = append(out, mark("mic-mine", mutedByYou, false))
+	case t.Muted:
 		out = append(out, mark("mic-off", "Muted", t.ServerMuted))
 	}
 	if t.Deafened {

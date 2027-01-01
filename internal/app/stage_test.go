@@ -102,6 +102,8 @@ func TestTalkerMenu(t *testing.T) {
 	h.p.Key("escape")
 	h.p.Set(h.m.heardAs(heardKey{user: 104}).muted, true)
 	h.wait("muted here", func() bool { return h.s.TalkerSound(104, false).Muted })
+	h.wait("the mark of it", func() bool { return h.has(mutedByYou) })
+	h.shot("stage-muted-here", desktop)
 	if got := h.p.Read(h.m.Prefs()).Heard["104"]; !got.Muted || got.More < 40 {
 		t.Errorf("kept as %+v", got)
 	}

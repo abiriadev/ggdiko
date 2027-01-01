@@ -200,9 +200,13 @@ func talkerRow(m *Model, channel backend.ID, t backend.Talker) ggui.Widget {
 		names = append(names, authorTag(m, who))
 	}
 	parts := []ggui.Widget{pic, widget.Expanded(widget.Row(names...).Gap(4).Align(widget.AlignCenter))}
-	marks := soundMarks(t)
+	var marks []ggui.Widget
 	if t.Sharing {
 		marks = []ggui.Widget{liveBadge()}
+	} else {
+		marks = []ggui.Widget{ggui.View(m.heardAs(heardKey{user: who.ID}).muted, func(mine bool) ggui.Widget {
+			return widget.Row(soundMarks(t, mine)...).Gap(4)
+		})}
 	}
 	if icon := map[backend.DoingKind]string{backend.DoingPlay: "playing", backend.DoingListen: "music", backend.DoingWatch: "watching"}[t.Doing.Kind]; icon != "" {
 		marks = append(marks, ui.Tooltip(glyph(icon, 16).Color(channelColor), t.Doing.Hint))
