@@ -32,6 +32,14 @@ import (
 func TestMain(m *testing.M) {
 	// The pictures of services are Discord's: the tests draw their own.
 	connectionArtBase = "demo:"
+	// Nothing is asked of Discord, or of any host but this one.
+	net := http.DefaultTransport
+	imageClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Hostname() != "127.0.0.1" {
+			return nil, fmt.Errorf("a test asked for %s", r.URL)
+		}
+		return net.RoundTrip(r)
+	})
 	// Times look the same wherever the tests run.
 	placeHour24 = false
 	uitest.Main(m)
