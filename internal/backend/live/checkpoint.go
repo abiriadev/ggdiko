@@ -83,7 +83,7 @@ func checkpoint(d discord.CheckpointData) backend.Component {
 			DaysPlayed: int(st.DaysPlayed), ServerDays: int(st.TopGuildDays),
 		}
 		if g := st.TopGuild; g != nil {
-			stats.Server = g.Name
+			stats.ServerID, stats.Server = backend.ID(g.ID), g.Name
 			stats.ServerIcon = sized(discord.Guild{ID: g.ID, Icon: g.Icon}.IconURLWithType(discord.PNGImage), 32)
 		}
 		if e := st.TopEmoji; e != nil {

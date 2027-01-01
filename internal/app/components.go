@@ -142,7 +142,7 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 	case backend.ComponentContainer:
 		return c.card(item)
 	case backend.ComponentCheckpoint:
-		return checkpointCard(*item.Checkpoint)
+		return checkpointCard(c.m, *item.Checkpoint)
 	}
 	return ui.Caption("(ggdiko cannot show this part of the message)")
 }

@@ -98,6 +98,7 @@ type CheckpointStats struct {
 	VoiceMinutes, Messages, Emojis, DaysPlayed int
 	// Server and Game are the names of the ones spent the most time in, or
 	// "", and ServerDays how many days the first was.
+	ServerID           ID
 	Server, ServerIcon string
 	ServerDays         int
 	Game, GameIcon     string

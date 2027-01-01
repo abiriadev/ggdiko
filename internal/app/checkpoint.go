@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"fmt"
+	"image"
 	"image/color"
 	"strconv"
 	"strings"
@@ -32,9 +35,9 @@ const (
 
 // checkpointCard is someone's recap of the year: the figure they made, and
 // what they did the most.
-func checkpointCard(c backend.Checkpoint) ggui.Widget {
+func checkpointCard(m *Model, c backend.Checkpoint) ggui.Widget {
 	if c.Old != nil && c.Stats != nil {
-		return oldCheckpointCard(c)
+		return oldCheckpointCard(m, c)
 	}
 	colors := checkpointColors[0]
 	if c.Palette > 0 && c.Palette < len(checkpointColors) {
@@ -157,7 +160,7 @@ var oldCheckpointColors = [][2]color.RGBA{
 
 // oldCheckpointCard is the recap of 2025: a picture Discord chose, and what
 // was done the most.
-func oldCheckpointCard(c backend.Checkpoint) ggui.Widget {
+func oldCheckpointCard(m *Model, c backend.Checkpoint) ggui.Widget {
 	const width, height, foot = 380.0, 201.0, 33.0
 	colors := oldCheckpointColors[min(max(c.Palette, 0), len(oldCheckpointColors)-1)]
 	s, thin := *c.Stats, color.NRGBA{colors[1].R, colors[1].G, colors[1].B, 0x33}
@@ -177,8 +180,11 @@ func oldCheckpointCard(c backend.Checkpoint) ggui.Widget {
 	serverAt, server := none, "No Servers"
 	if s.Server != "" {
 		serverAt, server = checkpointIcon("towers"), s.Server
-		if s.ServerIcon != "" {
-			serverAt = boxed(checkpointImage(s.ServerIcon))
+		// The icon it has now: the one it had then may be gone.
+		for _, g := range m.guilds {
+			if g.ID == s.ServerID && g.IconURL != "" {
+				serverAt = boxed(checkpointImage(g.IconURL))
+			}
 		}
 	}
 	lines := widget.Column(
@@ -189,9 +195,17 @@ func oldCheckpointCard(c backend.Checkpoint) ggui.Widget {
 		checkpointLine(gameAt, game),
 		checkpointLine(serverAt, server),
 	).Gap(8).Stretch()
-	picture := func(url string) ggui.Widget {
-		return widget.AsyncImage(url).Loader(loadImage).Size(136, 152).Fit(ggui.FitCover).Alt("")
-	}
+	picture := widget.AsyncImage(c.Old.Picture).Loader(loadImage).Size(120, 120).Fit(ggui.FitFill).Alt("")
+	// Each color has a picture of its own, by which it is kept.
+	r, g, b, _ := colors[0].RGBA()
+	texture := widget.AsyncImage(c.Old.Texture+fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)).Loader(func(ctx context.Context, url string) (image.Image, error) {
+		url, _, _ = strings.Cut(url, "#")
+		pic, err := loadStill(ctx, url)
+		if err != nil {
+			return nil, err
+		}
+		return burned(pic, colors[0]), nil
+	}).Size(136, 152).Fit(ggui.FitCover).Alt("")
 	marks := make([]ggui.Widget, 10)
 	for i := range marks {
 		ink := color.NRGBA{A: 0xff}
@@ -213,14 +227,39 @@ func oldCheckpointCard(c backend.Checkpoint) ggui.Widget {
 		widget.Box(widget.SVGFrom(art("cut-level")).Size(12, 36).Color(colors[0])),
 	)
 	card := widget.Stack(widget.EmptyBox().Size(width, height).Fill(colors[0])).
-		Over(widget.Align(picture(c.Old.Texture)).Left().Top(), ggui.EdgeInsets{Top: 8, Left: 8}).
-		Over(widget.Align(picture(c.Old.Picture)).Left().Top(), ggui.EdgeInsets{Top: 8, Left: 8}).
+		Over(widget.Align(texture).Left().Top(), ggui.EdgeInsets{Top: 8, Left: 8}).
+		Over(widget.Align(picture).Left().Top(), ggui.EdgeInsets{Top: 24, Left: 16}).
 		Over(lines, ggui.EdgeInsets{Top: 8, Left: 152, Right: 8}).
 		Over(widget.Align(plate).Left().Top(), ggui.EdgeInsets{}).
 		Over(widget.Align(widget.Box(widget.Align(
 			widget.Text("CHECKPOINT").Size(16).LineHeight(17.0/16).Weight(ggui.WeightBlack).Tracking(.13).Color(color.Black).NoWrap()).Left()).
 			Size(width, foot).Pad(8).Fill(thin)).Left().Bottom(), ggui.EdgeInsets{})
 	return widget.Align(widget.Semantics(widget.Box(card).Size(width, height).Clip(), ggui.RoleGroup, "Checkpoint 2025")).Left()
+}
+
+// burned is a picture over a color, which it darkens as a color burn does.
+func burned(pic image.Image, on color.RGBA) image.Image {
+	at := pic.Bounds()
+	out := image.NewNRGBA(image.Rect(0, 0, at.Dx(), at.Dy()))
+	back := [3]float64{float64(on.R) / 255, float64(on.G) / 255, float64(on.B) / 255}
+	for y := range at.Dy() {
+		for x := range at.Dx() {
+			c := color.NRGBAModel.Convert(pic.At(at.Min.X+x, at.Min.Y+y)).(color.NRGBA)
+			alpha, i := float64(c.A)/255, out.PixOffset(x, y)
+			for k, v := range [3]uint8{c.R, c.G, c.B} {
+				burn := 1.0
+				if back[k] < 1 {
+					burn = 0
+					if v > 0 {
+						burn = 1 - min(1, (1-back[k])*255/float64(v))
+					}
+				}
+				out.Pix[i+k] = uint8((back[k]*(1-alpha)+burn*alpha)*255 + .5)
+			}
+			out.Pix[i+3] = 255
+		}
+	}
+	return out
 }
 
 // compact is a count in thousands or millions, as in 68.24K: with up to

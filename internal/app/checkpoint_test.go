@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image"
+	"image/color"
 	"testing"
 	"time"
 
@@ -37,4 +39,19 @@ func TestCheckpointCard(t *testing.T) {
 	}
 	h.p.Settle(300 * time.Millisecond)
 	h.shot("checkpoint-little", desktop)
+}
+
+// The sums are those of a browser: white leaves the color, black ends it,
+// and what is clear shows it.
+func TestBurned(t *testing.T) {
+	pic := image.NewNRGBA(image.Rect(0, 0, 4, 1))
+	for x, c := range []color.NRGBA{{255, 255, 255, 255}, {0, 0, 0, 255}, {0, 0, 0, 0}, {128, 128, 128, 255}} {
+		pic.SetNRGBA(x, 0, c)
+	}
+	out := burned(pic, color.RGBA{204, 102, 255, 255})
+	for x, want := range []color.NRGBA{{204, 102, 255, 255}, {0, 0, 255, 255}, {204, 102, 255, 255}, {153, 0, 255, 255}} {
+		if got := out.At(x, 0); got != want {
+			t.Errorf("pixel %d is %v, want %v", x, got, want)
+		}
+	}
 }
