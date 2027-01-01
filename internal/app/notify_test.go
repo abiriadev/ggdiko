@@ -1,8 +1,10 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -131,7 +133,7 @@ func TestNoteBody(t *testing.T) {
 }
 
 func TestBadge(t *testing.T) {
-	for n, want := range map[int]string{0: "", 7: "7", 120: "99+"} {
+	for n, want := range map[int]string{-1: "\u2022", 0: "", 7: "7", 120: "99+"} {
 		if got := badgeLabel(n); got != want {
 			t.Errorf("badgeLabel(%d) = %q, want %q", n, got, want)
 		}
@@ -169,4 +171,45 @@ func TestListFollowsNewMessages(t *testing.T) {
 	h.p.Set(h.m.Draft, "my own words")
 	h.p.Do(func(u ggui.UI) { h.m.Send(u) })
 	h.wait("the sent message", func() bool { return shown("my own words") })
+}
+
+// TestWindowTitle follows the title of the window from page to page.
+func TestWindowTitle(t *testing.T) {
+	h := ready(t, desktop)
+	title := h.m.windowTitle()
+	is := func(want string) {
+		t.Helper()
+		got := h.p.Read(title)
+		if _, after, ok := strings.Cut(got, "ggdiko"); !ok || after != want {
+			t.Errorf("the title is %q, want ggdiko%s at its end", got, want)
+		}
+	}
+	is(" | #general | Maple Lodge")
+	if got := h.p.Read(title); !strings.HasPrefix(got, "(") {
+		t.Errorf("the title %q does not count what waits", got)
+	}
+	h.p.Tap("Members")
+	is(" | Members | Maple Lodge")
+	h.p.Tap("Channels & Roles")
+	is(" | Channels & Roles - Maple Lodge")
+	h.p.Tap("Server Boosts")
+	is("")
+	h.p.Tap("Direct Messages")
+	h.p.Settle(300 * time.Millisecond)
+	t.Log(h.p.Read(title))
+	h.p.Do(func(u ggui.UI) {
+		u.Set(h.m.HomeUnread, 0)
+		guilds := slices.Clone(u.Peek(h.m.Guilds))
+		for i := range guilds {
+			guilds[i].Mentions, guilds[i].Unread = 0, i == 0
+		}
+		u.Set(h.m.Guilds, guilds)
+	})
+	if got := h.p.Read(title); !strings.HasPrefix(got, "\u2022 ggdiko") {
+		t.Errorf("the title %q has no dot for what is unread", got)
+	}
+	h.p.Set(h.m.Badge, false)
+	if got := h.p.Read(title); !strings.HasPrefix(got, "ggdiko") {
+		t.Errorf("the title %q tells what is unread though it is not to", got)
+	}
 }

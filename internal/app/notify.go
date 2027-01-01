@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -156,10 +158,86 @@ func (m *Model) Waiting() ggui.Source[int] {
 	})
 }
 
+// pending is what the program's icon and the title of its window tell of: how
+// much waits for the user or, with nothing that does, -1 where something is
+// unread and that is to be told too.
+func (m *Model) pending() ggui.Source[int] {
+	waiting := m.Waiting()
+	return ggui.Derived(func(r ggui.Read) int {
+		if n := r.Get(waiting); n > 0 || !r.Get(m.Badge) {
+			return n
+		}
+		if slices.ContainsFunc(r.Get(m.Guilds), func(g backend.Guild) bool { return g.Unread }) {
+			return -1
+		}
+		return 0
+	})
+}
+
+// windowTitle is the title of the window, as Discord titles its page: what
+// waits, the program, and what is shown.
+func (m *Model) windowTitle() ggui.Source[string] {
+	return ggui.Combine(m.pending(), m.shownTitle(), func(n int, place string) string {
+		title := "ggdiko"
+		if place != "" {
+			title += " | " + place
+		}
+		switch {
+		case n < 0:
+			return "\u2022 " + title
+		case n > 0:
+			return fmt.Sprintf("(%d) %s", n, title)
+		}
+		return title
+	})
+}
+
+// shownTitle is what the title of the window says of the page shown.
+func (m *Model) shownTitle() ggui.Source[string] {
+	return ggui.Derived(func(r ggui.Read) string {
+		id, guild := r.Get(m.Guild), ""
+		for _, g := range r.Get(m.Guilds) {
+			if g.ID == id {
+				guild = g.Name
+			}
+		}
+		switch r.Get(m.Page) {
+		case PageFriends:
+			return "Friends"
+		case PageRoles:
+			return "Channels & Roles - " + guild
+		case PageMembers:
+			return "Members | " + guild
+		case PageChat:
+		default:
+			return ""
+		}
+		c := r.Get(m.Current)
+		name := c.Name
+		switch {
+		case !c.ID.Valid():
+			name = ""
+		case c.Kind == backend.KindDM:
+			name = "@" + name
+		case c.Kind == backend.KindGroupDM || c.Kind.Speaks():
+		case c.Kind == backend.KindThread:
+			name = `"` + name + `"`
+		default:
+			name = "#" + name
+		}
+		if name != "" && guild != "" {
+			return name + " | " + guild
+		}
+		return name + guild
+	})
+}
+
 // badgeLabel is the count on the app's icon.
 func badgeLabel(n int) string {
 	switch {
-	case n <= 0:
+	case n < 0:
+		return "\u2022"
+	case n == 0:
 		return ""
 	case n > 99:
 		return "99+"

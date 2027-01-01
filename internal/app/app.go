@@ -59,13 +59,11 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 					m.focus(u, on)
 					return nil
 				})
-				badge := ggui.Combine(m.Waiting(), m.Badge, func(n int, on bool) int {
-					if !on {
-						return 0
-					}
-					return n
+				b.Watch(m.windowTitle(), func(_ ggui.UI, title string) ggui.Cleanup {
+					w.SetTitle(title)
+					return nil
 				})
-				b.Watch(badge, func(_ ggui.UI, n int) ggui.Cleanup {
+				b.Watch(m.pending(), func(_ ggui.UI, n int) ggui.Cleanup {
 					w.App().SetBadge(badgeLabel(n))
 					return nil
 				})
