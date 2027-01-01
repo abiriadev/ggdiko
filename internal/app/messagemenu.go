@@ -92,6 +92,9 @@ func emojiCode(e backend.Emoji) string {
 	if plain, ok := emoji.Untoned(e.Name); ok {
 		return ":" + plain.Codes[0] + ":"
 	}
+	if r := []rune(e.Name); len(r) == 1 && r[0] >= 0x1f1e6 && r[0] <= 0x1f1ff {
+		return ":regional_indicator_" + string('a'+r[0]-0x1f1e6) + ":"
+	}
 	return ":" + strings.ReplaceAll(emoji.Name(e.Name), " ", "_") + ":"
 }
 

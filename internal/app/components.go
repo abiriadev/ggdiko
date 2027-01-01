@@ -141,6 +141,8 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 		return widget.Padding(line, room, 0)
 	case backend.ComponentContainer:
 		return c.card(item)
+	case backend.ComponentCheckpoint:
+		return checkpointCard(*item.Checkpoint)
 	}
 	return ui.Caption("(ggdiko cannot show this part of the message)")
 }

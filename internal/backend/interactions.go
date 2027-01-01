@@ -26,6 +26,8 @@ const (
 	ComponentSeparator
 	// ComponentContainer is a card around its Items.
 	ComponentContainer
+	// ComponentCheckpoint is the card of someone's year on Discord.
+	ComponentCheckpoint
 )
 
 // ButtonStyle is how a bot asks a button to look.
@@ -67,6 +69,40 @@ type Component struct {
 	// Line is whether a separator draws one, and Wide whether it leaves
 	// more room.
 	Line, Wide bool
+	Checkpoint *Checkpoint
+}
+
+// Checkpoint is the recap of someone's year that Discord makes a card of.
+type Checkpoint struct {
+	// Palette is the number of its colors, which for a card of 2025 is that
+	// of its picture.
+	Palette int
+	// Old is what only a card of 2025 has, which shows its Stats another way.
+	Old *CheckpointOld
+	// Figure is the addresses of the pictures that lie on each other, the
+	// lowest first, or none.
+	Figure []string
+	// Stats is nil on a card of the figure alone.
+	Stats *CheckpointStats
+}
+
+// CheckpointOld is the picture on a card of 2025, what lies behind it, and
+// how much Discord was used, with how many tenths of all used it less.
+type CheckpointOld struct {
+	Picture, Texture string
+	Level, Tenths    int
+}
+
+// CheckpointStats is what was done in that year.
+type CheckpointStats struct {
+	VoiceMinutes, Messages, Emojis, DaysPlayed int
+	// Server and Game are the names of the ones spent the most time in, or
+	// "", and ServerDays how many days the first was.
+	Server, ServerIcon string
+	ServerDays         int
+	Game, GameIcon     string
+	// Emoji is the one sent the most, if any.
+	Emoji Emoji
 }
 
 // Equal reports whether two components show the same.

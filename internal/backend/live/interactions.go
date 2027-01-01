@@ -220,6 +220,8 @@ func component(c discord.Component) backend.Component {
 		return backend.Component{Kind: backend.ComponentFile, Files: []backend.Attachment{file}}
 	case *discord.SeparatorComponent:
 		return backend.Component{Kind: backend.ComponentSeparator, Line: c.Divider, Wide: c.Spacing == discord.SeparatorComponentSpacingLargePadding}
+	case *discord.CheckpointCardComponent:
+		return checkpoint(c.Data)
 	case *discord.ContainerComponent:
 		return backend.Component{
 			Kind: backend.ComponentContainer, Items: componentsOf(c.Components),
