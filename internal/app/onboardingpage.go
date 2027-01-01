@@ -336,9 +336,14 @@ func footed(u ggui.UI, title, under string, body ggui.Widget, ready ggui.Readabl
 	if remove != nil {
 		parts = append(parts, ui.ButtonWith(widget.Text("Remove").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(theme.Destructive).NoWrap(), shut(remove)).Variant(plainLook).Pad(0).Name("Remove"))
 	}
-	parts = append(parts, widget.Spacer(), ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary().Size(ui.ButtonLarge),
-		ui.Button("Save", shut(save)).Size(ui.ButtonLarge).BindDisabled(ggui.Map(ready, func(ok bool) bool { return !ok })).Name("Save"))
-	d := modal{title: title, width: 480, body: body, foot: widget.Row(parts...).Gap(8).Align(widget.AlignCenter)}
+	ends := []*ui.ButtonWidget{ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
+		ui.Button("Save", shut(save)).BindDisabled(ggui.Map(ready, func(ok bool) bool { return !ok })).Name("Save")}
+	d := modal{title: title, width: 480, body: body}
+	if remove == nil {
+		d.buttons = ends
+	} else {
+		d.foot = widget.Row(append(parts, widget.Spacer(), ends[0].Size(ui.ButtonLarge), ends[1].Size(ui.ButtonLarge))...).Gap(8).Align(widget.AlignCenter)
+	}
 	if under != "" {
 		d.under = widget.Text(under).Size(16).LineHeight(1.25).Color(theme.Fg)
 	}
@@ -434,46 +439,177 @@ func (m *Model) answerDialog(u ggui.UI, now newcomersNow, prompt, at int) {
 	})
 }
 
-// guideEditor changes the guide: its welcome and what to do first.
+// mostResources is how many channels can be resource pages.
+const mostResources = 7
+
+// guideEditor changes the guide: its welcome, what to do first and the
+// channels that are pages of it.
 func guideEditor(m *Model, guild backend.ID, now newcomersNow) ggui.Widget {
-	return ggui.View(now, func(n backend.Newcomers) ggui.Widget {
-		welcome := "Set Up Welcome Sign"
-		sign := []ggui.Widget{partHead("Welcome Sign", widget.Span("Tell new members what's special about your community and why you're excited to see them!"))}
-		if n.Guide.Welcome != "" {
-			welcome = "Edit Welcome Sign"
-			sign = append(sign, widget.Box(widget.Column(
-				widget.Row(picture(n.Guide.WelcomeBy.AvatarURL, n.Guide.WelcomeBy.Name, 24, 12), widget.Flexible(widget.Text(n.Guide.WelcomeBy.Name).Style(line18).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())).Gap(8).Align(widget.AlignCenter),
-				saidText(widget.Span(n.Guide.Welcome)),
-			).Gap(8).Stretch()).Pad(16).Radius(8).Fill(theme.Bg))
+	edit := func(name string, act ggui.Action) ggui.Widget {
+		return ui.Tooltip(ui.ButtonWith(glyph("pencil", 16), act).Size(tool32).Name(name), "Edit")
+	}
+	// add is a dashed box that adds one more of something.
+	add := func(name string, act ggui.Action) ggui.Widget {
+		return widget.Box(ui.ButtonWith(widget.Row(widget.Spacer(), glyph("plus-circle", 16).Color(linkColor), widget.Text(name).Size(16).LineHeight(1.25).Color(linkColor).NoWrap(), widget.Spacer()).
+			Gap(8).Align(widget.AlignCenter), act).Variant(bareRow).Pad(16).Radius(8).Name(name)).Radius(8).Border(2, theme.Border).Dashed(6, 4)
+	}
+	line := func(mark ggui.Widget, gap float64, title, note string, tint color.Color, tool ggui.Widget) ggui.Widget {
+		lines := []ggui.Widget{boldLine(title)}
+		if note != "" {
+			lines = append(lines, widget.Text(note).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(tint).NoWrap().Ellipsis())
 		}
-		sign = append(sign, widget.Row(ui.Button(welcome, func(u ggui.UI) { m.signDialog(u, guild, now) }).Name(welcome)))
-		tasks := []ggui.Widget{partHead("New Member To Do's", widget.Span(fmt.Sprintf("Optionally add up to %d tasks for your new members to do. Get them to ", mostTasks)),
-			widget.Span("talk and engage in your channels.").Weight(ggui.WeightSemibold))}
-		row := func(mark ggui.Widget, title, note, name string, act ggui.Action) ggui.Widget {
-			lines := []ggui.Widget{boldLine(title)}
-			if note != "" {
-				lines = append(lines, widget.Text(note).Size(12).LineHeight(16.0/12).Color(hintColor).NoWrap().Ellipsis())
-			}
-			parts := []ggui.Widget{widget.Box(widget.Center(mark)).Size(40, 40).Radius(20).Fill(theme.Sidebar), widget.Expanded(widget.Column(lines...).Gap(2).Stretch())}
-			if act != nil {
-				parts = append(parts, least60(ui.Button("Edit", act).Secondary().Size(ui.ButtonSmall).Name(name)))
-			}
-			return widget.Box(widget.Row(parts...).Gap(8).Align(widget.AlignCenter)).Pad(12, 16).Radius(8).Fill(theme.Bg)
+		var parts []ggui.Widget
+		if mark != nil {
+			parts = append(parts, widget.Box(widget.Center(mark)).Size(48, 48).Radius(24).Fill(theme.Sidebar))
+		}
+		parts = append(parts, widget.Expanded(widget.Column(lines...).Gap(gap).Stretch()))
+		if tool != nil {
+			parts = append(parts, tool)
+		}
+		return widget.Box(widget.Row(parts...).Gap(16).Align(widget.AlignCenter)).Pad(12, 16).Radius(12).Fill(theme.Bg)
+	}
+	point := func(text string) ggui.Widget {
+		return widget.Row(widget.Padding(widget.EmptyBox().Size(5, 5).Radius(2.5).Fill(theme.Fg), 7, 11, 0, 0), widget.Expanded(saidText(widget.Span(text).Weight(ggui.WeightMedium)))).Align(widget.AlignStart)
+	}
+	return ggui.View(now, func(n backend.Newcomers) ggui.Widget {
+		sign := []ggui.Widget{partHead("Welcome Sign", widget.Span("Tell new members what's special about your community and why you're excited to see them!").Weight(ggui.WeightMedium))}
+		change := func(u ggui.UI) { m.signDialog(u, guild, now) }
+		if n.Guide.Welcome == "" {
+			sign = append(sign, widget.Padding(widget.Row(ui.Button("Set Up Welcome Sign", change).Name("Set Up Welcome Sign")), 16, 0, 0, 0))
+		} else {
+			// The pencil is over the card, faint until it is pointed at.
+			card, _ := welcomeCard(m, m.guildNow(guild), n.Guide, theme.Card)
+			over := ggui.State(false)
+			pencil := widget.Opacity(widget.Pointer(ui.ButtonWith(glyph("pencil", 24), change).Size(tool32).Name("Edit Welcome Sign")).
+				OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) }), 1).BindOpacity(ggui.Map(over, func(on bool) float64 {
+				if on {
+					return 1
+				}
+				return .5
+			}))
+			sign = append(sign, widget.Padding(widget.Stack(card).Over(widget.Align(pencil).Right().Top(), ggui.EdgeInsets{Top: 32, Right: 16}), 20, 0, 0, 0))
+		}
+		tasks := []ggui.Widget{
+			partHead("New Member To Do's", widget.Span(fmt.Sprintf("Optionally add up to %d tasks for your new members to do. Get them to ", mostTasks)).Weight(ggui.WeightMedium),
+				widget.Span("talk and engage in your channels.").Weight(ggui.WeightSemibold)),
+			widget.Padding(saidText(widget.Span("Don't Do This: Too General").Weight(ggui.WeightMedium)), 12, 0, 0, 0),
+			widget.Padding(widget.Box(widget.Row(
+				widget.Box(widget.Center(lucide.X.Icon().Size(24).Color(theme.Destructive))).Size(48, 51).Radius(24).Fill(theme.Bg),
+				widget.Expanded(widget.Column(boldLine("chat with the community"), widget.Text("in #general").Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(hintColor)).Stretch()),
+			).Gap(8).Align(widget.AlignCenter)).Pad(8, 12).Radius(12).Border(2, theme.Border), 0, 0, 20, 0),
 		}
 		for i, a := range n.Guide.Actions {
-			var mark ggui.Widget = glyph("hash", 20).Color(subtleColor)
+			var mark ggui.Widget = glyph("hash", 24).Color(subtleColor)
 			if a.Emoji.Name != "" || a.Emoji.ID.Valid() {
 				mark = emojiGlyph(a.Emoji, 24)
 			}
-			tasks = append(tasks, row(mark, a.Title, "in #"+m.channelName(a.ChannelID), "Edit task "+a.Title, func(u ggui.UI) { m.taskDialog(u, guild, now, i) }))
+			tasks = append(tasks, line(mark, 0, a.Title, "in #"+m.channelName(a.ChannelID), theme.Fg, edit("Edit task "+a.Title, func(u ggui.UI) { m.taskDialog(u, guild, now, i) })))
 		}
 		if m.guildNow(guild).Rules.Valid() {
-			tasks = append(tasks, row(glyph("rules", 20).Color(subtleColor), "Read the rules", "", "", nil))
+			tasks = append(tasks, line(glyph("rules", 22).Color(subtleColor), 0, "Read the rules", "", nil, nil))
 		}
 		if len(n.Guide.Actions) < mostTasks {
-			tasks = append(tasks, widget.Row(ui.Button("Add a task", func(u ggui.UI) { m.taskDialog(u, guild, now, len(n.Guide.Actions)) }).Secondary().Name("Add a task")))
+			tasks = append(tasks, add("Add a task", func(u ggui.UI) { m.taskDialog(u, guild, now, len(n.Guide.Actions)) }))
 		}
-		return widget.Column(widget.Column(sign...).Gap(16).Stretch(), thinRule(), widget.Column(tasks...).Gap(16).Stretch()).Gap(32).Stretch()
+		pages := []ggui.Widget{
+			partHead("Resource Pages", widget.Span("Turn read-only channels into fancy resource pages in your Server Guide. They will no longer appear on the channel list unless you enable All Channels. Resources come with some perks:").Weight(ggui.WeightMedium)),
+			widget.Padding(widget.Column(
+				point("Members start at the top of pages instead of the bottom of a message thread"),
+				point("Chat bars and avatars are removed so it looks cleaner"),
+				point("All the content, embeds, media, and formatting will stay the same"),
+			).Stretch(), 0, 0, 12, 0),
+		}
+		for i, r := range n.Guide.Resources {
+			tool := edit("Edit resource "+r.Title, func(u ggui.UI) { m.resourceDialog(u, guild, now, i) })
+			if m.readOnly(guild, r.ChannelID) {
+				pages = append(pages, line(nil, 4, r.Title, r.Description, hintColor, tool))
+				continue
+			}
+			pages = append(pages, widget.Column(
+				widget.Box(line(nil, 4, r.Title, r.Description, hintColor, tool)).Radius(12).Border(2, theme.Destructive),
+				widget.Text("Assigned channel must be readonly for @everyone").Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(theme.Destructive),
+			).Gap(4).Stretch())
+		}
+		if len(n.Guide.Resources) < mostResources {
+			pages = append(pages, add("Add a resource", func(u ggui.UI) { m.resourceDialog(u, guild, now, len(n.Guide.Resources)) }))
+		}
+		parts := []ggui.Widget{widget.Column(sign...).Stretch(), thinRule(), widget.Column(tasks...).Gap(12).Stretch(), thinRule(),
+			widget.Padding(widget.Column(pages...).Gap(12).Stretch(), 0, 8, 0, 0)}
+		if m.guildNow(guild).BannerURL == "" {
+			// Discord has the banner for servers of level 2.
+			parts = append(parts, thinRule(), widget.Column(
+				widget.Row(widget.Text("Server Guide Banner").Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor), boostPill(2)).Gap(8).Align(widget.AlignCenter),
+				saidText(widget.Span("The recommended minimum size is 1920x480 and recommended aspect ratio is 4:1.")),
+				boostUnlock(guild, "Server Guide Banner"), noPicture(),
+			).Gap(16).Stretch())
+		}
+		return widget.Box(widget.Column(parts...).Gap(32).Stretch()).MaxWidth(364)
+	})
+}
+
+// readOnly reports whether everyone in a server may see a channel of text and
+// nobody without a role write in it.
+func (m *Model) readOnly(guild, channel backend.ID) bool {
+	var may backend.Permissions
+	for _, c := range openChannels(m, guild) {
+		if c.ID == channel && c.Kind == backend.KindText {
+			may = m.session.Everyone(guild).Permissions | backend.MayView
+		}
+	}
+	for _, o := range m.session.Overwrites(channel) {
+		if o.ID == guild {
+			may = may&^o.Deny | o.Allow
+		}
+	}
+	return may.Has(backend.MayView) && !may.Has(backend.MayWrite)
+}
+
+// resourceDialog changes a channel that is a page of the guide, or adds one.
+func (m *Model) resourceDialog(u ggui.UI, guild backend.ID, now newcomersNow, at int) {
+	r, all := backend.GuideResource{}, u.Peek(now).Guide.Resources
+	fresh := at >= len(all)
+	if !fresh {
+		r = all[at]
+	}
+	title, about, where := ggui.State(r.Title), ggui.State(r.Description), ggui.State(r.ChannelID)
+	var ids []backend.ID
+	names := map[backend.ID]string{}
+	for _, c := range openChannels(m, guild) {
+		used := slices.ContainsFunc(all, func(o backend.GuideResource) bool { return o.ChannelID == c.ID })
+		if c.ID == r.ChannelID || !used && m.readOnly(guild, c.ID) {
+			ids, names[c.ID] = append(ids, c.ID), "#"+c.Name
+		}
+	}
+	body := widget.Column(
+		questioned("1. Choose a resource channel", true, tallSelect(ui.Select(where).Options(ids).Name("Resource channel").Placeholder("Select...").Format(func(id backend.ID) string { return names[id] }))),
+		widget.Padding(widget.Text("You can only select channels that are readonly for @everyone.").Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(hintColor), 8, 0, 0, 0),
+		widget.Padding(thinRule(), 24, 0),
+		questioned("2. Give this resource a name", true, tallSelect(ui.TextField(title).Name("Resource name").Placeholder("#rules might be Rules").
+			Filter(func(s string) string { return cutTo(s, 30) }))),
+		widget.Padding(thinRule(), 24, 0),
+		questioned("3. Give this resource a description", false, areaBox(about, "Resource description", "Ex: Rules for the server", 89, 200)),
+	).Stretch()
+	put := func(u ggui.UI, change func([]backend.GuideResource) []backend.GuideResource) {
+		n := u.Peek(now)
+		n.Guide.Resources = change(slices.Clone(n.Guide.Resources))
+		u.Set(now, n)
+	}
+	var remove ggui.Action
+	if !fresh {
+		remove = func(u ggui.UI) {
+			put(u, func(all []backend.GuideResource) []backend.GuideResource { return slices.Delete(all, at, at+1) })
+		}
+	}
+	ready := ggui.Derived(func(r ggui.Read) bool { return strings.TrimSpace(r.Get(title)) != "" && r.Get(where).Valid() })
+	footed(u, "Edit resource", "", body, ready, remove, func(u ggui.UI) {
+		r.Title, r.Description, r.ChannelID = strings.TrimSpace(u.Peek(title)), strings.TrimSpace(u.Peek(about)), u.Peek(where)
+		put(u, func(all []backend.GuideResource) []backend.GuideResource {
+			if fresh {
+				return append(all, r)
+			}
+			all[at] = r
+			return all
+		})
 	})
 }
 

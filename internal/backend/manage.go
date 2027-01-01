@@ -21,6 +21,8 @@ const (
 	// MayShare is to share a screen, or a camera, in a call.
 	MayShare Permissions = 1 << 9
 	MayView  Permissions = 1 << 10
+	// MayWrite is to send messages.
+	MayWrite Permissions = 1 << 11
 	// MayMentionEveryone is to tell everyone, or any role, at once.
 	MayMentionEveryone Permissions = 1 << 17
 	MayConnect         Permissions = 1 << 20

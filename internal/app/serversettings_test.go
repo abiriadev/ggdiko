@@ -198,6 +198,9 @@ func TestServerSettingsPages(t *testing.T) {
 func TestOnboardingPage(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Resize(ggui.Sz(1280, 1400))
+	if err := h.s.SetOverwrite(t.Context(), fake.DemoBots, backend.Overwrite{ID: fake.DemoGuild, Deny: backend.MayWrite}); err != nil {
+		t.Fatal(err)
+	}
 	h.p.Do(func(u ggui.UI) { h.m.serverSettingsAt(u, fake.DemoGuild, "Onboarding") })
 	now := func() backend.Newcomers {
 		n, _ := h.s.Newcomers(t.Context(), fake.DemoGuild)
@@ -233,11 +236,27 @@ func TestOnboardingPage(t *testing.T) {
 	h.p.Tap("Member sends a message in the channel")
 	h.shot("onboarding-task", ggui.Sz(1280, 1400))
 	h.p.Tap("Save")
-	h.shot("onboarding-guide", ggui.Sz(1280, 1400))
+	h.p.Resize(ggui.Sz(1280, 1900))
+	h.p.Settle(time.Second)
+	h.shot("onboarding-guide", ggui.Sz(1280, 1900))
+	h.p.Tap("Add a resource")
+	// Only a channel nobody writes in will do.
+	h.p.Tap("Resource channel")
+	h.named("#tea-room")
+	if h.has("#random") {
+		t.Error("a channel everyone writes in can be a resource")
+	}
+	h.p.Tap("#tea-room")
+	h.typed("Resource name", "Teas")
+	h.p.Settle(time.Second)
+	h.shot("onboarding-resource", ggui.Sz(1280, 1900))
+	h.p.Tap("Save")
+	h.named("Edit resource Teas")
+	h.shot("onboarding-resources", ggui.Sz(1280, 1900))
 	h.save()
 	h.wait("what was set", func() bool {
 		n := now()
-		return n.Enabled && len(n.Channels) == 1 && n.Prompts[0].Title == "Tea or coffee?" && n.Guide.Welcome == "Hello [@username]" && n.Guide.Actions[0].Talk
+		return n.Enabled && len(n.Channels) == 1 && n.Prompts[0].Title == "Tea or coffee?" && n.Guide.Welcome == "Hello [@username]" && n.Guide.Actions[0].Talk && len(n.Guide.Resources) == 2 && n.Guide.Resources[1].Title == "Teas"
 	})
 }
 

@@ -218,32 +218,8 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 	}
 	gap := 32.0
 	if guide.Welcome != "" {
-		// Discord writes the reader's name where the welcome asks for it.
-		var me backend.User
-		ggui.RunAction(func(u ggui.UI) { me = u.Peek(m.Me) })
-		var words []widget.TextSpan
-		for i, text := range strings.Split(guide.Welcome, "[@username]") {
-			if i > 0 {
-				words = append(words, widget.Span("@"+me.Name).Weight(ggui.WeightSemibold))
-			}
-			words = append(words, widget.Span(text))
-		}
-		said := ggui.Widget(widget.RichText(words...).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium))
-		box := widget.Box(said).Pad(16).Radius(8).Fill(theme.Card)
-		if by := guide.WelcomeBy; by.ID.Valid() {
-			who := []ggui.Widget{widget.Flexible(widget.Text(by.Name).Style(line18).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
-			if g.Owned && by.ID == me.ID {
-				who = append(who, ui.Tooltip(glyph("crown", 12).Color(theme.Var("crown")), "Server Owner"))
-			}
-			// Who welcomes looks over the edge.
-			box = widget.Box(widget.Column(
-				widget.Padding(widget.Row(who...).Gap(4).Align(widget.AlignCenter), 4, 0, 10, 58), said,
-			).Stretch()).Pad(0, 16, 16, 16).Radius(8).Fill(theme.Card)
-			out = append(out, widget.Padding(widget.Stack(widget.Padding(box, 20, 0, 0, 0)).
-				Over(widget.Align(widget.Padding(picture(by.AvatarURL, by.Name, 48, 24), 0, 0, 0, 20)).Left().Top()), gap-20, 0, 0, 0))
-		} else {
-			out = append(out, widget.Padding(box, gap, 0, 0, 0))
-		}
+		card, over := welcomeCard(m, g, guide, theme.Card)
+		out = append(out, widget.Padding(card, gap-over, 0, 0, 0))
 		gap = 0
 	}
 	if gap > 0 {
@@ -527,4 +503,33 @@ func browseChannels(m *Model, g backend.Guild) ggui.Widget {
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return line
+}
+
+// welcomeCard is the welcome of a guide, and how far the picture of who says
+// it looks over its edge.
+func welcomeCard(m *Model, g backend.Guild, guide backend.Guide, fill color.Color) (ggui.Widget, float64) {
+	// Discord writes the reader's name where the welcome asks for it.
+	var me backend.User
+	ggui.RunAction(func(u ggui.UI) { me = u.Peek(m.Me) })
+	var words []widget.TextSpan
+	for i, text := range strings.Split(guide.Welcome, "[@username]") {
+		if i > 0 {
+			words = append(words, widget.Span("@"+me.Name).Weight(ggui.WeightSemibold))
+		}
+		words = append(words, widget.Span(text))
+	}
+	said := ggui.Widget(widget.RichText(words...).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium))
+	by := guide.WelcomeBy
+	if !by.ID.Valid() {
+		return widget.Box(said).Pad(16).Radius(8).Fill(fill), 0
+	}
+	who := []ggui.Widget{widget.Flexible(widget.Text(by.Name).Style(line18).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
+	if g.Owned && by.ID == me.ID {
+		who = append(who, ui.Tooltip(glyph("crown", 12).Color(theme.Var("crown")), "Server Owner"))
+	}
+	box := widget.Box(widget.Column(
+		widget.Padding(widget.Row(who...).Gap(4).Align(widget.AlignCenter), 4, 0, 10, 58), said,
+	).Stretch()).Pad(0, 16, 16, 16).Radius(8).Fill(fill)
+	return widget.Stack(widget.Padding(box, 20, 0, 0, 0)).
+		Over(widget.Align(widget.Padding(picture(by.AvatarURL, by.Name, 48, 24), 0, 0, 0, 20)).Left().Top()), 20
 }

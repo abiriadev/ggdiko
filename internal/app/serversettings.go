@@ -302,33 +302,23 @@ func engagementPage(m *Model, guild backend.ID) ggui.Widget {
 // boostPage is what the boosts of a server give it.
 func boostPage(m *Model, guild backend.ID) ggui.Widget {
 	return guildForm(m, guild, func(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget {
-		level := func(n int) ggui.Widget {
-			return widget.Box(widget.Row(glyph("boost", 14).Color(strongColor),
-				widget.Text("LVL "+strconv.Itoa(n)).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()).
-				Gap(4).Align(widget.AlignCenter)).Pad(0, 6, 0, 4).Radius(8).Fill(rowTint)
-		}
 		// Where the picture goes, and what it is for. Discord's own client
 		// is where one is chosen.
 		perk := func(n int, title, note, size string) ggui.Widget {
 			have := ggui.Map(now, func(s backend.GuildSettings) bool { return s.BoostLevel >= n })
-			empty := widget.Stack(widget.Column(widget.EmptyBox().Height(180).Radius(12).Fill(thin(0x97979f, 0x70))).Stretch()).
-				Over(widget.Align(widget.Box(widget.Center(lucide.ImagePlus.Icon().Size(16).Color(theme.Card))).Size(28, 28).Radius(14).Fill(subtleColor)).At(1, 0),
-					ggui.EdgeInsets{Top: 16, Right: 16})
 			return widget.Row(
 				widget.Expanded(widget.Column(
-					widget.Row(widget.Flexible(widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)), level(n)).Gap(6).Align(widget.AlignCenter),
+					widget.Row(widget.Flexible(widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)), boostPill(n)).Gap(6).Align(widget.AlignCenter),
 					widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor),
 					widget.Text(size).Size(14).LineHeight(18.0/14).Color(subtleColor),
 					ggui.View(have, func(have bool) ggui.Widget {
 						if have {
 							return ui.Caption("Set in Discord's own client.")
 						}
-						return widget.Row(ui.ButtonWith(widget.Row(glyph("boost", 18), widget.Text("Unlock with Boosting").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()).
-							Gap(6).Align(widget.AlignCenter), func(ggui.UI) { _ = platform.OpenURL("https://discord.com/channels/" + guild.String() + "/boosts") }).
-							Variant(whiteButton).Size(ui.ButtonLarge).Name("Unlock " + title))
+						return boostUnlock(guild, title)
 					}),
 				).Gap(8).Stretch()),
-				widget.Expanded(empty),
+				widget.Expanded(noPicture()),
 			).Gap(32).Align(widget.AlignStart)
 		}
 		return widget.Column(pageTitle("Boost Perks", ""), parts(
@@ -342,6 +332,27 @@ func boostPage(m *Model, guild backend.ID) ggui.Widget {
 				"The recommended minimum size is 1920x1080 and recommended aspect ratio is 16:9."),
 		)).Gap(40).Stretch()
 	})
+}
+
+// boostPill is the level of boosts something takes.
+func boostPill(n int) ggui.Widget {
+	return widget.Box(widget.Row(glyph("boost", 14).Color(strongColor),
+		widget.Text("LVL "+strconv.Itoa(n)).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()).
+		Gap(4).Align(widget.AlignCenter)).Pad(0, 6, 0, 4).Radius(8).Fill(rowTint)
+}
+
+// boostUnlock leads to where a server is boosted, for what is called title.
+func boostUnlock(guild backend.ID, title string) ggui.Widget {
+	return widget.Row(ui.ButtonWith(widget.Row(glyph("boost", 18), widget.Text("Unlock with Boosting").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()).
+		Gap(6).Align(widget.AlignCenter), func(ggui.UI) { _ = platform.OpenURL("https://discord.com/channels/" + guild.String() + "/boosts") }).
+		Variant(whiteButton).Size(ui.ButtonLarge).Name("Unlock " + title))
+}
+
+// noPicture is the place of a picture a server has not.
+func noPicture() ggui.Widget {
+	return widget.Stack(widget.Column(widget.EmptyBox().Height(180).Radius(12).Fill(thin(0x97979f, 0x70))).Stretch()).
+		Over(widget.Align(widget.Box(widget.Center(lucide.ImagePlus.Icon().Size(16).Color(theme.Card))).Size(28, 28).Radius(14).Fill(subtleColor)).At(1, 0),
+			ggui.EdgeInsets{Top: 16, Right: 16})
 }
 
 // whiteButton is a button that stands out on any ground.
