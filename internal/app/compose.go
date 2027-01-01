@@ -511,22 +511,16 @@ func (m *Model) uploadDialog(u ggui.UI, i int) {
 	}
 	f := files[i]
 	name, about, spoiler := ggui.State(f.Name), ggui.State(f.Description), ggui.State(f.Spoiler)
-	label := func(text string, w ggui.Widget) ggui.Widget {
-		return widget.Column(widget.Text(text).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor), w).Gap(8).Stretch()
-	}
 	face := f
 	face.Spoiler = false
 	parts := []ggui.Widget{
 		widget.Padding(widget.Align(uploadFace(face, 300, 150)).Left(), 0, 0, 0, 16),
-		label("Filename", field(widget.TextInput(name).Name("Filename").Style(ggui.TextStyle{Size: 16}), 40)),
+		labeled("Filename", field(widget.TextInput(name).Name("Filename").Style(ggui.TextStyle{Size: 16}), 40)),
 	}
 	if isPicture(f.Name) {
-		parts = append(parts, label("Description (Alt Text)", field(widget.TextInput(about).Lines(3).Name("Description (Alt Text)").Placeholder("Add a description").Style(ggui.TextStyle{Size: 16}), 89)))
+		parts = append(parts, labeled("Description (Alt Text)", altField(about)))
 	}
-	parts = append(parts, widget.Padding(ui.ButtonWith(widget.Row(
-		ggui.View(spoiler, checkMark),
-		widget.Text("Mark as spoiler").Size(16).LineHeight(1.25).Color(strongColor),
-	).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { u.Toggle(spoiler) }).Variant(bareRow).Pad(0).Start().Name("Mark as spoiler").BindSelected(spoiler), 8, 0, 0, 0))
+	parts = append(parts, spoilerCheck(spoiler))
 	var shown ggui.OverlayHandle
 	shown = modal{
 		title: "Modify Attachment", body: widget.Column(parts...).Gap(16).Stretch(),
@@ -543,6 +537,24 @@ func (m *Model) uploadDialog(u ggui.UI, i int) {
 			}),
 		},
 	}.show(u)
+}
+
+// labeled is a field of such a dialog under its name.
+func labeled(text string, w ggui.Widget) ggui.Widget {
+	return widget.Column(widget.Text(text).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor), w).Gap(8).Stretch()
+}
+
+// altField takes what is said of a picture to those who do not see it.
+func altField(about *ggui.StateValue[string]) ggui.Widget {
+	return field(widget.TextInput(about).Lines(3).Name("Description (Alt Text)").Placeholder("Add a description").Style(ggui.TextStyle{Size: 16}), 89)
+}
+
+// spoilerCheck is whether a file is covered.
+func spoilerCheck(spoiler *ggui.StateValue[bool]) ggui.Widget {
+	return widget.Padding(ui.ButtonWith(widget.Row(
+		ggui.View(spoiler, checkMark),
+		widget.Text("Mark as spoiler").Size(16).LineHeight(1.25).Color(strongColor),
+	).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { u.Toggle(spoiler) }).Variant(bareRow).Pad(0).Start().Name("Mark as spoiler").BindSelected(spoiler), 8, 0, 0, 0)
 }
 
 func isBlank(s string) bool {

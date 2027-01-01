@@ -363,7 +363,11 @@ type Picture struct {
 
 // Attachment is a file sent with a message.
 type Attachment struct {
+	ID   ID
 	Name string
+	// Description is what its sender said of it to those who do not see
+	// it.
+	Description string
 	// URL is the file itself.
 	URL         string
 	ContentType string
@@ -994,6 +998,12 @@ type Session interface {
 	// Edit replaces the content of one of the account's messages. The
 	// change also arrives as a MessageUpdated.
 	Edit(ctx context.Context, channel, message ID, content string) (Message, error)
+	// SetFiles has a message of the account's keep these of its files, with
+	// what they say of themselves and whether they are covered, and lose
+	// the others.
+	SetFiles(ctx context.Context, channel, message ID, files []Attachment) error
+	// HideEmbeds takes the previews off a message, for everyone.
+	HideEmbeds(ctx context.Context, message Message) error
 	// Delete takes a message away. That also arrives as a MessageDeleted.
 	Delete(ctx context.Context, channel, message ID) error
 	// React adds the account's reaction to a message, and Unreact takes

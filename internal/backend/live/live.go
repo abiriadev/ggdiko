@@ -718,6 +718,28 @@ func (s *Session) Edit(ctx context.Context, channel, message backend.ID, content
 	return s.message(*msg), nil
 }
 
+func (s *Session) SetFiles(ctx context.Context, channel, message backend.ID, files []backend.Attachment) error {
+	type file struct {
+		ID          string `json:"id"`
+		Description string `json:"description"`
+		Spoiler     bool   `json:"is_spoiler"`
+	}
+	keep := make([]file, len(files))
+	for i, f := range files {
+		keep[i] = file{f.ID.String(), f.Description, f.Spoiler}
+	}
+	return s.ask(ctx, nil, "PATCH", messagePath(channel, message), map[string]any{"attachments": keep})
+}
+
+func (s *Session) HideEmbeds(ctx context.Context, msg backend.Message) error {
+	flags := msg.Flags | uint64(discord.SuppressEmbeds)
+	return s.ask(ctx, nil, "PATCH", messagePath(msg.ChannelID, msg.ID), map[string]any{"flags": flags})
+}
+
+func messagePath(channel, message backend.ID) string {
+	return api.EndpointChannels + channel.String() + "/messages/" + message.String()
+}
+
 // emojiOf is an emoji as Discord names one in a reaction.
 func emojiOf(e discord.Emoji) backend.Emoji {
 	return backend.Emoji{ID: idOf(e.ID), Name: e.Name, Animated: e.Animated}
@@ -1577,8 +1599,8 @@ func movingGIFV(proxy, url string, width, height uint) backend.Picture {
 
 func attachment(a discord.Attachment) backend.Attachment {
 	out := backend.Attachment{
-		Name: a.Filename, URL: a.URL, ContentType: a.ContentType, Size: int64(a.Size),
-		Spoiler: strings.HasPrefix(a.Filename, "SPOILER_"),
+		ID: idOf(a.ID), Name: a.Filename, Description: a.Description, URL: a.URL, ContentType: a.ContentType, Size: int64(a.Size),
+		Spoiler: strings.HasPrefix(a.Filename, "SPOILER_") || a.Flags&discord.AttachmentIsSpoiler != 0,
 	}
 	kind, _, _ := strings.Cut(a.ContentType, "/")
 	if kind == "" {

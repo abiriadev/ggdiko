@@ -88,9 +88,11 @@ func attachmentsView(m *Model, msg backend.Message, files []backend.Attachment) 
 	case len(seen) > 1:
 		cells := make([]cell, len(seen))
 		for i, a := range seen {
-			cells[i] = func(w, h float64) ggui.Widget { return coveredView(m, a, w, h, attachedPicture(m, msg, a, w, h, true)) }
+			cells[i] = func(w, h float64) ggui.Widget {
+				return withFileTools(m, msg, a, coveredView(m, a, w, h, attachedPicture(m, msg, a, w, h, true)))
+			}
 		}
-		parts = append(parts, mosaic(cells, mediaMaxWidth))
+		parts = append(parts, mosaic(cells, mediaMaxWidth, mediaMaxWidth))
 	}
 	for i, a := range rest {
 		// The first of the files stands 8 under what is over it.
@@ -253,7 +255,7 @@ func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Wi
 	if a.Picture.URL != "" && (m == nil || m.shape.opts.Uploaded) {
 		w, h := fitWithin(a.Picture.Width, a.Picture.Height, mediaMaxWidth, mediaMaxHeight)
 		// Discord leaves a little under a picture by itself.
-		return widget.Padding(widget.Align(coveredView(m, a, w, h, attachedPicture(m, msg, a, w, h, false))).Left(), 0, 0, 3, 0)
+		return widget.Padding(widget.Align(withFileTools(m, msg, a, coveredView(m, a, w, h, attachedPicture(m, msg, a, w, h, false)))).Left(), 0, 0, 3, 0)
 	}
 	// Pictures sent as files may not be wanted: the file is named.
 	card := fileCard(a)
@@ -263,7 +265,7 @@ func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Wi
 	case isAudio(a):
 		card = audioCard(a)
 	}
-	return widget.Align(coveredView(m, a, fileCardWidth, fileCardHeight, card)).Left()
+	return widget.Align(withFileTools(m, msg, a, coveredView(m, a, fileCardWidth, fileCardHeight, card))).Left()
 }
 
 // coveredView is the view of a file, w by h, covered until it is asked for
@@ -462,7 +464,7 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 	card := widget.Box(widget.Padding(widget.Column(content...).Stretch(), 2, 16, 16, 12+embedBar-1)).
 		Border(1, cardLine).Fill(theme.Card)
 	bar := widget.Row(widget.EmptyBox().Width(embedBar).Fill(accent)).Stretch()
-	return widget.Align(fitContent(widget.Box(widget.Stack(card).Over(bar)).Radius(4).Clip(), embedWidth(e))).Left()
+	return widget.Align(withEmbedCross(m, msg, fitContent(widget.Box(widget.Stack(card).Over(bar)).Radius(4).Clip(), embedWidth(e)))).Left()
 }
 
 // embedPictureFits is how large the picture of a card or the video whose

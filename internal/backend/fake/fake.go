@@ -239,12 +239,17 @@ func (s *Session) created(m backend.Message) backend.MessageCreated {
 
 // Edited replaces the content of a message, as an edit made elsewhere.
 func (s *Session) Edited(channel, id backend.ID, content string) {
+	s.alter(channel, id, func(m *backend.Message) { m.Content, m.Edited = content, s.now() })
+}
+
+// alter changes a message, and reports whether it is there.
+func (s *Session) alter(channel, id backend.ID, change func(*backend.Message)) bool {
 	s.mu.Lock()
 	var out backend.Message
 	found := false
 	for i, m := range s.messages[channel] {
 		if m.ID == id {
-			m.Content, m.Edited = content, s.now()
+			change(&m)
 			s.messages[channel][i] = m
 			out, found = m, true
 		}
@@ -253,6 +258,27 @@ func (s *Session) Edited(channel, id backend.ID, content string) {
 	if found {
 		s.emit(backend.MessageUpdated{Message: out})
 	}
+	return found
+}
+
+func (s *Session) SetFiles(ctx context.Context, channel, message backend.ID, files []backend.Attachment) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	if !s.alter(channel, message, func(m *backend.Message) { m.Attachments = slices.Clone(files) }) {
+		return errors.New("fake: unknown message")
+	}
+	return nil
+}
+
+func (s *Session) HideEmbeds(ctx context.Context, msg backend.Message) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	if !s.alter(msg.ChannelID, msg.ID, func(m *backend.Message) { m.Embeds = nil }) {
+		return errors.New("fake: unknown message")
+	}
+	return nil
 }
 
 // Deleted removes a message, as a deletion made elsewhere.
@@ -495,8 +521,8 @@ func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outg
 			m.Poll.Answers = append(m.Poll.Answers, backend.PollAnswer{ID: i + 1, Text: a.Text, Emoji: a.Emoji})
 		}
 	}
-	for _, f := range out.Files {
-		a := backend.Attachment{Name: f.Name, URL: "demo:file/" + f.Name, Size: int64(len(f.Data)), Spoiler: f.Spoiler}
+	for i, f := range out.Files {
+		a := backend.Attachment{ID: m.ID + backend.ID(i) + 1, Name: f.Name, Description: f.Description, URL: "demo:file/" + f.Name, Size: int64(len(f.Data)), Spoiler: f.Spoiler}
 		switch strings.ToLower(path.Ext(f.Name)) {
 		case ".png", ".jpg", ".jpeg", ".gif", ".webp":
 			a.ContentType = "image/" + strings.TrimPrefix(strings.ToLower(path.Ext(f.Name)), ".")
