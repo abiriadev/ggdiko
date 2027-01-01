@@ -32,24 +32,36 @@ const (
 
 var inviteLink = regexp.MustCompile(`^https?://(?:(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com/invite|discord\.gg)/([A-Za-z0-9-]+)/?(?:[?#].*)?$`)
 
-// inviteCodes are the invites that content links to, each once. One behind
-// a spoiler or behind other words is not shown.
+// inviteCodes are the invites that content links to, each once.
 func inviteCodes(content string) []string {
-	if !strings.Contains(content, "discord.gg/") && !strings.Contains(content, "/invite/") {
+	var codes []string
+	for _, url := range shownLinks(content) {
+		if at := inviteLink.FindStringSubmatch(url); at != nil && !slices.Contains(codes, at[1]) {
+			codes = append(codes, at[1])
+		}
+	}
+	return codes
+}
+
+// shownLinks are the links in content to what Discord itself has a card
+// for: invites and events, each once. One behind a spoiler or behind other
+// words has none.
+func shownLinks(content string) []string {
+	if !strings.Contains(content, "discord.gg/") && !strings.Contains(content, "/invite/") && !strings.Contains(content, "/events/") {
 		return nil
 	}
-	var codes []string
+	var links []string
 	var inline func([]markup.Inline)
 	inline = func(parts []markup.Inline) {
 		for _, p := range parts {
 			switch p.Kind {
 			case markup.Spoiler:
 			case markup.Link:
-				if len(p.Children) != 1 || p.Children[0].Text != p.URL {
+				if len(p.Children) != 1 || p.Children[0].Text != p.URL || slices.Contains(links, p.URL) || len(links) == inviteCards {
 					continue
 				}
-				if at := inviteLink.FindStringSubmatch(p.URL); at != nil && !slices.Contains(codes, at[1]) && len(codes) < inviteCards {
-					codes = append(codes, at[1])
+				if inviteLink.MatchString(p.URL) || eventLink.MatchString(p.URL) {
+					links = append(links, p.URL)
 				}
 			default:
 				inline(p.Children)
@@ -64,7 +76,7 @@ func inviteCodes(content string) []string {
 		}
 	}
 	blocks(markup.Parse(content))
-	return codes
+	return links
 }
 
 // invitesKnown is how many of the invites in content Discord has told of:
@@ -79,10 +91,25 @@ func (m *Model) invitesKnown(content string) int {
 	return n
 }
 
-// inviteViews are the cards of the servers a message invites to.
+// inviteViews are the cards of the servers and the events a message invites
+// to.
 func inviteViews(m *Model, msg backend.Message) []ggui.Widget {
 	var out []ggui.Widget
-	for _, code := range inviteCodes(msg.Content) {
+	var codes, events []string
+	for _, url := range shownLinks(msg.Content) {
+		if guild, event := m.linkedEvent(url); event.Valid() {
+			if id := event.String(); !slices.Contains(events, id) {
+				events = append(events, id)
+				out = append(out, widget.Align(eventLinkCard(m, guild, event)).Left())
+			}
+			continue
+		}
+		link := inviteLink.FindStringSubmatch(url)
+		if link == nil || slices.Contains(codes, link[1]) {
+			continue
+		}
+		code := link[1]
+		codes = append(codes, code)
 		at, ok := m.invited[code]
 		if !ok {
 			at.loading = true
@@ -102,7 +129,7 @@ func inviteViews(m *Model, msg backend.Message) []ggui.Widget {
 		var card ggui.Widget
 		switch {
 		case at.loading:
-			card = askedInvite()
+			card = askedInvite("Resolving Invite")
 		case !at.got.ID.Valid():
 			card = goneInvite(msg.Author.ID == m.self, at.err)
 		default:
@@ -118,9 +145,9 @@ func smallLine(text string) *widget.TextWidget {
 }
 
 // askedInvite has the place of a card while Discord is asked.
-func askedInvite() ggui.Widget {
+func askedInvite(what string) ggui.Widget {
 	return widget.Box(widget.Column(
-		smallLine("Resolving Invite").Weight(ggui.WeightMedium).Color(theme.MutedFg),
+		smallLine(what).Weight(ggui.WeightMedium).Color(theme.MutedFg),
 		widget.EmptyBox().Size(48, 48).Radius(12).Fill(cardLine),
 	).Gap(12)).Width(goneInviteWidth).Pad(15).Radius(8).Fill(theme.Card).Border(1, cardLine)
 }
