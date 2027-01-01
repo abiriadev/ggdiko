@@ -1046,16 +1046,38 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 	}
 	parts := []ggui.Widget{widget.Column(said...).Stretch()}
 	parts = append(append(parts, messageExtras(m, msg)...), messageFoot(m, msg)...)
-	row := widget.Row(
+	var row ggui.Widget = widget.Row(
 		widget.Padding(face(msg.Author, 40), 2, 0, 0, 0),
 		widget.Expanded(widget.Column(parts...).Gap(2).Stretch()),
 	).Gap(16).Align(widget.AlignStart)
+	switch {
+	case msg.PollResult.Question != "":
+		row = pollResultRow(m, msg, true)
+	case msg.System != "":
+		row = systemBrief(m, msg)
+	}
 	box := widget.Box(row).Pad(8, 16)
 	if framed {
 		box = widget.Box(row).Pad(9, 17).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
 	}
 	return widget.Within(widget.Pointer(box).Cursor(ggui.CursorShapePointer).OnTap(show)).
 		OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+}
+
+// systemBrief is Discord's own notice about a channel where it is shown
+// away from it: the mark and the sentence alone.
+func systemBrief(m *Model, msg backend.Message) ggui.Widget {
+	before, after, named := strings.Cut(msg.System, msg.Author.Name)
+	spans := []widget.TextSpan{widget.Span(msg.System)}
+	if named && msg.Author.Name != "" {
+		spans = []widget.TextSpan{widget.Span(before), widget.Span(msg.Author.Name).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)), widget.Span(after)}
+	}
+	size := m.shape.FontSize
+	return widget.Row(
+		widget.Box(widget.Center(noticeMark(msg))).Size(avatarSize, size*lineSpace),
+		widget.Expanded(widget.RichText(append(spans, widget.Span("  ").Size(12), widget.WidgetSpan(stampText(m.stamp(msg.Time))).Alt(m.stamp(msg.Time)))...).
+			Size(size).LineHeight(lineSpace).Color(noticeColor)),
+	).Gap(16).Align(widget.AlignStart)
 }
 
 // jumpLook is the look of the way to a message among others.

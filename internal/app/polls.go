@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 		most = max(most, a.Votes)
 	}
 	small := func(text string) *widget.TextWidget {
-		return widget.Text(text).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightMedium).NoWrap()
+		return widget.Text(text).Size(14).LineHeight(18.0 / 14).Color(theme.MutedFg).NoWrap()
 	}
 	rows := make([]ggui.Widget, len(p.Answers))
 	for i, a := range p.Answers {
@@ -81,16 +82,23 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 			var fill, edge color.Color = hoveredFill, color.Transparent
 			switch {
 			case over && a.Votes == most && most > 0:
-				fill = pollWinner
+				fill, edge = pollWinner, statusOnline
 			case a.Me && !over:
-				fill, edge = mentionFill, blurple
+				fill, edge = markedHovered, brandInk
 			}
 			face = append(face,
-				widget.Text(countOf(a.Votes, "vote")).Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap(),
+				widget.Text(countOf(a.Votes, "vote")).Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).NoWrap(),
 				widget.Text(strconv.Itoa(int(share*100+0.5))+"%").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).NoWrap(),
 			)
 			if a.Me {
-				face = append(face, lucide.CircleCheck.Icon().Size(24).Color(edgeOr(edge, theme.Fg)))
+				switch {
+				case over && a.Votes == most:
+					face = append(face, checkDisc(24, winnerDisc, color.White))
+				case over:
+					face = append(face, checkDisc(24, theme.Fg, theme.Card))
+				default:
+					face = append(face, checkDisc(24, blurple, color.White))
+				}
 			}
 			// The first holds the row open, so that what it says is in its
 			// middle.
@@ -137,11 +145,11 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 	if p.Closed {
 		left = "Poll closed"
 	}
-	foot := []ggui.Widget{small(countOf(total, "vote")).Color(strongColor)}
+	foot := []ggui.Widget{small(countOf(total, "vote"))}
 	if left != "" {
-		foot = append(foot, small("\u2022").Color(theme.MutedFg), small(left).Color(theme.MutedFg))
+		foot = append(foot, small("\u2022"), small(left))
 	}
-	bottom := []ggui.Widget{widget.Expanded(widget.Row(foot...).Gap(4))}
+	bottom := []ggui.Widget{widget.EmptyBox().Size(0, 38), widget.Expanded(widget.Row(foot...).Gap(8))}
 	switch {
 	case over:
 	case voted:
@@ -152,10 +160,10 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 	}
 	parts := []ggui.Widget{widget.Text(p.Question).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)}
 	if !results {
-		parts = append(parts, widget.Text(hint).Size(14).LineHeight(18.0/14).Color(subtleColor))
+		parts = append(parts, widget.Padding(widget.Text(hint).Size(14).LineHeight(18.0/14).Color(subtleColor), 4, 0, 0, 0))
 	}
 	parts = append(parts, widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 8, 0, 16, 0),
-		widget.Box(widget.Row(bottom...).Gap(8).Align(widget.AlignCenter)).MinHeight(38))
+		widget.Box(widget.Row(bottom...).Gap(8).Align(widget.AlignCenter)))
 	return widget.Padding(widget.Align(widget.Box(widget.Column(parts...).Stretch()).MaxWidth(pollWidth).Pad(16).Radius(8).
 		Fill(theme.Card).Border(1, cardLine)).Left(), 4, 0)
 }
@@ -165,12 +173,10 @@ var answerButton = buttonLook("answer", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: answerFill, Hover: hoveredFill.In(t), Label: theme.Fg, Border: barLine.In(t)}
 })
 
-// edgeOr is c, or other where c is not to be seen.
-func edgeOr(c, other color.Color) color.Color {
-	if _, _, _, a := c.RGBA(); a == 0 {
-		return other
-	}
-	return c
+// checkDisc is a check in a disc.
+func checkDisc(size float64, disc, check color.Color) ggui.Widget {
+	in := math.Round(size * .625)
+	return widget.Stack(widget.Box(widget.Center(widget.EmptyBox().Size(in, in).Radius(in/2).Fill(check))).Size(size, size), glyph("circle-check", size).Color(disc))
 }
 
 // pollHours are how long Discord lets a poll stay open, in hours.

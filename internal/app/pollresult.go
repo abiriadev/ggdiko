@@ -34,14 +34,21 @@ var art = func() func(name string) *widget.SVGSource {
 	}
 }()
 
+// winnerDisc is behind the check on what won a poll.
+var winnerDisc = rgb(0x008545)
+
 // pollResultRow draws Discord's notice that a poll has closed, as Discord
 // does: whose poll it was, and a card with the answer that won and the way
-// to the poll.
-func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
+// to the poll. Where it is shown away from its channel, it has no room of
+// its own around it and no button.
+func pollResultRow(m *Model, msg backend.Message, away bool) ggui.Widget {
 	r := msg.PollResult
 	see := func(u ggui.UI) { m.jumpFrom(u, r.Poll, msg.ID) }
 	markWidth, left, gap, hang, stamp := float64(avatarSize), m.shape.pad(), m.shape.pad(), 0.0, 12.0
-	if m.shape.Compact {
+	switch {
+	case away:
+		gap = 16
+	case m.shape.Compact:
 		// The line begins a little before the card, as the words of the
 		// others do.
 		markWidth, hang, gap, stamp = 16, 5.7, 16, 11
@@ -77,19 +84,26 @@ func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
 		words = []ggui.Widget{
 			widget.Row(
 				widget.Flexible(widget.Text(r.Winner).Size(14).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()),
-				widget.Stack(widget.Box(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(badgeText))).Size(16, 16), glyph("circle-check", 16).Color(rgb(0x008545))),
+				checkDisc(16, winnerDisc, badgeText),
 			).Gap(4).Align(widget.AlignCenter),
 			widget.Text(fmt.Sprintf("Winning answer \u2022 %d%%", share)).Size(12).Color(theme.MutedFg).NoWrap(),
 		}
 	}
-	card := widget.Box(widget.Row(
+	inCard := []ggui.Widget{
 		widget.Box(widget.Center(picture)).Size(40, 40).Radius(8).Fill(pollTile),
 		widget.Expanded(widget.Column(words...).Gap(2)),
-		ui.Button("View Poll", see).Secondary().Size(ui.ButtonSmall),
-	).Gap(8).Align(widget.AlignCenter)).Width(402).Pad(8, 16, 8, 8).Radius(8).Fill(theme.Card).Border(1, theme.Border)
+	}
+	if !away {
+		inCard = append(inCard, ui.Button("View Poll", see).Secondary().Size(ui.ButtonSmall))
+	}
+	card := widget.Box(widget.Row(inCard...).Gap(8).Align(widget.AlignCenter)).Width(402).Pad(8, 16, 8, 8).Radius(8).Fill(theme.Card).Border(1, theme.Border)
 
-	return widget.Padding(widget.Row(
+	row := widget.Row(
 		mark,
 		widget.Expanded(widget.Column(head, widget.Padding(widget.Align(card).Left(), 8, 0, 2, hang))),
-	).Gap(gap).Align(widget.AlignStart), 4, 24, 2, left)
+	).Gap(gap).Align(widget.AlignStart)
+	if away {
+		return row
+	}
+	return widget.Padding(row, 4, 24, 2, left)
 }

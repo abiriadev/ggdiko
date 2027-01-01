@@ -745,7 +745,7 @@ func extrasColumn(extras []ggui.Widget) ggui.Widget {
 // it starts a run, under the one before it otherwise.
 func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if msg.PollResult.Question != "" {
-		return m.withDay(msg, shape, pollResultRow(m, msg))
+		return m.withDay(msg, shape, pollResultRow(m, msg, false))
 	}
 	if msg.System != "" {
 		return m.withDay(msg, shape, systemRow(m, msg, shape))
