@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
@@ -276,13 +277,16 @@ func friendsHeader(m *Model) ggui.Widget {
 		tabs = append(tabs, widget.Box(ui.ButtonWith(widget.Text("Add Friend").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap(),
 			ggui.SetTo(m.FriendsTab, friendsAdd)).Variant(look).Pad(4, 12).Radius(8).Name("Add Friend")).Height(32))
 		return widget.Row(
-			widget.Expanded(widget.Row(
+			// What a narrow window has no room for is scrolled to.
+			widget.Expanded(widget.Scroll(widget.Row(
 				glyph("person", 20).Color(channelColor),
 				widget.Padding(headerTitle(ggui.Const("Friends")), 0, 12, 0, 6),
 				widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.SidebarAccent),
 				widget.Padding(widget.Row(tabs...).Gap(16).Align(widget.AlignCenter), 0, 0, 0, 12),
-			).Align(widget.AlignCenter)),
-			headerButton("chat-new", "New Group DM", m.newMessageDialog),
+			).Align(widget.AlignCenter)).Horizontal().Bar(nil)),
+			ggui.If(ggui.Map(m.window, func(s ggui.Size) bool { return s.W > 940 }), func() ggui.Widget {
+				return headerButton("chat-new", "New Group DM", m.newMessageDialog)
+			}),
 		).Align(widget.AlignCenter)
 	})
 }
@@ -316,10 +320,13 @@ func friendsPage(m *Model) ggui.Widget {
 		})
 	})
 
-	// What the friends are doing is beside the list where there is room.
+	// What the friends are doing is beside the list in a window that is wide
+	// enough, and has some of a wider one.
 	room := ggui.State(ggui.Size{})
-	active := ggui.If(ggui.Map(room, func(s ggui.Size) bool { return s.W >= 2*activeNowWidth }), func() ggui.Widget {
-		return widget.Row(ui.Divider().Vertical(), activeNow(m)).Stretch()
+	active := ggui.If(ggui.Map(m.window, func(s ggui.Size) bool { return s.W > 1200 }), func() ggui.Widget {
+		return widget.Row(ui.Divider().Vertical(), activeNow(m, ggui.Map(room, func(s ggui.Size) float64 {
+			return math.Round(min(420, max(360, s.W*.3))) - 1
+		}))).Stretch()
 	})
 	return widget.Measured(widget.Row(widget.Expanded(lists), active).Stretch(), room)
 }

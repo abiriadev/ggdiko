@@ -12,11 +12,9 @@ import (
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
-const activeNowWidth = 360
-
 // activeNow is what the friends are doing, or that none is doing a thing.
 // What one says of itself is no such thing.
-func activeNow(m *Model) ggui.Widget {
+func activeNow(m *Model, width ggui.Source[float64]) ggui.Widget {
 	busy := ggui.Map(m.Contacts, func(cs []backend.Contact) []backend.Contact {
 		var out []backend.Contact
 		for _, c := range cs {
@@ -43,7 +41,7 @@ func activeNow(m *Model) ggui.Widget {
 	return widget.Box(widget.Scroll(widget.Padding(widget.Column(
 		widget.Text("Active Now").Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor),
 		body,
-	).Gap(8).Stretch(), 15, 16, 14, 16))).Width(activeNowWidth)
+	).Gap(8).Stretch(), 15, 16, 14, 16))).BindWidth(width)
 }
 
 // activeLook is the ground of a friend's card, which is lit under the

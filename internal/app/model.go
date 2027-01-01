@@ -291,10 +291,14 @@ type Model struct {
 	SearchHints *ggui.StateValue[bool]
 	// hintAt is which of what it offers is chosen, or less than zero, and
 	// searched what was looked for in each server.
-	hintAt      *ggui.StateValue[int]
-	searched    map[backend.ID][]string
-	SearchDraft *ggui.StateValue[string]
-	Search      *ggui.StateValue[Search]
+	hintAt   *ggui.StateValue[int]
+	searched map[backend.ID][]string
+	// searchPlace is the server, or the direct message, that the search is
+	// of, and searchesLeft what was open in the others.
+	searchPlace  backend.ID
+	searchesLeft map[backend.ID]searchLeft
+	SearchDraft  *ggui.StateValue[string]
+	Search       *ggui.StateValue[Search]
 	// searches numbers the searches, to tell the latest.
 	searches int
 	// visited are the channels shown before, the latest first.
@@ -511,6 +515,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.SearchHints = ggui.State(false)
 	m.hintAt = ggui.State(-1)
 	m.searched = map[backend.ID][]string{}
+	m.searchesLeft = map[backend.ID]searchLeft{}
 	m.pinsOpen, m.inboxOpen = ggui.State(false), ggui.State(false)
 	m.gifsOpen, m.stickersOpen, m.emojiOpen = ggui.State(false), ggui.State(false), ggui.State(false)
 	m.SearchDraft = ggui.State("")
@@ -736,6 +741,8 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.FriendNote, "")
 	u.Set(m.FriendAnswer, FriendAnswer{})
 	m.resetSearch(u)
+	m.searchPlace = backend.Home
+	clear(m.searchesLeft)
 }
 
 func (m *Model) handle(u ggui.UI, ev backend.Event) {
@@ -1097,10 +1104,8 @@ func (m *Model) SelectGuild(u ggui.UI, id backend.ID) {
 }
 
 func (m *Model) showGuild(u ggui.UI, id backend.ID) {
-	if u.Peek(m.Guild) != id {
-		m.resetSearch(u)
-	}
 	u.Set(m.Guild, id)
+	m.turnSearch(u, id)
 	channels := m.session.Channels(id)
 	u.Set(m.Channels, channels)
 	if at := u.Peek(m.Page); id == backend.Home && (at == PageFriends || at == PageRequests || at == PageChat && m.isRequest(u, u.Peek(m.Channel))) {
@@ -1146,6 +1151,9 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	u.Set(m.Jumped, jump{N: u.Peek(m.Jumped).N})
 	u.Set(m.Marked, 0)
 	u.Set(m.Channel, id)
+	if u.Peek(m.Guild) == backend.Home {
+		m.turnSearch(u, id)
+	}
 	u.Set(m.SendErr, "")
 	if !id.Valid() {
 		u.Set(m.Messages, nil)

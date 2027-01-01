@@ -63,7 +63,7 @@ func (m *Model) SubmitSearch(u ggui.UI) {
 		return
 	}
 	if q == (backend.SearchQuery{}) {
-		u.Set(m.Search, Search{})
+		m.CloseSearch(u)
 		return
 	}
 	m.keepSearch(guild, strings.TrimSpace(u.Peek(m.SearchDraft)))
@@ -154,6 +154,38 @@ func (m *Model) search(_ ggui.UI, next Search) {
 			u.Set(m.Search, next)
 		})
 	})
+}
+
+// searchLeft is a search that is left open in a server while another is
+// shown.
+type searchLeft struct {
+	draft string
+	of    Search
+}
+
+// turnSearch puts the search of a server, or of a direct message, in the
+// place of that of the one shown before, which is there again when one comes
+// back to it.
+func (m *Model) turnSearch(u ggui.UI, place backend.ID) {
+	if place == m.searchPlace {
+		return
+	}
+	delete(m.searchesLeft, m.searchPlace)
+	if u.Peek(m.ShowSearch) {
+		m.searchesLeft[m.searchPlace] = searchLeft{u.Peek(m.SearchDraft), u.Peek(m.Search)}
+	}
+	m.searchPlace = place
+	m.CloseSearch(u)
+	left, ok := m.searchesLeft[place]
+	if !ok {
+		return
+	}
+	u.Set(m.SearchDraft, left.draft)
+	u.Set(m.Search, left.of)
+	u.Set(m.ShowSearch, true)
+	if left.of.Loading {
+		m.search(u, left.of) // the answer was not waited for
+	}
 }
 
 // resetSearch forgets the results, which belong to one server.
@@ -628,12 +660,22 @@ func (m *Model) hintsOf(guild backend.ID, text string, known []backend.User, cha
 // searchKey has the arrows choose among what the field offers, and Enter
 // take what is chosen.
 func (m *Model) searchKey(u ggui.UI, key ggui.KeyboardKey) bool {
-	if !u.Peek(m.SearchHints) {
-		if key == ggui.KeyEscape {
+	if key == ggui.KeyEscape {
+		// What is typed goes first, then what was found.
+		switch {
+		case u.Peek(m.SearchDraft) != "":
+			u.Set(m.SearchDraft, "")
+		case u.Peek(m.ShowSearch):
+			m.CloseSearch(u)
+		case u.Peek(m.SearchHints):
+			return false // the list closes itself
+		default:
 			// Nothing is offered any more: the typing goes on below.
 			m.composer.Focus()
-			return true
 		}
+		return true
+	}
+	if !u.Peek(m.SearchHints) {
 		return false
 	}
 	groups := m.hintsNow(u)

@@ -151,6 +151,35 @@ func TestSearchField(t *testing.T) {
 	h.wait("the pane to close", func() bool { return !h.p.Read(h.m.ShowSearch) && h.p.Read(h.m.SearchDraft) == "" })
 }
 
+// A search is left open in its server while another is shown, and Escape
+// clears the field before it closes what was found.
+func TestSearchStaysInItsServer(t *testing.T) {
+	h := ready(t, desktop)
+	home := h.p.Read(h.m.Guild)
+	h.p.Tap("Search")
+	h.p.Text("hello")
+	h.p.Key("enter")
+	h.wait("the search", func() bool { s := h.p.Read(h.m.Search); return s.Asked && !s.Loading })
+	open := func() bool { return h.p.Read(h.m.ShowSearch) }
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, backend.Home) })
+	if open() || h.p.Read(h.m.SearchDraft) != "" {
+		t.Error("the search of a server is open in the direct messages")
+	}
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, home) })
+	if !open() || h.p.Read(h.m.SearchDraft) != "hello" || !h.p.Read(h.m.Search).Asked {
+		t.Error("the search is gone as one comes back")
+	}
+	h.p.Tap("Search")
+	h.p.Key("escape")
+	if !open() || h.p.Read(h.m.SearchDraft) != "" {
+		t.Error("the first Escape does not clear the field alone")
+	}
+	h.p.Key("escape")
+	if open() {
+		t.Error("the second Escape leaves the pane open")
+	}
+}
+
 func TestSearchHints(t *testing.T) {
 	known := []backend.User{{ID: 2, Name: "Ann Lee", Username: "ann"}, {ID: 3, Name: "Bo", Username: "bo"}}
 	channels := []backend.Channel{{ID: 10, Name: "general"}, {ID: 11, Name: "annex"}}
