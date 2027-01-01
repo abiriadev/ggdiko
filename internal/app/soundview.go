@@ -78,9 +78,27 @@ func (s *slideOf) view() *widget.PointerWidget {
 		OnUp(func(ggui.PointerEvent) { run(s.up) })
 }
 
+// track is what the bar of a player goes by, of a sound or of a video.
+type track struct {
+	m          *Model
+	name       string
+	at, length *ggui.StateValue[time.Duration]
+	muted      *ggui.StateValue[bool]
+	// loaded says that the whole file is here.
+	loaded ggui.Readable[bool]
+	// hold and release are called around move, which goes to a share of
+	// it, and sound when it is to be as loud as is chosen.
+	hold, release, sound ggui.Action
+	move                 func(ggui.UI, float64)
+}
+
+func (p *tune) track() track {
+	return track{p.m, p.file.Name, p.at, p.length, p.muted, p.loaded, p.hold, p.release, p.sound, p.move}
+}
+
 // seekBar is the line that shows how far a sound was played, and goes to
 // another place in it.
-func seekBar(p *tune) ggui.Widget {
+func seekBar(p track) ggui.Widget {
 	// at is the share of it that the pointer is at, or less than 0.
 	at := ggui.State(-1.0)
 	s := &slideOf{width: endless, height: 32, inset: 4, down: p.hold, up: p.release}
@@ -130,7 +148,7 @@ func seekBar(p *tune) ggui.Widget {
 	})
 	return widget.Semantics(widget.Stack(line).Over(afloat(tip, func(lc *ggui.Layout, room, size ggui.Size) ggui.Point {
 		return ggui.Pt(s.inset+(room.W-2*s.inset)*max(lc.Get(at), 0)-size.W/2, 8-size.H)
-	}), ggui.EdgeInsets{}), ggui.RoleSlider, "Place in "+p.file.Name)
+	}), ggui.EdgeInsets{}), ggui.RoleSlider, "Place in "+p.name)
 }
 
 // endless is more than any room.
@@ -163,7 +181,7 @@ func (n *afloatNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
 // volumeView is the button that silences a sound, size across, with the
 // slider for how loud sounds are over it while the pointer is there. ink is
 // the color of its mark, which is as large as mark.
-func volumeView(p *tune, size, mark float64, ink ggui.Readable[color.Color]) ggui.Widget {
+func volumeView(p track, size, mark float64, ink ggui.Readable[color.Color]) ggui.Widget {
 	level, over, near, held := p.m.mediaLevel(), ggui.State(false), ggui.State(false), ggui.State(false)
 	silent := ggui.Derived(func(r ggui.Read) int {
 		switch v := r.Get(level); {
@@ -228,6 +246,16 @@ func soundBar(p *tune) ggui.Widget {
 			return barInk
 		})))).Size(32, 32), p.toggle).Variant(bareRow).Pad(0).Name(name + " " + p.file.Name)
 	})
+	return widget.Box(widget.Row(
+		widget.Within(button).OnHover(func(now bool) { ggui.RunAction(ggui.SetTo(over, now)) }),
+		widget.Padding(barClock(p.track()), 0, 4, 0, 12),
+		widget.Expanded(widget.Padding(seekBar(p.track()), 0, 3)),
+		volumeView(p.track(), 32, 24, steady(barInk)),
+	).Align(widget.AlignCenter)).Height(32).Radius(8).Fill(color.NRGBA{A: 0x66})
+}
+
+// barClock tells the place in what is played, and how long it is.
+func barClock(p track) ggui.Widget {
 	mono := func(src ggui.Source[string]) *widget.TextWidget {
 		return widget.TextOf(src).Size(12).LineHeight(1).Weight(ggui.WeightMedium).Font(ggui.DefaultMonoFont()).Color(color.White).NoWrap()
 	}
@@ -239,12 +267,7 @@ func soundBar(p *tune) ggui.Widget {
 			return callTime(r.Get(at))
 		})
 	}
-	return widget.Box(widget.Row(
-		widget.Within(button).OnHover(func(now bool) { ggui.RunAction(ggui.SetTo(over, now)) }),
-		widget.Padding(widget.Row(mono(clock(p.at)), widget.Padding(mono(ggui.State("/")), 0, 2), mono(clock(p.length))), 0, 4, 0, 12),
-		widget.Expanded(widget.Padding(seekBar(p), 0, 3)),
-		volumeView(p, 32, 24, steady(barInk)),
-	).Align(widget.AlignCenter)).Height(32).Radius(8).Fill(color.NRGBA{A: 0x66})
+	return widget.Row(mono(clock(p.at)), widget.Padding(mono(ggui.State("/")), 0, 2), mono(clock(p.length)))
 }
 
 // waveWidth is how wide the wave of a voice message is: wider the longer it
@@ -384,7 +407,7 @@ func voiceFace(p *tune) ggui.Widget {
 		widget.Box(afloat(waveView(p), func(_ *ggui.Layout, _, _ ggui.Size) ggui.Point { return ggui.Pt(0, -4) })).Size(waveWidth(p.file.Length), 24),
 		widget.TextOf(left).Size(14).LineHeight(18.0/14).BindColor(either(color.White, subtleColor)).NoWrap(),
 		widget.Within(speed).OnHover(func(now bool) { ggui.RunAction(ggui.SetTo(rateOver, now)) }),
-		volumeView(p, 24, 24, either(onRipple, subtleColor)),
+		volumeView(p.track(), 24, 24, either(onRipple, subtleColor)),
 	).Gap(12).Align(widget.AlignCenter)
 	return widget.Semantics(widget.Stack(widget.Box(row).Pad(12)).
 		Under(widget.Box(ripple).Radius(24).Clip().Fill(theme.Accent).Border(1, cardLine)), ggui.RoleGroup, "Voice message")

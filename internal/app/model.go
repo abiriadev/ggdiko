@@ -300,6 +300,10 @@ type Model struct {
 	// how fast voice messages are played.
 	sounds     map[backend.ID]*tune
 	VoiceSpeed *ggui.StateValue[float64]
+	// films are the videos of the shown channel, and unplayable those that
+	// only the browser can play, by their addresses.
+	films      map[filmKey]*film
+	unplayable map[string]bool
 	// messagesAt focuses the list of messages, and byKeys is whether the
 	// keys got to it, which has Up go there from an empty message field.
 	messagesAt ggui.FocusRef

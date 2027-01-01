@@ -243,6 +243,9 @@ func attachedPicture(m *Model, msg backend.Message, a backend.Attachment, w, h f
 	if inMosaic {
 		radius = 3
 	}
+	if a.Video && m != nil {
+		return attachedFilm(m, msg, a, w, h, inMosaic)
+	}
 	if a.Video || m == nil {
 		return pictureWith(a.Picture, a.Name, w, h, a.Video, radius, func(ggui.UI) { _ = platform.OpenURL(a.URL) })
 	}
@@ -394,7 +397,7 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 		if !e.Video {
 			return widget.Align(mediaWith(m, msg, e.Image, "", e.Image.URL, w, h, 4)).Left()
 		}
-		shown := pictureWith(e.Image, "", w, h, true, 4, func(ggui.UI) { _ = platform.OpenURL(cmp(link, e.Image.URL)) })
+		shown := embeddedVideo(m, msg, e, w, h)
 		if m != nil && e.GIF.URL != "" {
 			shown = starred(m, e.GIF, false, shown)
 		}
@@ -462,7 +465,7 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 			}
 			pic = mosaic(cells, w, mediaMaxWidth)
 		case e.Video:
-			pic = pictureWith(e.Image, "", w, h, true, 4, func(ggui.UI) { _ = platform.OpenURL(cmp(link, e.Image.URL)) })
+			pic = embeddedVideo(m, msg, e, w, h)
 		default:
 			pic = mediaWith(m, msg, e.Image, "", e.Image.URL, w, h, 4)
 		}
@@ -497,6 +500,35 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 		Border(1, cardLine).Fill(theme.Card)
 	bar := widget.Row(widget.EmptyBox().Width(embedBar).Fill(accent)).Stretch()
 	return widget.Align(withEmbedCross(m, msg, fitContent(widget.Box(widget.Stack(card).Over(bar)).Radius(4).Clip(), embedWidth(e)))).Left()
+}
+
+// embeddedVideo is the video of an embed, w by h: a GIF that is a video plays
+// by itself, and another that is not on a page of its own in its place.
+func embeddedVideo(m *Model, msg backend.Message, e backend.Embed, w, h float64) ggui.Widget {
+	open := func(ggui.UI) { _ = platform.OpenURL(cmp(e.URL, e.Image.URL)) }
+	moving := func() ggui.Widget { return pictureWith(e.Image, "", w, h, e.Image.Moving == "", 4, open) }
+	switch {
+	case m == nil || e.VideoURL == "":
+		return moving()
+	case e.GIF.URL == "":
+		return linkedFilm(m, msg, e, w, h)
+	}
+	still := e.Image
+	still.Moving = ""
+	tagged := widget.Stack(pictureWith(still, "", w, h, false, 4, open)).Over(widget.Align(widget.Padding(gifTag(), 6)).Left().Top())
+	plays := func() ggui.Widget {
+		loop := loopView(m, e.VideoURL, "GIF", posterOf(still, "", w, h, ggui.FitCover), moving)
+		return widget.Pointer(widget.Box(widget.AspectRatio(w/h, loop)).MaxWidth(w).Radius(4).Clip()).Cursor(ggui.CursorShapePointer).OnTap(open)
+	}
+	if moves().GIFs {
+		return plays()
+	}
+	return touched(func(over bool) ggui.Widget {
+		if over {
+			return plays()
+		}
+		return tagged
+	})
 }
 
 // embedPictureFits is how large the picture of a card or the video whose

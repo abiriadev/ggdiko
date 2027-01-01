@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,15 +35,19 @@ type media struct {
 	// name is the file's name, if it has one, and link the file itself.
 	name, link string
 	size       int64 // of the file, if known
+	// video is whether it is one, of which pic is the first picture, and
+	// from where in it the viewer begins.
+	video bool
+	from  time.Duration
 }
 
 // mediaOf lists the pictures of a message the viewer can show, in the
-// order the message shows them. A video is not one: it opens outside.
+// order the message shows them, and the videos that were sent with it.
 func mediaOf(msg backend.Message) []media {
 	var out []media
 	for _, a := range msg.Attachments {
-		if a.Picture.URL != "" && !a.Video {
-			out = append(out, media{a.Picture, a.Name, a.URL, a.Size})
+		if a.Picture.URL != "" {
+			out = append(out, media{pic: a.Picture, name: a.Name, link: a.URL, size: a.Size, video: a.Video})
 		}
 	}
 	for _, e := range msg.Embeds {
@@ -161,9 +166,12 @@ func (m *Model) copyMedia(u ggui.UI, it media) {
 
 // saveMedia asks where to keep a picture and writes it there.
 func (m *Model) saveMedia(u ggui.UI, it media) {
-	dialogs := ggui.CurrentHost().Dialogs()
+	dialogs, title, what := ggui.CurrentHost().Dialogs(), "Save Image", "image"
+	if it.video {
+		title, what = "Save Video", "video"
+	}
 	u.Async(it, func(ctx context.Context, it media) (struct{}, error) {
-		to, err := dialogs.SaveFile(platform.FileDialog{Title: "Save Image", FileName: it.fileName()})
+		to, err := dialogs.SaveFile(platform.FileDialog{Title: title, FileName: it.fileName()})
 		if errors.Is(err, platform.ErrCanceled) || (err == nil && to == "") {
 			return struct{}{}, nil
 		}
@@ -179,7 +187,7 @@ func (m *Model) saveMedia(u ggui.UI, it media) {
 		return struct{}{}, os.WriteFile(to, data, 0o644)
 	}, func(u ggui.UI, _ struct{}, err error) {
 		if err != nil {
-			u.Set(m.SendErr, "The image was not saved: "+err.Error())
+			u.Set(m.SendErr, "The "+what+" was not saved: "+err.Error())
 		}
 	})
 }
@@ -257,6 +265,18 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 		return fitWithin(it.pic.Width, it.pic.Height,
 			max(v.room.W-2*viewerPadX, 1), max(v.room.H-2*(viewerPadY+viewerBar+viewerGap), 1))
 	}
+	// The videos have players of their own here.
+	films := map[int]*film{}
+	filmAt := func(i int) *film {
+		f, ok := films[i]
+		if !ok {
+			it := items[i]
+			f = newFilm(m, it.name, it.link, it.pic, 0)
+			f.at = ggui.State(it.from)
+			films[i] = f
+		}
+		return f
+	}
 	image := func(it media, w, h float64) ggui.Widget {
 		load := func(url string, pw, ph float64) *widget.AsyncImageWidget {
 			if it.pic.Width > 0 && it.pic.Height > 0 {
@@ -295,28 +315,39 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 		if v.zoom {
 			zoomName, zoomIcon = "Zoom Out", lucide.ZoomOut.Icon()
 		}
-		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(16).Color(viewerMark),
-			ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(16)),
-			ui.MenuItem("Copy Media Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(16)),
-			ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(16)),
-			ui.Submenu("View Details", details(it)...),
-		).Name("More")
+		offers := []ui.MenuEntry{ui.MenuItem("Copy Media Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(16))}
+		if !it.video {
+			offers = append([]ui.MenuEntry{ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(16))},
+				append(offers, ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(16)))...)
+		}
+		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(16).Color(viewerMark), append(offers, ui.Submenu("View Details", details(it)...))...).Name("More")
 		more.Trigger().Variant(viewerTool).Pad(0).Radius(8)
-		return widget.Box(widget.Row(
-			ui.Tooltip(sized(tool(zoomName, zoomIcon, func(u ggui.UI) {
+		var first, save ggui.Widget = ggui.Empty(), ggui.Empty()
+		if it.video {
+			save = ui.Tooltip(sized(tool("Save Video", lucide.Download.Icon(), func(u ggui.UI) { m.saveMedia(u, it) })), "Save Video")
+		} else {
+			first = ui.Tooltip(sized(tool(zoomName, zoomIcon, func(u ggui.UI) {
 				if u.Peek(zoom) {
 					u.Set(zoom, false)
 				} else {
 					zoomIn(u)
 				}
-			}).Selected(v.zoom)), zoomName),
+			}).Selected(v.zoom)), zoomName)
+		}
+		buttons := []ggui.Widget{
 			ui.Tooltip(sized(tool("Forward", lucide.Forward.Icon(), func(ggui.UI) {
 				overlay.Dismiss()
 				m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
 			})), "Forward"),
 			ui.Tooltip(sized(tool("Open in Browser", lucide.ExternalLink.Icon(), func(ggui.UI) { _ = platform.OpenURL(it.link) })), "Open in Browser"),
 			ui.Tooltip(sized(more), "More"),
-		).Gap(4)).Pad(3).Radius(12).Fill(viewerFill).Border(1, viewerEdge)
+		}
+		if it.video {
+			buttons = slices.Insert(buttons, 1, save)
+		} else {
+			buttons = slices.Insert(buttons, 0, first)
+		}
+		return widget.Box(widget.Row(buttons...).Gap(4)).Pad(3).Radius(12).Fill(viewerFill).Border(1, viewerEdge)
 	})
 	closer := widget.Box(ui.ButtonWith(lucide.X.Icon().Size(20).Color(viewerMark), shut).Variant(viewerClose).Pad(0).Radius(12).Name("Close")).
 		Size(viewerBar, viewerBar)
@@ -329,7 +360,12 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 		}
 		it := items[v.at]
 		w, h := fitted(it, v)
-		img := ui.ContextMenuFunc(widget.Pointer(image(it, w, h)).Cursor(ggui.CursorShapePointer).OnTap(zoomIn), menu(it))
+		var img ggui.Widget
+		if it.video {
+			img = filmLarger(filmAt(v.at), w, h)
+		} else {
+			img = ui.ContextMenuFunc(widget.Pointer(image(it, w, h)).Cursor(ggui.CursorShapePointer).OnTap(zoomIn), menu(it))
+		}
 		if len(items) == 1 {
 			return widget.Center(img)
 		}

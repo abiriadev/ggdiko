@@ -101,6 +101,7 @@ func messageList(m *Model) ggui.Widget {
 		clear(m.pickers)
 		m.flash = newFlash()
 		b.OnCleanup(m.hush)
+		b.OnCleanup(m.endFilms)
 
 		// A row is built once and kept while its message and its shape
 		// stay the same, so a new message costs one row, not the list.
@@ -250,6 +251,10 @@ func messageList(m *Model) ggui.Widget {
 						m.behind = !atEnd
 						m.markRead(u)
 					})
+				}
+				if len(m.films) > 0 {
+					inView := slices.Clone(v.VisibleMessageIDs)
+					port.Post(func(u ggui.UI) { m.restFilms(u, order, inView) })
 				}
 				if now := isFar(order, v, wasFar, jumped); now != wasFar {
 					wasFar = now
