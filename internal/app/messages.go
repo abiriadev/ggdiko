@@ -745,7 +745,7 @@ func extrasColumn(extras []ggui.Widget) ggui.Widget {
 // it starts a run, under the one before it otherwise.
 func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if msg.PollResult.Question != "" {
-		return m.withDay(msg, shape, pollResultRow(m, msg, false))
+		return m.withDay(msg, shape, noticeBack(m, msg, shape, pollResultRow(m, msg, false)))
 	}
 	if msg.System != "" {
 		return m.withDay(msg, shape, systemRow(m, msg, shape))
@@ -1027,6 +1027,15 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		// card here.
 		row = widget.Column(row, widget.Padding(threadChip(m, msg.Thread), 0, 24, 4, m.shape.pad()+words)).Stretch()
 		row = threadSpine(m, row, m.shape.pad(), 28)
+	}
+	return noticeBack(m, msg, shape, row)
+}
+
+// noticeBack puts a notice on the ground of a message: lit under the pointer
+// and where it names the account, with the bar of actions and the menu.
+func noticeBack(m *Model, msg backend.Message, shape rowShape, row ggui.Widget) ggui.Widget {
+	if msg.MentionsMe {
+		row = widget.Stack(row).Over(widget.Row(widget.EmptyBox().Width(mentionedBarWidth).Fill(mentionedBar)).Stretch(), ggui.EdgeInsets{})
 	}
 	hover := ggui.State(false)
 	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))

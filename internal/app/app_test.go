@@ -2064,6 +2064,7 @@ func TestReplyLineAndClosedPoll(t *testing.T) {
 	say(backend.Message{System: "June's poll Which tea? has closed.", Author: h.p.Read(h.m.Me),
 		PollResult: backend.PollResult{Poll: 1, Question: "Which tea?"}})
 	say(backend.Message{System: "June's poll Which pot? has closed.", Author: h.p.Read(h.m.Me),
+		MentionsMe: true,
 		PollResult: backend.PollResult{Poll: 1, Question: "Which pot?", Winner: "The iron one", WinnerEmoji: backend.Emoji{Name: "\U0001FAD6"}, WinnerVotes: 2, Total: 3}})
 	say(backend.Message{Content: "to a sticker", Reply: backend.Reply{ID: 1, Author: h.p.Read(h.m.Me), Sticker: true, Pinged: true}})
 	say(backend.Message{Content: "to a picture", Reply: backend.Reply{ID: 1, Author: h.p.Read(h.m.Me), Attached: true}})
