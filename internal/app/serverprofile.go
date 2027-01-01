@@ -173,7 +173,7 @@ func areaBoxAt(side float64, text ggui.Binding[string], name, hint string, high 
 	said := ggui.If(ggui.Derived(func(r ggui.Read) bool { return r.Get(text) == "" }), func() ggui.Widget {
 		return widget.Padding(widget.Text(hint).Size(16).LineHeight(1.25).Color(hintColor), 12, side)
 	})
-	return litField(high, widget.Stack(widget.EmptyBox()).Expand().Over(said, ggui.EdgeInsets{}).Over(widget.Padding(widget.TextInput(text).Lines(1).Name(name).
+	return litField(high, widget.Stack(widget.EmptyBox()).Expand().Over(said, ggui.EdgeInsets{}).Over(widget.Padding(widget.TextInput(text).Lines(int((high-24)/20)).Name(name).
 		Filter(func(s string) string { return cutTo(s, most) }).Style(ggui.TextStyle{Size: 16, LineHeight: 1.25}), 12, side), ggui.EdgeInsets{}))
 }
 
@@ -255,15 +255,16 @@ func traitFields(m *Model, now *ggui.StateValue[backend.GuildProfile]) ggui.Widg
 			edit(u, i, func(t *backend.Trait) { t.Label = v })
 		})
 		some := ggui.Map(now, func(p backend.GuildProfile) bool { return at(p) != backend.Trait{} })
-		return inField(7, 7,
+		words := new(ggui.FocusRef)
+		return litFieldOn(words, 40, inLine(7, 7,
 			pick,
-			widget.Expanded(widget.TextInput(text).Name("Trait "+n).Filter(func(s string) string { return cutTo(s, 24) }).Style(ggui.TextStyle{Size: 16})),
+			widget.Expanded(words.Attach(widget.TextInput(text).Name("Trait "+n).Filter(func(s string) string { return cutTo(s, 24) }).Style(ggui.TextStyle{Size: 16}))),
 			ggui.If(some, func() ggui.Widget {
 				return ui.ButtonWith(glyph("circle-x", 18).Color(subtleColor), func(u ggui.UI) {
 					edit(u, i, func(t *backend.Trait) { *t = backend.Trait{} })
 				}).Variant(bareLook).Size(tool24).Name("Clear trait " + n)
 			}),
-		)
+		))
 	}
 	var rows []ggui.Widget
 	for i := 0; i < backend.MaxTraits; i += 2 {

@@ -395,6 +395,7 @@ func postEditor(m *Model, f *forumPart) ggui.Widget {
 	name := widget.TextInput(f.title).Name("Title").Placeholder("Title").Filter(postTitle).Style(titleStyle)
 	text := widget.TextInput(f.text).Lines(1).Name("Post").Placeholder("Enter a message...").Filter(func(s string) string { return cutTo(s, 4000) }).
 		Style(ggui.TextStyle{Size: 16, LineHeight: 22.0 / 16})
+	at := new(ggui.FocusRef)
 	var first, words ggui.Widget = widget.AutoFocus(name), text
 	ggui.RunAction(func(u ggui.UI) {
 		// With a title there already the words come next.
@@ -424,7 +425,7 @@ func postEditor(m *Model, f *forumPart) ggui.Widget {
 			widget.Box(shut).Size(26, 32),
 			widget.Expanded(widget.Column(
 				widget.Box(widget.Align(hinted(hintColor, first)).At(0, .5)).Height(32),
-				widget.Box(hinted(hintColor, words)).MinHeight(80),
+				reached(at, widget.Box(at.Attach(hinted(hintColor, words))).MinHeight(80)),
 			).Stretch()),
 			media,
 		).Gap(8).Align(widget.AlignStart), 8, 8, 0, 12),

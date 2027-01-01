@@ -19,6 +19,14 @@ import (
 // takes the width there is, with a thicker line around it in Discord's blurple
 // while something in it has the focus.
 func litField(height float64, inner ggui.Widget) ggui.Widget {
+	at := new(ggui.FocusRef)
+	return litFieldOn(at, height, at.Attach(inner))
+}
+
+// litFieldOn is litField for one where something else that takes the keys
+// stands before the text, which at is attached to. Without at there is no
+// text to write in it.
+func litFieldOn(at *ggui.FocusRef, height float64, inner ggui.Widget) ggui.Widget {
 	writing := ggui.State(false)
 	// The frame is under the field, which is not to be made anew, and lose
 	// the focus, as its line changes.
@@ -29,9 +37,22 @@ func litField(height float64, inner ggui.Widget) ggui.Widget {
 		return widget.EmptyBox().Height(height).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
 	})
 	return widget.Stack(widget.Column(frame).Stretch()).Over(
-		widget.Within(widget.Box(widget.Align(inner).At(0, .5)).Height(height)).
+		widget.Within(reached(at, widget.Box(widget.Align(inner).At(0, .5)).Height(height))).
 			OnFocus(func(in bool) { ggui.RunAction(ggui.SetTo(writing, in)) }),
 		ggui.EdgeInsets{})
+}
+
+// reached has a press anywhere on what is around a text go to the text, as
+// the room around it is the text's own in Discord.
+func reached(at *ggui.FocusRef, around ggui.Widget) ggui.Widget {
+	if at == nil {
+		return around
+	}
+	return widget.Pointer(around).OnDown(func(ev ggui.PointerEvent) {
+		if ev.Button == ggui.MouseButtonLeft {
+			at.Focus()
+		}
+	}).Cursor(ggui.CursorShapeText)
 }
 
 // lineField is a field of one line as Discord draws one: ggui's own, in
@@ -43,7 +64,13 @@ func lineField(text *ui.TextFieldWidget) ggui.Widget {
 // inField is a field of some parts beside one another, 40 high: an icon
 // and what is written.
 func inField(gap, pad float64, parts ...ggui.Widget) ggui.Widget {
-	return litField(40, widget.Align(widget.Padding(widget.Row(parts...).Gap(gap).Align(widget.AlignCenter), 0, pad)).At(0, .5))
+	at := new(ggui.FocusRef)
+	return litFieldOn(at, 40, at.Attach(inLine(gap, pad, parts...)))
+}
+
+// inLine puts parts beside one another, in the middle of the height.
+func inLine(gap, pad float64, parts ...ggui.Widget) ggui.Widget {
+	return widget.Align(widget.Padding(widget.Row(parts...).Gap(gap).Align(widget.AlignCenter), 0, pad)).At(0, .5)
 }
 
 // fieldLabel is what is over a field of a dialog.

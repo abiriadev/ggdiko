@@ -307,10 +307,11 @@ func (m *Model) folderDialog(u ggui.UI, f backend.Folder) {
 			BindSelected(ggui.Equal(tint, c))
 	}
 	label := func(text string) ggui.Widget { return widget.Text(text).Size(14).Weight(ggui.WeightMedium) }
+	at := new(ggui.FocusRef)
 	dialog = u.Present(ui.Dialog("Folder Settings", widget.Column(
 		label("Folder Name"),
-		widget.Box(widget.TextInput(name).Name("Folder Name").Placeholder("Server Folder").Style(ggui.TextStyle{Size: 16})).
-			MinHeight(40).Pad(8, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
+		reached(at, widget.Box(at.Attach(widget.TextInput(name).Name("Folder Name").Placeholder("Server Folder").Style(ggui.TextStyle{Size: 16}))).
+			MinHeight(40).Pad(8, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border)),
 		label("Folder Color"),
 		widget.Wrap(swatches...).Gap(4),
 	).Gap(8).Stretch()).Name("Folder Settings").Width(440).

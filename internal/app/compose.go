@@ -185,7 +185,7 @@ func composerView(m *Model) ggui.Widget {
 	// The room between the words and the buttons is the first to go.
 	line := &halfTall{drawn: m.Offers.note, BoxWidget: widget.Box(widget.Row(
 		widget.Padding(attachMenu(m), 12, 20, 12, 0),
-		widget.Expanded(widget.Padding(withPlaceholder(m.composer.Attach(field)), 17, 20, 17, 0)),
+		widget.Expanded(reached(&m.composer, widget.Padding(withPlaceholder(m.composer.Attach(field)), 17, 20, 17, 0))),
 		widget.Padding(tools, 12, 0),
 	).Align(widget.AlignStart)).Pad(0, 11)}
 	box := widget.Box(widget.Column(

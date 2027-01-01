@@ -1050,12 +1050,12 @@ func templatePage(m *Model, guild backend.ID) ggui.Widget {
 					work := func(failed string, do func(context.Context, backend.Session) error) ggui.Action {
 						return func(ggui.UI) { m.do(failed, do, reload) }
 					}
-					link := inField(8, 4,
+					link := litFieldOn(nil, 40, inLine(8, 4,
 						widget.Expanded(widget.Padding(widget.Text(t.URL()).Size(16).LineHeight(1.25).NoWrap().Ellipsis(), 0, 0, 0, 8)),
 						widget.Box(ui.Button("Copy", func(u ggui.UI) {
 							ggui.CurrentClipboard().Write(t.URL())
 							m.say(u, toastGood, "Link copied")
-						}).Size(ui.ButtonSmall).Name("Copy template link")).Width(73))
+						}).Size(ui.ButtonSmall).Name("Copy template link")).Width(73)))
 					buttons := []ggui.Widget{widget.Spacer(), ui.Button("Delete Template", func(u ggui.UI) {
 						m.confirm(u, "Delete Template", []widget.TextSpan{widget.Span("Are you sure you want to delete this template? Its link stops working.")}, "Delete Template",
 							work("The template was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteTemplate(ctx, guild) }))

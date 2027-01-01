@@ -773,8 +773,9 @@ func popoutField(m *Model, p backend.Profile, look profileLook, draft *ggui.Stat
 		}
 		u.Set(draft, text+e.Name+" ")
 	}})
+	at := new(ggui.FocusRef)
 	box := widget.Box(widget.Row(
-		widget.Expanded(widget.Padding(widget.AutoFocus(field), 11, 0, 11, 15)),
+		widget.Expanded(reached(at, widget.Padding(at.Attach(widget.AutoFocus(field)), 11, 0, 11, 15))),
 		widget.Padding(widget.Box(emoji).Size(32, 32), 0, 12, 0, 0),
 	).Align(widget.AlignCenter)).Radius(8)
 	if look.themed {

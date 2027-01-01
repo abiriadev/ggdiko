@@ -79,7 +79,7 @@ func (m *Model) fileDialog(u ggui.UI, msg backend.Message, a backend.Attachment)
 		w, h := fitWithin(a.Picture.Width, a.Picture.Height, 300, 150)
 		parts = append(parts, widget.Padding(widget.Align(pictureWith(a.Picture, a.Name, w, h, false, 0, func(ggui.UI) {})).Left(), 0, 0, 0, 16))
 	}
-	parts = append(parts, labeled("Filename", widget.Opacity(field(widget.Padding(widget.Text(a.Name).Size(16).Color(theme.MutedFg).NoWrap().Ellipsis(), 0), 40), .5)))
+	parts = append(parts, labeled("Filename", widget.Opacity(litFieldOn(nil, 40, inLine(0, 12, widget.Expanded(widget.Text(a.Name).Size(16).Color(theme.MutedFg).NoWrap().Ellipsis()))), .5)))
 	if a.Picture.URL != "" && !a.Video {
 		parts = append(parts, labeled("Description (Alt Text)", altField(about)))
 	}

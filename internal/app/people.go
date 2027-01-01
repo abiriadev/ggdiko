@@ -374,6 +374,7 @@ func friendsList(m *Model, tab int, query ggui.Source[string]) ggui.Widget {
 func addFriendPage(m *Model) ggui.Widget {
 	noName := ggui.Map(m.FriendDraft, isBlank)
 	left := ggui.Map(m.FriendNote, func(s string) int { return friendNoteMost - utf8.RuneCountInString(s) })
+	who, what := new(ggui.FocusRef), new(ggui.FocusRef)
 	ask := widget.Row(
 		widget.Expanded(widget.TextInput(m.FriendDraft).Name("Username").
 			Placeholder("Enter a username").Style(ggui.TextStyle{Size: 16}).
@@ -430,9 +431,9 @@ func addFriendPage(m *Model) ggui.Widget {
 			heading("Add Friend"),
 			widget.Padding(under("You can add friends with their Discord username."), 8, 0, 16, 0),
 			widget.Box(widget.Column(
-				widget.Box(ask).Height(55),
+				reached(who, widget.Box(who.Attach(ask)).Height(55)),
 				ui.Divider(),
-				widget.Padding(note, 12, 0),
+				reached(what, widget.Padding(what.Attach(note), 12, 0)),
 			).Stretch()).Pad(1, 13).Radius(16).Fill(inputFill).Border(1, theme.InputBorder).BindBorderColor(edge),
 			widget.Padding(answer, 8, 0, 0, 0),
 		).Stretch(), 20, 30),
