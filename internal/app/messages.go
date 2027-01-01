@@ -169,7 +169,7 @@ func messageList(m *Model) ggui.Widget {
 			}
 			rows = live
 			// Air between the last message and the composer.
-			out = append(out, chat.MessageEntry{ID: "end", Content: end})
+			out = append(out, chat.MessageEntry{ID: endID, Content: end})
 			listed = append(listed, end)
 			return out
 		})
@@ -236,6 +236,9 @@ func messageList(m *Model) ggui.Widget {
 			newest := msgs[len(msgs)-1]
 			if last.Valid() && newest.ID > last && (atEnd || newest.Author.ID == m.self) {
 				scroller.ScrollToEnd()
+			} else if newest.ID == last && atEnd {
+				// One that is changed may grow: the end stays in view.
+				scroller.Restore(chat.TranscriptPosition{MessageID: endID, Following: true})
 			}
 			last = newest.ID
 			return nil

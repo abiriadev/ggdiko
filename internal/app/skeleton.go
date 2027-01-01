@@ -20,6 +20,8 @@ const (
 	olderAhead  = 500
 	// olderID is its place among the messages.
 	olderID = "older"
+	// endID is the place of the air after the last.
+	endID = "end"
 )
 
 // olderSkeleton stands in for the messages before those loaded.
