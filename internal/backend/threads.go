@@ -35,6 +35,31 @@ type Tag struct {
 	Moderated bool
 }
 
+// ForumLook is how a forum asks for its posts to be shown.
+type ForumLook struct {
+	// ByDate lists them as they were made rather than as they were last
+	// answered, and Gallery as pictures beside each other.
+	ByDate, Gallery bool
+	// Reaction is what a post is to be answered with first, if anything.
+	Reaction Emoji
+	// NeedsTag is true where no post is made without a tag.
+	NeedsTag bool
+}
+
+// ThreadAsk is which page of a channel's threads is asked for.
+type ThreadAsk struct {
+	// Archived asks for the closed ones in place of the others.
+	Archived bool
+	Offset   int
+	// Name is what their names must hold, and Tags those of which they
+	// must carry one, or all with AllTags.
+	Name    string
+	Tags    []ID
+	AllTags bool
+	// ByDate has the latest made first, not the latest answered.
+	ByDate bool
+}
+
 // ThreadPageSize is how many threads one page holds.
 const ThreadPageSize = 25
 
@@ -71,6 +96,8 @@ type NewThread struct {
 	From    ID
 	Content string
 	Tags    []ID
+	// Files are attached to the message a post begins with.
+	Files []Upload
 }
 
 // PlaceThreads moves the threads among sorted channels to just after the

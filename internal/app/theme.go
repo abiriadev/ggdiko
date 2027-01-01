@@ -175,6 +175,7 @@ type look struct {
 	stamp, quoteBar                    color.RGBA // the time of a message; the bar of a quote and the line up from a reply
 	overlay                            color.RGBA // a bar that floats over the messages
 	brandInk                           color.RGBA // words in the brand's color
+	textBrand                          color.RGBA // the same where they are to press
 	alarm, alarmText                   color.RGBA // the bar of changes not saved, once one tries to leave them
 }
 
@@ -260,7 +261,7 @@ func (p look) own() map[string]color.RGBA {
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
 		"thumb": p.thumb, "wide-thumb": p.wideThumb, "crown": p.crown, "placeholder": placeholder, "hint": p.hint,
 		"reacted-text": p.reactedText, "stamp": p.stamp, "day-ink": p.dayInk, "notice": p.notice, "quote-bar": p.quoteBar, "overlay": p.overlay,
-		"brand-ink": p.brandInk, "alarm": p.alarm, "alarm-text": p.alarmText,
+		"brand-ink": p.brandInk, "text-brand": p.textBrand, "alarm": p.alarm, "alarm-text": p.alarmText,
 	}
 }
 
@@ -314,7 +315,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.28, inputBorder: 0.4, buttonBorder: 0.2,
 		brand: rgb(0x525fe0), good: rgb(0x01713a), input: color.RGBA{A: 5},
 		notice: rgb(0x666770), dayInk: rgb(0x6c6d76), stamp: rgb(0x70717a), quoteBar: rgb(0xc5c6ca), overlay: rgb(0xffffff),
-		brandInk: rgb(0x5865f2), alarm: rgb(0xffdedd), alarmText: rgb(0x690917),
+		brandInk: rgb(0x5865f2), textBrand: rgb(0x525fe0), alarm: rgb(0xffdedd), alarmText: rgb(0x690917),
 	},
 	ThemeAsh: {
 		chat: rgb(0x323339), sidebar: rgb(0x2c2d32), raised: rgb(0x393a41),
@@ -329,7 +330,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x94a8ff), good: rgb(0x7ecb94), input: color.RGBA{A: 20},
 		notice: rgb(0x999aa1), dayInk: rgb(0xabacb2), stamp: rgb(0x9d9ea5), quoteBar: rgb(0x595a63), overlay: rgb(0x3f4048),
-		brandInk: rgb(0x8ca0fd), alarm: rgb(0x730e1b), alarmText: rgb(0xffdedd),
+		brandInk: rgb(0x8ca0fd), textBrand: rgb(0x94a8ff), alarm: rgb(0x730e1b), alarmText: rgb(0xffdedd),
 	},
 	ThemeDark: {
 		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214), raised: rgb(0x242429),
@@ -344,7 +345,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x798df9), good: rgb(0x5eb479), input: color.RGBA{A: 31},
 		notice: rgb(0x81828a), dayInk: rgb(0x96979e), stamp: rgb(0x81828a), quoteBar: rgb(0x474851), overlay: rgb(0x2c2d32),
-		brandInk: rgb(0x8ca0fd), alarm: rgb(0x4f000f), alarmText: rgb(0xffc0bd),
+		brandInk: rgb(0x8ca0fd), textBrand: rgb(0x798df9), alarm: rgb(0x4f000f), alarmText: rgb(0xffc0bd),
 	},
 	ThemeOnyx: {
 		chat: rgb(0x000000), sidebar: rgb(0x000000), raised: rgb(0x0a0a0c),
@@ -359,7 +360,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.2, inputBorder: 0.24, buttonBorder: 0.16,
 		brand: rgb(0x6374f4), good: rgb(0x41a063), input: color.RGBA{A: 31},
 		notice: rgb(0x7a7b83), dayInk: rgb(0x81828a), stamp: rgb(0x73747d), quoteBar: rgb(0x383940), overlay: rgb(0x17181b),
-		brandInk: rgb(0x8ca0fd), alarm: rgb(0x230004), alarmText: rgb(0xffa09b),
+		brandInk: rgb(0x8ca0fd), textBrand: rgb(0x6374f4), alarm: rgb(0x230004), alarmText: rgb(0xffa09b),
 	},
 }
 

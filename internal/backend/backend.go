@@ -191,9 +191,10 @@ type Guild struct {
 	IconURL string
 	// BannerURL is the picture over the server's channels, if it has one.
 	BannerURL string
-	// Community is true for a server with Discord's "Channels & Roles",
-	// and Guided for one with a guide for those new to it.
-	Community, Guided bool
+	// Community is true for a server that is one, Asks for one that has
+	// Discord's "Channels & Roles", with questions for its members, and
+	// Guided for one with a guide for those new to it.
+	Community, Asks, Guided bool
 	// Rules is the channel the rules are in, if the server has one.
 	Rules ID
 	// Discoverable is whether the server can be found in Discord's
@@ -326,6 +327,8 @@ type Channel struct {
 	Private bool
 	// Joined is whether the account is in a thread.
 	Joined bool
+	// Rules is true for the channel of a server that its rules are in.
+	Rules bool
 	// Post is true for a thread that is a forum's post, and OwnerID is
 	// who began a thread.
 	Post    bool
@@ -1185,9 +1188,10 @@ type Session interface {
 	Pin(ctx context.Context, channel, message ID, pinned bool) error
 	// Search looks for messages.
 	Search(ctx context.Context, q SearchQuery) (SearchPage, error)
-	// Threads asks for a page of a channel's threads, or a forum's posts:
-	// the active ones or the archived ones.
-	Threads(ctx context.Context, channel ID, archived bool, offset int) (ThreadPage, error)
+	// Threads asks for a page of a channel's threads, or a forum's posts.
+	Threads(ctx context.Context, channel ID, ask ThreadAsk) (ThreadPage, error)
+	// ForumLook is how a forum asks for its posts to be shown.
+	ForumLook(forum ID) ForumLook
 	// ThreadNews is what is known of a thread now, and false for one that
 	// is not. It changes with GuildsChanged and with the messages there.
 	ThreadNews(thread ID) (ThreadNews, bool)

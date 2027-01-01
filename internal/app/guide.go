@@ -55,9 +55,9 @@ func (m *Model) shownGuild(u ggui.UI) backend.Guild {
 }
 
 // pageRows are the rows over a server's channels that lead to its guide
-// and to its channels and roles, where it has them. Only who runs it has
-// its boosts there.
-func pageRows(m *Model, g backend.Guild, runs bool, shownKey ggui.Source[string]) []ggui.Widget {
+// and to its channels and roles, where it has them. Who manages it has its
+// members there too, and only who runs it its boosts.
+func pageRows(m *Model, g backend.Guild, runs, staff bool, shownKey ggui.Source[string]) []ggui.Widget {
 	var rows []ggui.Widget
 	row := func(key, name string, icon ggui.Widget, act ggui.Action) {
 		shown := ggui.Equal(shownKey, key)
@@ -77,8 +77,11 @@ func pageRows(m *Model, g backend.Guild, runs bool, shownKey ggui.Source[string]
 		// the one shown.
 		row("events", "Events", glyph("events", 20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
 	}
-	if g.Community {
+	if g.Community && g.Asks {
 		row(rolesKey, "Channels & Roles", glyph("browse", 20), m.OpenRoles)
+	}
+	if g.Community && staff {
+		row("members", "Members", glyph("members", 20), func(u ggui.UI) { m.serverSettingsAt(u, g.ID, "Members") })
 	}
 	if own && runs {
 		row(boostsKey, "Server Boosts", glyph("boost", 20), m.OpenBoosts)

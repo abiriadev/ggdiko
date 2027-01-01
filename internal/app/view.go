@@ -204,6 +204,9 @@ func markName(c backend.Channel) string {
 	if c.Post {
 		return "chat"
 	}
+	if c.Rules {
+		return "rules"
+	}
 	name := kindGlyph(c.Kind)
 	if c.Private && (name == "hash" || name == "voice") {
 		name += "-lock"
@@ -425,14 +428,14 @@ func channelPage(m *Model) ggui.Widget {
 		if c.Kind != backend.KindForum {
 			return backend.Channel{}
 		}
-		return backend.Channel{ID: c.ID, Name: c.Name, Topic: c.Topic, Kind: c.Kind}
+		return backend.Channel{ID: c.ID, Name: c.Name, Topic: c.Topic, Kind: c.Kind, CanManage: c.CanManage, ReadOnly: c.ReadOnly}
 	})
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
 	room := ggui.State(ggui.Size{W: 1000})
 	// What is shown gives way to the tools, and is cut where it has no room.
 	named := widget.Row(
 		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
-			return backend.Channel{Kind: c.Kind, Private: c.Private, Post: c.Post}
+			return backend.Channel{Kind: c.Kind, Private: c.Private, Post: c.Post, Rules: c.Rules}
 		}), func(c backend.Channel) ggui.Widget {
 			if c.Kind == backend.KindThread {
 				return ggui.Empty() // after the channel it is in
@@ -546,7 +549,7 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return ui.Tooltip(
 				ui.ButtonWith(mark, func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
-					Variant(look).Size(tool32).Name("Members").Selected(on).Disabled(now.narrow),
+					Variant(look).Size(tool32).Name("Member List").Selected(on).Disabled(now.narrow),
 				tip,
 			)
 		}),

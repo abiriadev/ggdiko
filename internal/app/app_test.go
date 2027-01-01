@@ -371,14 +371,14 @@ func TestFocusAndCategoryMenu(t *testing.T) {
 	h.p.Set(h.m.Draft, "")
 
 	// A button takes the keys when tapped; a letter then goes to the field.
-	h.p.Tap("Members")
+	h.p.Tap("Member List")
 	h.p.Key("h")
 	h.wait("the letter in the field", func() bool { return h.p.Read(h.m.Draft) == "h" })
 	h.p.Frame()
 	h.p.Text("i")
 	h.wait("the field to have the keys again", func() bool { return h.p.Read(h.m.Draft) == "hi" })
 	// So do a mark typed with Shift and what is pasted.
-	h.p.Tap("Members")
+	h.p.Tap("Member List")
 	h.p.Key("shift+1")
 	h.wait("the mark in the field", func() bool { return h.p.Read(h.m.Draft) == "hi!" })
 	held := clipboardFiles
@@ -387,7 +387,7 @@ func TestFocusAndCategoryMenu(t *testing.T) {
 	clip := &platform.MemoryClipboard{}
 	clip.Write(" there")
 	h.p.SetClipboard(clip)
-	h.p.Tap("Members")
+	h.p.Tap("Member List")
 	h.p.Key("cmd+v")
 	h.wait("the pasted words in the field", func() bool { return h.p.Read(h.m.Draft) == "hi! there" })
 	h.p.Set(h.m.Draft, "")
@@ -1021,7 +1021,7 @@ func TestMembersPane(t *testing.T) {
 	h.wait("the other guild", func() bool { return len(h.p.Read(h.m.Members).Rows) == 0 })
 
 	// The button closes the pane.
-	h.p.Tap("Members")
+	h.p.Tap("Member List")
 	h.p.Frame()
 	if h.p.Read(h.m.ShowMembers) {
 		t.Fatal("the pane is still open")

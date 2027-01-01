@@ -39,7 +39,7 @@ func TestFrameMenus(t *testing.T) {
 		h.see("Copy Link")
 		h.shot("menu-channel-"+string(theme), desktop)
 		h.p.Key("escape")
-		at, _ := h.p.Find("Members")
+		at, _ := h.p.Find("Member List")
 		h.p.Move(at.Center())
 		h.p.Advance(time.Second)
 		h.shot("tooltip-"+string(theme), desktop)

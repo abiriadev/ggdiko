@@ -39,7 +39,7 @@ func TestThreadsAreListedWhenJoinedOrOpened(t *testing.T) {
 		first["id"] = "6001"
 		writeJSON(w, map[string]any{"threads": []any{threadJSON("6001", "plans")}, "has_more": true, "first_messages": []any{first}, "members": []any{}, "total_results": 1})
 	})
-	page, err := s.Threads(context.Background(), 1002, false, 0)
+	page, err := s.Threads(context.Background(), 1002, backend.ThreadAsk{})
 	if err != nil {
 		t.Fatal(err)
 	}

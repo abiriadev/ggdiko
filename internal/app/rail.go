@@ -145,21 +145,25 @@ func muteButton(m *Model) ggui.Widget {
 		muted     bool
 		until     time.Time
 		notify    backend.Notify
+		// told is what that comes to, with what the category and the
+		// server say.
+		told backend.Notify
 	}
-	cur := ggui.Map(m.Current, func(c backend.Channel) state {
+	cur := ggui.Combine(m.Current, m.Guilds, func(c backend.Channel, _ []backend.Guild) state {
 		if c.Kind == backend.KindThread || c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
 			// A thread has a bell of its own, and a direct message is muted
 			// from its menu.
 			return state{}
 		}
-		return state{c.ID, c.GuildID, c.Muted, c.MutedUntil, c.Notify}
+		return state{c.ID, c.GuildID, c.Muted, c.MutedUntil, c.Notify, m.toldOf(c)}
 	})
 	return ggui.View(cur, func(s state) ggui.Widget {
 		if !s.id.Valid() {
 			return ggui.Empty()
 		}
+		// The bell is struck through unless every message rings.
 		icon := "bell"
-		if s.muted {
+		if s.muted || s.told != backend.NotifyAll {
 			icon = "bell-off"
 		}
 		entries := m.muteEntries("Channel", s.muted, s.until, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, s.guild, s.id, mute) })

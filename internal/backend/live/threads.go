@@ -3,14 +3,17 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
 	"github.com/diamondburned/arikawa/v3/utils/httputil"
+	"github.com/diamondburned/arikawa/v3/utils/sendpart"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -38,6 +41,18 @@ func (s *Session) threadsListed(all []discord.Channel) []discord.Channel {
 			out = append(out, c)
 		}
 	}
+	// The one joined last is first, and one that is only looked at before
+	// them all.
+	slices.SortStableFunc(out, func(a, b discord.Channel) int {
+		one, two := s.threadSet[a.ID].Joined, s.threadSet[b.ID].Joined
+		if one.IsZero() != two.IsZero() {
+			if one.IsZero() {
+				return -1
+			}
+			return 1
+		}
+		return two.Compare(one)
+	})
 	return out
 }
 
@@ -93,14 +108,61 @@ func (s *Session) Tags(forum backend.ID) []backend.Tag {
 	return out
 }
 
-func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool, offset int) (backend.ThreadPage, error) {
+// needsTag is the flag of a forum that takes no post without a tag.
+const needsTag discord.ChannelFlags = 1 << 4
+
+// emojiIn is an emoji as a channel names it.
+func emojiIn(id discord.EmojiID, name *string) backend.Emoji {
+	out := backend.Emoji{}
+	if id.IsValid() {
+		out.ID = backend.ID(id)
+	}
+	if name != nil {
+		out.Name = *name
+	}
+	return out
+}
+
+func (s *Session) ForumLook(forum backend.ID) backend.ForumLook {
+	ch, err := s.state.Cabinet.Channel(discord.ChannelID(forum))
+	if err != nil {
+		return backend.ForumLook{}
+	}
+	out := backend.ForumLook{
+		ByDate:   ch.DefaultSoftOrder != nil && *ch.DefaultSoftOrder == discord.SoftOrderTypeCreationDate,
+		Gallery:  ch.DefaultForumLayout == discord.ForumLayoutTypeGalleryView,
+		NeedsTag: ch.Flags&needsTag != 0,
+	}
+	if r := ch.DefaultReactionEmoji; r != nil {
+		out.Reaction = emojiIn(r.EmojiID, r.EmojiName)
+	}
+	return out
+}
+
+func (s *Session) Threads(ctx context.Context, channel backend.ID, ask backend.ThreadAsk) (backend.ThreadPage, error) {
 	parent, err := s.state.Cabinet.Channel(discord.ChannelID(channel))
 	if err != nil {
 		return backend.ThreadPage{}, err
 	}
 	query := url.Values{
-		"archived": {strconv.FormatBool(archived)}, "sort_by": {"last_message_time"}, "sort_order": {"desc"},
-		"limit": {strconv.Itoa(backend.ThreadPageSize)}, "tag_setting": {"match_some"}, "offset": {strconv.Itoa(offset)},
+		"archived": {strconv.FormatBool(ask.Archived)}, "sort_by": {"last_message_time"}, "sort_order": {"desc"},
+		"limit": {strconv.Itoa(backend.ThreadPageSize)}, "tag_setting": {"match_some"}, "offset": {strconv.Itoa(ask.Offset)},
+	}
+	if ask.ByDate {
+		query.Set("sort_by", "creation_time")
+	}
+	if ask.Name != "" {
+		query.Set("name", ask.Name)
+	}
+	if len(ask.Tags) > 0 {
+		ids := make([]string, len(ask.Tags))
+		for i, id := range ask.Tags {
+			ids[i] = id.String()
+		}
+		query.Set("tag", strings.Join(ids, ","))
+		if ask.AllTags {
+			query.Set("tag_setting", "match_all")
+		}
 	}
 	var raw json.RawMessage
 	if err := s.askIndex(ctx, api.EndpointChannels+channel.String()+"/threads/search", query, &raw); err != nil {
@@ -147,9 +209,11 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 			t.Latest = s.message(seen[0])
 		}
 		t.Pinned = c.Flags&discord.PinnedThread != 0
-		for _, tag := range parent.AvailableTags {
-			if slices.Contains(c.AppliedTags, tag.ID) {
-				t.Tags = append(t.Tags, tag.Name)
+		for _, id := range c.AppliedTags {
+			for _, tag := range parent.AvailableTags {
+				if tag.ID == id {
+					t.Tags = append(t.Tags, tag.Name)
+				}
 			}
 		}
 		// A post's first message has the ID of the post.
@@ -220,10 +284,12 @@ func (s *Session) StartThread(ctx context.Context, channel backend.ID, n backend
 			tags[i] = id.String()
 		}
 		made = &discord.Channel{}
-		err = client.RequestJSON(made, "POST", api.EndpointChannels+channel.String()+"/threads?use_nested_fields=true", httputil.WithJSONBody(map[string]any{
-			"name": n.Name, "auto_archive_duration": archive, "applied_tags": tags,
-			"message": map[string]any{"content": n.Content},
-		}))
+		post := newPost{files: n.Files, Name: n.Name, Archive: int(archive), Tags: tags}
+		post.Message.Content = n.Content
+		for i, f := range n.Files {
+			post.Message.Attachments = append(post.Message.Attachments, fileNote{ID: strconv.Itoa(i), Filename: f.Name, Description: f.Description})
+		}
+		err = sendpart.Do(client.Client, "POST", post, made, api.EndpointChannels+channel.String()+"/threads?use_nested_fields=true")
 	}
 	if err != nil {
 		return 0, err
@@ -235,6 +301,39 @@ func (s *Session) StartThread(ctx context.Context, channel backend.ID, n backend
 	s.ShowThread(backend.ID(made.ID))
 	s.emit(backend.GuildsChanged{})
 	return backend.ID(made.ID), nil
+}
+
+// newPost is a forum's new post, with the files of the message it begins
+// with.
+type newPost struct {
+	Name    string   `json:"name"`
+	Archive int      `json:"auto_archive_duration"`
+	Tags    []string `json:"applied_tags"`
+	Message struct {
+		Content     string     `json:"content"`
+		Attachments []fileNote `json:"attachments,omitempty"`
+	} `json:"message"`
+	files []backend.Upload
+}
+
+// NeedsMultipart is whether there are files.
+func (p newPost) NeedsMultipart() bool { return len(p.files) > 0 }
+
+// WriteMultipart writes the post and then its files.
+func (p newPost) WriteMultipart(body *multipart.Writer) error {
+	if err := sendpart.Write(body, p, nil); err != nil {
+		return err
+	}
+	for i, f := range p.files {
+		part, err := body.CreateFormFile("files["+strconv.Itoa(i)+"]", f.Name)
+		if err != nil {
+			return err
+		}
+		if _, err := part.Write(f.Data); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Session) JoinThread(ctx context.Context, id backend.ID, join bool) error {

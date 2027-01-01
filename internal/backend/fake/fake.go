@@ -50,7 +50,8 @@ type Session struct {
 	profileAsks  int // how many times a profile was asked for
 	threads      map[backend.ID]backend.Thread
 	tags         map[backend.ID][]backend.Tag // by forum
-	shown        map[backend.ID]bool          // threads opened without being in them
+	looks        map[backend.ID]backend.ForumLook
+	shown        map[backend.ID]bool // threads opened without being in them
 	invites      []MadeInvite
 	roles        map[backend.ID][]backend.Role
 	servers      map[backend.ID]*server

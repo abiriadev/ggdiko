@@ -24,9 +24,10 @@ const (
 // threadSetting is what the account chose for a thread it is in. arikawa
 // knows the flags alone.
 type threadSetting struct {
-	Flags discord.ThreadMemberFlags `json:"flags"`
-	Muted bool                      `json:"muted"`
-	Until *gateway.UserMuteConfig   `json:"mute_config"`
+	Flags  discord.ThreadMemberFlags `json:"flags"`
+	Muted  bool                      `json:"muted"`
+	Until  *gateway.UserMuteConfig   `json:"mute_config"`
+	Joined time.Time                 `json:"join_timestamp"`
 }
 
 func (t threadSetting) notify() backend.Notify {

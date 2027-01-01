@@ -339,6 +339,7 @@ var (
 	})
 	closeSize = ui.NewVariant("close-36", func(*theme.Theme) ui.ButtonSize { return square(36, 18) })
 	brandInk  = theme.Var("brand-ink")
+	textBrand = theme.Var("text-brand")
 	// linkWords is words in the brand's color, underlined under the
 	// pointer.
 	linkWords = buttonLook("link-words", func(*theme.Theme) ui.ButtonStyle {

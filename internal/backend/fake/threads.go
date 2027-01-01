@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -50,7 +51,38 @@ func (s *Session) Tags(forum backend.ID) []backend.Tag {
 	return slices.Clone(s.tags[forum])
 }
 
-func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool, offset int) (backend.ThreadPage, error) {
+// SetForumLook says how a forum asks for its posts to be shown.
+func (s *Session) SetForumLook(forum backend.ID, look backend.ForumLook) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.looks == nil {
+		s.looks = map[backend.ID]backend.ForumLook{}
+	}
+	s.looks[forum] = look
+}
+
+func (s *Session) ForumLook(forum backend.ID) backend.ForumLook {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.looks[forum]
+}
+
+// asked reports whether a thread is one that is asked for.
+func (s *Session) asked(t backend.Thread, channel backend.ID, ask backend.ThreadAsk) bool {
+	if t.Channel.ParentID != channel || t.Archived != ask.Archived ||
+		!strings.Contains(strings.ToLower(t.Channel.Name), strings.ToLower(ask.Name)) {
+		return false
+	}
+	carried := 0
+	for _, tag := range s.tags[channel] {
+		if slices.Contains(ask.Tags, tag.ID) && slices.Contains(t.Tags, tag.Name) {
+			carried++
+		}
+	}
+	return len(ask.Tags) == 0 || carried == len(ask.Tags) || carried > 0 && !ask.AllTags
+}
+
+func (s *Session) Threads(ctx context.Context, channel backend.ID, ask backend.ThreadAsk) (backend.ThreadPage, error) {
 	if err := s.wait(ctx); err != nil {
 		return backend.ThreadPage{}, err
 	}
@@ -61,7 +93,7 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 	}
 	var out []backend.Thread
 	for _, t := range s.threads {
-		if t.Channel.ParentID != channel || t.Archived != archived {
+		if !s.asked(t, channel, ask) {
 			continue
 		}
 		msgs := s.messages[t.Channel.ID]
@@ -80,9 +112,12 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 		out = append(out, t)
 	}
 	slices.SortFunc(out, func(a, b backend.Thread) int {
+		if ask.ByDate {
+			return cmp.Compare(b.Channel.ID, a.Channel.ID)
+		}
 		return cmp.Or(b.Last.Compare(a.Last), cmp.Compare(b.Channel.ID, a.Channel.ID))
 	})
-	from := min(offset, len(out))
+	from := min(ask.Offset, len(out))
 	to := min(from+backend.ThreadPageSize, len(out))
 	return backend.ThreadPage{Threads: out[from:to], More: to < len(out)}, nil
 }

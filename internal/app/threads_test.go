@@ -137,13 +137,22 @@ func TestForum(t *testing.T) {
 	if _, ok := h.p.Find("Message"); ok {
 		t.Error("a forum has a composer")
 	}
+	// What is looked for becomes the title of a post, which is written in
+	// the field that looks for them. Leaving it does not lose it.
+	h.p.Tap("Search posts")
+	h.p.Text("Stickers")
+	h.see("No matching posts")
 	h.p.Tap("New Post")
+	h.see("Post Guidelines")
 	h.named("Tag feature")
 	h.p.Tap("Tag feature")
+	h.p.Tap("Post")
+	h.p.Text("all of them")
 	h.shot("new-post", desktop)
-	h.p.Do(func(u ggui.UI) {
-		h.m.StartThread(u, fake.DemoForum, backend.NewThread{Name: "Stickers", Content: "all of them", Tags: []backend.ID{1}})
-	})
+	h.p.Tap("Close the post")
+	h.named("Search posts")
+	h.p.Tap("New Post")
+	h.p.Tap("Send post")
 	h.see("all of them")
 	if c := h.p.Read(h.m.Current); c.Name != "Stickers" || c.ParentID != fake.DemoForum {
 		t.Errorf("shown = %+v", c)
@@ -265,4 +274,51 @@ func TestThreadSettings(t *testing.T) {
 	h.shot("thread-bell-out", desktop)
 	h.p.Tap("All Messages")
 	h.wait("in it, and told of all", func() bool { return now().Joined && now().Notify == backend.NotifyAll })
+}
+
+// A forum's posts are listed as it asks for them until the reader chooses
+// another way, and the ways are Discord's.
+func TestForumViews(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.SetForumLook(fake.DemoForum, backend.ForumLook{ByDate: true})
+	h.open(fake.DemoForum)
+	h.named("Open Themes for the client")
+	first := func(a, b string) func() bool {
+		return func() bool {
+			one, ok := h.p.Find("Open " + a)
+			two, there := h.p.Find("Open " + b)
+			return ok && there && (one.Rect.Origin.Y < two.Rect.Origin.Y || one.Rect.Origin.X < two.Rect.Origin.X)
+		}
+	}
+	h.wait("the latest made first", first("Does it run on a phone?", "Themes for the client"))
+	h.p.Tap("Sort & View")
+	h.p.Tap("Gallery")
+	h.wait("the gallery", func() bool {
+		post, ok := h.p.Find("Open Read this before you post")
+		return ok && post.Rect.Size.H > 250
+	})
+	h.p.Key("escape")
+	h.shot("forum-gallery", desktop)
+	h.p.Tap("Sort & View")
+	h.see("Match All")
+	h.p.Tap("Reset to default")
+	h.wait("the list", func() bool {
+		post, ok := h.p.Find("Open Read this before you post")
+		return ok && post.Rect.Size.H < 250
+	})
+	// Two tags are of no post at once.
+	h.p.Tap("Posts tagged feature")
+	h.p.Tap("Posts tagged question")
+	h.named("Open Themes for the client")
+	h.named("Open Does it run on a phone?")
+	h.p.Tap("Sort & View")
+	h.p.Tap("Match All")
+	h.see("There are no posts with these tags yet!")
+	h.p.Key("escape")
+	h.shot("forum-none", desktop)
+	h.p.Tap("See all tags")
+	h.see("Select Tags")
+	h.shot("forum-tags", desktop)
+	h.p.Tap("Clear all")
+	h.named("Open Themes for the client")
 }

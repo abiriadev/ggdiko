@@ -78,7 +78,7 @@ func Demo(at time.Time) *Session {
 			{ChannelID: DemoNews, Title: "Read the announcements", Description: "What changed, and when"},
 		},
 	})
-	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", Members: 1284, Joined: at.AddDate(-2, 0, 0), BannerURL: "demo:forest", Community: true, Guided: true, Rules: DemoRandom, Discoverable: true, May: backend.MayAll},
+	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", Members: 1284, Joined: at.AddDate(-2, 0, 0), BannerURL: "demo:forest", Community: true, Guided: true, Asks: true, Rules: DemoRandom, Discoverable: true, May: backend.MayAll},
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, NewPins: true, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true},
@@ -215,6 +215,7 @@ func Demo(at time.Time) *Session {
 	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: DemoThread, Name: "Release checklist", Joined: true, CanManage: true, CanClose: true}})
 	s.AddThread(DemoDev, backend.Thread{Channel: backend.Channel{ID: 1012, Name: "Old plans"}, Archived: true})
 	s.SetTags(DemoForum, backend.Tag{ID: 1, Name: "feature", Emoji: backend.Emoji{Name: "\u2728"}}, backend.Tag{ID: 2, Name: "question"})
+	s.SetForumLook(DemoForum, backend.ForumLook{Reaction: backend.Emoji{Name: "\U0001f44d"}})
 	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: DemoPost, Name: "Themes for the client", OwnerID: DemoFriend.ID}, Tags: []string{"feature"}})
 	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: 1019, Name: "Read this before you post"}, Pinned: true, Archived: true})
 	s.AddThread(DemoForum, backend.Thread{Channel: backend.Channel{ID: 1013, Name: "Does it run on a phone?"}, Tags: []string{"question"}})

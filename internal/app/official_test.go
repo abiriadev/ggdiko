@@ -34,7 +34,7 @@ func TestOfficialMessages(t *testing.T) {
 	h.see("Your kettle is back")
 	h.see("Today")
 	h.named("Learn More")
-	for _, name := range []string{"Start Voice Call", "Pinned Messages", "Add to DM", "Members", "View Full Profile", "Friend", "Add Friend"} {
+	for _, name := range []string{"Start Voice Call", "Pinned Messages", "Add to DM", "Member List", "View Full Profile", "Friend", "Add Friend"} {
 		if h.has(name) {
 			t.Errorf("there is %q", name)
 		}

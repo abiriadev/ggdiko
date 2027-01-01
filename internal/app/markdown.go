@@ -72,6 +72,8 @@ type bodyBuilder struct {
 	// boxed is whether the text is that of a box a bot laid out: it is
 	// smaller than a message's, but spaced as one.
 	boxed bool
+	// close is whether the items of a list follow one another as lines do.
+	close bool
 	// pressed is whether it is in something to press as a whole, where
 	// the text is not to be selected.
 	pressed bool
@@ -172,6 +174,11 @@ func (b *bodyBuilder) blocks(blocks []markup.Block, depth int, edited bool) ggui
 		}
 		if b.boxed && i == len(blocks)-1 {
 			next = 0
+		}
+		if b.close && block.Kind == markup.ListItem {
+			if next = 0; i > 0 && blocks[i-1].Kind == markup.ListItem {
+				over = 0
+			}
 		}
 		row := b.block(block, depth, edited && i == len(blocks)-1)
 		if room := max(over, under); room > 0 {
@@ -372,6 +379,9 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 	rich := widget.RichText(spans...)
 	if !b.pressed {
 		rich = rich.Selectable()
+	}
+	if b.ink != nil {
+		rich = rich.Color(b.ink)
 	}
 	switch {
 	case style.size == jumboEmojiSize:
@@ -606,7 +616,8 @@ func (b *bodyBuilder) styled(text string, style inlineStyle) widget.TextSpan {
 	if style.color != nil {
 		sp = sp.Color(style.color)
 	}
-	if style.link != "" {
+	// In a card that is pressed as a whole a link is like the rest.
+	if style.link != "" && (!b.pressed || b.ink == nil) {
 		url := style.link
 		sp = sp.Color(linkColor).OnTap(func() {
 			if b.m != nil && style.masked {

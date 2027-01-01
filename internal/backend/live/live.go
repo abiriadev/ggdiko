@@ -371,6 +371,7 @@ func (s *Session) Guilds() []backend.Guild {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128),
 			BannerURL: sized(g.BannerURLWithType(discord.PNGImage), 512),
 			Community: slices.Contains(g.Features, "COMMUNITY"), Guided: slices.Contains(g.Features, "GUILD_SERVER_GUIDE"),
+			Asks:         slices.Contains(g.Features, "GUILD_ONBOARDING_HAS_PROMPTS") || slices.Contains(g.Features, "GUILD_ONBOARDING"),
 			Rules:        backend.ID(g.RulesChannelID),
 			Discoverable: slices.Contains(g.Features, "DISCOVERABLE")}
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
@@ -458,6 +459,10 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	rights := s.rights(discord.GuildID(guild))
 	chs := visible(all, rights)
 	out := make([]backend.Channel, len(chs))
+	var rules discord.ChannelID
+	if g, err := s.state.Cabinet.Guild(discord.GuildID(guild)); err == nil {
+		rules = g.RulesChannelID
+	}
 	for i, c := range chs {
 		// What is not known is not held against the account.
 		may, known := rights.in(c)
@@ -468,6 +473,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			MutedUntil: mutedUntil(s.state.MutedState.ChannelOverrides(c.ID).MuteConfig),
 			Notify:     s.channelNotify(c.ID),
 			Slowmode:   c.UserRateLimit.Duration(),
+			Rules:      rules.IsValid() && c.ID == rules,
 			UserLimit:  int(c.VoiceUserLimit),
 			CanManage:  may.Has(discord.PermissionManageChannels),
 			CanPermit:  may.Has(discord.PermissionManageRoles),

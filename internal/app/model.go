@@ -290,6 +290,8 @@ type Model struct {
 	// searches numbers the searches, to tell the latest.
 	searches int
 	// visited are the channels shown before, the latest first.
+	// forums are the forums that were shown, each as it was left.
+	forums  map[backend.ID]*forumPart
 	visited []switchPlace
 	// switcher closes the quick switcher while it is open.
 	switcher func()
@@ -618,6 +620,7 @@ func (m *Model) reset() {
 	m.places = map[backend.ID]chat.TranscriptPosition{}
 	m.lastChannel = map[backend.ID]backend.ID{}
 	m.visited = nil
+	m.forums = map[backend.ID]*forumPart{}
 	m.typers = map[backend.ID]map[backend.ID]typer{}
 	m.typed = map[backend.ID]time.Time{}
 	m.accepted = map[string]string{}
@@ -1674,17 +1677,27 @@ func readUpload(path string) (backend.Upload, error) {
 func (m *Model) ChooseFiles(u ggui.UI) {
 	dialogs := ggui.CurrentHost().Dialogs()
 	m.attachFiles(u, func() ([]string, error) {
-		paths, err := dialogs.OpenFiles(platform.FileDialog{Title: "Attach files"})
-		if errors.Is(err, platform.ErrCanceled) {
-			return nil, nil
-		}
-		return paths, err
+		return uncanceled(dialogs.OpenFiles(platform.FileDialog{Title: "Attach files"}))
 	})
+}
+
+// uncanceled are the files that were chosen, none where nothing was.
+func uncanceled(paths []string, err error) ([]string, error) {
+	if errors.Is(err, platform.ErrCanceled) {
+		return nil, nil
+	}
+	return paths, err
 }
 
 // attachFiles attaches the files at the paths found, which it reads off
 // the UI thread.
 func (m *Model) attachFiles(u ggui.UI, find func() ([]string, error)) {
+	m.readFiles(u, find, func(u ggui.UI, files []backend.Upload) { m.Attach(u, files...) })
+}
+
+// readFiles reads the files at the paths found, off the UI thread, and
+// hands them to take.
+func (m *Model) readFiles(u ggui.UI, find func() ([]string, error), take func(ggui.UI, []backend.Upload)) {
 	u.Async(struct{}{}, func(context.Context, struct{}) ([]backend.Upload, error) {
 		paths, err := find()
 		if err != nil {
@@ -1704,7 +1717,7 @@ func (m *Model) attachFiles(u ggui.UI, find func() ([]string, error)) {
 			u.Set(m.SendErr, "Could not attach: "+err.Error())
 			return
 		}
-		m.Attach(u, files...)
+		take(u, files)
 	})
 }
 
