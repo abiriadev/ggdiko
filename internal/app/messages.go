@@ -1131,7 +1131,7 @@ func tagChip(m *Model, tag, badge string, guild backend.ID) ggui.Widget {
 		parts = append(parts, widget.AsyncImage(u.TagBadge).Loader(loadImage).Size(14, 14).Fit(ggui.FitContain).
 			Placeholder(widget.EmptyBox().Size(14, 14)).Alt("tag badge"))
 	}
-	parts = append(parts, widget.Text(u.Tag).Size(12).LineHeight(1).Weight(ggui.WeightSemibold).NoWrap())
+	parts = append(parts, widget.Text(u.Tag).Color(theme.Fg).Size(12).LineHeight(1).Weight(ggui.WeightSemibold).NoWrap())
 	chip := widget.Box(widget.Row(parts...).Gap(2).Align(widget.AlignCenter)).Pad(0, 4).Height(tagHeight).Radius(4).Fill(tagFill)
 	if m == nil || !guild.Valid() {
 		return chip

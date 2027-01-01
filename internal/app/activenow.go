@@ -86,7 +86,7 @@ func activeCard(m *Model, c backend.Contact) ggui.Widget {
 		head := widget.Box(widget.Row(
 			withStatus(face(c.User, 32), c.Status, panelFill),
 			widget.Expanded(widget.Column(
-				widget.Text(c.User.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+				widget.Text(c.User.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(theme.Fg).NoWrap().Ellipsis(),
 				since,
 			).Stretch()),
 			art(24, 4),
@@ -94,7 +94,7 @@ func activeCard(m *Model, c backend.Contact) ggui.Widget {
 		what := widget.Box(widget.Row(
 			widget.Padding(art(32, 0), 0, 0, 4, 0),
 			widget.Expanded(widget.Column(
-				widget.Text(a.Name).Size(14).LineHeight(18.0/14).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+				widget.Text(a.Name).Size(14).LineHeight(18.0/14).Weight(ggui.WeightSemibold).Color(theme.Fg).NoWrap().Ellipsis(),
 				under,
 			).Stretch()),
 			picture(c.User.AvatarURL, c.User.Name, 24, 12),

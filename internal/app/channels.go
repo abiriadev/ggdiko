@@ -286,11 +286,16 @@ var homeQuiet = buttonLook("home-row", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: t.Accent, Label: t.MutedFg, HoverLabel: strongColor}
 })
 
+// homeShown is the one shown, which is not written as strongly as a channel.
+var homeShown = buttonLook("home-row-shown", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: t.SidebarAccent, Hover: t.SidebarAccent, Label: t.Fg, HoverLabel: t.Fg}
+})
+
 func homeListRow(name string, shown ggui.Source[bool], unread bool, content ggui.Widget, act ggui.Action) *ui.ButtonWidget {
 	return listRow(name, shown, unread, content, act).BindVariant(ggui.Map(shown, func(on bool) *ui.ButtonVariant {
 		switch {
 		case on:
-			return rowShown
+			return homeShown
 		case unread:
 			return rowUnread
 		}
@@ -337,9 +342,9 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 			// Discord's own is neither here nor away.
 			face = livingFace(peer, 32, lit)
 			under = ggui.View(shown, func(on bool) ggui.Widget {
-				ink := color.Color(channelColor)
+				ink := color.Color(theme.MutedFg)
 				if on {
-					ink = strongColor
+					ink = theme.Fg
 				}
 				return widget.Text("Official Discord Message").Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(ink).NoWrap().Ellipsis()
 			})
