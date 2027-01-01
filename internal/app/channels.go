@@ -825,6 +825,9 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 		return m.withID(m.withID([]ui.MenuEntry{m.posted("Close DM", func(u ggui.UI) { m.closeDM(u, c) })},
 			"Copy User ID", c.Peer.ID), "Copy Channel ID", c.ID)
 	}
+	if c.Kind == backend.KindDM && c.Peer.ID.Valid() {
+		return m.directEntries(c, true)
+	}
 	entries := []ui.MenuEntry{
 		ui.MenuItem("Mark As Read", func(u ggui.UI) { m.MarkAllRead(u, c.ID) }).Disabled(!c.Unread),
 		ui.MenuSeparator(),

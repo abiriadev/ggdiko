@@ -63,7 +63,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 
 		card := smallCard{m: m, st: st, look: look, opens: opens}
 		if !self {
-			card.note = editNote(hover, p, whole)
+			card.note = noteButton(m, hover, p, func(u ggui.UI) { shut(u); m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
 		parts := []ggui.Widget{card.names()}
 		if shared := popoutShared(p, self, 12); shared != nil {
@@ -256,11 +256,7 @@ func popoutButtons(m *Model, p backend.Profile, menus profileMenus) ggui.Widget 
 		case r == backend.RelationOutgoing:
 			out = append(out, button(lucide.UserX.Icon(), "Cancel Friend Request", backend.RelationNone))
 		}
-		block := ui.MenuItem("Block", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.confirmBlock(u, who) }) }).Destructive()
-		if r == backend.RelationBlocked {
-			block = ui.MenuItem("Unblock", func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationNone) })
-		}
-		out = append(out, menu(more, "More", menus.more, block, ui.MenuSeparator(), ui.Submenu("Copy User Info", copyEntries(who, p.Banner)...)))
+		out = append(out, menu(more, "More", menus.more, m.awayEntries(who, r, copyEntries(who, p.Banner))...))
 		return widget.Row(out...).Gap(8)
 	})
 }
@@ -298,7 +294,7 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 		look := m.profileLook(p)
 		card := smallCard{m: m, st: st, look: look, opens: opens}
 		if !who.System {
-			card.note = editNote(hover, p, whole)
+			card.note = noteButton(m, hover, p, func(u ggui.UI) { m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
 		heads := []ggui.Widget{card.names()}
 		if shared := popoutShared(p, false, 14); shared != nil {
@@ -340,12 +336,16 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 	})
 }
 
-// editNote leads to what the account noted of another, and tells it. It is
+// noteButton leads to what the account noted of another, and tells it. It is
 // there while the pointer is over the card.
-func editNote(hover ggui.Source[bool], p backend.Profile, whole ggui.Action) ggui.Widget {
+func noteButton(m *Model, hover ggui.Source[bool], p backend.Profile, whole ggui.Action) ggui.Widget {
+	label := "Add Note"
+	if p.Note != "" {
+		label = "Edit Note"
+	}
 	return ggui.If(hover, func() ggui.Widget {
 		return ui.Tooltip(widget.Box(ui.ButtonWith(glyph("note", 16).Color(subtleColor), whole).Ghost().Pad(0).Radius(4).
-			Name("Edit Note")).Size(24, 24), cmpOr(p.Note, "Edit Note"))
+			Name(label)).Size(24, 24), cmpOr(p.Note, label+" (only visible to you)"))
 	})
 }
 

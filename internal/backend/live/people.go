@@ -45,12 +45,14 @@ func (s *Session) Contacts() []backend.Contact {
 	for _, id := range ids {
 		rel, ok := s.state.RelationshipState.FullRelationship(id)
 		kind := relationOf(rel.Type)
-		if !ok || kind == backend.RelationNone || !rel.User.ID.IsValid() {
+		ignored := s.stand.ignores(id)
+		if !ok || kind == backend.RelationNone && !ignored || !rel.User.ID.IsValid() {
 			continue
 		}
-		c := backend.Contact{User: s.user(rel.User, 0), Relation: kind}
-		if rel.Nickname != nil && *rel.Nickname != "" {
-			c.User.Name = *rel.Nickname
+		c := backend.Contact{User: s.user(rel.User, 0), Relation: kind, Ignored: ignored}
+		c.Called = c.User.Name
+		if nick := s.stand.nick(id); nick != "" {
+			c.User.Name, c.Nickname = nick, nick
 		}
 		if kind == backend.RelationFriend {
 			c.Status, c.Activity, c.Doing = s.presence(id)

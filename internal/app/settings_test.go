@@ -349,10 +349,10 @@ func TestSettingsSections(t *testing.T) {
 	h.wait("everyone", func() bool { o := h.s.Options(); return o.AskMembers && o.AskAnyone && o.AskFriendsOf })
 
 	// Those who are blocked are let go here.
-	h.p.Tap("Section Blocked accounts")
+	h.p.Tap("Section Ignore & Block")
 	h.shot("settings-blocked", desktop)
 	h.p.Tap("Unblock Spam Bot")
-	h.see("You don't have any blocked users")
+	h.wait("the account to go", func() bool { return !h.has("Unblock Spam Bot") })
 }
 
 func TestTimeFormat(t *testing.T) {

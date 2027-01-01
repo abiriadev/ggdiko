@@ -348,7 +348,7 @@ func (s *Session) Voiced(guild backend.ID) backend.Voiced {
 		if vs.SelfStream {
 			what = backend.VoicedScreen
 		}
-		if what > at[vs.ChannelID] && !s.state.UserIsBlocked(user) {
+		if what > at[vs.ChannelID] && !s.unheard(user) {
 			at[vs.ChannelID] = what
 		}
 	}

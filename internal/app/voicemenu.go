@@ -137,7 +137,7 @@ func (m *Model) talkerEntries(channel backend.ID, t backend.Talker, tile bool) [
 		entries = append(entries, ui.MenuItem("Start a Call", func(u ggui.UI) { m.callUser(who.ID) }))
 	}
 	entries = append(entries,
-		m.posted("Add Note", func(u ggui.UI) { m.ShowProfile(u, who) }).Description("Only visible to you"),
+		m.noteEntry(who),
 		ui.MenuSeparator(),
 		sliderEntry("User Volume", how.volume),
 		ui.MenuSeparator(),

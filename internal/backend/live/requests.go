@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -87,7 +88,8 @@ func (b *requestBook) of(id discord.ChannelID) (asked, spam bool) {
 	return ok, m.Spam
 }
 
-// channelOp is a channel made or changed, as Discord wrote it.
+// channelOp is a channel made or changed, as Discord wrote it, or how the
+// account stands with another, which the library has no event for.
 type channelOp struct {
 	kind ws.EventType
 	raw  []byte
@@ -105,20 +107,21 @@ func (o *channelOp) UnmarshalJSON(b []byte) error {
 // passing, before anything else hears of the channel.
 type requestConn struct {
 	ws.Connection
-	book *requestBook
+	book  *requestBook
+	stand *standBook
 	// left is closed once nobody reads what the last dialing gave.
 	left chan struct{}
 }
 
 // withChannelOps are the events a gateway knows, with those of channels
-// as they came.
+// and relationships as they came.
 func withChannelOps(known ws.OpUnmarshalers) ws.OpUnmarshalers {
 	out := ws.NewOpUnmarshalers()
 	known.Each(func(_ ws.OpCode, _ ws.EventType, fn ws.OpFunc) bool {
 		out.Add(fn)
 		return false
 	})
-	for _, kind := range []ws.EventType{"CHANNEL_CREATE", "CHANNEL_UPDATE"} {
+	for _, kind := range []ws.EventType{"CHANNEL_CREATE", "CHANNEL_UPDATE", "RELATIONSHIP_ADD", "RELATIONSHIP_UPDATE", "RELATIONSHIP_REMOVE"} {
 		out.Add(func() ws.Event { return &channelOp{kind: kind} })
 	}
 	return out
@@ -164,14 +167,28 @@ func (c *requestConn) leave() {
 
 // read is the event as the library has it.
 func (c *requestConn) read(op *channelOp) ws.Event {
-	var mark requestMark
-	var ev ws.Event = new(gateway.ChannelCreateEvent)
-	if op.kind == "CHANNEL_UPDATE" {
+	var ev ws.Event = op
+	switch op.kind {
+	case "CHANNEL_CREATE":
+		ev = new(gateway.ChannelCreateEvent)
+	case "CHANNEL_UPDATE":
 		ev = new(gateway.ChannelUpdateEvent)
+	case "RELATIONSHIP_ADD":
+		ev = new(gateway.RelationshipAddEvent)
+	case "RELATIONSHIP_REMOVE":
+		ev = new(gateway.RelationshipRemoveEvent)
 	}
 	if err := json.Unmarshal(op.raw, ev); err != nil {
 		return &ws.BackgroundErrorEvent{Err: err}
 	}
+	if strings.HasPrefix(string(op.kind), "RELATIONSHIP") {
+		var mark standMark
+		if err := json.Unmarshal(op.raw, &mark); err == nil && mark.ID.IsValid() {
+			c.stand.note(mark)
+		}
+		return ev
+	}
+	var mark requestMark
 	if err := json.Unmarshal(op.raw, &mark); err == nil {
 		c.book.note(mark)
 	}

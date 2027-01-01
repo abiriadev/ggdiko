@@ -12,6 +12,7 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/layout"
+	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
@@ -920,7 +921,7 @@ func optionField(m *Model, field func(*backend.Options) *bool, then ...func(*bac
 }
 
 func (m *Model) messagingPage() []ggui.Widget {
-	return []ggui.Widget{
+	page := []ggui.Widget{
 		section("Spam Filters",
 			setting("Automatically filter suspected spam messages",
 				"Discord can filter out some messages that contain spam. These messages go to your Spam inbox.",
@@ -957,8 +958,25 @@ func (m *Model) messagingPage() []ggui.Widget {
 				plain("Show personalized messages on incoming friend requests. If you accept, the message will still appear in your DMs."),
 				privacyField(m, func(p *backend.Privacy) *bool { return &p.AskNotes })),
 		),
-		section("Blocked accounts", blockedList(m)),
 	}
+	// Discord has this part where there is somebody in it.
+	var away [3]bool
+	ggui.RunAction(func(u ggui.UI) {
+		for _, c := range u.Peek(m.Contacts) {
+			away[unheardOf(c)] = true
+		}
+	})
+	if away[blocked] || away[ignored] {
+		page = append(page, sectionNamed("Ignore & Block",
+			widget.RichText(
+				widget.Span("You\u2019re in control. To compare your options for reducing unwanted interactions, "),
+				widget.Span("explore our feature guide").Color(linkColor).Name("explore our feature guide").OnTap(func() { _ = platform.OpenURL(awayGuide) }),
+			).Size(14).LineHeight(18.0/14).Color(subtleColor),
+			awayList(m, blocked, "Blocked accounts", "Unblock", func(u ggui.UI, who backend.User) { m.SetRelation(u, who.ID, backend.RelationNone) }),
+			awayList(m, ignored, "Ignored accounts", "Unignore", func(_ ggui.UI, who backend.User) { m.setIgnored(who, false) }),
+		))
+	}
+	return page
 }
 
 // looksLike shows two messages as the settings beside it have them.
@@ -995,32 +1013,6 @@ func (m *Model) looksLike() ggui.Widget {
 type lookOf struct {
 	shape Shape
 	me    backend.User
-}
-
-// blockedList is the accounts that are blocked, each with a button that
-// lets it write again.
-func blockedList(m *Model) ggui.Widget {
-	blocked := ggui.Derived(func(r ggui.Read) []backend.Contact {
-		return slices.DeleteFunc(slices.Clone(r.Get(m.Contacts)), func(c backend.Contact) bool { return c.Relation != backend.RelationBlocked })
-	}).WithEqual(slices.Equal[[]backend.Contact])
-	return ggui.View(blocked, func(all []backend.Contact) ggui.Widget {
-		if len(all) == 0 {
-			return widget.Text("You don't have any blocked users").Style(line18).Color(subtleColor)
-		}
-		rows := make([]ggui.Widget, len(all))
-		for i, c := range all {
-			rows[i] = widget.Row(
-				face(c.User, 40),
-				widget.Expanded(widget.Column(
-					widget.Text(c.User.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-					widget.Text(c.User.Username).Size(14).LineHeight(18.0/14).Color(subtleColor).NoWrap().Ellipsis(),
-				).Stretch()),
-				ui.Button("Unblock", func(u ggui.UI) { m.SetRelation(u, c.User.ID, backend.RelationNone) }).
-					Secondary().Size(ui.ButtonLarge).Name("Unblock "+c.User.Name),
-			).Gap(12).Align(widget.AlignCenter)
-		}
-		return widget.Column(rows...).Gap(16).Stretch()
-	})
 }
 
 // askSome keeps the choice of everyone true to the other two, once one of

@@ -23,7 +23,14 @@ const (
 
 // Contact is an account this one has a relation to.
 type Contact struct {
+	// User has the nickname for its name, if this account gave it one:
+	// Nickname, where Called is what it is called without.
 	User     User
+	Nickname string
+	Called   string
+	// Ignored is whether the account chose to hear less of them, which
+	// they are not told. It may ignore one it is nothing else to.
+	Ignored  bool
 	Relation Relation
 	Status   Status
 	Activity string

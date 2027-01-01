@@ -117,8 +117,10 @@ func TestBlockedMessagesAreHidden(t *testing.T) {
 	}
 	h.wait("the messages to hide", func() bool { _, ok := h.p.FindText("hello from marlow_k (Maple Lodge)"); return !ok })
 	h.shot("blocked", desktop)
-	h.p.Tap("Show blocked message")
+	h.p.Tap("Show")
 	h.see("hello from marlow_k (Maple Lodge)")
+	h.p.Tap("Hide")
+	h.wait("the messages to hide again", func() bool { _, ok := h.p.FindText("hello from marlow_k (Maple Lodge)"); return !ok })
 }
 
 // A member's row opens the small card beside it; its name there opens the

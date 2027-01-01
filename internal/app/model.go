@@ -367,6 +367,8 @@ type Model struct {
 	self backend.ID
 	// profiles are the profiles Discord gave, kept to show again at once.
 	profiles map[profileKey]keptProfile
+	// noteOf is whose note is to be written as its profile opens.
+	noteOf backend.ID
 	// profileAsks are what waits for each profile that was asked for.
 	profileAsks map[profileKey][]func(ggui.UI, backend.Profile, error)
 	// edited is the message being edited, whose mentions name the tokens

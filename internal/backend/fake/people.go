@@ -1,6 +1,7 @@
 package fake
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -128,6 +129,51 @@ func (s *Session) Befriend(ctx context.Context, username, _ string) error {
 		return errors.New("fake: unknown user")
 	}
 	return s.SetRelation(ctx, who.ID, backend.RelationFriend)
+}
+
+func (s *Session) SetFriendNickname(ctx context.Context, user backend.ID, name string) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	contacts := slices.Clone(s.contacts)
+	for i, c := range contacts {
+		if c.User.ID == user {
+			c.Called = cmp.Or(c.Called, c.User.Name)
+			c.Nickname, c.User.Name = name, cmp.Or(name, c.Called)
+			contacts[i] = c
+		}
+	}
+	for i, c := range s.channels[backend.Home] {
+		if c.Peer.ID == user {
+			s.channels[backend.Home][i].Name = cmp.Or(name, c.Peer.Name)
+		}
+	}
+	s.mu.Unlock()
+	s.SetContacts(contacts...)
+	s.emit(backend.GuildsChanged{})
+	return nil
+}
+
+func (s *Session) SetIgnored(ctx context.Context, user backend.ID, on bool) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	contacts := slices.Clone(s.contacts)
+	at := slices.IndexFunc(contacts, func(c backend.Contact) bool { return c.User.ID == user })
+	if at < 0 {
+		who, ok := s.known(func(u backend.User) bool { return u.ID == user })
+		if !ok {
+			s.mu.Unlock()
+			return errors.New("fake: unknown user")
+		}
+		at, contacts = len(contacts), append(contacts, backend.Contact{User: who})
+	}
+	contacts[at].Ignored = on
+	s.mu.Unlock()
+	s.SetContacts(contacts...)
+	return nil
 }
 
 func (s *Session) SetRelation(ctx context.Context, user backend.ID, r backend.Relation) error {

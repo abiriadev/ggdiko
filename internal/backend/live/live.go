@@ -42,6 +42,9 @@ type Session struct {
 	unseen map[discord.ChannelID]unseen
 	// requests are the direct messages that are only asked for.
 	requests *requestBook
+	// stand is how the account stands with others, as far as the library
+	// does not tell.
+	stand *standBook
 	// kinds are the names of the categories of Discover, once asked for.
 	kindsMu sync.Mutex
 	kinds   map[int]string
@@ -100,10 +103,11 @@ var _ backend.Session = (*Session)(nil)
 // Connect signs in to Discord with a user token. It is a
 // backend.Connector.
 func Connect(ctx context.Context, token string) (backend.Session, error) {
-	tags, asked := &tagBook{}, &requestBook{}
+	tags, asked, stand := &tagBook{}, &requestBook{}, &standBook{}
 	s := &Session{
-		state:    newState(token, tags, asked),
+		state:    newState(token, tags, asked, stand),
 		requests: asked,
+		stand:    stand,
 		tags:     tags,
 		subs:     map[int]func(backend.Event){},
 		latest:   map[discord.ChannelID]discord.MessageID{},
@@ -167,6 +171,7 @@ func (s *Session) handle(ev any) {
 		s.mu.Unlock()
 		s.requests.noteReady(ev.RawEventBody)
 		s.noteUnseen(ev.RawEventBody)
+		s.stand.noteReady(ev.RawEventBody)
 		s.noteThreads(ev.RawEventBody)
 		s.noteBoostBars(ev.RawEventBody)
 		if ev.UserSettings != nil {
@@ -249,6 +254,11 @@ func (s *Session) handle(ev any) {
 		if !ev.GuildID.IsValid() {
 			s.emit(backend.MembersChanged{GuildID: backend.Home})
 			s.emit(backend.GuildsChanged{})
+		}
+	case *channelOp:
+		if ev.kind == "RELATIONSHIP_UPDATE" {
+			s.emit(backend.RelationsChanged{})
+			s.emit(backend.GuildsChanged{}) // the direct messages are named after them
 		}
 	case *gateway.RelationshipAddEvent, *gateway.RelationshipRemoveEvent:
 		s.emit(backend.RelationsChanged{})
@@ -541,9 +551,7 @@ func (s *Session) dmName(c discord.Channel) string {
 	names := make([]string, len(c.DMRecipients))
 	for i, u := range c.DMRecipients {
 		names[i] = u.DisplayOrUsername()
-		if rel, ok := s.state.RelationshipState.FullRelationship(u.ID); ok && rel.Nickname != nil && *rel.Nickname != "" {
-			names[i] = *rel.Nickname
-		}
+		names[i] = cmp.Or(s.stand.nick(u.ID), names[i])
 	}
 	if len(names) == 0 {
 		return s.Me().Name + "'s Group"
@@ -1139,7 +1147,7 @@ func (s *Session) recipients(ch discord.Channel) backend.MemberList {
 // typist is who a typing event is about, if it is someone else the
 // session can name.
 func (s *Session) typist(ev *gateway.TypingStartEvent) (backend.User, bool) {
-	if backend.ID(ev.UserID) == s.me.ID {
+	if backend.ID(ev.UserID) == s.me.ID || s.unheard(ev.UserID) {
 		return backend.User{}, false
 	}
 	if ev.Member != nil && ev.Member.User.ID.IsValid() {

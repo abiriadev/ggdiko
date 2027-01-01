@@ -1224,6 +1224,12 @@ type Session interface {
 	// asked (RelationFriend), blocks it (RelationBlocked), or ends what
 	// there is (RelationNone). The change arrives as a RelationsChanged.
 	SetRelation(ctx context.Context, user ID, r Relation) error
+	// SetFriendNickname has a friend go by another name in the direct
+	// messages of this account, or by its own again with "".
+	SetFriendNickname(ctx context.Context, user ID, name string) error
+	// SetIgnored has the account hear less of another, or as before. The
+	// change arrives as a RelationsChanged.
+	SetIgnored(ctx context.Context, user ID, on bool) error
 	// OpenDM is the direct message channel with another account, made if
 	// there is none.
 	OpenDM(ctx context.Context, user ID) (ID, error)

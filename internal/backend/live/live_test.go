@@ -735,6 +735,33 @@ func TestDirectMessages(t *testing.T) {
 	until(2)
 	s.MarkRead(3001, 9001)
 	until(0)
+	// A friend goes by the name this account gave it.
+	m.dispatch("RELATIONSHIP_UPDATE", map[string]any{"id": "101", "type": 1, "nickname": "Kettle pal"})
+	named := func(want string) {
+		t.Helper()
+		for range 250 {
+			if s.Channels(backend.Home)[0].Name == want && s.Contacts()[0].User.Name == want {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Errorf("it is called %q and %q, want %q", s.Channels(backend.Home)[0].Name, s.Contacts()[0].User.Name, want)
+	}
+	named("Kettle pal")
+	m.dispatch("RELATIONSHIP_UPDATE", map[string]any{"id": "101", "type": 1, "nickname": nil})
+	named("Marlow")
+	// One the account ignores is told of, friend or not.
+	m.dispatch("RELATIONSHIP_UPDATE", map[string]any{"id": "101", "type": 1, "user_ignored": true})
+	for range 250 {
+		if s.Contacts()[0].Ignored {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !s.Contacts()[0].Ignored {
+		t.Error("a friend that is ignored is not told of as one")
+	}
+	m.dispatch("RELATIONSHIP_UPDATE", map[string]any{"id": "101", "type": 1})
 	// A new message moves its conversation to the top.
 	if got, want := names(), []string{"Marlow", "Marlow, clyde", "fennel"}; !slices.Equal(got, want) {
 		t.Fatalf("direct messages after a message = %v, want %v", got, want)

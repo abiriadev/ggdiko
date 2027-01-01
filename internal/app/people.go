@@ -464,6 +464,9 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 	hover := ggui.State(false)
 	pending := isIncoming(c) || isOutgoing(c)
 	line, lineColor := c.Activity, color.Color(theme.MutedFg)
+	if c.Ignored {
+		line = "Ignored"
+	}
 	label := "Open conversation with " + name
 	act := func(u ggui.UI) { m.MessageUser(u, id) }
 	switch {
@@ -557,11 +560,6 @@ func (m *Model) confirmUnfriend(u ggui.UI, who backend.User) {
 	}, "Remove Friend", func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationNone) })
 }
 
-func (m *Model) confirmBlock(u ggui.UI, who backend.User) {
-	u.Present(ui.AlertDialog("Block "+who.Name+"?", "They can no longer write to you, and their messages are hidden.").
-		Confirm("Block", func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationBlocked) }).Destructive())
-}
-
 func statusName(s backend.Status) string {
 	switch s {
 	case backend.StatusOnline:
@@ -614,6 +612,7 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	if m.session == nil {
 		return
 	}
+	m.noteOf = 0
 	guild := u.Peek(m.Guild)
 	state := newProfileState(who)
 	note := ggui.State("")
@@ -1049,7 +1048,7 @@ func copyEntries(who backend.User, banner string) []ui.MenuEntry {
 // the pointer is over them, that are written into where they stand.
 func noteField(m *Model, p backend.Profile, note *ggui.StateValue[string]) ggui.Widget {
 	over, saved := ggui.State(false), p.Note
-	field := widget.TextInput(note).Lines(1).Name("Note").
+	var field ggui.Widget = widget.TextInput(note).Lines(1).Name("Note").
 		Style(ggui.TextStyle{Size: 14, LineHeight: 18.0 / 14}).
 		OnCommit(func(text string) {
 			if text == saved {
@@ -1060,6 +1059,9 @@ func noteField(m *Model, p backend.Profile, note *ggui.StateValue[string]) ggui.
 				return s.SetNote(ctx, p.User.ID, text)
 			}, func(ggui.UI) { m.forgetProfile(p.User.ID) })
 		})
+	if m.noteOf == p.User.ID {
+		field = widget.AutoFocus(field)
+	}
 	// An empty one is asked for in words that lean.
 	asks := ggui.View(ggui.Map(note, func(s string) bool { return s == "" }), func(empty bool) ggui.Widget {
 		if !empty {
@@ -1126,14 +1128,8 @@ func profileActions(m *Model, who backend.User, r backend.Relation, banner strin
 	case backend.RelationOutgoing:
 		buttons = append(buttons, icon("Cancel Friend Request", lucide.UserX.Icon(), set(backend.RelationNone)))
 	}
-	block := ui.MenuItem("Block", func(ggui.UI) {
-		m.port.Post(func(u ggui.UI) { m.confirmBlock(u, who) })
-	}).Destructive()
-	if r == backend.RelationBlocked {
-		block = ui.MenuItem("Unblock", set(backend.RelationNone))
-	}
 	buttons = append(buttons, ui.Tooltip(menu(lucide.Ellipsis.Icon(), "More about", menus.more,
-		block, ui.MenuSeparator(), ui.Submenu("Copy User Info", copyEntries(who, banner)...)), "More"))
+		m.awayEntries(who, r, copyEntries(who, banner))...), "More"))
 	if moderate != nil {
 		buttons = append(buttons, moderate)
 	}
@@ -1264,21 +1260,30 @@ func profilePopup(m *Model, who backend.User, side widget.PopupSide, anchor func
 // userEntries are what the menu of an account offers, in the order of
 // Discord's, and as there without icons.
 func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
-	post := func(do func(ggui.UI)) ggui.Action { return func(ggui.UI) { m.port.Post(do) } }
-	entries := []ui.MenuEntry{
-		ui.MenuItem("Profile", post(func(u ggui.UI) { m.ShowProfile(u, who) })),
-		m.mentionEntry(who),
-	}
 	if who.ID == m.self {
-		return m.withID(entries, "Copy User ID", who.ID)
+		return m.withID([]ui.MenuEntry{m.posted("Profile", func(u ggui.UI) { m.ShowProfile(u, who) }), m.mentionEntry(who)}, "Copy User ID", who.ID)
 	}
-	var r backend.Relation
-	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who.ID) })
-	if r != backend.RelationBlocked {
-		entries = append(entries, ui.MenuItem("Message", func(u ggui.UI) { m.MessageUser(u, who.ID) }))
+	if who.System {
+		return m.withID([]ui.MenuEntry{m.posted("Profile", func(u ggui.UI) { m.ShowProfile(u, who) })}, "Copy User ID", who.ID)
 	}
-	entries = append(append(entries, ui.MenuSeparator()), m.relationEntries(who)...)
+	var cur backend.Channel
+	var chat bool
+	ggui.RunAction(func(u ggui.UI) { cur, chat = u.Peek(m.Current), u.Peek(m.Page) == PageChat })
+	if chat && cur.Kind == backend.KindDM && cur.Peer.ID == who.ID {
+		return m.directEntries(cur, false)
+	}
+	entries := m.knowEntries(who, m.relationWith(who.ID) != backend.RelationBlocked)
+	if chat {
+		entries = slices.Insert(entries, 1, m.mentionEntry(who))
+	}
+	entries = append(append(entries, ui.MenuSeparator()), m.standingEntries(who, cur.GuildID)...)
 	return m.withID(entries, "Copy User ID", who.ID)
+}
+
+// relationWith is how this account stands with another.
+func (m *Model) relationWith(who backend.ID) (r backend.Relation) {
+	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who) })
+	return r
 }
 
 // mentionEntry puts a mention of an account into the draft.
@@ -1318,6 +1323,7 @@ func (m *Model) relationEntries(who backend.User) []ui.MenuEntry {
 	if r == backend.RelationBlocked {
 		entries = append(entries, ui.MenuItem("Unblock", set(backend.RelationNone)))
 	} else {
+		entries = append(entries, m.ignoreEntry(who))
 		entries = append(entries, ui.MenuItem("Block", post(func(u ggui.UI) { m.confirmBlock(u, who) })).
 			Destructive())
 	}
@@ -1371,18 +1377,6 @@ func roleMark(r backend.Role) ggui.Widget {
 func opensProfile(m *Model, who backend.User, w ggui.Widget) ggui.Widget {
 	return profilePopup(m, who, widget.PopupRight, func(open ggui.Action) ggui.Widget {
 		return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(open)
-	})
-}
-
-// hiddenRow stands for a message of a blocked account until the reader
-// asks for it.
-func hiddenRow(row func() ggui.Widget) ggui.Widget {
-	shown := ggui.State(false)
-	return ggui.If(shown, row).Else(func() ggui.Widget {
-		return widget.Padding(widget.Row(
-			ui.Caption("A message of an account you blocked."),
-			ui.Button("Show", ggui.SetTo(shown, true)).Ghost().Size(ui.ButtonSmall).Name("Show blocked message"),
-		).Gap(4).Align(widget.AlignCenter), 4, 16, 4, 16+messageInset)
 	})
 }
 

@@ -13,10 +13,10 @@ import (
 const suppressNotifications discord.MessageFlags = 1 << 12
 
 // foreign is whether a message is from someone the account hears: not
-// itself, nor someone it has blocked.
+// itself, nor someone it has blocked or ignores.
 func (s *Session) foreign(msg *discord.Message) bool {
 	me, err := s.state.Cabinet.Me()
-	return err == nil && msg.Author.ID != me.ID && !s.state.UserIsBlocked(msg.Author.ID)
+	return err == nil && msg.Author.ID != me.ID && !s.unheard(msg.Author.ID)
 }
 
 // mentionsMe is whether a message mentions the account: by name, by a

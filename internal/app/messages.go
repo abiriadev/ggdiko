@@ -55,8 +55,12 @@ type rowShape struct {
 	// day is true for the first message of a day, which a date rule
 	// precedes.
 	day bool
-	// hidden is true for a message of a blocked account.
-	hidden bool
+	// hidden is why a message is not shown unless asked for, being of a
+	// blocked or an ignored account, run whether those next to one another
+	// are, and runs how many they are, for the first of them.
+	hidden unheard
+	run    *ggui.StateValue[bool]
+	runs   int
 	// op is true for a message of the one who wrote the shown post.
 	op bool
 	// fresh is true for the first message that was not read when the
@@ -104,6 +108,9 @@ func messageList(m *Model) ggui.Widget {
 			row   *tallRow
 		}
 		rows := map[backend.ID]built{}
+		// runs are whether messages of those not heard are shown, by the
+		// first of each run.
+		runs := map[backend.ID]*ggui.StateValue[bool]{}
 		// order is the place of each message among those shown.
 		order := map[string]int{}
 		// firstNew is the place of the first that is new, or -1.
@@ -149,13 +156,32 @@ func messageList(m *Model) ggui.Widget {
 			if read.Valid() {
 				firstNew = slices.IndexFunc(msgs, func(msg backend.Message) bool { return msg.ID > read })
 			}
+			why := func(msg backend.Message) unheard {
+				if msg.System != "" || msg.PollResult.Question != "" {
+					return heard
+				}
+				return unheardIn(contacts, msg.Author.ID)
+			}
+			var begins backend.ID
 			for i, msg := range msgs {
 				var prev *backend.Message
 				if i > 0 {
 					prev = &msgs[i-1]
 				}
 				shape := shapeOf(prev, msg)
-				shape.hidden = relationIn(contacts, msg.Author.ID) == backend.RelationBlocked
+				if shape.hidden = why(msg); shape.hidden != heard {
+					if prev == nil || shape.day || why(*prev) != shape.hidden {
+						begins = msg.ID
+						shape.runs = 1
+						for j := i + 1; j < len(msgs) && why(msgs[j]) == shape.hidden && sameDay(msgs[j-1].Time, msgs[j].Time); j++ {
+							shape.runs++
+						}
+					}
+					if runs[begins] == nil {
+						runs[begins] = ggui.State(false)
+					}
+					shape.run = runs[begins]
+				}
 				shape.invites = m.invitesKnown(msg.Content)
 				shape.op = shown.Post && shown.OwnerID.Valid() && msg.Author.ID == shown.OwnerID
 				shape.fresh = read.Valid() && msg.ID > read && prev != nil && prev.ID <= read
@@ -653,8 +679,8 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if msg.System != "" {
 		return m.withDay(msg, shape, systemRow(m, msg, shape))
 	}
-	if shape.hidden {
-		return m.withDay(msg, shape, hiddenRow(func() ggui.Widget { return messageRow(m, msg, rowShape{head: true}) }))
+	if shape.hidden != heard {
+		return m.withDay(msg, shape, unheardRow(m, msg, shape))
 	}
 	hover := ggui.State(false)
 	var lead ggui.Widget
