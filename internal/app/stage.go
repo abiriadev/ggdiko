@@ -396,10 +396,10 @@ func callTile(m *Model, plan ggui.Source[stagePlan], id tileOf, wake *wakeful) g
 		}
 		return m.talkerEntries(m.callChannel(), now().talker, true)
 	}
-	hover, open := ggui.State(false), ggui.State(false)
+	hover, open, zoom := ggui.State(false), ggui.State(false), ggui.State(wholeScreen)
 	drawn := ggui.View(tile, func(t stageTile) ggui.Widget {
 		if t.screen {
-			return screenFace(m, t, wake.on)
+			return screenFace(m, t, wake, zoom)
 		}
 		return talkerFace(m, t, wake.on)
 	})
@@ -407,7 +407,24 @@ func callTile(m *Model, plan ggui.Source[stagePlan], id tileOf, wake *wakeful) g
 	if id.strip {
 		edge = 4
 	}
-	more := ggui.If(ggui.Combine(hover, open, func(a, b bool) bool { return a || b }), func() ggui.Widget {
+	// A large screen has the ways to look at it closely in place of its
+	// menu, which the pointer's other button opens still.
+	type corner struct{ shown, large bool }
+	more := ggui.View(ggui.Derived(func(r ggui.Read) corner {
+		t := r.Get(tile)
+		if t.screen && t.large && !t.strip && (t.own || t.watched) {
+			return corner{large: true}
+		}
+		return corner{shown: r.Get(hover) || r.Get(open)}
+	}), func(c corner) ggui.Widget {
+		if c.large && m.session != nil {
+			if video := m.session.Screen(now().user); video != nil {
+				return zoomTools(video, zoom, wake)
+			}
+		}
+		if !c.shown {
+			return ggui.Empty()
+		}
 		menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), entries()...).Name("Options for " + tileName(now()))
 		menu.Popup().BindOpen(open)
 		menu.Trigger().Variant(overTile).Size(stageSmall).Pad(0)
@@ -533,7 +550,7 @@ func talkerFace(m *Model, t stageTile, awake ggui.Source[bool]) ggui.Widget {
 
 // screenFace is a shared screen on its tile: its picture, or the way to
 // watch it.
-func screenFace(m *Model, t stageTile, awake ggui.Source[bool]) ggui.Widget {
+func screenFace(m *Model, t stageTile, wake *wakeful, zoom *ggui.StateValue[closeUp]) ggui.Widget {
 	who := t.talker.User
 	var video *videoview.Video
 	if m.session != nil {
@@ -550,6 +567,9 @@ func screenFace(m *Model, t stageTile, awake ggui.Source[bool]) ggui.Widget {
 			title += ", small"
 		}
 		ground = widget.Box(wholly(video.View(videoview.Options{Alt: title}))).Fill(color.Black)
+		if t.large && !t.strip {
+			ground = zoomScreen(ground, zoom, wake)
+		}
 	case t.asked:
 		ground = widget.Box(widget.Center(ui.Spinner().Size(24).Name("Loading the screen of " + who.Name))).Fill(screenFill)
 	default:
@@ -562,14 +582,14 @@ func screenFace(m *Model, t stageTile, awake ggui.Source[bool]) ggui.Widget {
 			Variant(overTile).Pad((map[bool]float64{true: 7, false: 10})[t.strip], pad).Radius(8).Name("Watch the screen of " + who.Name)
 		ground = widget.Box(widget.Stack(screenPreview(m, who)).Expand().Over(widget.Center(watch))).Fill(screenFill)
 	}
-	foot := ggui.If(awake, func() ggui.Widget {
+	foot := ggui.If(wake.on, func() ggui.Widget {
 		return tilePill(glyph("watching", 16).Color(color.White), widget.Flexible(tileLabel(t)))
 	})
 	var corner ggui.Widget
 	if !t.large && video != nil {
 		corner = liveBadge()
 		if !t.strip && video != nil {
-			corner = ggui.View(awake, func(on bool) ggui.Widget {
+			corner = ggui.View(wake.on, func(on bool) ggui.Widget {
 				if on {
 					return ggui.View(m.Voices, func(int) ggui.Widget { return qualityPill(m.screenInfo(who.ID), true) })
 				}
@@ -848,7 +868,7 @@ func stageControls(m *Model, plan ggui.Source[stagePlan]) ggui.Widget {
 			other.Trigger().Variant(stageSharing).Size(stageArrow)
 			share = widget.Row(share, other).Gap(1).Align(widget.AlignCenter)
 		}
-		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(20), m.stageEntries(plan)...).Name("More Options")
+		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(20), m.stageEntries(plan)...).Width(240).Name("More Options")
 		more.Popup().Side(widget.PopupTop)
 		more.Trigger().Variant(stageTool).Size(stageLarge).Pad(0)
 		leaves, way, does := "Disconnect", ggui.Widget(glyph("hang-up", 20)), ggui.Action(m.LeaveCall)
