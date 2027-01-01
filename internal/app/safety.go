@@ -340,7 +340,7 @@ func safetyParts(m *Model, g backend.Guild) ggui.Widget {
 func least60(b *ui.ButtonWidget) ggui.Widget { return widget.Box(b).MinWidth(60) }
 
 // quietWords is a button of words that light up under the pointer.
-var quietWords = ui.NewVariant("quiet-words", func(*theme.Theme) ui.ButtonStyle {
+var quietWords = buttonLook("quiet-words", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
 })
 

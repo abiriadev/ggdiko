@@ -1078,7 +1078,9 @@ func (m *Model) apart(row ggui.Widget, shape rowShape) ggui.Widget {
 	}
 	room := m.shape.GroupGap + 1
 	if shape.day {
-		room = max(room-8, 0)
+		// The line keeps its own room where runs are close to each other.
+		// Half of the date's height is in it.
+		room = max(room, 24-m.shape.GroupGap) - 8
 	}
 	return widget.Padding(row, room, 0, 0, 0)
 }

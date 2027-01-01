@@ -196,7 +196,13 @@ func channelPane(m *Model) ggui.Widget {
 		}
 		over := widget.Column(banner, widget.EmptyBox().Height(13)).Stretch()
 		if pages := pageRows(m, backend.Guild{ID: s.id, Guided: s.guided, Asks: s.asks, Community: s.community, BoostBar: s.bar, Boosts: s.boosts}, s.runs, s.staff, shownKey); len(pages) > 0 {
-			over = widget.Column(over, widget.Padding(widget.Column(pages...).Gap(2).Stretch(), 0, 8, 2, 8)).Stretch()
+			// Channels that are in no category stand away from them, as the
+			// name of one does.
+			bare := ggui.Map(rows, func(rows []sideRow) bool {
+				return len(rows) > 0 && rows[0].channel.Kind != backend.KindCategory
+			})
+			over = widget.Column(over, widget.Padding(widget.Column(pages...).Gap(2).Stretch(), 0, 8, 2, 8),
+				ggui.If(bare, func() ggui.Widget { return widget.EmptyBox().Height(12) })).Stretch()
 		}
 		body := widget.Column(widget.Measured(over, lead),
 			widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(waits.size).H }), 0, 8, 17, 8)).Stretch()

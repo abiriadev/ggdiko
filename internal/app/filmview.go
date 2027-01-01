@@ -75,7 +75,7 @@ var (
 	filmEdge  = color.NRGBA{0x58, 0x65, 0xf2, 0x52}
 	filmEnd   = rgb(0x7487f8)
 	// filmTool is a button on a video.
-	filmTool = ui.NewVariant("film-tool", func(*theme.Theme) ui.ButtonStyle {
+	filmTool = buttonLook("film-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: filmGroup, Label: color.White, HoverLabel: color.White}
 	})
 )
