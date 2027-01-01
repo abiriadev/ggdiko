@@ -23,7 +23,7 @@ func (s *Session) noteGroup(msg discord.Message) {
 // changeGroup has an account among those of a group, or not any more.
 func (s *Session) changeGroup(channel discord.ChannelID, who discord.User, in bool) {
 	ch, err := s.state.Cabinet.Channel(channel)
-	if err != nil || ch.Type != discord.GroupDM || backend.ID(who.ID) == s.me.ID {
+	if err != nil || ch.Type != discord.GroupDM || backend.ID(who.ID) == s.Me().ID {
 		return
 	}
 	had := slices.ContainsFunc(ch.DMRecipients, func(u discord.User) bool { return u.ID == who.ID })

@@ -490,20 +490,22 @@ func (s *Session) privateChannels() (out, asked []backend.Channel) {
 		return nil, nil
 	}
 	s.mu.Lock()
-	last := func(c discord.Channel) discord.MessageID {
-		return max(c.LastMessageID, s.latest[c.ID], discord.MessageID(c.ID))
+	at := map[discord.ChannelID]discord.MessageID{}
+	for _, c := range chs {
+		at[c.ID] = max(s.lastIn(c), discord.MessageID(s.requests.since(c.ID)))
 	}
-	slices.SortStableFunc(chs, func(a, b discord.Channel) int { return cmp.Compare(last(b), last(a)) })
 	s.mu.Unlock()
+	slices.SortStableFunc(chs, func(a, b discord.Channel) int { return cmp.Compare(at[b.ID], at[a.ID]) })
 	out = make([]backend.Channel, 0, len(chs))
 	for _, c := range chs {
+		c.DMRecipients = slices.SortedFunc(slices.Values(c.DMRecipients), func(a, b discord.User) int { return cmp.Compare(a.ID, b.ID) })
 		kind := kindOf(c.Type)
 		if kind != backend.KindDM && kind != backend.KindGroupDM {
 			continue
 		}
 		ch := backend.Channel{
 			ID: backend.ID(c.ID), Kind: kind,
-			Name: dmName(c), IconURL: dmIcon(c), Muted: s.state.MutedState.Channel(c.ID),
+			Name: s.dmName(c), IconURL: dmIcon(c), Muted: s.state.MutedState.Channel(c.ID),
 			MutedUntil: mutedUntil(s.state.MutedState.ChannelOverrides(c.ID).MuteConfig),
 		}
 		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
@@ -532,18 +534,31 @@ func (s *Session) privateChannels() (out, asked []backend.Channel) {
 	return out, asked
 }
 
+// lastIn is the last message of a channel as far as it is known, or what
+// stands for its beginning. It is called with the session locked.
+func (s *Session) lastIn(c discord.Channel) discord.MessageID {
+	last := max(s.latest[c.ID], discord.MessageID(c.ID))
+	if c.LastMessageID.IsValid() {
+		last = max(last, c.LastMessageID)
+	}
+	return last
+}
+
 // dmName names a direct message after who it is with, and a group by its
-// name or, without one, by its members.
-func dmName(c discord.Channel) string {
+// name or, without one, by its members, in the order Discord has them.
+func (s *Session) dmName(c discord.Channel) string {
 	if c.Name != "" {
 		return c.Name
 	}
 	names := make([]string, len(c.DMRecipients))
 	for i, u := range c.DMRecipients {
 		names[i] = u.DisplayOrUsername()
+		if rel, ok := s.state.RelationshipState.FullRelationship(u.ID); ok && rel.Nickname != nil && *rel.Nickname != "" {
+			names[i] = *rel.Nickname
+		}
 	}
 	if len(names) == 0 {
-		return "Unnamed"
+		return s.Me().Name + "'s Group"
 	}
 	return strings.Join(names, ", ")
 }

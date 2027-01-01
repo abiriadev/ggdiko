@@ -119,7 +119,7 @@ func (s *Session) ChannelName(id backend.ID) string {
 		return ""
 	}
 	if !ch.GuildID.IsValid() {
-		return dmName(*ch)
+		return s.dmName(*ch)
 	}
 	return ch.Name
 }

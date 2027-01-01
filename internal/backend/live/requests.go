@@ -21,6 +21,8 @@ import (
 type requestBook struct {
 	mu sync.Mutex
 	in map[discord.ChannelID]requestMark
+	// asked is when those asked that were, whether or not they still do.
+	asked map[discord.ChannelID]time.Time
 }
 
 // requestMark is what a channel says about it.
@@ -28,12 +30,19 @@ type requestMark struct {
 	ID      discord.ChannelID `json:"id"`
 	Request bool              `json:"is_message_request"`
 	Spam    bool              `json:"is_spam"`
+	Since   discord.Timestamp `json:"is_message_request_timestamp"`
 }
 
 func (b *requestBook) note(marks ...requestMark) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, m := range marks {
+		if m.Since.IsValid() {
+			if b.asked == nil {
+				b.asked = map[discord.ChannelID]time.Time{}
+			}
+			b.asked[m.ID] = m.Since.Time()
+		}
 		if m.Request || m.Spam {
 			if b.in == nil {
 				b.in = map[discord.ChannelID]requestMark{}
@@ -58,6 +67,16 @@ func (b *requestBook) noteReady(ready []byte) {
 	b.in = nil
 	b.mu.Unlock()
 	b.note(in.Channels...)
+}
+
+// since is when a channel was asked for, as an ID of that time, or zero.
+func (b *requestBook) since(id discord.ChannelID) discord.Snowflake {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if at, ok := b.asked[id]; ok {
+		return discord.NewSnowflake(at)
+	}
+	return 0
 }
 
 // of tells whether a channel is asked for, and whether it is spam.
@@ -212,7 +231,7 @@ func (s *Session) LastActivity(channel backend.ID) time.Time {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return max(c.LastMessageID, s.latest[c.ID], discord.MessageID(c.ID)).Time()
+	return s.lastIn(*c).Time()
 }
 
 func (s *Session) LeaveGroups(ctx context.Context, groups []backend.ID) error {

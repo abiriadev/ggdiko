@@ -684,6 +684,14 @@ func TestDirectMessages(t *testing.T) {
 	if got, want := names(), []string{"Marlow, clyde", "Marlow"}; !slices.Equal(got, want) {
 		t.Fatalf("direct messages = %v, want %v", got, want)
 	}
+	// One nobody wrote in yet is as late as it was made.
+	m.dispatch("CHANNEL_CREATE", map[string]any{"id": "5", "type": 1, "last_message_id": nil, "recipients": []any{map[string]any{"id": "104", "username": "fennel"}}})
+	for deadline := time.Now().Add(5 * time.Second); len(names()) < 3 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got, want := names(), []string{"Marlow, clyde", "Marlow", "fennel"}; !slices.Equal(got, want) {
+		t.Fatalf("direct messages = %v, want %v", got, want)
+	}
 	if kind := s.Channels(backend.Home)[1].Kind; kind != backend.KindDM {
 		t.Fatalf("kind of a direct message = %v", kind)
 	}
@@ -706,7 +714,7 @@ func TestDirectMessages(t *testing.T) {
 		break
 	}
 	// A new message moves its conversation to the top.
-	if got, want := names(), []string{"Marlow", "Marlow, clyde"}; !slices.Equal(got, want) {
+	if got, want := names(), []string{"Marlow", "Marlow, clyde", "fennel"}; !slices.Equal(got, want) {
 		t.Fatalf("direct messages after a message = %v, want %v", got, want)
 	}
 }
