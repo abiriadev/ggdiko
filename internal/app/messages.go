@@ -227,21 +227,12 @@ func messageList(m *Model) ggui.Widget {
 		// told is whether the model knows where the view stands, and placed
 		// whether the view was brought to where the channel opens.
 		told, placed := false, false
-		// again brings the view there once more after the first paint: as
-		// the message field takes the focus then, ggui has the list show
-		// it, though it is not in the list, and moves the view.
-		var again func()
 		var scroller *chat.MessageScrollerWidget
 		var oldest backend.ID
 		scroller = chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).StartButton(false).EndButton(false).
 			// As tall as its room, rather than the 320 it is by default.
 			Height(ggui.Unbounded).
 			OnVisibility(func(v chat.TranscriptVisibility) {
-				if again != nil {
-					place := again
-					again = nil
-					port.Post(func(ggui.UI) { place() })
-				}
 				if was := atEnd; was == v.CanScrollEnd || !told && placed {
 					atEnd, told = !v.CanScrollEnd, true
 					port.Post(func(u ggui.UI) {
@@ -305,7 +296,6 @@ func messageList(m *Model) ggui.Widget {
 				placed = true
 				if at, ok := m.opensAt(u, msgs); ok {
 					scroller.Restore(at)
-					again = func() { scroller.Restore(at) }
 					atEnd = false
 				}
 			}
