@@ -27,6 +27,7 @@ type Prefs struct {
 	PlainNames     bool    `json:"plain_names"`
 	RoleDots       bool    `json:"role_dots,omitempty"`
 	OpenSpoilers   bool    `json:"open_spoilers,omitempty"`
+	PlainStyles    bool    `json:"plain_styles,omitempty"`
 	UnderlineLinks bool    `json:"underline_links,omitempty"`
 	PlainDraft     bool    `json:"plain_draft,omitempty"`
 	StillMotion    bool    `json:"still_motion,omitempty"`
@@ -115,7 +116,7 @@ func (p Prefs) shape() Shape {
 		Density: p.Density, Compact: p.Compact, CompactAvatars: p.CompactAvatars, FontSize: p.FontSize,
 		GroupGap: p.GroupGap, Hour24: p.Hour24, Hour12: p.Hour12, SendButton: p.SendButton, PlainNames: p.PlainNames,
 		RoleDots: p.RoleDots, OpenSpoilers: p.OpenSpoilers, UnderlineLinks: p.UnderlineLinks, PlainDraft: p.PlainDraft,
-		StillMotion: p.StillMotion, DarkSide: p.DarkSide,
+		StillMotion: p.StillMotion, DarkSide: p.DarkSide, PlainStyles: p.PlainStyles,
 	}
 }
 
@@ -123,7 +124,7 @@ func (p *Prefs) setShape(s Shape) {
 	p.Density, p.Compact, p.CompactAvatars, p.FontSize = s.Density, s.Compact, s.CompactAvatars, s.FontSize
 	p.GroupGap, p.Hour24, p.SendButton, p.PlainNames = s.GroupGap, s.Hour24, s.SendButton, s.PlainNames
 	p.RoleDots, p.OpenSpoilers, p.UnderlineLinks, p.PlainDraft = s.RoleDots, s.OpenSpoilers, s.UnderlineLinks, s.PlainDraft
-	p.StillMotion, p.Hour12, p.DarkSide = s.StillMotion, s.Hour12, s.DarkSide
+	p.StillMotion, p.Hour12, p.DarkSide, p.PlainStyles = s.StillMotion, s.Hour12, s.DarkSide, s.PlainStyles
 }
 
 func (p Prefs) equal(o Prefs) bool {

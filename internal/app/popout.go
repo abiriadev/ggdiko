@@ -176,7 +176,7 @@ func (c smallCard) head(menus profileMenus, rim cardRim) ggui.Widget {
 // tag it wears and its badges.
 func (c smallCard) names() ggui.Widget {
 	p := c.st.profile
-	name, below := c.opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light, ink: theme.Fg, moves: true})), 0.0
+	name, below := c.opens(styledName(p.User.Name, c.m.shape.styleOf(p), nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light, ink: theme.Fg, moves: true})), 0.0
 	if p.User.Bot || p.User.System {
 		name, below = widget.Row(widget.Flexible(name), listTag(c.m, p.User)).Gap(4).Align(widget.AlignCenter), 8
 	}

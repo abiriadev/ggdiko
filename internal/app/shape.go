@@ -59,6 +59,8 @@ type Shape struct {
 	OpenSpoilers bool
 	// UnderlineLinks draws a line under every link.
 	UnderlineLinks bool
+	// PlainStyles leaves out the fonts, effects and colors of names.
+	PlainStyles bool
 	// PlainDraft leaves emoji and mentions as they are typed, rather than
 	// showing what they will be.
 	PlainDraft bool
@@ -76,6 +78,14 @@ type Shape struct {
 // chat is a size of text in the chat that is usually of size: all of them
 // keep to that of what is said.
 func (s Shape) chat(size float64) float64 { return size * s.FontSize / 16 }
+
+// styleOf is how the name on a profile is drawn.
+func (s Shape) styleOf(p backend.Profile) backend.NameStyle {
+	if s.PlainStyles {
+		return backend.NameStyle{}
+	}
+	return p.NameStyle
+}
 
 // The sizes of text and the gaps between groups that Discord offers.
 var (

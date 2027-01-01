@@ -846,7 +846,7 @@ func profileView(m *Model, g backend.Guild, from serverView, state ggui.Source[p
 			handle = append(handle, popoutTag(m, p.User))
 		}
 		handle = append(handle, profileBadges(m, p, look, 20))
-		name, below := styledName(p.User.Name, p.NameStyle, nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light, ink: theme.Fg, moves: true}), 0.0
+		name, below := styledName(p.User.Name, m.shape.styleOf(p), nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light, ink: theme.Fg, moves: true}), 0.0
 		if p.User.Bot {
 			// A bot's tag is by its name, and its handle a little lower.
 			name, below = widget.Row(widget.Flexible(name), listTag(m, p.User)).Gap(4).Align(widget.AlignCenter), 8

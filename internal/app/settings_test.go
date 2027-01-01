@@ -455,3 +455,21 @@ func TestTimesGrow(t *testing.T) {
 		t.Errorf("a time is %v of what it was", got)
 	}
 }
+
+// Without the styles of names, one on a profile is drawn as any other.
+func TestPlainNameStyles(t *testing.T) {
+	h := ready(t, longWindow)
+	h.settings("Accessibility")
+	h.p.Tap("Display Name Styles")
+	h.shot("accessibility", longWindow)
+	if !h.p.Read(h.m.Prefs()).PlainStyles {
+		t.Error("not kept")
+	}
+	styled := backend.Profile{NameStyle: backend.NameStyle{Font: 3}}
+	if got := h.p.Read(h.m.Shape).styleOf(styled); !got.Equal(backend.NameStyle{}) {
+		t.Errorf("the name is drawn as %+v", got)
+	}
+	if got := defaultShape.styleOf(styled); !got.Equal(styled.NameStyle) {
+		t.Errorf("with them it is drawn as %+v", got)
+	}
+}

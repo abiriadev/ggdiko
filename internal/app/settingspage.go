@@ -730,6 +730,7 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 		return 2
 	}, func(s *Shape, v int) { s.PlainNames, s.RoleDots = v != 0, v == 1 })
 	underline := shapeField(m, func(s Shape) bool { return s.UnderlineLinks }, func(s *Shape, v bool) { s.UnderlineLinks = v })
+	styles := shapeField(m, func(s Shape) bool { return !s.PlainStyles }, func(s *Shape, v bool) { s.PlainStyles = !v })
 	still := shapeField(m, func(s Shape) bool { return s.StillMotion }, func(s *Shape, v bool) { s.StillMotion = v })
 	stickers := ggui.Bind(
 		func(r ggui.Read) backend.Animate { return r.Get(m.Options).Stickers },
@@ -758,6 +759,7 @@ func (m *Model) accessibilityPage() []ggui.Widget {
 		setting("Text size in chat", "Adjust the size of the chat font.", stops("Text size in chat", font, fontSizes, pixels)),
 		setting("Zoom level", "Adjust the size of all text.", stops("Zoom level", m.TextScale, textScales, percent)),
 		switchSetting("Always underline links", "Make links stand out more.", underline),
+		switchSetting("Display Name Styles", "Enable display name styles \u2014 including font, effect, and color \u2014 across Discord.", styles),
 	).(sectionPart)
 	text.ColumnWidget = widget.Column(m.looksLike(), text.ColumnWidget).Gap(48).Stretch()
 	return []ggui.Widget{
@@ -1005,9 +1007,9 @@ func (m *Model) looksLike() ggui.Widget {
 			said(2, "here's a link https://discord.com/accessibility"),
 		).Stretch()
 		var side ggui.Widget = widget.Column(
-			withStatus(face(l.me, 32), backend.StatusIdle, panelFill),
-			withStatus(face(l.me, 32), backend.StatusDND, panelFill),
-			withStatus(face(l.me, 32), backend.StatusOnline, panelFill),
+			withStatus(faceless(0x3ba55c), backend.StatusIdle, panelFill),
+			withStatus(faceless(0xfaa61a), backend.StatusDND, panelFill),
+			withStatus(faceless(0xed4245), backend.StatusPhone, panelFill),
 			widget.Padding(ui.Button("Example Button", func(ggui.UI) {}), 14, 0, 0, 0),
 		).Gap(6).Align(widget.AlignEnd)
 		side = widget.Padding(side, 16, 0, 0, 0)
@@ -1019,6 +1021,11 @@ func (m *Model) looksLike() ggui.Widget {
 		// look of in sight.
 		widget.Box(capped(thinBar(widget.Scroll(ggui.Inert(preview))), ggui.Map(m.window, func(s ggui.Size) float64 { return s.H/4 - 2 }))).Radius(8).Border(1, theme.InputBorder).Clip(),
 	).Gap(8).Stretch()
+}
+
+// faceless is the picture of an account that has none of its own.
+func faceless(fill uint32) ggui.Widget {
+	return widget.Box(widget.Center(glyph("discord", 20).Color(color.White))).Size(32, 32).Radius(16).Fill(rgb(fill))
 }
 
 // lookOf is what the preview of the settings shows.
