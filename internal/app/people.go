@@ -689,7 +689,7 @@ func (m *Model) loadProfile(s backend.Session, guild backend.ID, who backend.Use
 				u.Set(note, p.Note)
 				u.Set(state, profileState{profile: p})
 			case !has: // a kept profile stays where a newer one could not be had
-				u.Set(state, profileState{err: "The rest of the profile could not be loaded.", profile: backend.Profile{User: who}})
+				u.Set(state, profileState{err: "Unable to load parts of profile", profile: backend.Profile{User: who}})
 			}
 		}
 		// Asked for already, as by the start of a conversation and the
@@ -817,7 +817,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		case st.loading:
 			parts = append(parts, widget.Row(ui.Spinner().Size(14).Name("Loading profile"), ui.Caption("Loading...")).Gap(8))
 		case st.err != "":
-			parts = append(parts, widget.Box(widget.Text(st.err).Size(14)).Pad(12).Radius(8).Fill(theme.Muted).Border(1, theme.Border))
+			parts = append(parts, notWhole(st.err))
 		}
 		if p.Private {
 			parts = append(parts, privateNote(p, look))
@@ -1027,6 +1027,13 @@ func sharedRow(label string, open ggui.Action, pic ggui.Widget, name, under stri
 	}
 	return ui.ButtonWith(widget.Row(pic, widget.Expanded(widget.Column(lines...).Stretch())).Gap(10).Align(widget.AlignCenter), open).
 		Variant(sharedLook).Start().Pad(4).Radius(4).Name(label)
+}
+
+// notWhole warns that there is more of a profile than is shown.
+func notWhole(text string) ggui.Widget {
+	return widget.Box(widget.Row(
+		glyph("warning", 16).Color(crownColor), widget.Expanded(widget.Text(text).Size(14).LineHeight(18.0/14)),
+	).Gap(8).Align(widget.AlignCenter)).Pad(12).Radius(8).Fill(mentionedFill).Border(1, warnLine)
 }
 
 // nothingHere stands in the middle of a tab with nothing in it: that there

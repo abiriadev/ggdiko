@@ -481,6 +481,6 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 		parts := append([]ggui.Widget{card.names()}, card.tells()...)
 		parts = append(parts, box(edit, how), box(accounts, copyID))
 		body := widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 4, 16, 16, 16)
-		return look.framed([]ggui.Widget{head, widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body))})
+		return look.framed([]ggui.Widget{head, widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body))}, profileEffect(m, st.profile.Effect, popoutWidth))
 	})
 }

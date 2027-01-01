@@ -106,7 +106,7 @@ func TestProfile(t *testing.T) {
 	// A profile that does not load still says who it is.
 	h.s.SendErr = errors.New("refused")
 	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoBot) })
-	h.see("The rest of the profile could not be loaded.")
+	h.see("Unable to load parts of profile")
 }
 
 func TestBlockedMessagesAreHidden(t *testing.T) {

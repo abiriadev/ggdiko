@@ -198,6 +198,8 @@ type veils struct {
 	toastBad         color.NRGBA // and of one that tells of what went wrong
 	rule             color.NRGBA // the line between the parts of a page of settings
 	online, members  color.NRGBA // the dots before how many of a server are online, and are in it
+	warnLine         color.NRGBA // the line around a notice that warns
+	liftLine         color.NRGBA // the line around a card that floats
 	ground, lit      color.NRGBA // a server's card without a color of its own, and where it is lit
 }
 
@@ -210,6 +212,7 @@ var veiled = map[ThemeChoice]veils{
 		slideLine: thin(0x97979f, 0x8a), knobLine: thin(0x97979f, 0x66),
 		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x97979f, 0x85),
 		online: thin(0x01783e, 0xff), members: thin(0x5f606a, 0xff), ground: thin(0x70717a, 0xff), lit: thin(0xc3c4ce, 0xff),
+		warnLine: thin(0xf7a400, 0x5c), liftLine: thin(0x000000, 0x14),
 	},
 	ThemeAsh:  ashVeils,
 	ThemeDark: darkVeils,
@@ -219,6 +222,7 @@ var veiled = map[ThemeChoice]veils{
 		slideLine: thin(0x97979f, 0x5e), knobLine: thin(0xffffff, 0xff),
 		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
 		online: thin(0x3d9e60, 0xff), members: thin(0x9d9ea5, 0xff), ground: thin(0x000000, 0xff), lit: thin(0x4a4a4a, 0xff),
+		warnLine: thin(0xf8a400, 0xb8), liftLine: thin(0xffffff, 0x14),
 	},
 }
 
@@ -228,6 +232,7 @@ var darkVeils = veils{
 	slideLine: thin(0x97979f, 0x55), knobLine: thin(0xffffff, 0xff),
 	toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
 	online: thin(0x3d9e60, 0xff), members: thin(0x9d9ea5, 0xff), ground: thin(0x121214, 0xff), lit: thin(0x575759, 0xff),
+	warnLine: thin(0xf9a200, 0x52), liftLine: thin(0xffffff, 0x14),
 }
 
 // ashVeils are those of Dark but for the toasts and a server's card.
@@ -243,7 +248,7 @@ func (v veils) own() map[string]color.NRGBA {
 		"code": v.code, "code-line": v.codeLine, "card-line": v.cardLine, "bar-line": v.barLine, "hovered": v.hovered,
 		"mentioned-hovered": v.mentionedHovered, "marked-hovered": v.markedHovered,
 		"slide-line": v.slideLine, "knob-line": v.knobLine, "toast-good": v.toastGood, "toast-bad": v.toastBad,
-		"rule": v.rule, "online-ink": v.online, "member-ink": v.members, "card-ground": v.ground, "card-lit": v.lit,
+		"rule": v.rule, "online-ink": v.online, "member-ink": v.members, "card-ground": v.ground, "card-lit": v.lit, "warn-line": v.warnLine, "lift-line": v.liftLine,
 	}
 }
 
@@ -503,6 +508,10 @@ var (
 	// around the bar of a message's buttons.
 	cardLine = theme.Var("card-line")
 	barLine  = theme.Var("bar-line")
+	// warnLine is around a notice that warns, and liftLine around a card
+	// that floats.
+	warnLine = theme.Var("warn-line")
+	liftLine = theme.Var("lift-line")
 	// hoveredFill is a reaction or a button of a card under the pointer.
 	hoveredFill = theme.Var("hovered")
 	// mentionedHovered and markedHovered are the messages tinted by

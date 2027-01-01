@@ -65,6 +65,9 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			card.note = noteButton(m, hover, p, func(u ggui.UI) { shut(u); m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
 		parts := []ggui.Widget{card.names()}
+		if st.err != "" {
+			parts = []ggui.Widget{notWhole(st.err), parts[0]}
+		}
 		if shared := popoutShared(p, look, self, p.MutualFriends == 0); shared != nil {
 			parts = append(parts, opens(shared))
 		}
@@ -108,7 +111,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		} else {
 			rows = append(rows, widget.EmptyBox().Height(4))
 		}
-		return widget.Within(look.framed(rows)).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+		return widget.Within(look.framed(rows, profileEffect(m, p.Effect, popoutWidth))).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	})
 }
 
@@ -238,15 +241,16 @@ func (c smallCard) does() []ggui.Widget {
 	).Gap(8).Stretch()).Pad(8).Radius(8).Fill(theme.Secondary)}
 }
 
-// framed is the small card itself around its rows.
-func (l profileLook) framed(rows []ggui.Widget) ggui.Widget {
+// framed is the small card itself around its rows, under the effect the
+// account wears.
+func (l profileLook) framed(rows []ggui.Widget, effect ggui.Widget) ggui.Widget {
 	if !l.themed {
-		inner := widget.Box(widget.Column(rows...).Stretch()).Radius(8).Clip().Fill(theme.Card)
-		return widget.Box(inner).Width(popoutWidth+2).Radius(9).Border(1, theme.Border).Shadow(liftShadow...)
+		inner := widget.Box(widget.Stack(widget.Column(rows...).Stretch()).Over(effect)).Radius(8).Clip().Fill(theme.Card)
+		return widget.Box(inner).Width(popoutWidth+2).Radius(9).Border(1, liftLine).Shadow(liftShadow...)
 	}
 	// The profile's own two colors are around the card as a thin frame, and
 	// under a veil within it.
-	inner := widget.Box(l.under(widget.Column(rows...).Stretch(), l.card, popoutBanner, 0)).Radius(6).Clip()
+	inner := widget.Box(l.under(widget.Stack(widget.Column(rows...).Stretch()).Over(effect), l.card, popoutBanner, 0)).Radius(6).Clip()
 	return l.over(widget.Box(l.under(widget.Padding(inner, 2), l.frame, popoutBanner, 0)).
 		Width(popoutWidth + 4).Radius(8).Clip().Shadow(liftShadow...))
 }
@@ -333,6 +337,9 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 			heads = append(heads, opens(shared))
 		}
 		parts := []ggui.Widget{widget.Column(heads...).Gap(8).Stretch()}
+		if st.err != "" {
+			parts = []ggui.Widget{notWhole(st.err), parts[0]}
+		}
 		if p.Private {
 			parts = append(parts, privateNote(p, look))
 		}
@@ -360,10 +367,11 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 		hovered := func(w ggui.Widget) ggui.Widget {
 			return widget.Within(w).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 		}
+		effect := profileEffect(m, p.Effect, popoutWidth)
 		if look.themed {
-			return hovered(look.framed(rows))
+			return hovered(look.framed(rows, effect))
 		}
-		inner := widget.Box(widget.Padding(widget.Box(widget.Column(rows...).Stretch()).Radius(6).Clip(), 2)).Radius(8).Fill(theme.Card)
+		inner := widget.Box(widget.Padding(widget.Box(widget.Stack(widget.Column(rows...).Stretch()).Over(effect)).Radius(6).Clip(), 2)).Radius(8).Fill(theme.Card).Outline(1, liftLine)
 		return hovered(widget.Box(inner).Width(popoutWidth + 4))
 	})
 }
