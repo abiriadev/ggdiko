@@ -287,11 +287,9 @@ func (m *Model) overrideRow(g backend.Guild, c backend.Channel, under string, fo
 	at := func(n backend.Notify, name string) ggui.Widget {
 		return cell(name+" for "+c.Name, !g.Muted && level == n, g.Muted, func(u ggui.UI) { m.SetNotify(u, g.ID, c.ID, n) })
 	}
-	mark := ggui.Widget(widget.EmptyBox().Width(20))
+	mark := ggui.Widget(lucide.Folder.Icon().Size(20).Color(channelColor))
 	if c.Kind != backend.KindCategory {
 		mark = markOf(c, 20, channelColor)
-	} else {
-		mark = lucide.Folder.Icon().Size(20).Color(channelColor)
 	}
 	over := ggui.State(false)
 	fill := ggui.Map(over, func(on bool) color.Color {

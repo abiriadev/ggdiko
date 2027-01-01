@@ -79,6 +79,10 @@ func (s *Session) Onboarding(ctx context.Context, guild backend.ID) (backend.Onb
 	if err := s.ask(ctx, &ans, "GET", guildPath(guild)+"/onboarding", nil); err != nil {
 		return backend.Onboarding{}, err
 	}
+	if !ans.Enabled {
+		// They are kept, and nobody is asked them.
+		return backend.Onboarding{}, nil
+	}
 	return backend.Onboarding{Prompts: ans.prompts(), Chosen: idsOf(ans.Responses)}, nil
 }
 

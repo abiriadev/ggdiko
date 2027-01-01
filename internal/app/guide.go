@@ -322,11 +322,34 @@ func channelsAndRolesPage(m *Model) ggui.Widget {
 					if note, ok := pageNote(s, "the server's questions"); ok {
 						return widget.Box(note).Height(160)
 					}
+					if len(s.got.Prompts) == 0 {
+						return nothingToCustomize(ggui.SetTo(tab, 1))
+					}
 					return widget.Scroll(widget.Padding(customizeBody(m, g, got, s.got), 32, 40, 32, 32))
 				})
 			})
 			return widget.Column(bar, widget.Expanded(body)).Stretch()
 		})
+}
+
+// nothingToCustomize is in place of the questions of a server that has
+// none, and browse leads to its channels.
+func nothingToCustomize(browse ggui.Action) ggui.Widget {
+	spark := func(size float64, c color.Color) ggui.Widget {
+		return widget.SVGFrom(art("spark")).Size(size, size).Color(c)
+	}
+	mark := widget.Box(widget.Stack(
+		widget.Center(widget.Box(widget.Center(glyph("shield-user", 40).Color(subtleColor))).Size(64, 64).Radius(32).Fill(theme.Sidebar)),
+		widget.Align(spark(18, color.NRGBA{0xff, 0xc6, 0x2b, 0xff})).Bottom().Left(),
+		widget.Align(spark(20, color.NRGBA{0x3d, 0xd6, 0x6c, 0xff})).Top().Right(),
+	)).Size(104, 80)
+	return widget.Box(widget.Center(widget.Column(
+		mark,
+		widget.Padding(widget.Text("There are no customization options yet.").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor), 16, 0, 4, 0),
+		widget.RichText(widget.Span("You can add and remove channels from "),
+			widget.Span("Browse Channels").Name("Browse Channels instead").Color(linkColor).OnTap(func() { ggui.RunAction(browse) }), widget.Span(".")).
+			Style(line18).Color(theme.PopoverFg),
+	).Align(widget.AlignCenter))).Fill(theme.Popover)
 }
 
 // customizeBody is the server's questions with what the account chose.
@@ -340,9 +363,6 @@ func customizeBody(m *Model, g backend.Guild, got *ggui.StateValue[loaded[backen
 		boldLine(title),
 		widget.Text("Answer questions to get access to more channels and roles.").Size(12).LineHeight(16.0/12).Color(hintColor),
 	).Stretch()}
-	if len(o.Prompts) == 0 {
-		out = append(out, widget.Text("This server asks nothing.").Size(14).Color(theme.MutedFg))
-	}
 	pick := func(p backend.Prompt, option backend.ID) ggui.Action {
 		return func(u ggui.UI) {
 			before := o.Chosen
