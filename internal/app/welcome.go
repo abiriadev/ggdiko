@@ -41,11 +41,7 @@ func (m *Model) welcomeTo(r ggui.Read, c backend.Channel, msgs []backend.Message
 	if guild == backend.Home || !guild.Valid() {
 		return welcome{}
 	}
-	chs := r.Get(m.Channels)
-	first := slices.IndexFunc(chs, func(c backend.Channel) bool {
-		return c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement
-	})
-	if first < 0 || chs[first].ID != c.ID {
+	if firstChannel(guild, r.Get(m.Channels)) != c.ID {
 		return welcome{}
 	}
 	for _, g := range r.Get(m.Guilds) {

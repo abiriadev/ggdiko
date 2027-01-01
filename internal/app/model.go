@@ -1171,12 +1171,29 @@ func (m *Model) showGuild(u ggui.UI, id backend.ID) {
 	}
 	want := m.lastChannel[id]
 	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Opens() }) {
-		want = 0
-		if i := slices.IndexFunc(channels, func(c backend.Channel) bool { return c.Kind.Readable() && !c.Kind.Speaks() }); i >= 0 {
-			want = channels[i].ID
-		}
+		want = firstChannel(id, channels)
 	}
 	m.showChannel(u, want)
+}
+
+// firstChannel is the channel a server opens on for the first time, where it
+// also welcomes those who come: Discord's is the one placed highest whatever
+// category it is in, so that it need not head the list. Conversations open on
+// the latest.
+func firstChannel(guild backend.ID, channels []backend.Channel) backend.ID {
+	var first backend.Channel
+	for _, c := range channels {
+		if !c.Kind.Readable() || c.Kind.Speaks() || c.Kind == backend.KindThread {
+			continue
+		}
+		if guild == backend.Home {
+			return c.ID
+		}
+		if !first.ID.Valid() || c.Position < first.Position || c.Position == first.Position && c.ID < first.ID {
+			first = c
+		}
+	}
+	return first.ID
 }
 
 // SelectChannel shows a channel of the shown guild.

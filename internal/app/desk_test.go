@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
 
@@ -118,4 +119,16 @@ func TestOpensWhereItWas(t *testing.T) {
 		}
 		return false
 	})
+}
+
+// A server opens on the channel placed highest, in whatever category.
+func TestFirstChannel(t *testing.T) {
+	channels := []backend.Channel{
+		{ID: 5, Name: "rules", Kind: backend.KindText, Position: 1},
+		{ID: 2, Kind: backend.KindCategory}, {ID: 6, Kind: backend.KindVoice, ParentID: 2},
+		{ID: 4, Name: "general", Kind: backend.KindText, ParentID: 2}, {ID: 9, Kind: backend.KindForum, ParentID: 2},
+	}
+	if got := firstChannel(1, channels); got != 4 {
+		t.Errorf("a server opens on %v", got)
+	}
 }
