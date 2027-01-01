@@ -63,7 +63,7 @@ func pageRows(m *Model, g backend.Guild, runs, staff bool, shownKey ggui.Source[
 		shown := ggui.Equal(shownKey, key)
 		rows = append(rows, listRow(name, shown, false, widget.Row(
 			widget.Box(widget.Center(icon)).Size(20, m.shape.rowHeight()), widget.Expanded(widget.Text(name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
-		).Gap(8).Align(widget.AlignCenter), act).Pad(0, 8))
+		).Gap(m.shape.room()).Align(widget.AlignCenter), act).Pad(0, m.shape.room()))
 	}
 	own := g.ID.Valid() && g.ID != backend.Home
 	if own && g.BoostBar && g.Boosts > 0 {
@@ -87,7 +87,7 @@ func pageRows(m *Model, g backend.Guild, runs, staff bool, shownKey ggui.Source[
 		row(boostsKey, "Server Boosts", glyph("boost", 20), m.OpenBoosts)
 	}
 	if len(rows) > 0 {
-		rows = append(rows, widget.Padding(ui.Divider(), 9, 8, 0, 8))
+		rows = append(rows, widget.Padding(ui.Divider(), max(m.shape.room()+1, 2*m.shape.rowPad()-1), m.shape.pad()-9, 0, m.shape.room()))
 	}
 	return rows
 }
@@ -125,7 +125,7 @@ func pageOf[T any](m *Model, title string, icon ggui.Widget, load func(context.C
 			})
 		})
 		return widget.Column(
-			widget.Box(widget.Row(icon, headerTitle(ggui.Const(title))).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16),
+			widget.Box(widget.Row(icon, headerTitle(ggui.Const(title))).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16, 0, m.shape.pad()),
 			ui.Divider(),
 			widget.Expanded(body(g, got)),
 		).Stretch()

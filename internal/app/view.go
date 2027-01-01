@@ -348,7 +348,7 @@ func chatPane(m *Model) ggui.Widget {
 		switch p {
 		case PageFriends:
 			return widget.Column(
-				widget.Box(friendsHeader(m)).Height(headerHeight).Pad(0, 16),
+				widget.Box(friendsHeader(m)).Height(headerHeight).Pad(0, 16, 0, m.shape.pad()),
 				ui.Divider(),
 				widget.Expanded(friendsPage(m)),
 			).Stretch()
@@ -558,7 +558,7 @@ func channelPage(m *Model) ggui.Widget {
 			// It gives way in a narrow window, down to its glass.
 			return min(max(64, s.W-344), searchFieldWidth)
 		})), 0, 0, 0, 4),
-	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, m.shape.pad())
+	).Gap(m.shape.room()).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, m.shape.pad())
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
 	body := ggui.If(hasChannel, func() ggui.Widget {
@@ -578,7 +578,7 @@ func channelPage(m *Model) ggui.Widget {
 					return backend.Channel{ID: c.ID, Name: c.Name, Kind: c.Kind, ReadOnly: true}
 				}), func(c backend.Channel) ggui.Widget {
 					if c.Peer.System {
-						return officialBar()
+						return officialBar(m)
 					}
 					if c.ReadOnly {
 						return readOnlyBar(m, c)
@@ -774,7 +774,7 @@ func memberRow(m *Model, mem backend.Member, talks bool, open *ggui.StateValue[b
 				return rowShown
 			}
 			return platedRow(mem.User)
-		})).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, words, listPlate(42, 52))
+		})).Start().Pad(4, 8, 4, m.shape.room()).Radius(8).Name("Profile of "+mem.User.Name), mem.User, words, listPlate(42, 52))
 	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	if !away {
 		return row

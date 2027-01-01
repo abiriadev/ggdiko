@@ -118,11 +118,9 @@ func (s Shape) pad() float64 {
 	return 16
 }
 
-// railWidth is how wide the column of servers is.
-func (s Shape) railWidth() float64 { return guildIconSize + 2*s.pad() }
-
-// railGap is the room between two of its entries.
-func (s Shape) railGap() float64 {
+// room is between things that belong together, as an icon and its name,
+// and at the sides of rows and of the panels at the foot of the window.
+func (s Shape) room() float64 {
 	switch s.Density {
 	case DensityCompact:
 		return 6
@@ -131,6 +129,12 @@ func (s Shape) railGap() float64 {
 	}
 	return 8
 }
+
+// railWidth is how wide the column of servers is.
+func (s Shape) railWidth() float64 { return guildIconSize + 2*s.pad() }
+
+// railGap is the room between two of its entries.
+func (s Shape) railGap() float64 { return s.room() }
 
 // rowHeight is how tall the row of a channel is, the room around it left
 // out.
@@ -158,6 +162,25 @@ func (s Shape) rowPad() float64 {
 		return 7
 	}
 	return 5
+}
+
+// directHeight is how tall the row of a direct message is.
+func (s Shape) directHeight() float64 {
+	switch s.Density {
+	case DensityCompact:
+		return 38
+	case DensitySpacious:
+		return 48
+	}
+	return 42
+}
+
+// listTop is the room over the first channel.
+func (s Shape) listTop() float64 {
+	if s.Density == DensityCompact {
+		return 8
+	}
+	return 12
 }
 
 // categoryGap is the room over a category of channels.

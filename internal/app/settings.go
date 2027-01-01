@@ -225,7 +225,7 @@ func accountPanel(m *Model) ggui.Widget {
 		}), func(u backend.User) ggui.Widget {
 			return nameplated(accountBar(m), u, nil, accountPlate)
 		}),
-	).Stretch()).Radius(8).Clip().Fill(panelFill).Border(1, barLine), 0, 8, 8, 8)
+	).Stretch()).Radius(8).Clip().Fill(panelFill).Border(1, barLine), 0, m.shape.room(), m.shape.room(), m.shape.room())
 }
 
 // accountBar is the signed-in account: its menu and the way to the
@@ -278,7 +278,7 @@ func accountBar(m *Model) ggui.Widget {
 			ui.ButtonWith(glyph("gear", 20), m.openSettings).Variant(panelTool).Size(tool32).Name("Settings"),
 			"User Settings",
 		), m.settingsEntries),
-	).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 12, 0, 7)
+	).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, m.shape.room()+4, 0, m.shape.room()-1)
 }
 
 // speakingRing is around the account's own picture while it speaks in a

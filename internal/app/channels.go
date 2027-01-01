@@ -60,14 +60,14 @@ func channelPane(m *Model) ggui.Widget {
 				widget.Expanded(widget.Align(serverButton(m, ink)).Left()),
 				inviteButton(m, ink),
 			).Gap(4).Align(widget.AlignCenter),
-		).Height(headerHeight).Pad(8)
+		).Height(headerHeight).Pad(8, m.shape.room(), 8, m.shape.room()-1)
 	}
 
 	// Over the direct messages is what finds a conversation: the quick
 	// switcher, as in Discord.
 	find := widget.Box(widget.Column(widget.Expanded(ui.ButtonWith(
 		widget.Text("Find or start a conversation").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap().Ellipsis(), m.OpenSwitcher,
-	).Secondary().Pad(0, 12).Radius(8).Name("Find or start a conversation"))).Stretch()).Height(headerHeight).Pad(8)
+	).Secondary().Pad(0, 12).Radius(8).Name("Find or start a conversation"))).Stretch()).Height(headerHeight).Pad(8, m.shape.room())
 	// shownKey is the row that is shown: the friends page, or a channel.
 	shownKey := ggui.Derived(func(r ggui.Read) string {
 		switch r.Get(m.Page) {
@@ -164,7 +164,7 @@ func channelPane(m *Model) ggui.Widget {
 				widget.EmptyBox().Width(4),
 				ui.Tooltip(widget.Box(ui.ButtonWith(lucide.Plus.Icon().Size(16), m.newMessageDialog).
 					Variant(headerIcon).Pad(4).Radius(4).Name("Create Message")).Size(24, 24), "Create Message"),
-			).Align(widget.AlignCenter), 0, 4, 1, 8)
+			).Align(widget.AlignCenter), 0, m.shape.room()-4, 1, m.shape.pad()-8)
 			top := []ggui.Widget{friendsRow(m, shownKey), requestsRow(m, shownKey)}
 			for _, p := range homePlaces {
 				top = append(top, homeRow(m, p.icon, p.name, ggui.Const(false), ggui.Empty(), func(ggui.UI) { _ = platform.OpenURL(p.url) }))
@@ -194,18 +194,19 @@ func channelPane(m *Model) ggui.Widget {
 		if s.bannered {
 			waits.cover = headerHeight
 		}
-		over := widget.Column(banner, widget.EmptyBox().Height(13)).Stretch()
+		side := m.shape.room() - 1 // the border is of it, in Discord
+		over := widget.Column(banner, widget.EmptyBox().Height(m.shape.listTop()+1)).Stretch()
 		if pages := pageRows(m, backend.Guild{ID: s.id, Guided: s.guided, Asks: s.asks, Community: s.community, BoostBar: s.bar, Boosts: s.boosts}, s.runs, s.staff, shownKey); len(pages) > 0 {
 			// Channels that are in no category stand away from them, as the
 			// name of one does.
 			bare := ggui.Map(rows, func(rows []sideRow) bool {
 				return len(rows) > 0 && rows[0].channel.Kind != backend.KindCategory
 			})
-			over = widget.Column(over, widget.Padding(widget.Column(pages...).Gap(2).Stretch(), 0, 8, 2, 8),
-				ggui.If(bare, func() ggui.Widget { return widget.EmptyBox().Height(12) })).Stretch()
+			over = widget.Column(over, widget.Padding(widget.Column(pages...).Gap(2).Stretch(), 0, 9, 2, side),
+				ggui.If(bare, func() ggui.Widget { return widget.EmptyBox().Height(m.shape.listTop()) })).Stretch()
 		}
 		body := widget.Column(widget.Measured(over, lead),
-			widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(waits.size).H }), 0, 8, 17, 8)).Stretch()
+			widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(waits.size).H }), 0, 9, 17, side)).Stretch()
 		list := followShown(waits.over(widget.Scroll(body), waitingRows(rows, heights, lead)), rows, heights, shownKey, lead, waits.size, offset, waits.cover, kept, false)
 		return ui.ContextMenuFunc(dragEdges(waits, list),
 			func() []ui.MenuEntry { return m.listEntries(s.id) })
@@ -273,7 +274,7 @@ func homeRow(m *Model, icon, name string, shown ggui.Source[bool], end ggui.Widg
 		glyph(icon, 20),
 		widget.Expanded(widget.Text(name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()),
 		end,
-	).Gap(12).Align(widget.AlignCenter), act).Pad(m.shape.rowPad()+4, 16, m.shape.rowPad()+4, 8)
+	).Gap(12).Align(widget.AlignCenter), act).Pad(9, 16, 9, m.shape.room())
 }
 
 // homePlaces are what Discord offers over the direct messages that this
@@ -379,12 +380,12 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	})
 	row := homeListRow(c.Name, shown, c.Unread, widget.Row(
 		face, widget.Expanded(widget.Column(lines...).Stretch()), end,
-	).Gap(12).Align(widget.AlignCenter), open).Pad(0, 8)
+	).Gap(12).Align(widget.AlignCenter), open).Pad(0, 8, 0, m.shape.room())
 	button := ggui.If(hover, func() ggui.Widget {
 		return widget.Box(ui.ButtonWith(lucide.X.Icon().Size(18), func(u ggui.UI) { m.closeDM(u, c) }).
 			Variant(headerIcon).Pad(3).Name(shut+" "+c.Name)).Size(24, 24)
 	})
-	tall := 2*m.shape.rowPad() + 32
+	tall := m.shape.directHeight()
 	// What the nameplate fades under, as wide as what is written.
 	words := []ggui.Widget{written()}
 	if c.Peer.Tag != "" || c.Peer.Bot || c.Peer.System {
@@ -477,7 +478,7 @@ func (r sideRow) height(s Shape) float64 {
 	case r.channel.Kind == backend.KindCategory:
 		return 22 + s.categoryGap()
 	case r.channel.Kind == backend.KindDM, r.channel.Kind == backend.KindGroupDM:
-		return 2*s.rowPad() + 32
+		return s.directHeight()
 	case r.channel.Kind == backend.KindThread:
 		return 2*(s.rowPad()+2) + 18
 	}
@@ -626,7 +627,7 @@ func categoryRow(m *Model, c backend.Channel) ggui.Widget {
 		parts = append(parts, categoryAdd(m, c))
 	}
 	gap := m.shape.categoryGap()
-	row := channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(22+gap).Pad(gap-1, 4, 0, 8))
+	row := channelZone(m, c, widget.Box(widget.Row(parts...).Gap(4).Align(widget.AlignCenter)).Height(22+gap).Pad(gap-1, m.shape.room()-4, 0, m.shape.room()))
 	if c.Muted {
 		row = widget.Opacity(row, .5)
 	}
@@ -706,10 +707,10 @@ func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, me
 		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("gear", 16), func(u ggui.UI) { m.editChannel(u, c) }).
 			Variant(rowTool).Size(tool24).Name("Edit "+c.Name), "Edit Channel"))
 	}
-	room := 24*float64(len(tools)) - 4
+	over := 24*float64(len(tools)) - 4
 	parts := []ggui.Widget{widget.Box(widget.Center(icon)).Size(20, m.shape.rowHeight()), name}
 	if len(tools) > 0 {
-		parts = append(parts, ggui.If(acts, func() ggui.Widget { return widget.EmptyBox().Width(room) }))
+		parts = append(parts, ggui.If(acts, func() ggui.Widget { return widget.EmptyBox().Width(over) }))
 	}
 	if info := voiceInfo(m, r); info != nil {
 		// What can be done takes its place.
@@ -718,21 +719,22 @@ func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, me
 	if c.Mentions > 0 {
 		parts = append(parts, mentionBadge(c.Mentions))
 	}
-	var content ggui.Widget = widget.Row(parts...).Gap(8).Align(widget.AlignCenter)
+	room := m.shape.room()
+	var content ggui.Widget = widget.Row(parts...).Gap(room).Align(widget.AlignCenter)
 	if r.lined() {
 		content = widget.Box(widget.Column(widget.Box(content).Height(m.shape.rowHeight()-2),
-			widget.Padding(roomLine(m, c, r.room, r.in), 0, 0, 2, 28)).Stretch()).Height(r.height(m.shape))
+			widget.Padding(roomLine(m, c, r.room, r.in), 0, 0, 2, 20+room)).Stretch()).Height(r.height(m.shape))
 	}
-	row := listRow(c.Name, shown, r.in || c.Unread && !quiet, content, open).Pad(0, 8)
+	row := listRow(c.Name, shown, r.in || c.Unread && !quiet, content, open).Pad(0, room)
 	if !c.Kind.Opens() {
 		row = row.Disabled(true)
 	}
 	// One who may change the channel drags it to another place.
 	out := menu(channelZone(m, c, row))
 	if len(tools) > 0 {
-		right := 4.0
+		right := room - 4
 		if c.Mentions > 0 {
-			right = 32
+			right = room + 24
 		}
 		over := ggui.If(acts, func() ggui.Widget { return widget.Row(tools...) })
 		out = widget.Within(
@@ -753,7 +755,7 @@ func threadRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	if c.Mentions > 0 {
 		parts = append(parts, mentionBadge(c.Mentions))
 	}
-	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad()+2, 8)
+	row := listRow(c.Name, shown, c.Unread, widget.Row(parts...).Gap(8).Align(widget.AlignCenter), open).Pad(m.shape.rowPad()+2, m.shape.room())
 	line := func() ggui.Widget { return widget.Expanded(widget.Box(widget.EmptyBox()).Width(2).Fill(replySpine)) }
 	// The line reaches over the gap to the next.
 	elbow, below, reach := "thread-tee", line(), -2.0
@@ -762,7 +764,7 @@ func threadRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	}
 	above := widget.Box(widget.EmptyBox()).Size(2, m.shape.rowPad()+3).Fill(replySpine)
 	spine := widget.Column(above, widget.SVGFrom(art(elbow)).Size(10, 16).Color(replySpine), below)
-	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(widget.Align(spine).Left(), ggui.EdgeInsets{Left: 16, Bottom: reach})
+	out := widget.Stack(widget.Padding(menu(row), 0, 0, 0, 28)).Over(widget.Align(spine).Left(), ggui.EdgeInsets{Left: m.shape.room() + 8, Bottom: reach})
 	if c.Unread && c.Mentions == 0 {
 		return edgeMark(out)
 	}

@@ -1108,7 +1108,7 @@ func voicePage(m *Model, chat ggui.Widget) ggui.Widget {
 				Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
 			ui.Tooltip(ui.ButtonWith(lucide.X.Icon().Size(20), func(u ggui.UI) { m.showVoiceChat(u, false) }).
 				Variant(toolLook).Size(tool32).Name("Close Chat"), "Close"),
-		).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, 16)
+		).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, m.shape.pad())
 		round := ggui.Corners{TopLeft: 12}
 		if s.over {
 			round.TopRight = 12

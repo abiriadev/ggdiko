@@ -71,16 +71,16 @@ func readOnlyBar(m *Model, c backend.Channel) ggui.Widget {
 		return widget.Padding(widget.Box(widget.Row(
 			widget.Expanded(widget.Text("Follow to get this channel's updates in your own server.").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()),
 			ui.Button("Follow", func(u ggui.UI) { m.followDialog(u, c) }).Secondary().Name("Follow"),
-		).Gap(12).Align(widget.AlignCenter)).Height(58).Pad(0, 12, 0, 16).Radius(8).Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
+		).Gap(12).Align(widget.AlignCenter)).Height(58).Pad(0, 12, 0, 16).Radius(8).Fill(panelFill).Border(1, theme.Border), 0, m.shape.room(), m.shape.room(), m.shape.room())
 	}
 	return widget.Padding(widget.Box(widget.Row(widget.Expanded(
 		widget.Text("You do not have permission to send messages in this channel.").Size(16).LineHeight(22.0/16).Color(placeholderColor).NoWrap().Ellipsis(),
-	)).Align(widget.AlignCenter)).Height(58).Pad(0, 16).Radius(8).Fill(theme.Muted).Border(1, theme.Border), 0, 8, 8, 8)
+	)).Align(widget.AlignCenter)).Height(58).Pad(0, 16).Radius(8).Fill(theme.Muted).Border(1, theme.Border), 0, m.shape.room(), m.shape.room(), m.shape.room())
 }
 
 // officialBar stands in place of the composer under what Discord itself
 // wrote to the account.
-func officialBar() ggui.Widget {
+func officialBar(m *Model) ggui.Widget {
 	mark := widget.Stack(widget.Box(widget.Center(glyph("shield", 36).Color(theme.MutedFg))).Size(40, 40)).
 		Over(widget.Box(widget.Center(glyph("tools", 16).Color(color.White))).Size(40, 38)).
 		Over(widget.Align(widget.Box(widget.Center(lucide.Check.Icon().Size(9).Color(color.White))).Size(13, 13).Radius(7).Fill(blurple)).Right().Bottom())
@@ -92,7 +92,7 @@ func officialBar() ggui.Widget {
 			widget.Text("Discord will never ask you for your password or account token.").Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap().Ellipsis(),
 		).Stretch()),
 		widget.Box(ui.Button("Learn More", func(ggui.UI) { _ = platform.OpenURL(helpOfficial) }).Secondary()).Height(32),
-	).Gap(4).Align(widget.AlignCenter)).Height(58).Pad(0, 12, 0, 8).Radius(8).Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
+	).Gap(4).Align(widget.AlignCenter)).Height(58).Pad(0, 12, 0, 8).Radius(8).Fill(panelFill).Border(1, theme.Border), 0, m.shape.room(), m.shape.room(), m.shape.room())
 }
 
 // helpOfficial is what Discord says of the messages of its own.
@@ -196,7 +196,7 @@ func composerView(m *Model) ggui.Widget {
 			return widget.Padding(widget.TextOf(m.SendErr).Color(theme.Destructive).Size(14), 0, 8, 4, 8)
 		}),
 		widget.Measured(box, room),
-	).Stretch(), 0, 8, 8, 8)
+	).Stretch(), 0, m.shape.room(), m.shape.room(), m.shape.room())
 }
 
 // picturesRoom is how wide the composer has to be for the buttons of GIFs

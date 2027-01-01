@@ -193,7 +193,7 @@ func requestsPage(m *Model) ggui.Widget {
 			return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 24))
 		})
 		return widget.Column(
-			widget.Box(requestsHeader(m, spam)).Height(headerHeight).Pad(0, 16, 0, 22),
+			widget.Box(requestsHeader(m, spam)).Height(headerHeight).Pad(0, 16, 0, m.shape.pad()+6),
 			ui.Divider(),
 			widget.Expanded(list),
 		).Stretch()

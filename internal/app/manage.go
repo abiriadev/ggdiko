@@ -159,7 +159,7 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 				badgeInk = color.Black
 			}
 			badge := communityBadge(g, 20, ink, badgeInk)
-			face = append([]ggui.Widget{widget.Padding(badge, 0, 8, 0, 0)}, face...)
+			face = append([]ggui.Widget{widget.Padding(badge, 0, m.shape.room(), 0, 0)}, face...)
 		}
 		menu := ui.MenuWith(widget.HugX(widget.Row(face...).Align(widget.AlignCenter)), entries...).Name("Server Menu")
 		menu.Trigger().BindVariant(ggui.Map(open, func(open bool) *ui.ButtonVariant {
@@ -167,12 +167,12 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 				return nameHeld
 			}
 			return nameLook
-		})).Pad(6, 8).Radius(8)
+		})).Pad(6, m.shape.room()).Radius(8)
 		// The menu is in the middle of the channels, not of the name.
 		menu.Width(serverMenuWidth).Popup().BindOpen(open).Side(widget.PopupBottom).Align(widget.PopupStart).Gap(13)
 		return ggui.View(m.SideWidth, func(w float64) ggui.Widget {
 			rail := m.shape.railWidth()
-			menu.Popup().AlignOffset((w-rail-serverMenuWidth)/2 - 8)
+			menu.Popup().AlignOffset((w-rail-serverMenuWidth)/2 - m.shape.room())
 			return menu
 		})
 	})
