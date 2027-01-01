@@ -1319,6 +1319,8 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 		if r.Pinged {
 			name = "@" + name
 		}
+		named := r.Author
+		named.Name = name
 		text, placeholder := previewText(m, r.Content), false
 		var mark ggui.Widget
 		switch {
@@ -1338,7 +1340,7 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 				text = "Click to see message"
 			}
 		}
-		said := previewLine(m, backend.Message{Content: r.Content, Mentions: r.Mentions}, nil)
+		said := previewLine(m, backend.Message{Content: r.Content, Mentions: r.Mentions, Edited: r.Edited}, nil)
 		if placeholder {
 			said = widget.Text(text).Size(size).LineHeight(18.0 / size).Color(theme.Fg).NoWrap().Ellipsis().Italic()
 		}
@@ -1348,15 +1350,12 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 		}
 		parts = []ggui.Widget{
 			who,
-			widget.Padding(widget.Opacity(widget.Text(name).Size(size).LineHeight(18.0/size).Weight(ggui.WeightMedium).Color(nameInk(r.Author)).NoWrap(), 0.64), 0, 4, 0, 4),
+			widget.Padding(widget.Opacity(roleNamed(m, named, size, ggui.WeightMedium, false, nil), 0.64), 0, 4, 0, 4),
 		}
 		if r.Author.Tag != "" {
-			parts = append(parts, widget.Padding(widget.Opacity(serverTag(m, r.Author), 0.64), 0, 4, 0, 0))
+			parts = append(parts, widget.Padding(widget.Opacity(serverTag(m, r.Author), 0.64), 0, 6, 0, 0))
 		}
 		parts = append(parts, widget.Flexible(said))
-		if !r.Edited.IsZero() && !placeholder {
-			parts = append(parts, widget.Padding(editedMark(m, backend.Message{Edited: r.Edited}), 0, 0, 0, 4))
-		}
 		if mark != nil {
 			parts = append(parts, widget.Padding(widget.Box(widget.Center(mark)).Size(20, 20), 0, 0, 0, 4))
 		}

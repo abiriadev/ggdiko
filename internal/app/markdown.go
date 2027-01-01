@@ -329,7 +329,11 @@ func (b *bodyBuilder) line(nodes []markup.Inline) ggui.Widget {
 	// What is covered stays so there: a tap is for the line.
 	b.spoilers = &spoilers{all: b.m != nil && b.m.shape.OpenSpoilers}
 	shown, at := map[int]bool{}, 0
-	rich := widget.RichText(b.spans(nil, nodes, inlineStyle{}, shown, &at)...).Size(b.size).LineHeight(b.lineSpace()).NoWrap().Ellipsis()
+	spans := b.spans(nil, nodes, inlineStyle{}, shown, &at)
+	if !b.msg.Edited.IsZero() {
+		spans = append(spans, widget.Span(" (edited)").Size(10).Color(stampColor))
+	}
+	rich := widget.RichText(spans...).Size(b.size).LineHeight(b.lineSpace()).NoWrap().Ellipsis()
 	if b.ink != nil {
 		return rich.Color(b.ink)
 	}
