@@ -1458,6 +1458,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 			ID: backend.ID(ref.ID), Author: s.user(ref.Author, guild),
 			Content:  cmp.Or(ref.Content, backend.TextOf(componentsOf(ref.Components))),
 			Attached: len(ref.Attachments)+len(ref.Embeds) > 0, Sticker: len(ref.Stickers) > 0,
+			Edited: ref.EditedTimestamp.Time(),
 			Pinged: slices.ContainsFunc(msg.Mentions, func(m discord.GuildUser) bool { return m.ID == ref.Author.ID }),
 		}
 		if ref.Poll != nil && out.Reply.Content == "" {

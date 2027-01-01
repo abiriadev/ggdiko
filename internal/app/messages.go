@@ -1284,9 +1284,9 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 				text = "Click to see message"
 			}
 		}
-		said := previewLine(m, backend.Message{Content: r.Content, Mentions: r.Mentions}, subtleColor)
+		said := previewLine(m, backend.Message{Content: r.Content, Mentions: r.Mentions}, nil)
 		if placeholder {
-			said = widget.Text(text).Size(size).LineHeight(18.0 / size).Color(subtleColor).NoWrap().Ellipsis().Italic()
+			said = widget.Text(text).Size(size).LineHeight(18.0 / size).Color(theme.Fg).NoWrap().Ellipsis().Italic()
 		}
 		var who ggui.Widget = badge
 		if !m.shape.Compact {
@@ -1300,6 +1300,9 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 			parts = append(parts, widget.Padding(widget.Opacity(serverTag(m, r.Author), 0.64), 0, 4, 0, 0))
 		}
 		parts = append(parts, widget.Flexible(said))
+		if !r.Edited.IsZero() && !placeholder {
+			parts = append(parts, widget.Padding(editedMark(m, backend.Message{Edited: r.Edited}), 0, 0, 0, 4))
+		}
 		if mark != nil {
 			parts = append(parts, widget.Padding(widget.Box(widget.Center(mark)).Size(20, 20), 0, 0, 0, 4))
 		}
@@ -1320,10 +1323,55 @@ func previewText(m *Model, content string) string {
 	return plainLine(m, leadLine(content), func(backend.MentionKind, backend.ID) (string, bool) { return "", false })
 }
 
-// previewLine is that line as it is written, cut where its room ends.
+// previewLine is all of a message on one line as it is written, cut where
+// its room ends.
 func previewLine(m *Model, msg backend.Message, ink color.Color) ggui.Widget {
 	b := &bodyBuilder{m: m, msg: msg, size: cardText, ink: ink}
-	return b.line(markup.ParseInline(leadLine(msg.Content)))
+	return b.line(onOneLine(markup.Parse(msg.Content)))
+}
+
+// onOneLine is what blocks say one after the other, the items of a list
+// with their marks.
+func onOneLine(blocks []markup.Block) []markup.Inline {
+	var out []markup.Inline
+	say := func(text string) { out = append(out, markup.Inline{Kind: markup.Text, Text: text}) }
+	for i, block := range blocks {
+		if i > 0 {
+			say(" ")
+		}
+		switch block.Kind {
+		case markup.Code:
+			out = append(out, markup.Inline{Kind: markup.CodeSpan, Text: strings.Join(strings.Fields(block.Text), " ")})
+		case markup.Quote:
+			out = append(out, onOneLine(block.Children)...)
+		case markup.Heading:
+			out = append(out, markup.Inline{Kind: markup.Bold, Children: unbroken(block.Inlines)})
+			say("   ")
+		case markup.ListItem:
+			mark := "\u2022 "
+			if block.Ordered {
+				mark = strconv.Itoa(block.Number) + ". "
+			}
+			say(mark)
+			out = append(append(out, unbroken(block.Inlines)...), onOneLine(block.Children)...)
+			say(" ")
+		default:
+			out = append(out, unbroken(block.Inlines)...)
+		}
+	}
+	return out
+}
+
+// unbroken is inline text with spaces for its line breaks.
+func unbroken(nodes []markup.Inline) []markup.Inline {
+	out := slices.Clone(nodes)
+	for i := range out {
+		if out[i].Kind == markup.Text {
+			out[i].Text = strings.ReplaceAll(out[i].Text, "\n", " ")
+		}
+		out[i].Children = unbroken(out[i].Children)
+	}
+	return out
 }
 
 // leadLine is the first line of a message without what marks it as

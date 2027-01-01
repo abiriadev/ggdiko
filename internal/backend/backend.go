@@ -593,6 +593,8 @@ type Reply struct {
 	Content string
 	// Mentions names the mention tokens in Content, as a message's do.
 	Mentions []Mention
+	// Edited is when the answered message was last edited, or zero.
+	Edited time.Time
 	// Gone is true when the answered message was deleted, or Discord did
 	// not say what it was.
 	Gone bool
@@ -607,7 +609,7 @@ type Reply struct {
 
 // Equal reports whether two replies show the same.
 func (r Reply) Equal(o Reply) bool {
-	return r.ID == o.ID && r.Author == o.Author && r.Content == o.Content && r.Gone == o.Gone && r.Pinged == o.Pinged &&
+	return r.ID == o.ID && r.Author == o.Author && r.Content == o.Content && r.Gone == o.Gone && r.Pinged == o.Pinged && r.Edited.Equal(o.Edited) &&
 		r.Attached == o.Attached && r.Sticker == o.Sticker && slices.Equal(r.Mentions, o.Mentions)
 }
 
