@@ -420,6 +420,9 @@ type Embed struct {
 	Image     Picture
 	Thumbnail Picture
 	Video     bool
+	// GIF is the GIF that an embed shows, as a favorite keeps it, or the
+	// zero one.
+	GIF GIF
 	// VideoWidth and VideoHeight are how large the video is, or 0.
 	VideoWidth, VideoHeight int
 	// More are the pictures beside Image, for a link to several.
@@ -435,7 +438,7 @@ func (e Embed) Equal(o Embed) bool {
 		e.FooterIcon == o.FooterIcon && e.Time.Equal(o.Time) && slices.Equal(e.More, o.More) &&
 		e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
 		e.Description == o.Description && e.Footer == o.Footer && e.Color == o.Color &&
-		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video &&
+		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video && e.GIF == o.GIF &&
 		e.VideoWidth == o.VideoWidth && e.VideoHeight == o.VideoHeight && slices.Equal(e.Fields, o.Fields) &&
 		slices.EqualFunc(e.Components, o.Components, Component.Equal)
 }
@@ -1208,6 +1211,10 @@ type Session interface {
 	// GIFCategories are the searches for GIFs Discord offers, the first
 	// the popular ones, whose Name is "".
 	GIFCategories(ctx context.Context) ([]GIFCategory, error)
+	// FavoriteGIFs are those the account keeps, the last one first, and
+	// KeepGIF adds one to them or takes it out.
+	FavoriteGIFs(ctx context.Context) ([]GIF, error)
+	KeepGIF(ctx context.Context, g GIF, keep bool) error
 	// Members is a channel's member list as the session holds it now. It
 	// does not block: what Discord has yet to send arrives later, with a
 	// MembersChanged.

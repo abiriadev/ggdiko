@@ -110,6 +110,8 @@ type Model struct {
 	// Privacy is what the account lets Discord and others know of it, once
 	// its settings were opened.
 	Privacy *ggui.StateValue[backend.Privacy]
+	// Favorites are the GIFs the account keeps, once they were read.
+	Favorites *ggui.StateValue[favoriteGIFs]
 	// Options are the choices Discord keeps for the account.
 	Options *ggui.StateValue[backend.Options]
 	// Focused is whether the window has the keyboard focus.
@@ -472,6 +474,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Badge = ggui.State(true)
 	m.Sound = ggui.State(SoundPrefs{})
 	m.Options = ggui.State(backend.DefaultOptions())
+	m.Favorites = ggui.State(favoriteGIFs{}).WithEqual(never[favoriteGIFs])
 	m.Privacy = ggui.State(backend.Privacy{}).WithEqual(backend.Privacy.Equal)
 	m.Focused = ggui.State(true)
 	m.Self = ggui.State(backend.Self{})
@@ -692,6 +695,7 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.ShowSearch, false)
 	u.Set(m.Page, PageChat)
 	u.Set(m.Contacts, nil)
+	u.Set(m.Favorites, favoriteGIFs{})
 	clear(m.invited)
 	clear(m.plans)
 	clear(m.threadNews)

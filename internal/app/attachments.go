@@ -391,7 +391,11 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 		if !e.Video {
 			return widget.Align(mediaWith(m, msg, e.Image, "", e.Image.URL, w, h, 4)).Left()
 		}
-		return widget.Align(pictureWith(e.Image, "", w, h, true, 4, func(ggui.UI) { _ = platform.OpenURL(cmp(link, e.Image.URL)) })).Left()
+		shown := pictureWith(e.Image, "", w, h, true, 4, func(ggui.UI) { _ = platform.OpenURL(cmp(link, e.Image.URL)) })
+		if m != nil && e.GIF.URL != "" {
+			shown = starred(m, e.GIF, false, shown)
+		}
+		return widget.Align(shown).Left()
 	}
 
 	b := &bodyBuilder{m: m, msg: msg, size: cardText}

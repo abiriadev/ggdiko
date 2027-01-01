@@ -354,13 +354,20 @@ func gifTiles(list []backend.GIF) (tiles []gifTile, height float64) {
 // for most, each over one of what it finds, and then what was found.
 func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
-		// trending is whether the popular ones are shown.
+		// of is the list that is shown in the place of what a search finds.
+		type listOf int
+		const (
+			searched listOf = iota
+			popular
+			favorites
+		)
 		type asked struct {
-			query    string
-			trending bool
+			query string
+			of    listOf
 		}
-		query, trending := ggui.State(""), ggui.State(false)
-		ask := ggui.Derived(func(r ggui.Read) asked { return asked{strings.TrimSpace(r.Get(query)), r.Get(trending)} })
+		query, of := ggui.State(""), ggui.State(searched)
+		ask := ggui.Derived(func(r ggui.Read) asked { return asked{strings.TrimSpace(r.Get(query)), r.Get(of)} })
+		ggui.RunAction(m.loadFavorites)
 		list := ggui.State(found[backend.GIF]{note: "Loading..."}).WithEqual(never[found[backend.GIF]])
 		offered := ggui.State(found[backend.GIFCategory]{note: "Loading..."}).WithEqual(never[found[backend.GIFCategory]])
 		ggui.RunAction(func(u ggui.UI) {
@@ -373,7 +380,7 @@ func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 		})
 		b.Watch(ask, func(u ggui.UI, a asked) ggui.Cleanup {
 			s := m.session
-			if s == nil || a.query == "" && !a.trending {
+			if s == nil || a.of == favorites || a.query == "" && a.of == searched {
 				return nil
 			}
 			u.Set(list, found[backend.GIF]{note: "Loading..."})
@@ -392,11 +399,13 @@ func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 		})
 		back := ui.ButtonWith(lucide.ArrowLeft.Icon().Size(20), func(u ggui.UI) {
 			u.Set(query, "")
-			u.Set(trending, false)
+			u.Set(of, searched)
 		}).Variant(headerIcon).Size(tool24).Name("Back to the categories")
 		head := ggui.View(ggui.Map(ask, func(a asked) int {
 			switch {
-			case a.trending:
+			case a.of == favorites:
+				return 3
+			case a.of == popular:
 				return 2
 			case a.query != "":
 				return 1
@@ -404,26 +413,49 @@ func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 			return 0
 		}), func(at int) ggui.Widget {
 			switch at {
-			case 2:
+			case 2, 3:
+				title := "Trending GIFs"
+				if at == 3 {
+					title = "Favorites"
+				}
 				return widget.Column(widget.Padding(widget.Box(widget.Row(back,
-					widget.Text("Trending GIFs").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor)).Gap(12).Align(widget.AlignCenter)).Height(40), 0, 16, 12, 16),
+					widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor)).Gap(12).Align(widget.AlignCenter)).Height(40), 0, 16, 12, 16),
 					ui.Divider()).Stretch()
 			case 1:
 				return pickerSearch(m, query, "Search GIFs", "Search GIFs", []ggui.Widget{back})
 			}
 			return pickerSearch(m, query, "Search GIFs", "Search GIFs", nil)
 		})
-		body := ggui.View(ggui.Map(ask, func(a asked) bool { return a.query != "" || a.trending }), func(results bool) ggui.Widget {
-			if results {
-				return gifResults(list, pick)
+		body := ggui.View(ggui.Map(ask, func(a asked) listOf {
+			if a.query != "" && a.of == searched {
+				return popular
 			}
-			return gifCategories(offered, func(u ggui.UI, c backend.GIFCategory) {
+			return a.of
+		}), func(shown listOf) ggui.Widget {
+			switch shown {
+			case popular:
+				return gifResults(m, list, pick)
+			case favorites:
+				kept := ggui.Map(m.Favorites, func(f favoriteGIFs) found[backend.GIF] {
+					if !f.known {
+						return found[backend.GIF]{note: "Loading..."}
+					}
+					return found[backend.GIF]{list: f.list}
+				})
+				return ggui.View(ggui.Map(m.Favorites, func(f favoriteGIFs) bool { return f.known && len(f.list) == 0 }), func(none bool) ggui.Widget {
+					if none {
+						return noFavorites()
+					}
+					return gifResults(m, kept, pick)
+				})
+			}
+			return gifCategories(m, offered, func(u ggui.UI, c backend.GIFCategory) {
 				if c.Name == "" {
-					u.Set(trending, true)
+					u.Set(of, popular)
 				} else {
 					u.Set(query, c.Name)
 				}
-			})
+			}, ggui.SetTo(of, favorites))
 		})
 		return widget.Column(head, widget.Expanded(widget.Box(body).Fill(theme.Bg))).Stretch()
 	})
@@ -442,13 +474,32 @@ func gifPicture(url, title string, height float64) ggui.Widget {
 }
 
 // gifCategories are the searches offered, two in a row, each named over a
-// dimmed picture.
-func gifCategories(offered ggui.Source[found[backend.GIFCategory]], open func(ggui.UI, backend.GIFCategory)) ggui.Widget {
+// dimmed picture, after the account's favorites.
+func gifCategories(m *Model, offered ggui.Source[found[backend.GIFCategory]], open func(ggui.UI, backend.GIFCategory), favorites ggui.Action) ggui.Widget {
 	return ggui.View(offered, func(f found[backend.GIFCategory]) ggui.Widget {
 		if f.note != "" {
 			return gifNote(f.note)
 		}
-		var rows, cells []ggui.Widget
+		tile := func(preview string, label ggui.Widget, said string, act ggui.Action) ggui.Widget {
+			var under ggui.Widget = widget.EmptyBox().Size(gifWidth, gifHeight).Radius(5).Fill(theme.Muted)
+			if preview != "" {
+				under = gifPicture(preview, "", gifHeight)
+			}
+			return ui.ButtonWith(widget.Stack(under).Over(
+				widget.Box(widget.Center(label)).Size(gifWidth, gifHeight).Radius(5).Fill(color.NRGBA{A: 0x99}), ggui.EdgeInsets{},
+			), act).Variant(bareRow).Pad(0).Radius(5).Name(said)
+		}
+		first := ggui.Map(m.Favorites, func(f favoriteGIFs) string {
+			if len(f.list) == 0 {
+				return ""
+			}
+			return f.list[0].Preview.URL
+		})
+		cells := []ggui.Widget{ggui.View(first, func(preview string) ggui.Widget {
+			return tile(preview, widget.Row(glyph("star", 20).Color(color.White),
+				widget.Text("Favorites").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(color.White).NoWrap()).Gap(4).Align(widget.AlignCenter), "Favorite GIFs", favorites)
+		})}
+		var rows []ggui.Widget
 		for i, c := range f.list {
 			name := widget.Text(cmpOr(c.Name, "Trending GIFs")).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(color.White).NoWrap()
 			label := widget.Row(name)
@@ -459,9 +510,7 @@ func gifCategories(offered ggui.Source[found[backend.GIFCategory]], open func(gg
 			if c.Name == "" {
 				said = "Trending GIFs"
 			}
-			cells = append(cells, ui.ButtonWith(widget.Stack(gifPicture(c.Preview, "", gifHeight)).Over(
-				widget.Box(widget.Center(label)).Size(gifWidth, gifHeight).Radius(5).Fill(color.NRGBA{A: 0x99}), ggui.EdgeInsets{},
-			), func(u ggui.UI) { open(u, c) }).Variant(bareRow).Pad(0).Radius(5).Name(said))
+			cells = append(cells, tile(c.Preview, label, said, func(u ggui.UI) { open(u, c) }))
 			if len(cells) == gifColumns || i == len(f.list)-1 {
 				rows = append(rows, widget.Row(cells...).Gap(gifGap))
 				cells = nil
@@ -473,7 +522,7 @@ func gifCategories(offered ggui.Source[found[backend.GIFCategory]], open func(gg
 
 // gifResults are the GIFs found, in two columns. Only the pictures in
 // sight are loaded.
-func gifResults(list ggui.Source[found[backend.GIF]], pick func(ggui.UI, backend.GIF)) ggui.Widget {
+func gifResults(m *Model, list ggui.Source[found[backend.GIF]], pick func(ggui.UI, backend.GIF)) ggui.Widget {
 	return ggui.View(list, func(f found[backend.GIF]) ggui.Widget {
 		if f.note != "" {
 			return gifNote(f.note)
@@ -489,8 +538,8 @@ func gifResults(list ggui.Source[found[backend.GIF]], pick func(ggui.UI, backend
 				}
 				return gifPicture(t.gif.Preview.URL, t.gif.Title, t.height)
 			})
-			columns[t.column] = append(columns[t.column], ui.ButtonWith(face, func(u ggui.UI) { pick(u, t.gif) }).
-				Variant(bareRow).Pad(0).Radius(5).Name("GIF "+t.gif.Title))
+			columns[t.column] = append(columns[t.column], starred(m, t.gif, true, ui.ButtonWith(face, func(u ggui.UI) { pick(u, t.gif) }).
+				Variant(bareRow).Pad(0).Radius(5).Name("GIF "+t.gif.Title)))
 		}
 		sides := make([]ggui.Widget, gifColumns)
 		for c := range sides {

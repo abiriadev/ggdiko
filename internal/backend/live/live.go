@@ -1721,6 +1721,7 @@ func embed(e discord.Embed) backend.Embed {
 		out.Thumbnail = picture(e.Thumbnail.Proxy, e.Thumbnail.URL, e.Thumbnail.Width, e.Thumbnail.Height)
 		if e.Type == discord.GIFVEmbed {
 			out.Thumbnail = movingGIFV(e.Thumbnail.Proxy, e.Thumbnail.URL, e.Thumbnail.Width, e.Thumbnail.Height)
+			out.GIF = backend.GIF{URL: e.URL, Preview: out.Thumbnail}
 		}
 	}
 	// The preview of a bare picture or video carries it as a thumbnail;

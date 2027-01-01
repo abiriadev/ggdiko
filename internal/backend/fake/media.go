@@ -99,3 +99,28 @@ func (s *Session) attach(m *backend.Message, sticker backend.ID) {
 		}
 	}
 }
+
+func (s *Session) FavoriteGIFs(ctx context.Context) ([]backend.GIF, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.favorites), nil
+}
+
+func (s *Session) KeepGIF(ctx context.Context, g backend.GIF, keep bool) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return s.SendErr
+	}
+	s.favorites = slices.DeleteFunc(slices.Clone(s.favorites), func(o backend.GIF) bool { return o.URL == g.URL })
+	if keep {
+		s.favorites = slices.Insert(s.favorites, 0, g)
+	}
+	return nil
+}
