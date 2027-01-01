@@ -37,11 +37,11 @@ func (m *Model) pickerDialog(title string, width, height float64, body ggui.Widg
 		foot,
 	).Gap(12).Stretch()).Width(width).MaxHeight(height).Pad(16, 24, 16, 24).Radius(12).Fill(theme.Card).Border(1, theme.Border)
 	m.port.Post(func(u ggui.UI) {
-		shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+		shown = arrive(u, ggui.OverlaySpec{
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 			Scrim: windowScrim,
 			Build: func(func()) ggui.Widget { return widget.Padding(widget.Center(view), 24) },
-		}))
+		})
 	})
 }
 

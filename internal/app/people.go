@@ -634,11 +634,11 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	// What a change in the profile asks for again is read anew.
 	reload := func() { m.loadProfile(s, guild, who, state, note, true) }
 	view := profileView(m, m.guildNow(guild), state, note, reload, dismiss)
-	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	shown = arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget { return view },
-	}))
+	})
 	m.loadProfile(s, guild, who, state, note, false)
 }
 

@@ -273,11 +273,11 @@ func (m *Model) newServerDialog(u ggui.UI) {
 	box := widget.Stack(widget.Box(page).Width(444).Radius(12).Clip().Fill(theme.Card).
 		Border(1, cardLine).Shadow(liftShadow...)).
 		Over(widget.Align(widget.Opacity(shut, .5)).At(1, 0), ggui.EdgeInsets{Top: 11, Right: 14})
-	dialog = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	dialog = arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, "Add a Server")), 56, 24)
 		},
-	}))
+	})
 }

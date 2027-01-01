@@ -329,13 +329,13 @@ func (m *Model) shortcutsDialog(u ggui.UI) {
 		widget.Padding(head, 20, 40),
 		widget.Expanded(widget.Scroll(widget.Padding(widget.Column(sections...).Stretch(), 0, 16))),
 	).Stretch()).Width(950).Radius(4).Clip().Fill(theme.Bg).Shadow(liftShadow...)
-	u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, "Keyboard Combos")), 71, 24)
 		},
-	}))
+	})
 }
 
 // shortcutFill is the ground of a shortcut's card.

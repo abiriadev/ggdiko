@@ -296,13 +296,13 @@ func (l textLook) show(u ggui.UI, m *Model, a backend.Attachment, file fileText)
 			widget.Padding(look.more(a), 0, 4, 0, 16),
 		).Align(widget.AlignCenter), 16, 15),
 	).Stretch())).MaxWidth(textViewerWidth).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(liftShadow...)
-	u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, "Plaintext file previews")), 56, 24)
 		},
-	}))
+	})
 }
 
 // fileMarkdown draws the markdown of a file: its parts stand apart, where a

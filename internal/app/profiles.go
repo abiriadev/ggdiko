@@ -129,13 +129,13 @@ func (m *Model) openServerProfile(_ ggui.UI, guild backend.ID) {
 				return profileEditor(m, guild, reload, func(ggui.UI) { shown.Dismiss() })
 			})
 		})
-		shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+		shown = arrive(u, ggui.OverlaySpec{
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true,
 			Scrim: windowScrim,
 			Build: func(func()) ggui.Widget {
 				return editor
 			},
-		}))
+		})
 	})
 }
 

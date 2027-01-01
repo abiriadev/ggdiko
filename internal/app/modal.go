@@ -1,6 +1,9 @@
 package app
 
 import (
+	"math"
+	"time"
+
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
@@ -124,14 +127,38 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 			Ghost().Pad(0).Radius(8).Name("Close")
 		box = widget.Stack(box).Over(widget.Align(widget.Box(shut).Size(40, 40)).At(1, 0), ggui.EdgeInsets{Top: 9, Right: 9})
 	}
-	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	shown = arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, d.title)), 56, 24)
 		},
-	}))
+	})
 	return shown
+}
+
+// arrive shows a dialog the way Discord's come: from nothing and a little
+// small, on a spring. It goes at once.
+func arrive(u ggui.UI, spec ggui.OverlaySpec) ggui.OverlayHandle {
+	build := spec.Build
+	spec.Build = func(shut func()) ggui.Widget {
+		return widget.Transition(build(shut)).Fade().Scale(.9).Duration(arriveTime).Easing(arriving)
+	}
+	return u.Present(ggui.NewOverlay(spec))
+}
+
+// arriveTime is when what is left of the spring is not seen any more.
+const arriveTime = 200 * time.Millisecond
+
+// arriving is Discord's spring, of tension 1000 and friction 48, over
+// arriveTime.
+func arriving(at float64) float64 {
+	if at >= 1 {
+		return 1
+	}
+	const fades = 48.0 / 2
+	t, swings := at*arriveTime.Seconds(), math.Sqrt(1000-fades*fades)
+	return 1 - math.Exp(-fades*t)*(math.Cos(swings*t)+fades/swings*math.Sin(swings*t))
 }
 
 // liftShadow is the shadow under what floats: one of the two is clear in

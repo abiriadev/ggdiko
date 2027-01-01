@@ -326,7 +326,7 @@ func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
 		lines = append(lines, widget.RichText(spans...).Size(16).LineHeight(1.375).Color(theme.Fg))
 	}
 	body := widget.Column(lines...).Stretch()
-	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	shown = arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
@@ -338,7 +338,7 @@ func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
 			whole := widget.Stack(box).Over(widget.Align(widget.Box(shut).Size(40, 40)).At(1, 0), ggui.EdgeInsets{Left: 8, Top: 8, Right: 8, Bottom: 8})
 			return widget.Padding(widget.Center(widget.Semantics(whole, ggui.RoleDialog, "Channel Topic")), 56, 24)
 		},
-	}))
+	})
 }
 
 // chatPane is the shown channel: its header, its messages and the

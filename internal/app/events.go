@@ -98,13 +98,13 @@ func (m *Model) eventsDialog(u ggui.UI, guild backend.ID) {
 
 // present shows a box as a dialog that says what it is called itself.
 func present(u ggui.UI, name string, box ggui.Widget) ggui.OverlayHandle {
-	return u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	return arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, name)), 56, 24)
 		},
-	}))
+	})
 }
 
 // eventWhen says when an event starts as Discord does: that it goes on

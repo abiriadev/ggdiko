@@ -391,7 +391,7 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 	// The line over the tip is there once something is typed.
 	line := ggui.If(ggui.Map(query, func(s string) bool { return s != "" }), func() ggui.Widget { return ui.Divider() })
 	m.switcher = shut
-	overlay = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+	overlay = arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim:     windowScrim,
 		OnDismiss: func() { m.switcher, early = nil, false },
@@ -408,7 +408,7 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 				widget.EmptyBox().Height(24),
 			).Gap(7).Align(widget.AlignCenter))
 		},
-	}))
+	})
 }
 
 // smallStatus puts a status on the corner of a picture of 20.

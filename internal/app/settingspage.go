@@ -306,11 +306,11 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 	// From the client's own port: a window opened from a button would
 	// close with it, as soon as what the button is drawn from changes.
 	m.port.Post(func(u ggui.UI) {
-		shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
+		shown = arrive(u, ggui.OverlaySpec{
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 			Scrim: windowScrim,
 			Build: func(func()) ggui.Widget { return widget.Padding(window, settingsMargin) },
-		}))
+		})
 	})
 }
 
