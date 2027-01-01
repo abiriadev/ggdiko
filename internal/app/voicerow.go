@@ -77,13 +77,10 @@ func limitChip(n, limit int) ggui.Widget {
 	// The second half leans into the first.
 	return widget.Box(widget.Row(
 		widget.Box(widget.Align(figure(n)).Left()).Size(22, 18).Pad(0, 0, 0, 4),
-		widget.SVGFrom(art("slant")).Size(6, 18).Color(limitTint),
-		widget.Box(widget.Align(figure(limit)).Left()).Size(20, 18).Pad(0, 0, 0, 2).Fill(limitTint),
-	)).Radius(10).Clip().Fill(panelFill).Border(1, limitTint)
+		widget.SVGFrom(art("slant")).Size(6, 18).Color(theme.SidebarAccent),
+		widget.Box(widget.Align(figure(limit)).Left()).Size(20, 18).Pad(0, 0, 0, 2).Fill(theme.SidebarAccent),
+	)).Radius(10).Clip().Fill(panelFill).Border(1, theme.InputBorder)
 }
-
-// limitTint is the line of a limit's chip and the ground of its half.
-var limitTint = color.NRGBA{0x96, 0x96, 0xa0, 0x33}
 
 // callTimer counts how long the account has been in its call.
 func callTimer(m *Model) ggui.Widget {
