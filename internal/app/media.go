@@ -552,9 +552,9 @@ func gifPicker(m *Model, pick func(ggui.UI, backend.GIF)) ggui.Widget {
 					widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor)).Gap(12).Align(widget.AlignCenter)).Height(40), 0, 16, 12, 16),
 					ui.Divider()).Stretch()
 			case 1:
-				return pickerSearch(m, query, "Search GIFs", "Search GIFs", []ggui.Widget{back})
+				return pickerSearch(m, query, "Search GIFs", "Search Klipy", []ggui.Widget{back})
 			}
-			return pickerSearch(m, query, "Search GIFs", "Search GIFs", nil)
+			return pickerSearch(m, query, "Search GIFs", "Search Klipy", nil)
 		})
 		body := ggui.View(ggui.Map(ask, func(a asked) listOf {
 			if a.query != "" && a.of == searched {

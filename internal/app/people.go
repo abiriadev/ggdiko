@@ -894,7 +894,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		// as high as it needs to be, and the window scrolls.
 		framed := func(facts ggui.Widget, foot float64) ggui.Widget {
 			return widget.Box(look.under(widget.Stack(widget.Column(head, facts).Stretch()).Over(profileEffect(m, p.Effect, profileCard)), look.card, profileBannerHeight, 0)).
-				Corners(ggui.Corners{TopLeft: 16, TopRight: 16, BottomLeft: foot, BottomRight: foot}).Clip().Fill(theme.Card)
+				Corners(ggui.Corners{TopLeft: 16, TopRight: 16, BottomLeft: foot, BottomRight: foot}).Clip().Fill(theme.Card).Outline(1, barLine)
 		}
 
 		// Beside the card: what the account is doing, and what it has in
@@ -1039,7 +1039,7 @@ func nothingHere(head, words string, acts ...ggui.Widget) ggui.Widget {
 	if len(acts) > 0 {
 		parts = append(parts, widget.Row(acts...).Gap(8))
 	}
-	return widget.Padding(widget.Center(widget.Column(parts...).Gap(24).Align(widget.AlignCenter)), 0, 16, 0, 0)
+	return widget.Padding(widget.Center(widget.Column(parts...).Gap(24).Align(widget.AlignCenter)), 8, 16, 0, 0)
 }
 
 // The headings of a profile's tabs: the shown one is marked under it.
