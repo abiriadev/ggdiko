@@ -897,6 +897,11 @@ func TestReactions(t *testing.T) {
 		return 0, false
 	}
 
+	// A count of one digit has room for a wide one.
+	if f, _ := h.p.Find(party.Name + " 1"); f.Rect.Size.W != 52 {
+		t.Errorf("a reaction is %v wide, want 52", f.Rect.Size.W)
+	}
+
 	// A tap on a chip the account is in takes its reaction back.
 	h.p.Tap(thumb.Name + " 3")
 	h.wait("the reaction to go", func() bool { n, me := count(thumb); return n == 2 && !me })

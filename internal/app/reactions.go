@@ -72,7 +72,7 @@ func reactionChip(m *Model, msg backend.Message, g given, light bool) ggui.Widge
 	}
 	var chip ggui.Widget = widget.Box(widget.Row(
 		reactionPicture(g.emoji),
-		widget.Text(strconv.Itoa(g.count)).Size(16).LineHeight(1).Weight(ggui.WeightSemibold).BindColor(ink).NoWrap(),
+		widget.Box(widget.Text(strconv.Itoa(g.count)).Size(16).LineHeight(1).Weight(ggui.WeightSemibold).BindColor(ink).NoWrap().Align(.5)).MinWidth(12),
 	).Gap(6).Align(widget.AlignCenter)).Pad(0, 6).Height(reactionHeight).Radius(8).BindFill(fill).Border(1, color.Transparent).BindBorderColor(border)
 	name, press := fmt.Sprintf("%s %d", emojiName(g.emoji), g.count), func(u ggui.UI) { m.ToggleReaction(u, msg, g.emoji) }
 	if g.super {
