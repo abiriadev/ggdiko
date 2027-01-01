@@ -17,6 +17,7 @@ const (
 	MayManageChannels Permissions = 1 << 4
 	MayManageServer   Permissions = 1 << 5
 	MaySeeAuditLog    Permissions = 1 << 7
+	MaySeeInsights    Permissions = 1 << 19
 	// MayShare is to share a screen, or a camera, in a call.
 	MayShare Permissions = 1 << 9
 	MayView  Permissions = 1 << 10
@@ -209,6 +210,8 @@ type Manager interface {
 	// day at most.
 	Pauses(ctx context.Context, guild ID) (Pauses, error)
 	SetPauses(ctx context.Context, guild ID, p Pauses) error
+	// ReportRaid tells Discord that the server is being raided.
+	ReportRaid(ctx context.Context, guild ID) error
 
 	// Nickname is the account's own in a guild, or "".
 	Nickname(guild ID) string

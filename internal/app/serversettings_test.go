@@ -56,6 +56,15 @@ func TestCardGrounds(t *testing.T) {
 
 func TestServerSettingsPages(t *testing.T) {
 	h := ready(t, desktop)
+	// The members of a community are in place of a channel.
+	h.p.Tap("Members")
+	h.named("Member Rowan")
+	h.see("maple")
+	h.shot("server-members", desktop)
+	h.p.Tap("Prune")
+	h.see("This will kick 2 members who have not been seen in 7 days and have no roles.")
+	h.p.Key("escape")
+	h.gone("This will kick 2 members who have not been seen in 7 days and have no roles.")
 	openSettingsOf(h)
 	h.named("Server name")
 	h.shot("server-profile", ggui.Sz(1280, 1400))
@@ -83,14 +92,6 @@ func TestServerSettingsPages(t *testing.T) {
 	h.page("Boost Perks")
 	h.see("Show Boost progress bar")
 	h.shot("server-boosts", desktop)
-
-	h.page("Members")
-	h.named("Member Rowan")
-	h.see("maple")
-	h.shot("server-members", desktop)
-	h.p.Tap("Prune")
-	h.see("This will kick 2 members who have not been seen in 7 days and have no roles.")
-	h.p.Key("Escape")
 
 	h.page("Stickers")
 	h.named("Upload Sticker")
@@ -191,6 +192,7 @@ func TestServerSettingsPages(t *testing.T) {
 		rules, _, _ := h.s.ServerRules(t.Context(), fake.DemoGuild)
 		return len(rules) == 1 && rules[0] == "Be kind"
 	})
+
 }
 
 func TestOnboardingPage(t *testing.T) {

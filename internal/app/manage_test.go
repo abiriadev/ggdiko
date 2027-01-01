@@ -442,8 +442,8 @@ func TestModerate(t *testing.T) {
 
 func TestManageOnlyWhereAllowed(t *testing.T) {
 	h := ready(t, desktop)
-	for may, want := range map[backend.Permissions]int{0: 0, backend.MayKick: 0, backend.MayManageChannels: 2, backend.MayBan: 1, backend.MaySeeAuditLog: 1, backend.MayManageEvents: 1, backend.MayAll: 4} {
-		if got := len(h.m.manageEntries(backend.Guild{May: may})); got != want {
+	for may, want := range map[backend.Permissions]int{0: 0, backend.MayKick: 0, backend.MayManageChannels: 2, backend.MayBan: 0, backend.MayManageEvents: 1, backend.MayAll: 3} {
+		if got := len(h.m.makeEntries(backend.Guild{May: may})); got != want {
 			t.Errorf("with %b: %d entries, want %d", may, got, want)
 		}
 	}

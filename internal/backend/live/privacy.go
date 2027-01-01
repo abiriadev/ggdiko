@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"encoding/binary"
+	"maps"
 	"net/url"
 	"slices"
 	"time"
@@ -17,6 +18,7 @@ import (
 // The parts of the settings, and the fields in them that are read and
 // changed here: as Discord's web client sent them on 2027-01-01.
 const (
+	partGuilds   = 3
 	partText     = 6
 	partNotify   = 7
 	partPrivacy  = 8
@@ -28,13 +30,21 @@ const (
 	pushStatus   = 27
 	joinFriends  = 1
 	joinVoice    = 2
+	closedGuilds = 3
 	hiddenGuilds = 13
+	aloneGuilds  = 15
+	plainGuilds  = 16
 	noAds        = 18
 	shownIn      = 29
 	noPartnerAds = 30
 	profileFor   = 32
 	noAskNotes   = 33
 	clipVoice    = 1
+
+	// In partGuilds, a list of servers by id, and what is kept of each.
+	guildEntry  = 1
+	noAlertPush = 8
+	noAlertBar  = 9
 )
 
 // privacyOf reads what the account lets others see out of its settings.
@@ -61,10 +71,99 @@ func privacyOf(settings []byte) backend.Privacy {
 		Activity: backend.Audience(min(one(privacy, shownIn, 1), 3)),
 		Clips:    protoBool(clips, clipVoice, true),
 	}
-	for ids := protoPart(privacy, hiddenGuilds); len(ids) >= 8; ids = ids[8:] {
-		p.Hidden = append(p.Hidden, backend.ID(binary.LittleEndian.Uint64(ids)))
+	for num, list := range guildLists(&p) {
+		*list = guildsOf(protoPart(privacy, num))
+	}
+	entries, _ := protoFields(protoPart(settings, partGuilds))
+	for _, f := range entries {
+		id, _ := entryGuild(f)
+		if v, _ := protoNumber(protoPart(f.data, entryValue), noAlertBar); v != 0 {
+			p.NoAlertBar = append(p.NoAlertBar, id)
+		}
+		if v, _ := protoNumber(protoPart(f.data, entryValue), noAlertPush); v != 0 {
+			p.NoAlertPush = append(p.NoAlertPush, id)
+		}
 	}
 	return p
+}
+
+// guildLists are the lists of servers in the part on privacy, by their
+// fields.
+func guildLists(p *backend.Privacy) map[int]*[]backend.ID {
+	return map[int]*[]backend.ID{closedGuilds: &p.NoDMs, hiddenGuilds: &p.Hidden, aloneGuilds: &p.NoJoining, plainGuilds: &p.Unfiltered}
+}
+
+// guildsOf reads a list of ids.
+func guildsOf(data []byte) (out []backend.ID) {
+	for ; len(data) >= 8; data = data[8:] {
+		out = append(out, backend.ID(binary.LittleEndian.Uint64(data)))
+	}
+	return out
+}
+
+// entryGuild is the server an entry of partGuilds is about, whose key is a
+// number of eight bytes.
+func entryGuild(f protoField) (backend.ID, bool) {
+	if ids := guildsOf(protoPart(f.data, entryKey)); f.num == guildEntry && len(ids) == 1 {
+		return ids[0], true
+	}
+	return 0, false
+}
+
+// alertsChange changes of which servers' raids the account is told.
+func alertsChange(old, now backend.Privacy) func([]byte) ([]byte, error) {
+	differ := map[backend.ID]map[int]bool{}
+	for num, lists := range map[int][2][]backend.ID{noAlertBar: {old.NoAlertBar, now.NoAlertBar}, noAlertPush: {old.NoAlertPush, now.NoAlertPush}} {
+		for _, id := range slices.Concat(lists[0], lists[1]) {
+			if on := slices.Contains(lists[1], id); on != slices.Contains(lists[0], id) {
+				if differ[id] == nil {
+					differ[id] = map[int]bool{}
+				}
+				differ[id][num] = on
+			}
+		}
+	}
+	if len(differ) == 0 {
+		return nil
+	}
+	return func(part []byte) ([]byte, error) {
+		fields, err := protoFields(part)
+		if err != nil {
+			return nil, err
+		}
+		var out []byte
+		write := func(id backend.ID, was []byte) error {
+			for num, on := range differ[id] {
+				var wire []byte
+				if on {
+					wire = numberField(num, 1)
+				}
+				if was, err = withField(was, num, wire); err != nil {
+					return err
+				}
+			}
+			entry := append(binary.LittleEndian.AppendUint64([]byte{entryKey<<3 | 1}, uint64(id)), dataField(entryValue, was)...)
+			out = append(out, dataField(guildEntry, entry)...)
+			delete(differ, id)
+			return nil
+		}
+		for _, f := range fields {
+			id, ok := entryGuild(f)
+			if !ok || differ[id] == nil {
+				out = append(out, f.wire...)
+				continue
+			}
+			if err := write(id, protoPart(f.data, entryValue)); err != nil {
+				return nil, err
+			}
+		}
+		for _, id := range slices.Sorted(maps.Keys(differ)) {
+			if err := write(id, nil); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
 }
 
 // privacyChange is what to change in each part for old to become now.
@@ -92,19 +191,23 @@ func privacyChange(old, now backend.Privacy) map[int]func([]byte) ([]byte, error
 	flag(partPrivacy, noAskNotes, !old.AskNotes, !now.AskNotes)
 	set(partPrivacy, profileFor, old.Profile != now.Profile, numberField(profileFor, uint64(4-now.Profile)))
 	set(partPrivacy, shownIn, old.Activity != now.Activity, numberField(shownIn, uint64(now.Activity)))
-	if !slices.Equal(old.Hidden, now.Hidden) {
+	was := guildLists(&old)
+	for num, list := range guildLists(&now) {
 		var ids, wire []byte
-		for _, id := range now.Hidden {
+		for _, id := range *list {
 			ids = binary.LittleEndian.AppendUint64(ids, uint64(id))
 		}
 		if len(ids) > 0 {
-			wire = dataField(hiddenGuilds, ids)
+			wire = dataField(num, ids)
 		}
-		set(partPrivacy, hiddenGuilds, true, wire)
+		set(partPrivacy, num, !slices.Equal(*was[num], *list), wire)
 	}
 	flag(partClips, clipVoice, old.Clips, now.Clips)
 
 	out := map[int]func([]byte) ([]byte, error){}
+	if change := alertsChange(old, now); change != nil {
+		out[partGuilds] = change
+	}
 	for part, fields := range fields {
 		out[part] = func(msg []byte) ([]byte, error) {
 			var err error

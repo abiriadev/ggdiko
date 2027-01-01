@@ -39,6 +39,8 @@ const (
 	PageRoles
 	// PageBoosts is what the boosts of a server come to.
 	PageBoosts
+	// PageMembers is who is in a server.
+	PageMembers
 	// PageDiscover is Discord's Discover, which belongs to no server.
 	PageDiscover
 )
@@ -563,6 +565,8 @@ func (m *Model) confirmUnfriend(u ggui.UI, who backend.User) {
 
 func statusName(s backend.Status) string {
 	switch s {
+	case backend.StatusInvisible:
+		return "Invisible"
 	case backend.StatusOnline:
 		return "Online"
 	case backend.StatusIdle:

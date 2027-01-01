@@ -1149,17 +1149,6 @@ func (m *Model) accountPage(shut ggui.Action) []ggui.Widget {
 		func(r ggui.Read) backend.Status { return r.Get(m.Self).Status },
 		func(u ggui.UI, s backend.Status) { m.SetStatus(u, s, 0) },
 	)
-	statusName := func(s backend.Status) string {
-		switch s {
-		case backend.StatusOnline:
-			return "Online"
-		case backend.StatusIdle:
-			return "Idle"
-		case backend.StatusDND:
-			return "Do Not Disturb"
-		}
-		return "Invisible"
-	}
 	custom := ggui.Map(m.Self, func(s backend.Self) string {
 		if s.Custom == "" {
 			return "You haven't set a custom status yet."

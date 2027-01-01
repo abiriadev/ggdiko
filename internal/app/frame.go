@@ -248,21 +248,7 @@ func devicePicker(name string, chosen ggui.Binding[string], found ggui.Source[[]
 }
 
 // menuGlyph is one of the client's own icons before an entry of a menu.
-func menuGlyph(name string) ggui.Widget {
-	switch name {
-	case "add":
-		return lucide.CirclePlus.Icon().Size(20)
-	case "folder-add":
-		return lucide.FolderPlus.Icon().Size(20)
-	case "pencil":
-		return lucide.Pencil.Icon().Size(20)
-	case "hidden":
-		return lucide.EyeOff.Icon().Size(20)
-	case "leave":
-		return lucide.LogOut.Icon().Size(20)
-	}
-	return glyph(name, 20)
-}
+func menuGlyph(name string) ggui.Widget { return glyph(name, 20) }
 
 // dimmed lets much of the ground through what is drawn, down to opacity,
 // until the pointer is over it.

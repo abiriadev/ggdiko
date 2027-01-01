@@ -419,3 +419,8 @@ func (s *Session) SetPauses(ctx context.Context, guild backend.ID, p backend.Pau
 		return nil
 	})
 }
+
+// ReportRaid is taken and nothing comes of it.
+func (s *Session) ReportRaid(ctx context.Context, _ backend.ID) error {
+	return s.manage(ctx, func() error { return nil })
+}

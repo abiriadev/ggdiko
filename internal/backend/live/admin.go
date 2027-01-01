@@ -775,3 +775,7 @@ func (s *Session) SetPauses(ctx context.Context, guild backend.ID, p backend.Pau
 	return s.ask(ctx, nil, "PUT", guildPath(guild)+"/incident-actions",
 		map[string]any{"invites_disabled_until": until(p.Invites), "dms_disabled_until": until(p.Messages)})
 }
+
+func (s *Session) ReportRaid(ctx context.Context, guild backend.ID) error {
+	return s.ask(ctx, nil, "POST", guildPath(guild)+"/auto-moderation/report-raid", nil)
+}

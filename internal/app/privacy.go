@@ -44,7 +44,7 @@ func (m *Model) SetPrivacy(u ggui.UI, change func(*backend.Privacy)) {
 	if !now.Known {
 		return
 	}
-	now.Hidden = slices.Clone(now.Hidden)
+	now = now.Clone()
 	change(&now)
 	u.Set(m.Privacy, now)
 	m.savePrivacy(u)

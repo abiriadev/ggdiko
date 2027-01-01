@@ -53,7 +53,7 @@ func (s *Session) keepOverrides() {
 			note(g)
 		}
 	})
-	s.state.PreHandler.AddSyncHandler(func(ev *gateway.UserGuildSettingsUpdateEvent) {
+	s.state.PreHandler.AddSyncHandler(func(ev *guildSettingsEvent) {
 		old := known[ev.GuildID]
 		note(ev.UserGuildSetting)
 		for _, id := range old {

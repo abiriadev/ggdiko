@@ -42,7 +42,19 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 	put(emoji, "Emoji", "Expression", "emoji", pageColumn, func() ggui.Widget { return emojiPage(m, g.ID) })
 	put(emoji, "Stickers", "Expression", "sticker", pageColumn, func() ggui.Widget { return stickersPage(m, g.ID) })
 	put(emoji, "Soundboard", "Expression", "party", pageColumn, func() ggui.Widget { return soundsPage(m, g.ID) })
-	put(server, "Members", "People", "members", pageWide, func() ggui.Widget { return membersPage(m, g) })
+	if g.Community && server {
+		// A community has its members in place of a channel.
+		pages = append(pages, fullPage{settingsPage: settingsPage{name: "Members", group: "People", mark: "members"},
+			act: func(shut ggui.Action) ggui.Action {
+				return func(u ggui.UI) {
+					shut(u)
+					m.SelectGuild(u, g.ID)
+					m.OpenMembers(u)
+				}
+			}})
+	} else {
+		put(server, "Members", "People", "members", pageWide, func() ggui.Widget { return membersPage(m, g) })
+	}
 	put(g.May.Has(backend.MayManageRoles), "Roles", "People", "badge", pageBare, func() ggui.Widget { return rolesPage(m, g) })
 	put(server, "Invites", "People", "invite", pageColumn, func() ggui.Widget { return invitesPage(m, g.ID) })
 	put(server, "Access", "People", "mail", pageColumn, func() ggui.Widget { return accessPage(m, g.ID) })
@@ -50,7 +62,7 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 	if server {
 		pages = append(pages, fullPage{settingsPage: settingsPage{name: "App Directory", group: "Apps", mark: "apps"},
 			act: func(ggui.Action) ggui.Action {
-				return func(ggui.UI) { _ = platform.OpenURL("https://discord.com/discovery/applications") }
+				return openApps
 			}})
 	}
 	put(server, "Safety Setup", "Moderation", "shield-user", pageColumn, func() ggui.Widget { return safetyPage(m, g) })
@@ -67,6 +79,7 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 		put(server, "Onboarding", noGroup, "steps", pageColumn, func() ggui.Widget {
 			return withCommunity(m, g.ID, true, "Enable Community", onboardingPage(m, g))
 		})
+		put(g.May.Has(backend.MaySeeInsights), "Server Insights", noGroup, "insights", pageColumn, func() ggui.Widget { return insightsPage(g) })
 	} else {
 		put(server, "Enable Community", noGroup, "towers", pageColumn, func() ggui.Widget {
 			return withCommunity(m, g.ID, false, "Community Overview", communityPage(m, g.ID))
@@ -466,6 +479,11 @@ func soundsPage(m *Model, guild backend.ID) ggui.Widget {
 // membersPage lists a server's members as Discord's table of them does:
 // since when, how they came, and the roles they have.
 func membersPage(m *Model, g backend.Guild) ggui.Widget {
+	return widget.Column(pageTitle("Server Members", ""), membersTable(m, g)).Gap(24).Stretch()
+}
+
+// membersTable is who is in a server, with a field to find them by.
+func membersTable(m *Model, g backend.Guild) ggui.Widget {
 	query, asked := ggui.State(""), ggui.State("")
 	cell := func(w ggui.Widget, width float64) ggui.Widget { return widget.Box(w).Width(width) }
 	head := func(text string, width float64) ggui.Widget {
@@ -519,18 +537,15 @@ func membersPage(m *Model, g backend.Guild) ggui.Widget {
 			tools = append(tools, ui.Button("Prune", func(u ggui.UI) { m.pruneDialog(u, g, reload) }).Variant(dangerOutline).Size(ui.ButtonSmall).Name("Prune"))
 		}
 		line := func() ggui.Widget { return widget.EmptyBox().Height(1).Fill(rowTint) }
-		return widget.Column(
-			pageTitle("Server Members", ""),
-			widget.Box(widget.Column(
-				widget.Box(widget.Row(tools...).Gap(8).Align(widget.AlignCenter)).Height(48).Pad(0, 8, 0, 12),
-				line(),
-				widget.Box(widget.Row(
-					widget.Expanded(head("Name", 100)), head("Member Since", 110), head("Joined Discord", 110), head("Join Method", 100), head("Roles", 170),
-				).Gap(8).Align(widget.AlignCenter)).Height(53).Pad(0, 20),
-				line(),
-				widget.Padding(list, 12),
-			).Stretch()).Radius(8).Clip().Fill(theme.Bg),
-		).Gap(24).Stretch()
+		return widget.Box(widget.Column(
+			widget.Box(widget.Row(tools...).Gap(8).Align(widget.AlignCenter)).Height(48).Pad(0, 8, 0, 12),
+			line(),
+			widget.Box(widget.Row(
+				widget.Expanded(head("Name", 100)), head("Member Since", 110), head("Joined Discord", 110), head("Join Method", 100), head("Roles", 170),
+			).Gap(8).Align(widget.AlignCenter)).Height(53).Pad(0, 20),
+			line(),
+			widget.Padding(list, 12),
+		).Stretch()).Radius(8).Clip().Fill(theme.Bg)
 	})
 }
 

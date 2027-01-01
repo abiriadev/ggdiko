@@ -184,6 +184,16 @@ func (n Notify) String() string {
 	return "Use Server Default"
 }
 
+// Notices are what the account does not want to be told of in a server.
+type Notices struct {
+	// NoEveryone and NoRoles are for a mention of everyone and of a role,
+	// NoHighlights for what friends talk about, and NoEvents for an event
+	// that was planned.
+	NoEveryone, NoRoles, NoHighlights, NoEvents bool
+	// Mobile is whether a phone is told of anything.
+	Mobile bool
+}
+
 // Guild is a server.
 type Guild struct {
 	ID      ID
@@ -197,6 +207,11 @@ type Guild struct {
 	Community, Asks, Guided bool
 	// Rules is the channel the rules are in, if the server has one.
 	Rules ID
+	// Planned counts its events, and Live is the first that goes on.
+	Planned int
+	Live    LiveEvent
+	// Follows is whether the account lists only the channels it follows.
+	Follows bool
 	// Discoverable is whether the server can be found in Discord's
 	// directory: what is said in it may then be shown on the web.
 	Discoverable bool
@@ -227,6 +242,15 @@ type Guild struct {
 	Mentions int
 	// May is what the account may do in the server as a whole.
 	May Permissions
+}
+
+// LiveEvent is an event that goes on in a server: in a voice channel, or
+// elsewhere.
+type LiveEvent struct {
+	ID      ID
+	Name    string
+	Channel ID
+	Where   string
 }
 
 // ChannelKind says what a channel is for.
@@ -323,6 +347,14 @@ type Channel struct {
 	ReadOnly, CanWebhook bool
 	// NewPins is whether it has pins the account has not looked at.
 	NewPins bool
+	// Followed is whether the account follows the channel: in a server it
+	// lists only some of, those and what is in such a category show.
+	Followed bool
+	// Top is whether the account keeps the channel over the others, and
+	// Resource whether the server's guide leads to it.
+	Top, Resource bool
+	// Event is the name of the event that goes on in a voice channel.
+	Event string
 	// Private is true where not everyone in the server may come.
 	Private bool
 	// Joined is whether the account is in a thread.
@@ -1220,6 +1252,14 @@ type Session interface {
 	// Follow has what an announcement channel publishes posted in target,
 	// a channel of a server the account may make webhooks in.
 	Follow(ctx context.Context, channel, target ID) error
+	// FollowSome has the account list only the channels of a server that
+	// it follows, or all of them. FollowChannels follows some, or not; a
+	// server all of whose channels were listed then lists some. They
+	// arrive as a GuildsChanged.
+	FollowSome(ctx context.Context, guild ID, on bool) error
+	FollowChannels(ctx context.Context, guild ID, on bool, channels ...ID) error
+	// PinChannel keeps a channel over the others, or not.
+	PinChannel(ctx context.Context, guild, channel ID, on bool) error
 	// SetMuted mutes a channel, or without one a whole guild, or ends
 	// that. The change arrives as a GuildsChanged.
 	SetMuted(ctx context.Context, guild, channel ID, m Mute) error
@@ -1337,9 +1377,15 @@ type Session interface {
 	// SetNotify sets which messages the account is told of: those of a
 	// channel, or of the whole guild when channel is zero.
 	SetNotify(ctx context.Context, guild, channel ID, n Notify) error
+	// Notices is what else the account is told of in a server, and
+	// SetNotices changes what differs from old.
+	Notices(guild ID) Notices
+	SetNotices(ctx context.Context, guild ID, old, now Notices) error
 	// LastRead is the message the account has read a channel up to, or 0
 	// when that is not known.
 	LastRead(channel ID) ID
+	// Latest is when the last message of a channel was written, or zero.
+	Latest(channel ID) time.Time
 	// Subscribe has fn called with every event, on a goroutine of the
 	// session's, in order. The returned func ends it.
 	Subscribe(fn func(Event)) (cancel func())

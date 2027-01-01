@@ -36,6 +36,8 @@ type modal struct {
 	// near has the body right under the heading, as a text that goes with
 	// it is.
 	near bool
+	// over is the room over the body, where it is not the usual.
+	over float64
 	// line draws a line over the buttons, for a body that scrolls.
 	line bool
 	// flush has more reach the lower edge.
@@ -65,8 +67,15 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 		if d.near {
 			over = 16
 		}
+		if d.over > 0 {
+			over = d.over
+		}
+		under := 0.0
+		if d.line {
+			under = 20
+		}
 		// It scrolls where the window has no room for the whole.
-		parts = append(parts, widget.Flexible(widget.Scroll(widget.Padding(d.body, over, 24, 0, 24))))
+		parts = append(parts, widget.Flexible(widget.Scroll(widget.Padding(d.body, over, 24, under, 24))))
 	}
 	if d.more != nil {
 		parts = append(parts, d.more)
@@ -78,6 +87,9 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 		if d.line {
 			parts = append(parts, ui.Divider())
 			gap = 16
+			if d.over > 0 {
+				gap = 24
+			}
 		}
 		buttons := make([]ggui.Widget, len(d.buttons))
 		for i, b := range d.buttons {
@@ -98,7 +110,7 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	if width == 0 {
 		width = modalWidth
 	}
-	var box ggui.Widget = widget.Box(widget.HugY(widget.Column(parts...).Stretch())).Width(width).Radius(12).Clip().Fill(theme.Card).
+	var box ggui.Widget = widget.Box(widget.HugY(widget.Column(parts...).Stretch())).MaxHeight(800).Width(width).Radius(12).Clip().Fill(theme.Card).
 		Border(1, theme.Border).Shadow(dialogShadow)
 	if !d.quiet {
 		shut := ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).

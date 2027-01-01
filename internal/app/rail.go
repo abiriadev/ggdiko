@@ -66,6 +66,15 @@ func (m *Model) SetMuted(_ ggui.UI, guild, channel backend.ID, mute backend.Mute
 	}, nil)
 }
 
+// muteTimes are for how long something can be muted.
+var muteTimes = []struct {
+	label string
+	d     time.Duration
+}{
+	{"For 15 Minutes", 15 * time.Minute}, {"For 1 Hour", time.Hour}, {"For 3 Hours", 3 * time.Hour},
+	{"For 8 Hours", 8 * time.Hour}, {"For 24 Hours", 24 * time.Hour}, {"Until I turn it back on", 0},
+}
+
 // muteEntries are what a menu offers to mute something, or to end that.
 func (m *Model) muteEntries(what string, muted bool, until time.Time, set func(ggui.UI, backend.Mute)) []ui.MenuEntry {
 	if muted {
@@ -76,13 +85,7 @@ func (m *Model) muteEntries(what string, muted bool, until time.Time, set func(g
 		return []ui.MenuEntry{off}
 	}
 	var times []ui.MenuEntry
-	for _, t := range []struct {
-		label string
-		d     time.Duration
-	}{
-		{"For 15 Minutes", 15 * time.Minute}, {"For 1 Hour", time.Hour}, {"For 3 Hours", 3 * time.Hour},
-		{"For 8 Hours", 8 * time.Hour}, {"For 24 Hours", 24 * time.Hour}, {"Until I turn it back on", 0},
-	} {
+	for _, t := range muteTimes {
 		times = append(times, ui.MenuItem(t.label, func(u ggui.UI) { set(u, backend.Mute{On: true, For: t.d}) }))
 	}
 	return []ui.MenuEntry{ui.Submenu("Mute "+what, times...)}

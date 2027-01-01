@@ -55,9 +55,9 @@ func (m *Model) shownGuild(u ggui.UI) backend.Guild {
 }
 
 // pageRows are the rows over a server's channels that lead to its guide
-// and to its channels and roles, where it has them. Who manages it has its
+// and to its channels and roles, where it has them. Who keeps order has its
 // members there too, and only who runs it its boosts.
-func pageRows(m *Model, g backend.Guild, runs, staff bool, shownKey ggui.Source[string]) []ggui.Widget {
+func pageRows(m *Model, g backend.Guild, runs bool, shownKey ggui.Source[string]) []ggui.Widget {
 	var rows []ggui.Widget
 	row := func(key, name string, icon ggui.Widget, act ggui.Action) {
 		shown := ggui.Equal(shownKey, key)
@@ -72,16 +72,23 @@ func pageRows(m *Model, g backend.Guild, runs, staff bool, shownKey ggui.Source[
 	if g.Guided {
 		row(guideKey, "Server Guide", glyph("guide", 20), m.OpenGuide)
 	}
-	if own {
+	if own && (plansEvents(g) || g.Planned > 0) {
 		// Events open over the channel, as Discord's do: the row is never
 		// the one shown.
-		row("events", "Events", glyph("events", 20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
+		name := "Events"
+		if g.Planned > 0 {
+			name = countOf(g.Planned, "Event")
+		}
+		row("events", name, glyph("events", 20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
 	}
-	if g.Community && g.Asks {
+	switch {
+	case g.Community && g.Asks:
 		row(rolesKey, "Channels & Roles", glyph("browse", 20), m.OpenRoles)
+	case g.Community && g.Follows:
+		row(rolesKey, "Browse Channels", glyph("browse", 20), m.OpenRoles)
 	}
-	if g.Community && staff {
-		row("members", "Members", glyph("members", 20), func(u ggui.UI) { m.serverSettingsAt(u, g.ID, "Members") })
+	if g.Community && g.May&keeps != 0 {
+		row(membersKey, "Members", glyph("members", 20), m.OpenMembers)
 	}
 	if own && runs {
 		row(boostsKey, "Server Boosts", glyph("boost", 20), m.OpenBoosts)
@@ -98,6 +105,11 @@ type loaded[T any] struct {
 	loading bool
 	err     string
 	got     T
+}
+
+// pageHead is over a page of a server: its icon and its name.
+func pageHead(m *Model, icon ggui.Widget, title string) ggui.Widget {
+	return widget.Box(widget.Row(icon, headerTitle(ggui.Const(title))).Gap(6).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16, 0, m.shape.pad()+10)
 }
 
 // pageOf is a page that shows what load reads for the shown server.
@@ -125,7 +137,7 @@ func pageOf[T any](m *Model, title string, icon ggui.Widget, load func(context.C
 			})
 		})
 		return widget.Column(
-			widget.Box(widget.Row(icon, headerTitle(ggui.Const(title))).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16, 0, m.shape.pad()),
+			pageHead(m, icon, title),
 			ui.Divider(),
 			widget.Expanded(body(g, got)),
 		).Stretch()
@@ -291,7 +303,11 @@ func channelsAndRolesPage(m *Model) ggui.Widget {
 					if on {
 						ink, line = brandInk, brandInk
 					}
-					return widget.Stack(ui.ButtonWith(widget.Box(widget.Center(widget.Text(name).Style(line18).Weight(ggui.WeightSemibold).Color(ink).NoWrap())).Height(48), ggui.SetTo(tab, i)).
+					label := []ggui.Widget{widget.Text(name).Style(line18).Weight(ggui.WeightSemibold).Color(ink).NoWrap()}
+					if i == 1 {
+						label = append(label, m.channelCount())
+					}
+					return widget.Stack(ui.ButtonWith(widget.Box(widget.Row(label...).Gap(8).Align(widget.AlignCenter)).Height(48), ggui.SetTo(tab, i)).
 						Variant(bareRow).Pad(0).Radius(4).Name(name).Selected(on)).
 						Over(widget.Align(widget.Column(widget.EmptyBox().Height(2).Fill(line)).Stretch()).Bottom(), ggui.EdgeInsets{})
 				}))
@@ -408,17 +424,21 @@ var (
 	promptChosen = color.NRGBA{0x58, 0x65, 0xf2, 31}
 )
 
-// browseChannels lists the server's channels under their categories, with
-// a field that narrows them down. One opens when tapped.
+// browseChannels lists the server's channels under their categories, to
+// tick those to have listed, with a field that narrows them down.
 func browseChannels(m *Model, g backend.Guild) ggui.Widget {
 	query := ggui.State("")
 	type shown struct {
+		guild    backend.Guild
 		channels []backend.Channel
 		query    string
 	}
-	list := ggui.Combine(m.Channels, query, func(chs []backend.Channel, q string) shown {
-		return shown{chs, strings.ToLower(strings.TrimSpace(q))}
-	}).WithEqual(func(a, b shown) bool { return a.query == b.query && slices.Equal(a.channels, b.channels) })
+	list := ggui.Derived(func(r ggui.Read) shown {
+		r.Get(m.Guilds)
+		return shown{m.guildNow(g.ID), r.Get(m.Channels), strings.ToLower(strings.TrimSpace(r.Get(query)))}
+	}).WithEqual(func(a, b shown) bool {
+		return a.query == b.query && a.guild == b.guild && slices.Equal(a.channels, b.channels)
+	})
 	search := inField(12, 12, lucide.Search.Icon().Size(16).Color(theme.Fg),
 		widget.Expanded(widget.TextInput(query).Name("Search Channels").Placeholder("Search Channels").Style(ggui.TextStyle{Size: 16})))
 	top := []ggui.Widget{widget.Expanded(search)}
@@ -428,7 +448,8 @@ func browseChannels(m *Model, g backend.Guild) ggui.Widget {
 	}
 	rows := ggui.View(list, func(s shown) ggui.Widget {
 		var out, group []ggui.Widget
-		heading := "Uncategorized"
+		every := listsAll(s.guild, s.channels)
+		var in backend.Channel
 		flush := func() {
 			if len(group) == 0 {
 				return
@@ -440,8 +461,18 @@ func browseChannels(m *Model, g backend.Guild) ggui.Widget {
 				}
 				parts = append(parts, row)
 			}
+			name := "Uncategorized"
+			if in.ID.Valid() {
+				name = in.Name
+			}
+			head := []ggui.Widget{widget.Expanded(widget.Text(name).Size(20).LineHeight(1.2).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis())}
+			if in.ID.Valid() {
+				id, on := in.ID, in.Followed
+				head = append(head, widget.Text("Follow Category").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap(), widget.EmptyBox().Width(24),
+					toggle("Follow "+name, ggui.Bind(func(ggui.Read) bool { return on }, func(u ggui.UI, v bool) { m.followChannel(u, g.ID, id, v) }), nil))
+			}
 			out = append(out,
-				widget.Padding(widget.Text(heading).Size(20).LineHeight(1.2).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(), 16, 0, 8, 0),
+				widget.Padding(widget.Box(widget.Row(head...).Align(widget.AlignCenter)).Height(24), 16, 0, 8, 0),
 				widget.Box(widget.Column(parts...).Stretch()).Radius(8).Fill(panelFill).Border(1, theme.Border).Clip())
 			group = nil
 		}
@@ -449,28 +480,22 @@ func browseChannels(m *Model, g backend.Guild) ggui.Widget {
 			switch {
 			case c.Kind == backend.KindCategory:
 				flush()
-				heading = c.Name
+				in = c
 				continue
 			case c.Kind == backend.KindThread || !c.Kind.Opens():
 				continue
 			case s.query != "" && !strings.Contains(strings.ToLower(c.Name), s.query):
 				continue
 			}
-			text := []ggui.Widget{widget.Row(
-				widget.Styled(channelMark(c.Kind, 20)).Color(subtleColor),
-				widget.Flexible(widget.Text(c.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
-			).Gap(8).Align(widget.AlignCenter)}
-			if c.Topic != "" {
-				text = append(text, widget.Text(firstLine(c.Topic)).Size(12).LineHeight(16.0/12).NoWrap().Ellipsis())
-			}
-			group = append(group, ui.ButtonWith(widget.Row(
-				widget.EmptyBox().Height(38), widget.Expanded(widget.Column(text...).Gap(4).Stretch()),
-			).Align(widget.AlignCenter), func(u ggui.UI) { m.SelectChannel(u, c.ID) }).
-				Ghost().Start().Pad(8, 12).Radius(0).Name("Browse "+c.Name))
+			fixed := in.Followed && c.ParentID == in.ID
+			group = append(group, m.browsedRow(g, c, every || fixed || c.Followed, fixed))
 		}
 		flush()
 		if len(out) == 0 {
 			return widget.Padding(widget.Text("No channel is named so.").Size(14).Color(theme.MutedFg), 16, 0)
+		}
+		if s.query == "" {
+			out = append([]ggui.Widget{chooseNote(m)}, out...)
 		}
 		return widget.Column(out...).Stretch()
 	})

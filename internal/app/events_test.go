@@ -23,7 +23,7 @@ func TestEvents(t *testing.T) {
 		}
 		return list
 	}
-	h.p.Tap("Events")
+	h.p.Tap("2 Events")
 	h.see("Release party")
 	h.see("Toolkit meetup")
 	h.see("The lodge by the lake")
@@ -122,7 +122,7 @@ func TestEvents(t *testing.T) {
 // TestEventStarts has an event begin, and go on.
 func TestEventStarts(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Tap("Events")
+	h.p.Tap("2 Events")
 	h.named("More about Release party")
 	h.p.Tap("More about Release party")
 	h.p.Tap("Start Event")

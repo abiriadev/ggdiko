@@ -87,6 +87,10 @@ type Session struct {
 	pins    pinTimes
 	// boostBars are the servers that show their boosts over the channels.
 	boostBars map[discord.GuildID]bool
+	// planned are the events of the servers, and listFlags what the
+	// account's settings say of the channels it lists.
+	planned   map[discord.GuildID][]discord.GuildScheduledEvent
+	listFlags map[discord.GuildID]listFlags
 	// sizes are how many were in each server, and when the account came
 	// to it, as told at sign-in.
 	sizes map[discord.GuildID]guildSize
@@ -182,6 +186,7 @@ func (s *Session) handle(ev any) {
 		s.stand.noteReady(ev.RawEventBody)
 		s.noteThreads(ev.RawEventBody)
 		s.noteBoostBars(ev.RawEventBody)
+		s.noteListing(ev.RawEventBody)
 		if ev.UserSettings != nil {
 			s.noteSettings(*ev.UserSettings)
 		}
@@ -198,6 +203,14 @@ func (s *Session) handle(ev any) {
 	case *gateway.UserUpdateEvent:
 		// The account was changed, here or in another client.
 		s.nowMe(ev.User)
+	case *guildSettingsEvent:
+		s.noteGuildSettings(ev)
+	case *gateway.GuildScheduledEventCreateEvent:
+		s.notePlanned(ev.GuildScheduledEvent, false)
+	case *gateway.GuildScheduledEventUpdateEvent:
+		s.notePlanned(ev.GuildScheduledEvent, false)
+	case *gateway.GuildScheduledEventDeleteEvent:
+		s.notePlanned(ev.GuildScheduledEvent, true)
 	case *gateway.UserGuildSettingsUpdateEvent:
 		s.emit(backend.GuildsChanged{})
 	case *ws.BackgroundErrorEvent:
@@ -371,9 +384,8 @@ func (s *Session) Guilds() []backend.Guild {
 	out := make([]backend.Guild, len(guilds))
 	for i, g := range guilds {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128),
-			BannerURL: sized(g.BannerURLWithType(discord.PNGImage), 512),
-			Community: slices.Contains(g.Features, "COMMUNITY"), Guided: slices.Contains(g.Features, "GUILD_SERVER_GUIDE"),
-			Asks:         slices.Contains(g.Features, "GUILD_ONBOARDING_HAS_PROMPTS") || slices.Contains(g.Features, "GUILD_ONBOARDING"),
+			BannerURL:    sized(g.BannerURLWithType(discord.PNGImage), 512),
+			Community:    slices.Contains(g.Features, "COMMUNITY"),
 			Rules:        backend.ID(g.RulesChannelID),
 			Discoverable: slices.Contains(g.Features, "DISCOVERABLE")}
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
@@ -383,6 +395,7 @@ func (s *Session) Guilds() []backend.Guild {
 		out[i].Notify, out[i].Owned = s.guildNotify(g), g.OwnerID == s.state.Ready().User.ID
 		// A guild is as unread as the channels the client lists.
 		all, _ := s.state.Cabinet.Channels(g.ID)
+		s.listing(&out[i], g, all)
 		chs := append(s.rights(g.ID).seen(all, readTypes), s.threadsListed(all)...)
 		for _, c := range chs {
 			unread, mentions := s.unreadIn(c)
@@ -402,6 +415,18 @@ func (s *Session) LastRead(channel backend.ID) backend.ID {
 		return backend.ID(rs.LastMessageID)
 	}
 	return 0
+}
+
+func (s *Session) Latest(channel backend.ID) time.Time {
+	c, err := s.state.Cabinet.Channel(discord.ChannelID(channel))
+	switch {
+	case err != nil:
+		return time.Time{}
+	case !c.LastMessageID.IsValid():
+		// Nothing was written since it was made.
+		return c.ID.Time()
+	}
+	return c.LastMessageID.Time()
 }
 
 func (s *Session) MarkRead(channel, message backend.ID) {
@@ -460,6 +485,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	}
 	rights := s.rights(discord.GuildID(guild))
 	chs := visible(all, rights)
+	flags, live := s.followed(discord.GuildID(guild))
 	out := make([]backend.Channel, len(chs))
 	var rules discord.ChannelID
 	if g, err := s.state.Cabinet.Guild(discord.GuildID(guild)); err == nil {
@@ -484,6 +510,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			CanPin:     may.Has(permissionPin),
 			CanClear:   may.Has(discord.PermissionManageMessages), NoReactions: known && !may.Has(discord.PermissionAddReactions),
 			ReadOnly: known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
+			Followed: flags[c.ID]&channelFollows != 0, Top: flags[c.ID]&channelTop != 0, Resource: c.Flags&guideResource != 0, Event: live[c.ID],
 		}
 		if out[i].Kind.Readable() {
 			out[i].Unread, out[i].Mentions = s.unreadIn(c)

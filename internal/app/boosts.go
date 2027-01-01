@@ -120,7 +120,7 @@ func boostsPage(m *Model) ggui.Widget {
 			widget.EmptyBox().Width(1).Fill(theme.Border), side).Stretch()
 	})
 	return widget.Column(
-		widget.Box(widget.Row(glyph("boost", 20).Color(channelColor), headerTitle(ggui.Const("Server Boosts"))).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 16, 0, m.shape.pad()),
+		pageHead(m, glyph("boost", 20).Color(channelColor), "Server Boosts"),
 		ui.Divider(),
 		widget.Expanded(body),
 	).Stretch()

@@ -161,17 +161,24 @@ func voiceBadge(m *Model, guilds []backend.Guild, entry ggui.Widget) ggui.Widget
 		own  bool
 	}
 	at := ggui.Combine(m.Call, m.Voiced, func(c backend.Call, voiced map[backend.ID]backend.Voiced) mark {
-		most := backend.VoicedNot
+		most, live := backend.VoicedNot, false
 		for _, g := range guilds {
 			if c.State != backend.CallNone && c.Guild == g.ID {
-				if c.Sharing {
+				switch {
+				case g.Live.ID.Valid() && g.Live.Channel == c.Channel:
+					return mark{"events", true}
+				case c.Sharing:
 					return mark{"watching", true}
 				}
 				return mark{"voice", true}
 			}
 			if !g.Muted {
+				live = live || g.Live.ID.Valid()
 				most = max(most, voiced[g.ID])
 			}
+		}
+		if live {
+			return mark{icon: "events"}
 		}
 		return mark{icon: []string{"", "voice", "watching"}[most]}
 	})
@@ -181,8 +188,11 @@ func voiceBadge(m *Model, guilds []backend.Guild, entry ggui.Widget) ggui.Widget
 		}
 		ink, fill := color.Color(strongColor), color.Color(theme.Sidebar)
 		label := "Somebody is in voice"
-		if b.icon == "watching" {
+		switch b.icon {
+		case "watching":
 			label = "Somebody shares a screen"
+		case "events":
+			label = "An event goes on"
 		}
 		if b.own {
 			ink, fill, label = color.White, statusOnline, "In voice here"

@@ -118,6 +118,7 @@ func TestServerMenu(t *testing.T) {
 	h.p.Key("escape")
 	h.wait("the muted channel to go", func() bool { _, ok := h.p.Find("tea-room"); return !ok })
 	// The server is left once that is confirmed.
+	h.p.Resize(ggui.Sz(desktop.W, 1000))
 	h.p.Tap("Server Menu")
 	h.p.Tap("Leave Server")
 	h.see("Are you sure you want to leave Maple Lodge? You won't be able to rejoin this server unless you are re-invited.")

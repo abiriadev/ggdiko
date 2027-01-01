@@ -26,6 +26,7 @@ type Session struct {
 	self         backend.Self
 	options      backend.Options
 	privacy      backend.Privacy
+	notices      map[backend.ID]backend.Notices
 	devices      []backend.Device
 	grants       []backend.Grant
 	connected    []backend.Connection
@@ -166,6 +167,15 @@ func (s *Session) unread(c backend.Channel) (unread bool, mentions int) {
 		}
 	}
 	return unread && (!c.Muted || mentions > 0), mentions
+}
+
+func (s *Session) Latest(channel backend.ID) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if msgs := s.messages[channel]; len(msgs) > 0 {
+		return msgs[len(msgs)-1].Time
+	}
+	return time.Time{}
 }
 
 func (s *Session) LastRead(channel backend.ID) backend.ID {
@@ -468,6 +478,12 @@ func (s *Session) Guilds() []backend.Guild {
 		if sv := s.servers[guilds[i].ID]; sv != nil {
 			set := sv.admin.settings
 			guilds[i].Boosts, guilds[i].BoostLevel, guilds[i].BoostBar = set.Boosts, set.BoostLevel, set.BoostBar
+			guilds[i].Planned, guilds[i].Live = len(sv.events), backend.LiveEvent{}
+			for _, e := range sv.events {
+				if e.Live && !guilds[i].Live.ID.Valid() {
+					guilds[i].Live = backend.LiveEvent{ID: e.ID, Name: e.Name, Channel: e.Channel, Where: e.Where}
+				}
+			}
 		}
 		for _, c := range s.channels[guilds[i].ID] {
 			unread, mentions := s.unread(c)
@@ -488,6 +504,11 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 		chs[i].Unread, chs[i].Mentions = s.unread(chs[i])
 		chs[i].CanWebhook = chs[i].CanManage && chs[i].Kind == backend.KindText
 		if sv := s.servers[guild]; sv != nil {
+			for _, e := range sv.events {
+				if e.Live && e.Channel == chs[i].ID {
+					chs[i].Event = e.Name
+				}
+			}
 			chs[i].Private = slices.ContainsFunc(sv.overwrites[chs[i].ID], func(o backend.Overwrite) bool { return o.ID == guild && o.Deny&backend.MayView != 0 })
 		}
 	}

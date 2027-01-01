@@ -2,6 +2,7 @@ package live
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -54,5 +55,32 @@ func TestProtoCutShort(t *testing.T) {
 		if _, err := withField(bad, 1, nil); err == nil {
 			t.Errorf("% x was taken", bad)
 		}
+	}
+}
+
+// The servers named in the settings keep all else that is said of them.
+func TestPrivacyOfServers(t *testing.T) {
+	entry := func(id byte, of ...[]byte) []byte {
+		key := []byte{entryKey<<3 | 1, id, 0, 0, 0, 0, 0, 0, 0}
+		return dataField(guildEntry, append(key, dataField(entryValue, slices.Concat(of...))...))
+	}
+	part := slices.Concat(entry(5, numberField(2, 7)), entry(6, numberField(noAlertPush, 1)))
+	old := privacyOf(dataField(partGuilds, part))
+	if !slices.Equal(old.NoAlertPush, []backend.ID{6}) || len(old.NoAlertBar) != 0 {
+		t.Fatalf("read %+v", old)
+	}
+	now := old.Clone()
+	now.NoAlertPush, now.NoAlertBar, now.NoDMs = nil, []backend.ID{5, 9}, []backend.ID{5}
+	change := privacyChange(old, now)
+	got, err := change[partGuilds](part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Concat(entry(5, numberField(2, 7), numberField(noAlertBar, 1)), entry(6), entry(9, numberField(noAlertBar, 1)))
+	if !slices.Equal(got, want) {
+		t.Errorf("wrote %x, want %x", got, want)
+	}
+	if got, err = change[partPrivacy](nil); err != nil || !slices.Equal(privacyOf(dataField(partPrivacy, got)).NoDMs, []backend.ID{5}) {
+		t.Errorf("wrote %x, %v", got, err)
 	}
 }

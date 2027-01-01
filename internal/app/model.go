@@ -269,6 +269,14 @@ type Model struct {
 	ThreadsOpen *ggui.StateValue[bool]
 	// HideMuted are the servers whose muted channels are not listed.
 	HideMuted *ggui.StateValue[map[backend.ID]bool]
+	// VoiceOpen are the servers whose voice channels are listed though
+	// they are not followed, and LiveHidden the events whose notice was
+	// put away.
+	VoiceOpen  *ggui.StateValue[map[backend.ID]bool]
+	LiveHidden *ggui.StateValue[[]uint64]
+	// ChoseChannels is whether the note over the channels to choose from
+	// was put away.
+	ChoseChannels *ggui.StateValue[bool]
 	// SkinTone is the tone the emoji that come in some are put in, from 1
 	// to 5, or 0, and EmojiUses how often each emoji was.
 	SkinTone  *ggui.StateValue[int]
@@ -496,6 +504,9 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.WebTold = ggui.State([]uint64(nil)).WithEqual(slices.Equal[[]uint64])
 	m.EmojiUses = ggui.State(map[string]int(nil)).WithEqual(maps.Equal[map[string]int])
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
+	m.VoiceOpen = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
+	m.ChoseChannels = ggui.State(false)
+	m.LiveHidden = ggui.State([]uint64(nil)).WithEqual(slices.Equal)
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.SearchHints = ggui.State(false)
 	m.hintAt = ggui.State(-1)
@@ -1062,7 +1073,16 @@ func (m *Model) useGuilds(u ggui.UI, guilds []backend.Guild) {
 		// The shown server is gone.
 		cur = backend.Home
 	}
+	stays := m.placed && cur == u.Peek(m.Guild)
 	m.placed = true
+	switch u.Peek(m.Page) {
+	case PageGuide, PageRoles, PageBoosts, PageMembers, PageDiscover:
+		if stays {
+			// What is shown in place of a channel stays up.
+			u.Set(m.Channels, m.session.Channels(cur))
+			return
+		}
+	}
 	m.showGuild(u, cur)
 }
 

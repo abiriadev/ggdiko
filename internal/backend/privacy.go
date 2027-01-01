@@ -48,6 +48,13 @@ type Privacy struct {
 	// from now on, and Hidden the servers that do not see it.
 	Activity Audience
 	Hidden   []ID
+	// The servers whose members may not write to the account, those whose
+	// members' first messages are not filtered, and those where nobody may
+	// join its activity.
+	NoDMs, Unfiltered, NoJoining []ID
+	// The servers run by the account of whose raids it is not told, by the
+	// bar over the window and by its devices.
+	NoAlertBar, NoAlertPush []ID
 	// AskNotes shows what those write who ask to be friends.
 	AskNotes bool
 	// JoinFriends and JoinVoice let friends, and those in a voice channel
@@ -57,9 +64,27 @@ type Privacy struct {
 
 // Equal is whether both say the same.
 func (p Privacy) Equal(o Privacy) bool {
-	same := slices.Equal(p.Hidden, o.Hidden)
-	p.Hidden, o.Hidden = nil, nil
-	return same && reflect.DeepEqual(p, o)
+	a, b := p.lists(), o.lists()
+	for i := range a {
+		if !slices.Equal(*a[i], *b[i]) {
+			return false
+		}
+		*a[i], *b[i] = nil, nil
+	}
+	return reflect.DeepEqual(p, o)
+}
+
+// Clone is a copy whose lists can be changed.
+func (p Privacy) Clone() Privacy {
+	for _, l := range p.lists() {
+		*l = slices.Clone(*l)
+	}
+	return p
+}
+
+// lists are all the servers named in p.
+func (p *Privacy) lists() []*[]ID {
+	return []*[]ID{&p.Hidden, &p.NoDMs, &p.Unfiltered, &p.NoJoining, &p.NoAlertBar, &p.NoAlertPush}
 }
 
 // Device is where the account is signed in.

@@ -39,21 +39,12 @@ func (m *Model) posted(label string, open func(ggui.UI)) ui.MenuItemEntry {
 	return ui.MenuItem(label, func(ggui.UI) { m.port.Post(open) })
 }
 
-// manageEntries are what a server's menu offers to run it with.
-func (m *Model) manageEntries(g backend.Guild) []serverEntry {
-	var out []serverEntry
-	if g.May&managed != 0 {
-		out = append(out, serverEntry{"gear", m.posted("Server Settings", func(u ggui.UI) { m.serverSettings(u, g.ID) })})
-	}
-	return append(out, m.makeEntries(g)...)
-}
-
 // makeEntries are what a server's menu offers to make in it.
 func (m *Model) makeEntries(g backend.Guild) []serverEntry {
 	var out []serverEntry
 	if g.May.Has(backend.MayManageChannels) {
 		out = append(out,
-			serverEntry{"add", m.posted("Create Channel", func(u ggui.UI) { m.newChannelDialog(u, g.ID, 0) })},
+			serverEntry{"plus-circle", m.posted("Create Channel", func(u ggui.UI) { m.newChannelDialog(u, g.ID, 0) })},
 			serverEntry{"folder-add", m.posted("Create Category", func(u ggui.UI) { m.newCategoryDialog(u, g.ID) })})
 	}
 	if g.May.Has(backend.MayManageEvents) {
@@ -86,6 +77,9 @@ func (m *Model) hideMuted(guild backend.ID) ui.MenuCheckEntry {
 // listEntries is the menu of the room around the channels.
 func (m *Model) listEntries(guild backend.ID) []ui.MenuEntry {
 	entries := []ui.MenuEntry{m.hideMuted(guild)}
+	if m.guildNow(guild).Community {
+		entries = append(entries, m.showAll(guild))
+	}
 	var more []ui.MenuEntry
 	if g := m.guildNow(guild); g.May.Has(backend.MayManageChannels) {
 		more = append(more,
@@ -122,24 +116,38 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 		}
 		// In the order of Discord's menu, whose every entry has an icon.
 		marked := func(e ui.MenuItemEntry, icon string) ui.MenuEntry { return e.Leading(menuGlyph(icon)) }
-		var entries []ui.MenuEntry
+		entries := []ui.MenuEntry{marked(m.posted("Server Boost", m.OpenBoosts), "boost"), ui.MenuSeparator()}
 		for _, e := range m.inviteEntries(g.ID) {
 			entries = append(entries, marked(e, "invite"))
 		}
-		for _, e := range m.manageEntries(g) {
+		if g.May&managed != 0 {
+			entries = append(entries, marked(m.posted("Server Settings", func(u ggui.UI) { m.serverSettings(u, g.ID) }), "gear"))
+		}
+		if g.Community && g.May.Has(backend.MaySeeInsights) {
+			entries = append(entries, marked(m.posted("Server Insights", func(u ggui.UI) { m.serverSettingsAt(u, g.ID, "Server Insights") }), "insights"))
+		}
+		for _, e := range m.makeEntries(g) {
 			entries = append(entries, marked(e.entry, e.icon))
 		}
-		if len(entries) > 0 {
-			entries = append(entries, ui.MenuSeparator())
+		entries = append(entries, marked(ui.MenuItem("App Directory", openApps), "apps"), ui.MenuSeparator())
+		if g.Community {
+			entries = append(entries, m.showAll(g.ID).Leading(menuGlyph("eye")))
 		}
 		entries = append(entries,
-			ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...).Leading(menuGlyph("bell")),
+			marked(m.posted("Notification Settings", func(u ggui.UI) { m.serverNotifyDialog(u, g.ID) }), "bell"),
+			marked(m.posted("Privacy Settings", func(u ggui.UI) { m.serverPrivacyDialog(u, g) }), "shield"),
 			ui.MenuSeparator(),
 			marked(m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }), "pencil"),
-			m.hideMuted(g.ID).Leading(menuGlyph("hidden")),
+			m.hideMuted(g.ID).Leading(menuGlyph("eye-off")), ui.MenuSeparator(),
 		)
+		if g.May.Has(backend.MayManageServer) {
+			entries = append(entries, marked(m.posted("Security Actions", func(u ggui.UI) { m.openSecurity(u, g.ID) }).Destructive(), "lock"))
+			if g.Community {
+				entries = append(entries, marked(m.posted("Report Raid", func(u ggui.UI) { m.reportRaidDialog(u, g.ID) }).Destructive(), "shield"))
+			}
+		}
 		if !g.Owned {
-			entries = append(entries, ui.MenuSeparator(), marked(m.leaveEntry(g), "leave"))
+			entries = append(entries, marked(m.leaveEntry(g), "leave"))
 		}
 		entries = m.withID(entries, "Copy Server ID", g.ID)
 		face := []ggui.Widget{

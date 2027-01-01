@@ -1884,12 +1884,15 @@ func TestChannelsAndRoles(t *testing.T) {
 	h.wait("coffee given up", func() bool { return slices.Equal(chosen(), []backend.ID{7101, 7201}) })
 
 	h.p.Tap("Browse Channels")
-	h.named("Browse general")
+	h.named("Follow general")
 	h.shot("roles-browse", desktop)
 	h.p.Tap("Search Channels")
 	h.p.Text("rand")
-	h.wait("the others to go", func() bool { return !h.has("Browse general") })
-	h.p.Tap("Browse random")
+	h.wait("the others to go", func() bool { return !h.has("Follow general") })
+	f, _ := h.p.Find("Follow random")
+	h.p.Move(f.Center())
+	h.named("View random")
+	h.p.Tap("View random")
 	h.wait("the channel to open", func() bool { return h.p.Read(h.m.Channel) == fake.DemoRandom })
 }
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image/color"
 	"maps"
 	"math"
@@ -81,6 +82,8 @@ func channelPane(m *Model) ggui.Widget {
 			return rolesKey
 		case PageBoosts:
 			return boostsKey
+		case PageMembers:
+			return membersKey
 		}
 		at := r.Get(m.Channel)
 		if slices.ContainsFunc(r.Get(m.Requests), func(c backend.Channel) bool { return c.ID == at }) {
@@ -95,20 +98,22 @@ func channelPane(m *Model) ggui.Widget {
 		r.Get(m.Voices)
 		channels, at := r.Get(m.Channels), r.Get(m.Channel)
 		if !r.Get(atHome) {
-			if r.Get(m.HideMuted)[r.Get(m.Guild)] {
-				// The shown one stays, and one that mentions the account.
-				channels = slices.DeleteFunc(slices.Clone(channels), func(c backend.Channel) bool {
-					return c.Muted && c.Mentions == 0 && c.ID != at
-				})
+			id := r.Get(m.Guild)
+			var g backend.Guild
+			for _, other := range r.Get(m.Guilds) {
+				if other.ID == id {
+					g = other
+				}
 			}
-			channels = unfolded(m, channels, r.Get(m.Folded), at)
+			voices := r.Get(m.VoiceOpen)[id]
+			return m.listedRows(m.listChannels(g, channels, r.Get(m.HideMuted)[id], voices, r.Get(m.Folded), at), g.Follows, voices, r.Get(m.Call))
 		}
 		return sideRows(m, channels, r.Get(m.Call))
 	}).WithEqual(slices.Equal)
 	m.listed = func(u ggui.UI) []backend.Channel {
 		var out []backend.Channel
 		for _, row := range u.Peek(rows) {
-			if !row.talker.User.ID.Valid() && row.channel.Kind != backend.KindThread {
+			if row.part == sideNone && !row.talker.User.ID.Valid() && row.channel.Kind != backend.KindThread {
 				out = append(out, row.channel)
 			}
 		}
@@ -117,6 +122,9 @@ func channelPane(m *Model) ggui.Widget {
 	heights := rowHeights[sideRow]{of: func(row sideRow) float64 { return row.height(m.shape) }, gap: 2}
 	listed := func(at func(ggui.Read) (float64, float64)) ggui.Widget {
 		return windowed(rows, heights, sideRow.key, at, func(row sideRow) ggui.Widget {
+			if row.part != sideNone {
+				return m.partRow(row)
+			}
 			if row.talker.User.ID.Valid() {
 				return talkerRow(m, row.channel.ID, row.talker)
 			}
@@ -129,35 +137,34 @@ func channelPane(m *Model) ggui.Widget {
 	var offsetOf backend.ID
 	// What the rows over the channels are made of. The channels are not
 	// in it: only the rows that changed are made again.
-	type place struct {
-		id                                backend.ID
-		guided, asks, community, bannered bool
-		bar, runs, staff                  bool
-		boosts                            int
-	}
-	shownPlace := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) place {
+	shownPlace := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) backend.Guild {
 		for _, g := range gs {
 			if g.ID == id {
-				return place{id, g.Guided, g.Asks, g.Community, g.BannerURL != "", g.BoostBar, g.Owned || g.May.Has(backend.MayAdminister), g.May.Has(backend.MayManageServer), g.Boosts}
+				banner := ""
+				if g.BannerURL != "" {
+					banner = "has" // which one is watched apart
+				}
+				return backend.Guild{ID: id, Guided: g.Guided, Community: g.Community, Asks: g.Asks, Follows: g.Follows, BannerURL: banner,
+					BoostBar: g.BoostBar, Boosts: g.Boosts, Planned: g.Planned, Owned: g.Owned, May: g.May}
 			}
 		}
-		return place{id: id}
+		return backend.Guild{ID: id}
 	})
-	list := ggui.View(shownPlace, func(s place) ggui.Widget {
+	list := ggui.View(shownPlace, func(s backend.Guild) ggui.Widget {
 		kept := false
-		if s.id != offsetOf {
+		if s.ID != offsetOf {
 			ggui.RunAction(func(u ggui.UI) {
 				left[offsetOf] = u.Peek(offset)
 				delete(left, backend.Home) // which begins at the top again
-				u.Set(offset, left[s.id])
+				u.Set(offset, left[s.ID])
 			})
-			offsetOf = s.id
-			_, kept = left[s.id]
+			offsetOf = s.ID
+			_, kept = left[s.ID]
 		}
 		// lead is how tall what is over the channels is, and view how
 		// much of the list is in sight.
 		lead := ggui.State(ggui.Size{})
-		if s.id == backend.Home {
+		if s.ID == backend.Home {
 			heading := widget.Padding(widget.Row(
 				widget.Expanded(widget.Text("Direct Messages").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap()),
 				ui.Tooltip(widget.Box(cleanUpMenu(m)).Size(24, 24), "More"),
@@ -191,16 +198,19 @@ func channelPane(m *Model) ggui.Widget {
 				Placeholder(widget.Box(widget.EmptyBox()).Height(bannerHeight).Fill(theme.Muted)).Alt("Server banner")
 		})
 		waits := newWaitScroll("NEW UNREADS", offset)
-		if s.bannered {
+		if s.BannerURL != "" {
 			waits.cover = headerHeight
 		}
 		side := m.shape.room() - 1 // the border is of it, in Discord
 		over := widget.Column(banner, widget.EmptyBox().Height(m.shape.listTop()+1)).Stretch()
-		if pages := pageRows(m, backend.Guild{ID: s.id, Guided: s.guided, Asks: s.asks, Community: s.community, BoostBar: s.bar, Boosts: s.boosts}, s.runs, s.staff, shownKey); len(pages) > 0 {
+		if s.BannerURL != "" {
+			over = widget.Column(banner, m.liveNotice(), widget.EmptyBox().Height(m.shape.listTop()+1)).Stretch()
+		}
+		if pages := pageRows(m, s, s.Owned || s.May.Has(backend.MayAdminister), shownKey); len(pages) > 0 {
 			// Channels that are in no category stand away from them, as the
 			// name of one does.
 			bare := ggui.Map(rows, func(rows []sideRow) bool {
-				return len(rows) > 0 && rows[0].channel.Kind != backend.KindCategory
+				return len(rows) > 0 && rows[0].part == sideNone && rows[0].channel.Kind != backend.KindCategory
 			})
 			over = widget.Column(over, widget.Padding(widget.Column(pages...).Gap(2).Stretch(), 0, 9, 2, side),
 				ggui.If(bare, func() ggui.Widget { return widget.EmptyBox().Height(m.shape.listTop()) })).Stretch()
@@ -209,7 +219,7 @@ func channelPane(m *Model) ggui.Widget {
 			widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(waits.size).H }), 0, 9, 17, side)).Stretch()
 		list := followShown(waits.over(widget.Scroll(body), waitingRows(rows, heights, lead)), rows, heights, shownKey, lead, waits.size, offset, waits.cover, kept, false)
 		return ui.ContextMenuFunc(dragEdges(waits, list),
-			func() []ui.MenuEntry { return m.listEntries(s.id) })
+			func() []ui.MenuEntry { return m.listEntries(s.ID) })
 	})
 
 	// A server's banner begins at the top, behind its name, as in Discord:
@@ -219,7 +229,7 @@ func channelPane(m *Model) ggui.Widget {
 	})
 	server := ggui.View(bannered, func(has bool) ggui.Widget {
 		if !has {
-			return widget.Column(header(strongColor), ui.Divider(), widget.Expanded(list)).Stretch()
+			return widget.Column(header(strongColor), ui.Divider(), m.liveNotice(), widget.Expanded(list)).Stretch()
 		}
 		away := ggui.Map(offset, func(o float64) bool { return o > bannerHeight-headerHeight })
 		ground := ggui.View(away, func(away bool) ggui.Widget {
@@ -445,6 +455,11 @@ func (m *Model) openChannel(u ggui.UI, c backend.Channel) {
 // talks in a voice channel.
 type sideRow struct {
 	channel backend.Channel
+	// part is what a row is that is no channel, head its name, and on
+	// whether its button is on.
+	part sidePart
+	head string
+	on   bool
 	// last is whether a thread, or one who talks, is the last of its
 	// channel.
 	last   bool
@@ -457,10 +472,13 @@ type sideRow struct {
 
 // lined is whether the row has a second line, for a status.
 func (r sideRow) lined() bool {
-	return r.room.Status != "" || r.in && r.room.May.Has(backend.MaySetVoiceStatus)
+	return r.channel.Event != "" || r.room.Status != "" || r.in && r.room.May.Has(backend.MaySetVoiceStatus)
 }
 
 func (r sideRow) key() string {
+	if r.part != sideNone {
+		return fmt.Sprintf("part/%d/%s/%d", r.part, r.head, r.channel.ID)
+	}
 	if r.talker.User.ID.Valid() {
 		return r.channel.ID.String() + "/" + r.talker.User.ID.String()
 	}
@@ -471,6 +489,12 @@ func (r sideRow) key() string {
 // is made.
 func (r sideRow) height(s Shape) float64 {
 	switch {
+	case r.part == sideHead:
+		return 22 + s.categoryGap()
+	case r.part == sideLine:
+		return 10
+	case r.part == sideVoices:
+		return 43
 	case r.talker.User.ID.Valid() && r.last:
 		return talkerHeight + 8
 	case r.talker.User.ID.Valid():
@@ -595,6 +619,9 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 		ui.MenuItem("Collapse All Categories", func(u ggui.UI) { m.FoldAll(u) }),
 		ui.MenuSeparator(),
 	}
+	if follow := m.followEntries(c); len(follow) > 0 {
+		entries = append(append(entries, follow...), ui.MenuSeparator())
+	}
 	entries = append(entries, m.muteEntries("Category", c.Muted, c.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, c.GuildID, c.ID, mute) })...)
 	entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
@@ -666,7 +693,7 @@ func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, me
 	quiet := c.Muted && c.Mentions == 0
 	var icon ggui.Widget = ggui.View(shown, func(on bool) ggui.Widget {
 		switch {
-		case r.busy || r.in:
+		case r.busy || r.in || c.Event != "":
 			return markOf(c, 20, goodColor)
 		case on:
 			return markOf(c, 20, nil)
@@ -722,8 +749,12 @@ func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, me
 	room := m.shape.room()
 	var content ggui.Widget = widget.Row(parts...).Gap(room).Align(widget.AlignCenter)
 	if r.lined() {
+		line := eventLine(c.Event)
+		if c.Event == "" {
+			line = roomLine(m, c, r.room, r.in)
+		}
 		content = widget.Box(widget.Column(widget.Box(content).Height(m.shape.rowHeight()-2),
-			widget.Padding(roomLine(m, c, r.room, r.in), 0, 0, 2, 20+room)).Stretch()).Height(r.height(m.shape))
+			widget.Padding(line, 0, 0, 2, 20+room)).Stretch()).Height(r.height(m.shape))
 	}
 	row := listRow(c.Name, shown, r.in || c.Unread && !quiet, content, open).Pad(0, room)
 	if !c.Kind.Opens() {
@@ -866,6 +897,9 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 	}
 	if !direct {
 		where := channelLink(guild, c.ID)
+		if c.Kind != backend.KindThread {
+			entries = append(entries, m.followEntries(c)...)
+		}
 		entries = append(entries, ui.MenuItem("Copy Link", copies(where)), ui.MenuSeparator())
 		if c.Kind.Speaks() {
 			// What is written beside the talk, without joining it.

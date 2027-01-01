@@ -73,6 +73,34 @@ func (s *Session) SetMuted(ctx context.Context, guild, channel backend.ID, m bac
 	return nil
 }
 
+// Notices is what else the account is told of in a server.
+func (s *Session) Notices(guild backend.ID) backend.Notices {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n, ok := s.notices[guild]; ok {
+		return n
+	}
+	return backend.Notices{Mobile: true}
+}
+
+func (s *Session) SetNotices(ctx context.Context, guild backend.ID, _, now backend.Notices) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := s.SendErr; err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	if s.notices == nil {
+		s.notices = map[backend.ID]backend.Notices{}
+	}
+	s.notices[guild] = now
+	s.mu.Unlock()
+	s.emit(backend.GuildsChanged{})
+	return nil
+}
+
 func (s *Session) SetNotify(ctx context.Context, guild, channel backend.ID, n backend.Notify) error {
 	if s.isThread(channel) {
 		return s.choose(ctx, channel, func(c *backend.Channel) { c.Notify = n })
@@ -291,4 +319,40 @@ func (s *Session) demoAccount(at time.Time) {
 		{ID: 8802, App: 8821, Name: "Tea Timer", Scopes: []string{"identify", "email"}, At: at.AddDate(-1, -2, 0)},
 	}
 	s.connected = []backend.Connection{{Kind: "github", ID: "77", Name: "margot-tea", Verified: true, Shown: true}}
+}
+
+func (s *Session) FollowSome(ctx context.Context, guild backend.ID, on bool) error {
+	return s.manage(ctx, func() error { s.follows(guild, on); return nil })
+}
+
+func (s *Session) FollowChannels(ctx context.Context, guild backend.ID, on bool, channels ...backend.ID) error {
+	return s.manage(ctx, func() error {
+		s.follows(guild, true)
+		for i, c := range s.channels[guild] {
+			if slices.Contains(channels, c.ID) {
+				s.channels[guild][i].Followed = on
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Session) PinChannel(ctx context.Context, guild, channel backend.ID, on bool) error {
+	return s.manage(ctx, func() error {
+		for i, c := range s.channels[guild] {
+			if c.ID == channel {
+				s.channels[guild][i].Top, s.channels[guild][i].Followed = on, c.Followed || on
+			}
+		}
+		return nil
+	})
+}
+
+// follows has only the followed channels of a guild listed, or all.
+func (s *Session) follows(guild backend.ID, on bool) {
+	for i := range s.guilds {
+		if s.guilds[i].ID == guild {
+			s.guilds[i].Follows = on
+		}
+	}
 }
