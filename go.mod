@@ -57,7 +57,7 @@ require (
 
 replace github.com/thomas-vilte/dave-go => ./third_party/dave-go
 
-replace github.com/diamondburned/arikawa/v3 => github.com/abiriadev/arikawa/v3 v3.6.1-0.20270101013424-10af68f2cd6a
+replace github.com/diamondburned/arikawa/v3 => github.com/abiriadev/arikawa/v3 v3.6.1-0.20270101014507-b5df25a113f3
 
 replace github.com/diamondburned/ningen/v3 => github.com/abiriadev/ningen/v3 v3.0.1-0.20261231041146-ddc1e8e2834c
 
