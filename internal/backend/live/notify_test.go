@@ -98,4 +98,7 @@ func TestUnmutedChannelKeepsTheServersLevel(t *testing.T) {
 	if ev.Notify {
 		t.Error("a message without a mention notifies")
 	}
+	if c := textChannel(s); c.Notify != backend.NotifyDefault {
+		t.Errorf("a channel with no level of its own has %v", c.Notify)
+	}
 }

@@ -103,11 +103,17 @@ func notifyOf(n gateway.UserNotification) backend.Notify {
 
 // channelNotify is what the account chose for a channel, if anything.
 func (s *Session) channelNotify(id discord.ChannelID) backend.Notify {
-	o := s.state.MutedState.ChannelOverrides(id)
-	if !o.ChannelID.IsValid() {
-		return backend.NotifyDefault
+	// ningen gives one that has nothing of its own the level of its server.
+	guild := discord.GuildID(0)
+	if c, err := s.state.Cabinet.Channel(id); err == nil {
+		guild = c.GuildID
 	}
-	return notifyOf(o.Notifications)
+	for _, o := range s.state.MutedState.GuildSettings(guild).ChannelOverrides {
+		if o.ChannelID == id {
+			return notifyOf(o.Notifications)
+		}
+	}
+	return backend.NotifyDefault
 }
 
 // guildNotify is what the account is told of in a server: what it chose,
