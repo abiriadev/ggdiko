@@ -133,11 +133,29 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 			Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 1), Blur: 4, Color: color.NRGBA{A: 0x24}})
 	})
 	hovered := widget.Within(
-		widget.Pointer(widget.Stack(keyRing(m, msg, row)).Over(nudged(widget.Align(bar).Right().Top(), 0, -25), ggui.EdgeInsets{Right: 14})).
+		widget.Pointer(widget.Stack(keyRing(m, msg, row)).Over(nudged(widget.Align(&overhang{BoxWidget: widget.Box(bar)}).Right().Top(), 0, -25), ggui.EdgeInsets{Right: 14})).
 			OnMove(func(ev ggui.PointerEvent) { ggui.RunAction(ggui.SetTo(shifted, ev.Mods.Shift)) }),
 	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 
 	return ui.ContextMenuFunc(hovered, func() []ui.MenuEntry { return messageEntries(m, msg) })
+}
+
+// overhang is something that is as tall as it likes to be where there is
+// less room, as the bar is over a message of one line.
+type overhang struct {
+	*widget.BoxWidget
+	tall float64
+}
+
+func (o *overhang) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
+	size := o.BoxWidget.Layout(ggui.Loose(ggui.Size{W: c.MaxW, H: max(c.MaxH, 200)}), env)
+	o.tall = size.H
+	return ggui.Size{W: size.W, H: min(size.H, c.MaxH)}
+}
+
+func (o *overhang) Paint(dst *ggui.Canvas, r ggui.Rect) {
+	r.Size.H = o.tall
+	o.BoxWidget.Paint(dst, r)
 }
 
 // barTool is a button on a message's bar.

@@ -1004,7 +1004,7 @@ func searchCard(m *Model, msg backend.Message, show ggui.Action, marks ...string
 }
 
 // markFill is behind a word a search looked for, in what it found.
-var markFill = color.NRGBA{0x58, 0x65, 0xf2, 0x66}
+var markFill = color.NRGBA{0xfd, 0xb8, 0x33, 0x4d}
 
 // markWords are the words a search looked for, in lower case, to pick
 // out in what it found.
@@ -1024,7 +1024,7 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 	hover := ggui.State(false)
 	head := widget.Row(
 		widget.Expanded(widget.Row(
-			widget.Flexible(widget.Text(msg.Author.Name).Size(16).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis()),
+			widget.Flexible(widget.Text(msg.Author.Name).Size(16).LineHeight(22.0/16).Weight(ggui.WeightMedium).Color(nameInk(msg.Author)).NoWrap().Ellipsis()),
 			widget.Text(m.stamp(msg.Time)).Size(12).Color(theme.MutedFg).NoWrap(),
 		).Gap(8).Align(widget.AlignCenter)),
 		// The way to the message shows while the pointer is over it, as
@@ -1038,13 +1038,16 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 				Variant(jumpLook).Pad(4).Radius(3).Name("Jump to message"), shown)
 		}),
 	).Gap(8).Align(widget.AlignCenter)
-	parts := []ggui.Widget{head}
+	// What it says follows the name as in a channel. The way to it takes no
+	// more room than the name.
+	said := []ggui.Widget{widget.Box(head).Height(22)}
 	if msg.Content != "" && !justItsPicture(msg) {
-		parts = append(parts, messageText(m, messageBody(m, msg, marks...)))
+		said = append(said, messageText(m, messageBody(m, msg, marks...)))
 	}
+	parts := []ggui.Widget{widget.Column(said...).Stretch()}
 	parts = append(append(parts, messageExtras(m, msg)...), messageFoot(m, msg)...)
 	row := widget.Row(
-		face(msg.Author, 40),
+		widget.Padding(face(msg.Author, 40), 2, 0, 0, 0),
 		widget.Expanded(widget.Column(parts...).Gap(2).Stretch()),
 	).Gap(16).Align(widget.AlignStart)
 	box := widget.Box(row).Pad(8, 16)
@@ -1199,7 +1202,7 @@ func searchPane(m *Model) ggui.Widget {
 		return grouped(s.Total) + " Results"
 	})
 	head := widget.Box(widget.Row(
-		widget.Expanded(widget.TextOf(count).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
+		widget.Expanded(widget.TextOf(count).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
 		ggui.View(ggui.Map(m.Search, func(s Search) int { return filterCount(s.Query) }), func(n int) ggui.Widget {
 			label := "Filters"
 			if n > 0 {
@@ -1253,8 +1256,8 @@ func searchPane(m *Model) ggui.Widget {
 					top = 0
 				}
 				parts := []ggui.Widget{
-					inked(kind, 16, theme.Fg),
-					widget.Expanded(widget.Text(m.channelName(in)).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
+					inked(kind, 16, strongColor),
+					widget.Expanded(widget.Text(m.channelName(in)).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
 				}
 				if under != "" {
 					// The category it is under stands at the end.
