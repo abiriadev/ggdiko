@@ -524,22 +524,31 @@ func (s *Session) SetNickname(ctx context.Context, guild, user backend.ID, nick 
 func (s *Session) SetAuditLog(guild backend.ID, list ...backend.AuditEntry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, e := range list {
+		for i := range e.Changes {
+			e.Changes[i].No = i + 1
+		}
+	}
 	s.server(guild).audit = list
 }
 
-func (s *Session) AuditLog(ctx context.Context, guild, before backend.ID) ([]backend.AuditEntry, error) {
+func (s *Session) AuditLog(ctx context.Context, guild, before backend.ID, which backend.AuditFilter) ([]backend.AuditEntry, bool, error) {
 	if err := s.wait(ctx); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []backend.AuditEntry
 	for _, e := range s.server(guild).audit {
-		if (!before.Valid() || e.ID < before) && len(out) < backend.AuditPageSize {
-			out = append(out, e)
+		if before.Valid() && e.ID >= before || which.By.Valid() && e.By.ID != which.By || which.Action != 0 && e.Action != which.Action {
+			continue
 		}
+		if len(out) == backend.AuditPageSize {
+			return out, true, s.SendErr
+		}
+		out = append(out, e)
 	}
-	return out, s.SendErr
+	return out, false, s.SendErr
 }
 
 func (s *Session) AddEmoji(ctx context.Context, guild backend.ID, name string, picture []byte) error {

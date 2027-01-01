@@ -166,39 +166,65 @@ func TestAuditPage(t *testing.T) {
 	h := ready(t, desktop)
 	openSettingsOf(h)
 	h.page("Audit Log")
-	h.see("June changed the channel #general")
-	h.p.Tap("June changed the channel #general")
-	h.see("Topic: none -> Anything goes")
-	h.p.Tap("June banned Spam Bot")
-	h.see("Reason: Advertising")
+	h.named("juniper made changes to #general")
+	h.see("Today at " + demoNow.Add(-10*time.Minute).Local().Format(h.p.Read(h.m.Shape).clock()))
+	h.p.Tap("juniper made changes to #general")
+	h.see("Changed the topic to Anything goes")
 	h.shot("manage-audit", desktop)
+	// One is open at a time.
+	h.p.Tap("marlow_k updated roles for juniper")
+	h.see("tea club")
+	h.gone("Changed the topic to Anything goes")
+
+	// The list is for one who did it, or one thing that was done.
+	pick := func(list, name string) {
+		h.p.Tap(list)
+		h.wait(name, func() bool { _, ok := h.p.FindSemantics(ggui.RoleOption, name); return ok })
+		n, _ := h.p.FindSemantics(ggui.RoleOption, name)
+		h.p.Click(n.Rect.Center())
+	}
+	pick("Filter by User", "marlow_k")
+	h.gone("juniper made changes to #general")
+	h.named("marlow_k updated roles for juniper")
+	h.p.Tap("Filter by Action")
+	h.p.Key("cmd+a")
+	h.p.Text("ban mem")
+	h.wait("Ban Member", func() bool { _, ok := h.p.FindSemantics(ggui.RoleOption, "Ban Member"); return ok })
+	h.p.Key("enter")
+	h.see("No Logs Yet")
+	pick("Filter by User", "All Users")
+	h.named("juniper banned spam")
+	h.gone("marlow_k updated roles for juniper")
+	h.shot("manage-audit-filter", desktop)
 	h.p.Key("Escape")
 	h.wait("the settings to close", func() bool { return h.m.leaving == nil })
 
+	// What was done earlier is read as the end comes in sight.
 	var many []backend.AuditEntry
 	for i := range backend.AuditPageSize + 1 {
-		many = append(many, backend.AuditEntry{ID: backend.IDAt(demoNow.Add(-time.Duration(i) * time.Hour)), Text: "changed the server"})
+		many = append(many, backend.AuditEntry{ID: backend.IDAt(demoNow.Add(-time.Duration(i) * time.Hour)), Action: 1, Text: []backend.AuditWord{{Text: "somebody did something"}}})
 	}
-	many[len(many)-1].Text = "changed it first"
+	many[len(many)-1].Text[0].Text = "somebody did it first"
 	h.s.SetAuditLog(fake.DemoGuild, many...)
+	openSettingsOf(h)
+	h.page("Audit Log")
+	h.named("somebody did something")
+	h.p.Settle(time.Second)
+	if h.has("somebody did it first") {
+		t.Error("all of the log is read at once")
+	}
+	for range 20 {
+		h.p.Scroll(ggui.Pt(desktop.W/2, desktop.H/2), ggui.Pt(0, -50))
+		h.p.Frame()
+	}
+	h.named("somebody did it first")
+	h.p.Key("Escape")
+	h.wait("the settings to close", func() bool { return h.m.leaving == nil })
+
 	h.s.SendErr = errors.New("not now")
 	openSettingsOf(h)
 	h.page("Audit Log")
-	h.see("Not now.")
-	h.s.SendErr = nil
-	h.p.Tap("Retry")
-	h.named("Show Earlier")
-	bottom := func() {
-		for range 20 {
-			h.p.Scroll(ggui.Pt(desktop.W/2, desktop.H/2), ggui.Pt(0, -50))
-			h.p.Frame()
-		}
-	}
-	bottom()
-	h.p.Tap("Show Earlier")
-	h.gone("Show Earlier")
-	bottom()
-	h.see("Discord changed it first")
+	h.see("This is Awkward")
 }
 
 func TestPictures(t *testing.T) {

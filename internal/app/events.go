@@ -143,6 +143,26 @@ func (m *Model) eventWhen(e backend.GuildEvent) string {
 	return start
 }
 
+// calendar is a moment by the day, as Discord writes those that passed.
+func (m *Model) calendar(at time.Time) string {
+	clock, now := m.shape.clock(), m.Now().Local()
+	at = at.Local()
+	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location()) }
+	switch days := int(math.Round(day(at).Sub(day(now)).Hours() / 24)); {
+	case days == 0:
+		return "Today at " + at.Format(clock)
+	case days == -1:
+		return "Yesterday at " + at.Format(clock)
+	case days == 1:
+		return "Tomorrow at " + at.Format(clock)
+	case days < 0 && days > -7:
+		return "Last " + at.Format("Monday") + " at " + at.Format(clock)
+	case days > 0 && days < 7:
+		return at.Format("Monday") + " at " + at.Format(clock)
+	}
+	return at.Format("01/02/2006")
+}
+
 // eventTime is a time as an event's card writes it.
 func (m *Model) eventTime(at time.Time) string {
 	clock, now := m.shape.clock(), m.Now().Local()

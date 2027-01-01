@@ -2,6 +2,7 @@ package fake
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -78,7 +79,7 @@ func Demo(at time.Time) *Session {
 			{ChannelID: DemoNews, Title: "Read the announcements", Description: "What changed, and when"},
 		},
 	})
-	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", Members: 1284, Joined: at.AddDate(-2, 0, 0), BannerURL: "demo:forest", Community: true, Guided: true, Asks: true, Rules: DemoRandom, Discoverable: true, May: backend.MayAll},
+	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", Members: 1284, Joined: at.AddDate(-2, 0, 0), BannerURL: "demo:forest", Community: true, Guided: true, Asks: true, Onboards: true, Rules: DemoRandom, Discoverable: true, May: backend.MayAll},
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, NewPins: true, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true},
@@ -299,11 +300,25 @@ func Demo(at time.Time) *Session {
 		e.ID = backend.IDAt(at.Add(-ago))
 		return e
 	}
+	// What stands between asterisks stands out.
+	said := func(text string) []backend.AuditWord {
+		var out []backend.AuditWord
+		for i, part := range strings.Split(text, "*") {
+			if part != "" {
+				out = append(out, backend.AuditWord{Text: part, Strong: i%2 == 1})
+			}
+		}
+		return out
+	}
 	s.SetAuditLog(DemoGuild,
-		did(10*time.Minute, backend.AuditEntry{By: DemoMe, Text: "changed the channel #general", Changes: []string{"Topic: none -> Anything goes", "Slow mode: 30s -> off"}}),
-		did(2*time.Hour, backend.AuditEntry{By: DemoFriend, Text: "changed the roles of June", Changes: []string{"Given: tea club"}}),
-		did(26*time.Hour, backend.AuditEntry{By: DemoMe, Text: "banned Spam Bot", Reason: "Advertising"}),
-		did(27*time.Hour, backend.AuditEntry{By: DemoMe, Text: "created the role tea club", Changes: []string{"Mentionable: yes"}}),
+		did(10*time.Minute, backend.AuditEntry{By: DemoMe, Action: 11, Text: said("juniper made changes to *#general*"), Changes: []backend.AuditChange{
+			{Text: said("Changed the topic to *Anything goes*")}, {Text: said("Disabled slowmode")}}}),
+		did(2*time.Hour, backend.AuditEntry{By: DemoFriend, Action: 25, Text: said("marlow_k updated roles for *juniper*"), Changes: []backend.AuditChange{
+			{Text: said("*Added* a role"), List: []backend.AuditPart{{Text: said("tea club")}}}}}),
+		did(26*time.Hour, backend.AuditEntry{By: DemoMe, Action: 22, Text: said("juniper banned *spam*"), Changes: []backend.AuditChange{{Text: said("With reason *Advertising*")}}}),
+		did(27*time.Hour, backend.AuditEntry{By: DemoMe, Action: 30, Text: said("juniper created the role *tea club*"), Changes: []backend.AuditChange{
+			{Text: said("With the name *tea club*")}, {Text: append(said("Set the color to *#3498DB* "), backend.AuditWord{Dot: 1<<24 | 0x3498db})}, {Text: said("Mentionable")}}}),
+		did(80*time.Hour, backend.AuditEntry{Action: 143, Text: said("AutoMod blocked a message sent by *spam* in *#general*")}),
 	)
 	s.SetInvites(DemoGuild,
 		backend.Invite{Code: "tea-for-two", Channel: "general", By: DemoMe, Uses: 3, MaxUses: 10, Expires: at.Add(20 * time.Hour)},

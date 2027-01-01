@@ -153,7 +153,7 @@ func (s *Session) SetNewcomers(ctx context.Context, guild backend.ID, _, now bac
 		s.onboarding[guild], s.guides[guild] = o, now.Guide
 		for i := range s.guilds {
 			if s.guilds[i].ID == guild {
-				s.guilds[i].Guided = now.Guided
+				s.guilds[i].Guided, s.guilds[i].Onboards = now.Guided, now.Enabled
 			}
 		}
 		return nil

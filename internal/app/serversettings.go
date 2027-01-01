@@ -66,7 +66,7 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 			}})
 	}
 	put(server, "Safety Setup", "Moderation", "shield-user", pageColumn, func() ggui.Widget { return safetyPage(m, g) })
-	put(g.May.Has(backend.MaySeeAuditLog), "Audit Log", "Moderation", "clipboard", pageColumn, func() ggui.Widget { return auditPage(m, g.ID) })
+	put(g.May.Has(backend.MaySeeAuditLog), "Audit Log", "Moderation", "clipboard", pageBare, func() ggui.Widget { return auditPage(m, g.ID) })
 	put(g.May.Has(backend.MayBan), "Bans", "Moderation", "ban", pageColumn, func() ggui.Widget { return bansPage(m, g.ID) })
 	// A community has AutoMod in its Safety Setup.
 	put(server && !g.Community, "AutoMod", "Moderation", "tools", pageColumn, func() ggui.Widget {
@@ -79,6 +79,9 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 		put(server, "Onboarding", noGroup, "steps", pageColumn, func() ggui.Widget {
 			return withCommunity(m, g.ID, true, "Enable Community", onboardingPage(m, g))
 		})
+		if server && !g.Onboards {
+			pages[len(pages)-1].note = "OFF"
+		}
 		put(g.May.Has(backend.MaySeeInsights), "Server Insights", noGroup, "insights", pageColumn, func() ggui.Widget { return insightsPage(g) })
 	} else {
 		put(server, "Enable Community", noGroup, "towers", pageColumn, func() ggui.Widget {

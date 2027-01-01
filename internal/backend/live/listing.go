@@ -200,6 +200,7 @@ func (s *Session) plannedIn(guild discord.GuildID) []discord.GuildScheduledEvent
 // listing fills in what a server's channel list begins with.
 func (s *Session) listing(out *backend.Guild, g discord.Guild, channels []discord.Channel) {
 	has := func(f discord.GuildFeature) bool { return slices.Contains(g.Features, f) }
+	out.Onboards = out.Community && has("GUILD_ONBOARDING")
 	out.Asks = out.Community && has("GUILD_ONBOARDING_HAS_PROMPTS")
 	s.mu.Lock()
 	out.Follows = s.listFlags[g.ID].Flags&guildFollows != 0
@@ -217,7 +218,7 @@ func (s *Session) listing(out *backend.Guild, g discord.Guild, channels []discor
 	}
 	// The guide is for those who just came, until they did what it asks,
 	// unless it leads to channels worth reading.
-	out.Guided = out.Community && has("GUILD_ONBOARDING") && has("GUILD_SERVER_GUIDE")
+	out.Guided = out.Onboards && has("GUILD_SERVER_GUIDE")
 	if out.Guided && !slices.ContainsFunc(channels, func(c discord.Channel) bool { return c.Flags&guideResource != 0 }) {
 		done := false
 		if m, err := s.state.Cabinet.Member(g.ID, discord.UserID(s.me.ID)); err == nil {

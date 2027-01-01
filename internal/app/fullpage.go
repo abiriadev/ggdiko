@@ -45,8 +45,10 @@ const (
 )
 
 // fullPage is a page of a whole window. act, if any, is what its row does
-// in place of showing it, and danger marks one that cannot be taken back.
+// in place of showing it, danger marks one that cannot be taken back, and
+// note is what the row says at its right.
 type fullPage struct {
+	note string
 	settingsPage
 	width  pageRoom
 	act    func(shut ggui.Action) ggui.Action
@@ -152,6 +154,9 @@ func (m *Model) fullWindow(head ggui.Widget, all []fullPage, at string) {
 		if p.act != nil && !p.danger {
 			over = lucide.ExternalLink.Icon().Size(16)
 		}
+		if p.note != "" {
+			over = widget.Text(p.note).Size(16).LineHeight(1.25).Weight(ggui.WeightRegular).Color(theme.MutedFg).NoWrap()
+		}
 		line := []ggui.Widget{ink, widget.Expanded(widget.Text(p.name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis())}
 		if over != nil {
 			line = append(line, over)
@@ -250,6 +255,27 @@ func columnOf(page ggui.Widget, width ggui.Source[float64]) ggui.Widget {
 
 // pageColumn is the usual column for a part of a page that is bare.
 func (m *Model) pageColumn(page ggui.Widget) ggui.Widget { return columnOf(page, m.leaving.width) }
+
+// endlessColumn is pageColumn for a page that grows: more is run whenever
+// its end is in sight.
+func (m *Model) endlessColumn(page ggui.Widget, more ggui.Action) ggui.Widget {
+	width := m.leaving.width
+	return ggui.Component(func(b ggui.Build) ggui.Widget {
+		offset, size, view := ggui.State(0.0), ggui.State(ggui.Size{}), ggui.State(ggui.Size{})
+		ended := ggui.Derived(func(r ggui.Read) bool {
+			whole, seen := r.Get(size).H, r.Get(view).H
+			return seen > 0 && r.Get(offset)+seen >= whole-1
+		})
+		b.Effect(func(r ggui.Read) ggui.Cleanup {
+			r.Get(size) // once more when it has grown and the end is in sight still
+			if r.Get(ended) {
+				m.port.Post(more)
+			}
+			return nil
+		})
+		return widget.Measured(widget.Scroll(widget.Measured(widget.Row(widget.Box(page).BindWidth(width).Pad(fullTop, fullPad, 80, fullPad)), size)).BindOffset(offset), view)
+	})
+}
 
 // changesBar is the bar at the foot of a page with changes, which springs
 // up once there are any, and shakes in red when one tries to leave them.

@@ -203,8 +203,9 @@ type Guild struct {
 	BannerURL string
 	// Community is true for a server that is one, Asks for one that has
 	// Discord's "Channels & Roles", with questions for its members, and
-	// Guided for one with a guide for those new to it.
-	Community, Asks, Guided bool
+	// Guided for one with a guide for those new to it. Onboards is whether
+	// its Onboarding is on at all.
+	Community, Asks, Guided, Onboards bool
 	// Rules is the channel the rules are in, if the server has one.
 	Rules ID
 	// Planned counts its events, and Live is the first that goes on.

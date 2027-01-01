@@ -150,16 +150,97 @@ type Place struct {
 	Sync bool
 }
 
-// AuditEntry is something done to a server, as its audit log keeps it.
+// AuditEntry is something done to a server, as its audit log keeps it, or
+// several things alike that were done one after another.
 type AuditEntry struct {
-	ID ID
+	// ID is of the first of them, and Last of the last.
+	ID, Last ID
 	// By is who did it, or the zero User if the log does not say.
 	By User
-	// Text says what, to go after the name: "created the channel #tea".
-	Text string
+	// Action is Discord's number for it: see AuditKind.
+	Action int
+	// Text says what was done.
+	Text []AuditWord
 	// Changes are the details, a line each.
-	Changes []string
-	Reason  string
+	Changes []AuditChange
+}
+
+// AuditWord is a part of what an audit log says.
+type AuditWord struct {
+	Text string
+	// Strong is for a name or a value, which stands out.
+	Strong bool
+	// At is a moment, in place of Text, and Dot a color to show, as
+	// 0xRRGGBB with a bit over it that tells it from none.
+	At  time.Time
+	Dot uint32
+}
+
+// AuditChange is a detail of something that was done. No is its number,
+// which Discord counts with those it does not tell of. List is under it: the
+// roles that were given, the permissions, or what became of each answer.
+type AuditChange struct {
+	No   int
+	Text []AuditWord
+	List []AuditPart
+}
+
+// AuditPart is a part of a detail. Signed ones are marked with Act, as the
+// entry itself is, and deeper ones tell more of the one before.
+type AuditPart struct {
+	Text   []AuditWord
+	Act    AuditAct
+	Signed bool
+	Deeper bool
+}
+
+// AuditAct is whether something was changed, made or ended.
+type AuditAct int
+
+const (
+	AuditChanged AuditAct = iota
+	AuditMade
+	AuditEnded
+)
+
+// AuditTarget is what something was done to.
+type AuditTarget int
+
+const (
+	AuditAll AuditTarget = iota
+	AuditServer
+	AuditChannel
+	AuditMember
+	AuditRole
+	AuditOnboarding
+	AuditIntegration
+	AuditInvite
+	AuditWebhook
+	AuditEmoji
+	AuditSticker
+	AuditStage
+	AuditEvent
+	AuditThread
+	AuditCommand
+	AuditAutoMod
+	AuditHome
+	AuditSound
+	AuditMessage
+	AuditBlocked
+)
+
+// AuditAction is a kind of thing that is done, for the list to choose one
+// from.
+type AuditAction struct {
+	ID   int // Discord's number: see AuditKind
+	Name string
+}
+
+// AuditFilter is which entries of an audit log to read: those of a member,
+// and of an action by Discord's number, where they are set.
+type AuditFilter struct {
+	By     ID
+	Action int
 }
 
 // AuditPageSize is how many entries one page of an audit log holds.
@@ -231,8 +312,9 @@ type Manager interface {
 	Bans(ctx context.Context, guild ID) ([]Ban, error)
 
 	// AuditLog is a page of what was done to a guild, the latest first:
-	// the first page, or with a valid before what came before that.
-	AuditLog(ctx context.Context, guild, before ID) ([]AuditEntry, error)
+	// what was done before the entry before, or the latest. It tells
+	// whether there may be more.
+	AuditLog(ctx context.Context, guild, before ID, which AuditFilter) (list []AuditEntry, more bool, err error)
 
 	AddEmoji(ctx context.Context, guild ID, name string, picture []byte) error
 	RenameEmoji(ctx context.Context, guild, emoji ID, name string) error
