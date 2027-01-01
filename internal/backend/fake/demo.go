@@ -42,6 +42,7 @@ const (
 // with the day they are taken.
 func Demo(at time.Time) *Session {
 	s := New(DemoMe)
+	s.demoAccount(at)
 	s.SetOnboardingOf(DemoGuild, backend.Onboarding{
 		Prompts: []backend.Prompt{
 			{ID: 7001, Title: "What do you drink?", Options: []backend.PromptOption{
@@ -77,7 +78,7 @@ func Demo(at time.Time) *Session {
 			{ChannelID: DemoNews, Title: "Read the announcements", Description: "What changed, and when"},
 		},
 	})
-	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", BannerURL: "demo:forest", Community: true, Guided: true, Discoverable: true, May: backend.MayAll},
+	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", Members: 1284, Joined: at.AddDate(-2, 0, 0), BannerURL: "demo:forest", Community: true, Guided: true, Discoverable: true, May: backend.MayAll},
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true},
@@ -91,7 +92,7 @@ func Demo(at time.Time) *Session {
 		backend.Channel{ID: 1007, Name: "Voice Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoVoice, ParentID: 1007, Name: "General", Kind: backend.KindVoice, CanInvite: true, CanManage: true, CanPermit: true},
 	)
-	s.AddGuild(backend.Guild{ID: DemoLongGuild, Name: "한글 서버"},
+	s.AddGuild(backend.Guild{ID: DemoLongGuild, Name: "한글 서버", Members: 1, Joined: at.AddDate(-1, 0, 0)},
 		backend.Channel{ID: DemoLongLounge, Name: "라운지", Kind: backend.KindText},
 	)
 

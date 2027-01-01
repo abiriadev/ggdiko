@@ -106,6 +106,9 @@ type Model struct {
 	Badge *ggui.StateValue[bool]
 	// Sound is how a call sounds: its devices and their loudness.
 	Sound *ggui.StateValue[SoundPrefs]
+	// Privacy is what the account lets Discord and others know of it, once
+	// its settings were opened.
+	Privacy *ggui.StateValue[backend.Privacy]
 	// Options are the choices Discord keeps for the account.
 	Options *ggui.StateValue[backend.Options]
 	// Focused is whether the window has the keyboard focus.
@@ -324,10 +327,15 @@ type Model struct {
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
 
-	session     backend.Session
-	unsubscribe func()
-	logs        map[backend.ID]*channelLog
-	lastChannel map[backend.ID]backend.ID // by guild
+	session backend.Session
+	// privacySaved is what Discord holds of Privacy, read from privacyOf,
+	// and privacyBusy whether a change is on its way.
+	privacySaved backend.Privacy
+	privacyOf    backend.Session
+	privacyBusy  bool
+	unsubscribe  func()
+	logs         map[backend.ID]*channelLog
+	lastChannel  map[backend.ID]backend.ID // by guild
 	// placed is true once the session has been given its first screen.
 	placed bool
 	// guilds are the servers as they were read last, to look one up in.
@@ -450,6 +458,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Badge = ggui.State(true)
 	m.Sound = ggui.State(SoundPrefs{})
 	m.Options = ggui.State(backend.DefaultOptions())
+	m.Privacy = ggui.State(backend.Privacy{}).WithEqual(backend.Privacy.Equal)
 	m.Focused = ggui.State(true)
 	m.Self = ggui.State(backend.Self{})
 	m.Accounts = ggui.State([]Account(nil))

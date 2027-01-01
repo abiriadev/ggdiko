@@ -30,7 +30,7 @@ func (m *Model) serverPages(g backend.Guild) []settingsPage {
 	var pages []settingsPage
 	add := func(may bool, name, group string, icon func() *icons.Widget, finds string, body func() ggui.Widget) {
 		if may {
-			pages = append(pages, settingsPage{name, group, icon, "", finds, func(ggui.Action) ggui.Widget { return body() }})
+			pages = append(pages, settingsPage{name, group, icon, "", finds, "", func(ggui.Action) ggui.Widget { return body() }})
 		}
 	}
 	server, emoji := g.May.Has(backend.MayManageServer), g.May.Has(backend.MayManageEmoji)

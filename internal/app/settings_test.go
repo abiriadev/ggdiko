@@ -342,6 +342,7 @@ func TestSettingsSections(t *testing.T) {
 
 	// Everyone may ask to be friends only if the others may.
 	h.p.Tap(pageMessaging)
+	h.p.Tap("Section Friend Requests")
 	h.p.Tap("Server members")
 	h.wait("the choice", func() bool { o := h.s.Options(); return !o.AskMembers && !o.AskAnyone && o.AskFriendsOf })
 	h.p.Tap("Everyone")

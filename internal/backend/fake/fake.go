@@ -25,6 +25,10 @@ type Session struct {
 	me           backend.User
 	self         backend.Self
 	options      backend.Options
+	privacy      backend.Privacy
+	devices      []backend.Device
+	grants       []backend.Grant
+	connected    []backend.Connection
 	guilds       []backend.Guild
 	channels     map[backend.ID][]backend.Channel  // by guild
 	messages     map[backend.ID][]backend.Message  // by channel, oldest first

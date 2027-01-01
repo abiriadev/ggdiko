@@ -593,8 +593,14 @@ func (s *Session) withTemplate(ctx context.Context, guild backend.ID, method str
 	return s.ask(ctx, nil, method, guildPath(guild)+"/templates/"+url.PathEscape(now.Code), nil)
 }
 
+// guildSize is how many are in a server, and when the account came to it.
+type guildSize struct {
+	members int
+	joined  time.Time
+}
+
 // noteBoostBars reads which servers show their boosts over their channels,
-// which arikawa leaves out. Discord sends a user the lasting part of a
+// which arikawa leaves out, and how many are in them. Discord sends a user the lasting part of a
 // server apart from the rest.
 func (s *Session) noteBoostBars(ready []byte) {
 	type part struct {
@@ -604,7 +610,9 @@ func (s *Session) noteBoostBars(ready []byte) {
 		Guilds []struct {
 			ID discord.GuildID `json:"id"`
 			part
-			Properties part `json:"properties"`
+			Properties part      `json:"properties"`
+			Members    int       `json:"member_count"`
+			Joined     time.Time `json:"joined_at"`
 		} `json:"guilds"`
 	}
 	if err := json.Unmarshal(ready, &in); err != nil {
@@ -613,8 +621,9 @@ func (s *Session) noteBoostBars(ready []byte) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.boostBars = map[discord.GuildID]bool{}
+	s.boostBars, s.sizes = map[discord.GuildID]bool{}, map[discord.GuildID]guildSize{}
 	for _, g := range in.Guilds {
 		s.boostBars[g.ID] = g.Bar || g.Properties.Bar
+		s.sizes[g.ID] = guildSize{g.Members, g.Joined}
 	}
 }

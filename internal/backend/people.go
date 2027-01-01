@@ -181,6 +181,8 @@ type Connection struct {
 	// it by.
 	Name, ID string
 	Verified bool
+	// Shown is whether others see it on the profile.
+	Shown bool
 }
 
 // Style is the look of the account's name.

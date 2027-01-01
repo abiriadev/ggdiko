@@ -84,16 +84,21 @@ func connectionURL(c backend.Connection) string {
 	return ""
 }
 
+// connectionMark is the picture of its service.
+func connectionMark(c backend.Connection, size float64) ggui.Widget {
+	if art, ok := connectionArt[c.Kind]; ok {
+		return widget.AsyncImage(connectionArtBase+art+".png").Loader(loadImage).Size(size, size).Fit(ggui.FitContain).Alt("")
+	}
+	return lucide.Link.Icon().Size(16).Color(color.NRGBA{0x31, 0x33, 0x38, 0xff})
+}
+
 // connectionRows are a profile's accounts elsewhere, as Discord lists
 // them: the service's picture in a white box of 24, the account's name,
 // and an arrow after one that leads somewhere.
 func connectionRows(cs []backend.Connection) ggui.Widget {
 	rows := make([]ggui.Widget, len(cs))
 	for i, c := range cs {
-		var mark ggui.Widget = lucide.Link.Icon().Size(16).Color(color.NRGBA{0x31, 0x33, 0x38, 0xff})
-		if art, ok := connectionArt[c.Kind]; ok {
-			mark = widget.AsyncImage(connectionArtBase+art+".png").Loader(loadImage).Size(18, 18).Fit(ggui.FitContain).Alt("")
-		}
+		mark := connectionMark(c, 18)
 		service := connectionNames[c.Kind]
 		if service == "" {
 			service = c.Kind

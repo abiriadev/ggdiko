@@ -32,6 +32,9 @@ const (
 	pageSystem        = "System"
 	pageActivity      = "Activity Privacy"
 	pageDeveloper     = "Developer"
+	pageData          = "Data & Privacy"
+	pageApps          = "Connected Apps"
+	pageDevices       = "Logged-in Devices"
 )
 
 // The sizes of the settings, as Discord's own window of them is measured.
@@ -61,6 +64,8 @@ type settingsPage struct {
 	icon  func() *icons.Widget
 	mark  string // the page's own mark, in place of the icon
 	finds string
+	// under is the page this one is a part of, and is listed as.
+	under string
 	// body makes the page, given the way to close the window.
 	body func(shut ggui.Action) ggui.Widget
 }
@@ -71,23 +76,26 @@ func (m *Model) userPages() []settingsPage {
 		return func(ggui.Action) ggui.Widget { return sectioned(make()...) }
 	}
 	pages := []settingsPage{
-		{pageAccount, "", lucide.CircleUser.Icon, "user", "account info display name username status custom status online idle do not disturb invisible",
+		{pageAccount, "", lucide.CircleUser.Icon, "user", "account info display name username status custom status online idle do not disturb invisible", "",
 			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage(shut)...) }},
-		{pageMessaging, "", lucide.MessageCircle.Icon, "messaging", "messaging permissions direct messages dm server members friend requests blocked accounts unblock privacy",
+		{pageDevices, "", lucide.CircleUser.Icon, "", "logged-in devices sessions", pageAccount, sections(m.devicesPage)},
+		{pageData, "", lucide.Shield.Icon, "shield", "data privacy personalize sponsored content clips profile share", "", sections(m.dataPage)},
+		{pageMessaging, "", lucide.MessageCircle.Icon, "messaging", "messaging permissions direct messages dm server members friend requests blocked accounts unblock privacy", "",
 			sections(m.messagingPage)},
-		{pageNotifications, "", lucide.Bell.Icon, "bell", "notifications desktop sounds badge unread", sections(m.notificationsPage)},
-		{pageVoice, "Experience", lucide.Mic.Icon, "mic", "voice video screen share sound audio", sections(m.voicePage)},
+		{pageNotifications, "", lucide.Bell.Icon, "bell", "notifications desktop sounds badge unread", "", sections(m.notificationsPage)},
+		{pageVoice, "Experience", lucide.Mic.Icon, "mic", "voice video screen share sound audio", "", sections(m.voicePage)},
 		{pageAppearance, "Experience", lucide.Palette.Icon, "palette", "appearance theme light ash dark onyx device messages avatars chat box send message button images videos links " +
-			"embeds previews reactions spoiler emoticons emoji preview",
+			"embeds previews reactions spoiler emoticons emoji preview", "",
 			sections(m.appearancePage)},
 		{pageAccessibility, "Experience", lucide.Accessibility.Icon, "access",
 			"accessibility text size chat font zoom density compact spacious message display space between message groups role colors " +
-				"underline links reduced motion gifs animated emoji stickers",
+				"underline links reduced motion gifs animated emoji stickers", "",
 			sections(m.accessibilityPage)},
-		{pageSystem, "Experience", lucide.Keyboard.Icon, "keyboard", "system keybinds keyboard shortcuts", sections(m.systemPage)},
-		{pageTime, "Experience", lucide.Languages.Icon, "", "language time format auto 12-hour 24-hour clock", sections(m.timePage)},
-		{pageActivity, "Games & Apps", lucide.Gamepad2.Icon, "activity", "activity privacy share game status", sections(m.activityPage)},
-		{pageDeveloper, noGroup, lucide.Code.Icon, "", "developer mode id copy", sections(m.developerPage)},
+		{pageSystem, "Experience", lucide.Keyboard.Icon, "keyboard", "system keybinds keyboard shortcuts", "", sections(m.systemPage)},
+		{pageTime, "Experience", lucide.Languages.Icon, "", "language time format auto 12-hour 24-hour clock", "", sections(m.timePage)},
+		{pageActivity, "Games & Apps", lucide.Gamepad2.Icon, "activity", "activity privacy share game status", "", sections(m.activityPage)},
+		{pageApps, "Games & Apps", lucide.Link.Icon, "", "connected apps connections authorized permissions deauthorize", "", sections(m.appsPage)},
+		{pageDeveloper, noGroup, lucide.Code.Icon, "", "developer mode id copy", "", sections(m.developerPage)},
 	}
 	return pages
 }
@@ -152,6 +160,7 @@ func sectioned(sections ...ggui.Widget) ggui.Widget {
 
 // openSettings shows what can be chosen about the client itself.
 func (m *Model) openSettings(u ggui.UI) {
+	m.loadPrivacy(u)
 	m.settingsWindow(u, settingsFace(m, func(ggui.UI) { m.port.Post(m.openProfiles) }), m.userPages(), func(shut ggui.Action) ggui.Widget {
 		return ui.ButtonWith(widget.Row(
 			lucide.LogOut.Icon().Size(20),
@@ -180,13 +189,21 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 	page := ggui.State(all[0].name)
 	m.settingsAt = page
 	query := ggui.State("")
+	// A page that is part of another is listed as that one.
+	part := map[string]string{}
+	for _, p := range all {
+		if p.under != "" {
+			part[p.name] = p.under
+		}
+	}
+	main := ggui.Map(page, func(name string) string { return cmp(part[name], name) })
 	var shown ggui.OverlayHandle
 	shut := func(ggui.UI) { shown.Dismiss() }
 
 	// inside is the shown page's own sections, which are listed under it.
 	inside := ggui.State((*sectionsPage)(nil))
 	row := func(p settingsPage) ggui.Widget {
-		on := ggui.Equal(page, p.name)
+		on := ggui.Equal(main, p.name)
 		mark := ggui.Widget(p.icon().Size(20))
 		if p.mark != "" {
 			mark = glyph(p.mark, 20)
@@ -209,6 +226,9 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 		var rows []ggui.Widget
 		group := all[0].group
 		for _, p := range all {
+			if p.under != "" {
+				continue
+			}
 			if q != "" && !strings.Contains(p.finds, q) && !strings.Contains(strings.ToLower(p.name), q) {
 				continue
 			}
@@ -244,7 +264,20 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 	).Stretch()).Width(settingsSidebar-1).Pad(16, 0, 0, 0)
 
 	header := widget.Box(widget.Row(
-		widget.Expanded(widget.TextOf(page).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()),
+		widget.Expanded(ggui.View(page, func(name string) ggui.Widget {
+			title := widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()
+			over := part[name]
+			if over == "" {
+				return title
+			}
+			return widget.Row(
+				ui.ButtonWith(widget.Row(
+					lucide.ArrowLeft.Icon().Size(16),
+					widget.Text(over).Size(16).LineHeight(1.25).Weight(ggui.WeightRegular).NoWrap(),
+				).Gap(16).Align(widget.AlignCenter), ggui.SetTo(page, over)).Variant(sectionDim).Pad(0).Radius(4).Name("Back to "+over),
+				widget.Text("/").Size(16).Color(subtleColor), title,
+			).Gap(8).Align(widget.AlignCenter)
+		})),
 		ui.Tooltip(ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), shut).
 			Variant(headerIcon).Size(tool32).Name("Close settings"), "Close"),
 	).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, 16)
@@ -336,6 +369,12 @@ func settingsFace(m *Model, edit ggui.Action) ggui.Widget {
 	})
 }
 
+// sectionShort is what the list calls a section whose heading is longer.
+var sectionShort = map[string]string{
+	"Direct Message (DM) Permissions": "Direct Messages",
+	"Friend Request Permissions":      "Friend Requests",
+}
+
 // section is a part of a page under its heading.
 func section(title string, settings ...ggui.Widget) ggui.Widget {
 	return sectionNoted(title, "", settings...)
@@ -343,20 +382,34 @@ func section(title string, settings ...ggui.Widget) ggui.Widget {
 
 // sectionNoted is a section with a line under its heading.
 func sectionNoted(title, note string, settings ...ggui.Widget) ggui.Widget {
+	if note == "" {
+		return sectionNamed(title, nil, settings...)
+	}
+	return sectionNamed(title, widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor), settings...)
+}
+
+func sectionNamed(title string, note ggui.Widget, settings ...ggui.Widget) ggui.Widget {
 	parts := append([]ggui.Widget{
 		widget.Padding(widget.Text(title).Size(24).LineHeight(32.0/24).Weight(ggui.WeightMedium).Color(strongColor), 0, 0, 5, 0),
 	}, settings...)
-	if note != "" {
-		parts[0] = widget.Column(parts[0], widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor)).Stretch()
+	if note != nil {
+		parts[0] = widget.Column(parts[0], note).Stretch()
 	}
-	return sectionPart{widget.Column(parts...).Gap(24).Stretch(), title}
+	return sectionPart{widget.Column(parts...).Gap(24).Stretch(), cmp(sectionShort[title], title)}
 }
 
 // label is what a setting is and, under it, what it does.
 func label(title, note string) ggui.Widget {
+	if note == "" {
+		return labelOf(title, nil)
+	}
+	return labelOf(title, widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor))
+}
+
+func labelOf(title string, note ggui.Widget) ggui.Widget {
 	parts := []ggui.Widget{widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)}
-	if note != "" {
-		parts = append(parts, widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor))
+	if note != nil {
+		parts = append(parts, note)
 	}
 	return widget.Column(parts...).Gap(4).Stretch()
 }
@@ -868,6 +921,19 @@ func optionField(m *Model, field func(*backend.Options) *bool, then ...func(*bac
 
 func (m *Model) messagingPage() []ggui.Widget {
 	return []ggui.Widget{
+		section("Spam Filters",
+			setting("Automatically filter suspected spam messages",
+				"Discord can filter out some messages that contain spam. These messages go to your Spam inbox.",
+				radioList("Automatically filter suspected spam messages", privacyField(m, func(p *backend.Privacy) *backend.SpamFilter { return &p.Spam }),
+					[]backend.SpamFilter{backend.SpamAll, backend.SpamOthers, backend.SpamNone}, func(f backend.SpamFilter) string {
+						switch f {
+						case backend.SpamAll:
+							return "Filter all spam"
+						case backend.SpamOthers:
+							return "Filter messages from non-friends (Recommended)"
+						}
+						return "Don't filter spam"
+					}))),
 		section("Direct Message (DM) Permissions",
 			switchSetting("Direct Messages",
 				"Allow DMs from other server members, in the servers you join from now on.",
@@ -887,6 +953,9 @@ func (m *Model) messagingPage() []ggui.Widget {
 						optionField(m, func(o *backend.Options) *bool { return &o.AskMembers }, askSome)),
 				).Gap(32).Stretch(),
 			).Gap(17).Stretch(),
+			m.privacySwitch("Show personalized messages",
+				plain("Show personalized messages on incoming friend requests. If you accept, the message will still appear in your DMs."),
+				privacyField(m, func(p *backend.Privacy) *bool { return &p.AskNotes })),
 		),
 		section("Blocked accounts", blockedList(m)),
 	}
@@ -958,16 +1027,6 @@ func blockedList(m *Model) ggui.Widget {
 // them is made.
 func askSome(o *backend.Options) {
 	o.AskAnyone = o.AskAnyone && o.AskFriendsOf && o.AskMembers
-}
-
-func (m *Model) activityPage() []ggui.Widget {
-	return []ggui.Widget{
-		section("What Activity I Share",
-			switchSetting("Share my activity",
-				"Share activity information from games and connected apps I use, including when and how I engage.",
-				optionField(m, func(o *backend.Options) *bool { return &o.Activity })),
-		),
-	}
 }
 
 func (m *Model) developerPage() []ggui.Widget {
@@ -1103,6 +1162,7 @@ func (m *Model) accountPage(shut ggui.Action) []ggui.Widget {
 				}).Secondary().Size(ui.ButtonLarge).Name("View my profile")),
 			fact("Username", said(func(u backend.User) string { return u.Username })),
 		),
+		section("Password & Security", m.devicesRow()),
 		section("Status",
 			setting("Online Status", "How you show to others.",
 				radioList("Online Status", status, []backend.Status{backend.StatusOnline, backend.StatusIdle, backend.StatusDND, backend.StatusInvisible}, statusName)),

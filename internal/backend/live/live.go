@@ -74,6 +74,11 @@ type Session struct {
 	offered map[discord.GuildID]serverTag
 	// boostBars are the servers that show their boosts over the channels.
 	boostBars map[discord.GuildID]bool
+	// sizes are how many were in each server, and when the account came
+	// to it, as told at sign-in.
+	sizes map[discord.GuildID]guildSize
+	// saving is held while a part of the newer settings is changed.
+	saving sync.Mutex
 	// threadSet is what the account chose for the threads it is in.
 	threadSet map[discord.ChannelID]threadSetting
 	// said is what was said in threads.
@@ -313,7 +318,7 @@ func (s *Session) Guilds() []backend.Guild {
 		return nil
 	}
 	s.mu.Lock()
-	order, folders, bars := s.order, s.folders, maps.Clone(s.boostBars)
+	order, folders, bars, sizes := s.order, s.folders, maps.Clone(s.boostBars), maps.Clone(s.sizes)
 	s.mu.Unlock()
 	rank := func(id discord.GuildID) int {
 		if i := slices.Index(order, id); i >= 0 {
@@ -335,6 +340,7 @@ func (s *Session) Guilds() []backend.Guild {
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
 		out[i].MutedUntil = mutedUntil(s.state.MutedState.GuildSettings(g.ID).MuteConfig)
 		out[i].Boosts, out[i].BoostLevel, out[i].BoostBar = int(g.NitroBoosters), int(g.NitroBoost), bars[g.ID]
+		out[i].Members, out[i].Joined = sizes[g.ID].members, sizes[g.ID].joined
 		out[i].Notify, out[i].Owned = s.guildNotify(g), g.OwnerID == s.state.Ready().User.ID
 		// A guild is as unread as the channels the client lists.
 		all, _ := s.state.Cabinet.Channels(g.ID)

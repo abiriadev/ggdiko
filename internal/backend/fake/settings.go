@@ -2,6 +2,7 @@ package fake
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -173,4 +174,121 @@ func (s *Session) SetOptions(ctx context.Context, o backend.Options) error {
 	s.mu.Unlock()
 	s.emit(backend.OptionsChanged{})
 	return nil
+}
+
+// demoPrivacy is what an account lets others know of it that changed
+// nothing.
+var demoPrivacy = backend.Privacy{
+	Known: true, Spam: backend.SpamOthers, Improve: true, Personal: true, Ads: true, PartnerAds: true, Clips: true,
+	Profile: backend.AudienceServers, PushProfile: true, PushOnline: true, PushStream: true, PushStatus: true,
+	Activity: backend.AudienceServers, AskNotes: true, JoinFriends: true, JoinVoice: true,
+}
+
+func (s *Session) Privacy(ctx context.Context) (backend.Privacy, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Privacy{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.privacy.Known {
+		return demoPrivacy, nil
+	}
+	return s.privacy, nil
+}
+
+func (s *Session) SetPrivacy(ctx context.Context, _, now backend.Privacy) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return s.SendErr
+	}
+	s.privacy = now
+	return nil
+}
+
+func (s *Session) Devices(ctx context.Context) ([]backend.Device, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.devices), nil
+}
+
+func (s *Session) Grants(ctx context.Context) ([]backend.Grant, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.grants), nil
+}
+
+func (s *Session) Revoke(ctx context.Context, grant backend.ID) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.grants = slices.DeleteFunc(s.grants, func(g backend.Grant) bool { return g.ID == grant })
+	return nil
+}
+
+func (s *Session) Connected(ctx context.Context) ([]backend.Connection, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.connected), nil
+}
+
+func (s *Session) ShowConnected(ctx context.Context, c backend.Connection, shown bool) error {
+	return s.changeConnected(ctx, func(all []backend.Connection) []backend.Connection {
+		for i := range all {
+			if all[i].Kind == c.Kind && all[i].ID == c.ID {
+				all[i].Shown = shown
+			}
+		}
+		return all
+	})
+}
+
+func (s *Session) Disconnect(ctx context.Context, c backend.Connection) error {
+	return s.changeConnected(ctx, func(all []backend.Connection) []backend.Connection {
+		return slices.DeleteFunc(all, func(o backend.Connection) bool { return o.Kind == c.Kind && o.ID == c.ID })
+	})
+}
+
+func (s *Session) changeConnected(ctx context.Context, change func([]backend.Connection) []backend.Connection) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return s.SendErr
+	}
+	s.connected = change(slices.Clone(s.connected))
+	return nil
+}
+
+// demoAccount is what the account of the demo is signed in with and has
+// let in.
+func (s *Session) demoAccount(at time.Time) {
+	s.devices = []backend.Device{
+		{ID: "a", OS: "Linux", Client: "Discord Client", Place: "Harbor Town, Northland", Used: at},
+		{ID: "b", OS: "Android", Client: "Discord Android", Place: "Harbor Town, Northland", Used: at.Add(-13 * time.Hour)},
+		{ID: "c", OS: "Windows", Client: "Chrome", Place: "Old Mill, Northland", Used: at.AddDate(0, 0, -5)},
+	}
+	s.grants = []backend.Grant{
+		{ID: 8801, App: 8811, Bot: 8812, Name: "Card Table", About: "Card games for a server with an hour to spare.",
+			Terms: "https://example.com/terms", Policy: "https://example.com/privacy",
+			Scopes: []string{"applications.commands", "rpc.activities.write", "identify"}, At: at.AddDate(0, -5, 0)},
+		{ID: 8802, App: 8821, Name: "Tea Timer", Scopes: []string{"identify", "email"}, At: at.AddDate(-1, -2, 0)},
+	}
+	s.connected = []backend.Connection{{Kind: "github", ID: "77", Name: "margot-tea", Verified: true, Shown: true}}
 }

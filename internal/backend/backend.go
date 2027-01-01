@@ -198,7 +198,11 @@ type Guild struct {
 	// Boosts is how many boosts the server has, BoostLevel what they come
 	// to, and BoostBar whether it shows them over its channels.
 	Boosts, BoostLevel int
-	BoostBar           bool
+	// Members is how many are in the server, or zero if that is not told,
+	// and Joined when the account came to it.
+	Members  int
+	Joined   time.Time
+	BoostBar bool
 	// Muted is true while the account has muted the server, until
 	// MutedUntil when that is not zero.
 	Muted      bool
@@ -991,6 +995,22 @@ type Session interface {
 	// OptionsChanged.
 	Options() Options
 	SetOptions(ctx context.Context, o Options) error
+	// Privacy is what the account lets Discord and others know of it, and
+	// SetPrivacy changes what differs from old.
+	Privacy(ctx context.Context) (Privacy, error)
+	SetPrivacy(ctx context.Context, old, now Privacy) error
+	// Devices are where the account is signed in, this client first.
+	Devices(ctx context.Context) ([]Device, error)
+	// Grants are the apps the account let in, the last one first, and
+	// Revoke shuts one out again.
+	Grants(ctx context.Context) ([]Grant, error)
+	Revoke(ctx context.Context, grant ID) error
+	// Connected are the accounts elsewhere that the account is connected
+	// with. ShowConnected puts one on its profile or takes it off, and
+	// Disconnect lets go of it.
+	Connected(ctx context.Context) ([]Connection, error)
+	ShowConnected(ctx context.Context, c Connection, shown bool) error
+	Disconnect(ctx context.Context, c Connection) error
 	// Guilds lists the servers in the order the user keeps them.
 	Guilds() []Guild
 	// LeaveGuild takes the account out of a server.
