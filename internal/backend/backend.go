@@ -1071,6 +1071,8 @@ type Session interface {
 	// Invited is the server an invite leads to, without going there; the
 	// zero value if it leads nowhere, or no longer.
 	Invited(ctx context.Context, code string) (Discovered, error)
+	// StickerSource is where a sticker is from.
+	StickerSource(ctx context.Context, sticker ID) (StickerHome, error)
 	// EmojiSource is the server a custom emoji is from, with its emoji, if
 	// anyone may join that; the zero Discovered otherwise.
 	EmojiSource(ctx context.Context, emoji ID) (Discovered, []Emoji, error)

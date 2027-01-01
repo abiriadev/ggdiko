@@ -47,101 +47,195 @@ func livelyEmoji(m *Model, e backend.Emoji, pic ggui.Widget) ggui.Widget {
 // tipCard is a tooltip with a picture beside its two lines, and the arrow
 // of a tooltip under it.
 func tipCard(pic ggui.Widget, title, under string) ggui.Widget {
-	box := widget.Box(widget.Row(
+	return tipBox(widget.Row(
 		pic,
 		widget.Column(
 			widget.Text(title).Style(line18).NoWrap(),
 			widget.Text(under).Style(line18).Weight(ggui.WeightRegular).Color(subtleColor).NoWrap(),
 		),
-	).Gap(8).Align(widget.AlignCenter)).Pad(8, 12).Radius(8).Fill(theme.Popover).Border(1, theme.Border).Shadow(dialogShadow)
+	).Gap(8).Align(widget.AlignCenter))
+}
+
+// tipBox is a tooltip of what is not only words.
+func tipBox(what ggui.Widget) ggui.Widget {
+	box := widget.Box(what).Pad(8, 12).Radius(8).Fill(theme.Popover).Border(1, theme.Border).Shadow(dialogShadow)
 	return widget.Column(box, widget.EmptyBox().Height(tipGap)).Align(widget.AlignCenter)
 }
 
 // tipGap is the room between such a tooltip and what it is of.
 const tipGap = 11
 
-// emojiFrom is where a custom emoji is from: a server the account is in or
-// one that lets anyone in, and none if that is not to be known.
-type emojiFrom struct {
+// expression is a custom emoji or a sticker, as its card tells of it.
+type expression struct {
+	id backend.ID
+	// noun is what it is called, title its name as shown, and help the
+	// words of the card of one whose server is not to be known.
+	noun, title string
+	help        []widget.TextSpan
+	draw        func(size float64) ggui.Widget
+}
+
+// expressionFrom is where one is from: a server the account is in or one
+// that lets anyone in, and none if that is not to be known.
+type expressionFrom struct {
 	place  backend.Discovered
 	joined bool
-	others []backend.Emoji
+	// pack is the pack of Discord's own that a sticker is of.
+	pack   string
+	others []expression
+}
+
+func expressionOf(e backend.Emoji) expression {
+	return expression{e.ID, "emoji", emojiCode(e), []widget.TextSpan{
+		widget.Span("Learn more").Color(linkColor).OnTap(func() { _ = platform.OpenURL(customEmojiHelp) }),
+		widget.Span(" about using custom emoji."),
+	}, func(size float64) ggui.Widget { return pictureOf(e, size) }}
 }
 
 // emojiCard tells of an emoji: its name, where it is from and who may use
 // it.
 func emojiCard(m *Model, e backend.Emoji) ggui.Widget {
+	it := expressionOf(e)
 	if !e.ID.Valid() {
-		return emojiCardBox(emojiHead(e, widget.Span("A default emoji. You can use this emoji everywhere on Discord.")))
+		return emojiCardBox(expressionHead(it, widget.Span("A default emoji. You can use this emoji everywhere on Discord.")))
 	}
+	return expressionCard(m, it, m.homeOfEmoji(e.ID), func(ctx context.Context, s backend.Session) (expressionFrom, error) {
+		place, others, err := s.EmojiSource(ctx, e.ID)
+		from := expressionFrom{place: place}
+		for _, o := range others {
+			from.others = append(from.others, expressionOf(o))
+		}
+		return from, err
+	})
+}
+
+func expressionOfSticker(st backend.Sticker) expression {
+	return expression{st.ID, "sticker", st.Name, []widget.TextSpan{
+		widget.Span("Learn more").Color(linkColor).OnTap(func() { _ = platform.OpenURL(nitroPage) }),
+		widget.Span(" about using custom stickers."),
+	}, func(size float64) ggui.Widget { return stickerView(st, size) }}
+}
+
+// stickerCard tells of a sticker as emojiCard does of an emoji.
+func stickerCard(m *Model, st backend.Sticker) ggui.Widget {
+	var home backend.Guild
+	for _, set := range m.session.StickerSets() {
+		if slices.ContainsFunc(set.Stickers, func(o backend.Sticker) bool { return o.ID == st.ID }) {
+			for _, g := range m.guilds {
+				if g.ID == set.Guild {
+					home = g
+				}
+			}
+		}
+	}
+	return expressionCard(m, expressionOfSticker(st), home, func(ctx context.Context, s backend.Session) (expressionFrom, error) {
+		got, err := s.StickerSource(ctx, st.ID)
+		from := expressionFrom{place: got.Place, pack: got.Pack}
+		for _, o := range got.Others {
+			from.others = append(from.others, expressionOfSticker(o))
+		}
+		return from, err
+	})
+}
+
+// livelySticker is a sticker in a message: its name shows under the
+// pointer, and a tap tells more of it.
+func livelySticker(m *Model, st backend.Sticker, pic ggui.Widget) ggui.Widget {
+	if m == nil || m.session == nil || !st.ID.Valid() {
+		return pic
+	}
+	open := ggui.State(false)
+	pressable := widget.Pointer(pic).Cursor(ggui.CursorShapePointer).OnTap(ggui.SetTo(open, true))
+	named := hoverPop(m, pressable, 0, popDelay, func(func()) ggui.Widget {
+		return tipBox(widget.Column(
+			widget.Row(widget.SVGFrom(art("sticker")).Size(12, 12).Color(strongColor), widget.Text(st.Name).Style(line18).NoWrap()).Gap(8).Align(widget.AlignCenter),
+			widget.Text("Click to learn more").Style(line18).Weight(ggui.WeightRegular).Color(subtleColor).NoWrap(),
+		).Align(widget.AlignCenter))
+	})
+	card := ggui.View(open, func(on bool) ggui.Widget {
+		if !on {
+			return ggui.Empty()
+		}
+		return stickerCard(m, st)
+	})
+	return widget.Popup(named, card).BindOpen(open).Side(widget.PopupRight).Align(widget.PopupCenter).Gap(8)
+}
+
+// expressionCard tells of an emoji or a sticker. home is the server of the
+// account it is of, if any, and source asks where else it is from.
+func expressionCard(m *Model, it expression, home backend.Guild, source func(context.Context, backend.Session) (expressionFrom, error)) ggui.Widget {
 	var here backend.ID
 	ggui.RunAction(func(u ggui.UI) { here = u.Peek(m.Guild) })
 	premium := m.session.Premium()
-	home := m.homeOfEmoji(e.ID)
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
-		got := ggui.State(loaded[emojiFrom]{loading: true}).WithEqual(func(a, b loaded[emojiFrom]) bool { return false })
+		got := ggui.State(loaded[expressionFrom]{loading: true}).WithEqual(func(a, b loaded[expressionFrom]) bool { return false })
 		s := m.session
 		if home.ID.Valid() {
-			ggui.RunAction(ggui.SetTo(got, loaded[emojiFrom]{got: emojiFrom{joined: true, place: backend.Discovered{
+			ggui.RunAction(ggui.SetTo(got, loaded[expressionFrom]{got: expressionFrom{joined: true, place: backend.Discovered{
 				ID: home.ID, Name: home.Name, IconURL: home.IconURL, Discoverable: home.Discoverable,
 			}}}))
 		}
 		ggui.RunAction(func(u ggui.UI) {
-			u.Async(home.ID, func(ctx context.Context, home backend.ID) (emojiFrom, error) {
+			u.Async(home.ID, func(ctx context.Context, home backend.ID) (expressionFrom, error) {
 				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 				defer cancel()
 				if home.Valid() {
 					place, err := s.GuildCard(ctx, home)
-					return emojiFrom{joined: true, place: place}, err
+					return expressionFrom{joined: true, place: place}, err
 				}
-				place, others, err := s.EmojiSource(ctx, e.ID)
-				return emojiFrom{place: place, others: others}, err
-			}, func(u ggui.UI, from emojiFrom, err error) {
+				return source(ctx, s)
+			}, func(u ggui.UI, from expressionFrom, err error) {
 				if err != nil && home.ID.Valid() {
 					return // what is known of it stays
 				}
 				if err != nil {
-					from = emojiFrom{}
+					from = expressionFrom{}
 				}
-				u.Set(got, loaded[emojiFrom]{got: from})
+				u.Set(got, loaded[expressionFrom]{got: from})
 			})
 		})
-		return ggui.View(got, func(now loaded[emojiFrom]) ggui.Widget {
+		return ggui.View(got, func(now loaded[expressionFrom]) ggui.Widget {
 			from := now.got
 			switch {
 			case now.loading:
 				return emojiCardBox(widget.Box(widget.Center(ui.Spinner().Size(24).Name("Loading"))).Height(64))
+			case from.pack != "":
+				return emojiCardBox(expressionHead(it, widget.Span("This is a "), widget.Span(from.pack).Weight(ggui.WeightBold), widget.Span(" sticker.")))
 			case !from.place.ID.Valid():
-				return emojiCardBox(emojiHead(e,
-					widget.Span("This emoji is from a server that is either invite-only or unavailable. "),
-					widget.Span("Learn more").Color(linkColor).OnTap(func() { _ = platform.OpenURL(customEmojiHelp) }),
-					widget.Span(" about using custom emoji."),
-				))
+				return emojiCardBox(expressionHead(it, append([]widget.TextSpan{
+					widget.Span("This " + it.noun + " is from a server that is either invite-only or unavailable. "),
+				}, it.help...)...))
 			}
+			this := "This " + it.noun + " is from "
+			want := "Want to use this " + it.noun + " everywhere? "
 			var words string
 			switch {
 			case from.joined && from.place.ID == here && premium:
-				words = "This emoji is from this server. You can use this emoji everywhere on Discord."
+				words = this + "this server. You can use it everywhere."
 			case from.joined && from.place.ID == here:
-				words = "This emoji is from this server. Get Nitro to use it everywhere."
+				words = this + "this server. Get Nitro to use it everywhere."
 			case from.joined && premium:
-				words = "This emoji is from one of your servers. You can use this emoji everywhere on Discord."
+				words = this + "one of your servers. Type its name in the chat bar to use it."
 			case from.joined:
-				words = "This emoji is from one of your servers. Get Nitro to use it everywhere."
+				words = this + "one of your servers. Get Nitro to use it everywhere."
 			case premium:
-				words = "Want to use this emoji everywhere? Join the server."
+				words = want + "Join the server."
 			default:
-				words = "Want to use this emoji everywhere? Get Nitro and join the server."
+				words = want + "Get Nitro and join the server."
 			}
-			top := []ggui.Widget{emojiHead(e, widget.Span(words))}
+			top := []ggui.Widget{expressionHead(it, widget.Span(words))}
 			if !premium {
+				fill, ink := color.Color(color.White), color.Color(color.Black)
+				if it.noun == "sticker" {
+					fill, ink = rgb(0x008545), color.White
+				}
 				top = append(top, widget.Box(ui.ButtonWith(widget.Center(widget.Row(
-					lucide.Gem.Icon().Size(16).Color(color.Black),
-					widget.Text("Get Nitro").Style(line18).Color(color.Black).NoWrap(),
+					lucide.Gem.Icon().Size(16).Color(ink),
+					widget.Text("Get Nitro").Style(line18).Color(ink).NoWrap(),
 				).Gap(4).Align(widget.AlignCenter)), func(ggui.UI) { _ = platform.OpenURL(nitroPage) }).
-					Variant(bareRow).Pad(0).Radius(8).Name("Get Nitro")).Height(32).Radius(8).Fill(color.White))
+					Variant(bareRow).Pad(0).Radius(8).Name("Get Nitro")).Height(32).Radius(8).Fill(fill))
 			}
-			return emojiCardBox(widget.Column(top...).Gap(16).Stretch(), emojiHome(m, from))
+			return emojiCardBox(widget.Column(top...).Gap(16).Stretch(), expressionHome(it, from))
 		})
 	})
 }
@@ -156,19 +250,20 @@ func (m *Model) homeOfEmoji(id backend.ID) backend.Guild {
 	return backend.Guild{}
 }
 
-// emojiHead is an emoji with its name and what is said of it.
-func emojiHead(e backend.Emoji, words ...widget.TextSpan) ggui.Widget {
+// expressionHead is an emoji or a sticker with its name and what is said of
+// it.
+func expressionHead(it expression, words ...widget.TextSpan) ggui.Widget {
 	return widget.Row(
-		widget.Padding(pictureOf(e, 48), 4, 0, 0, 0),
+		widget.Padding(it.draw(48), 4, 0, 0, 0),
 		widget.Expanded(widget.Column(
-			widget.Text(emojiCode(e)).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
+			widget.Text(it.title).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
 			widget.RichText(words...).Style(line18).Weight(ggui.WeightRegular),
 		).Stretch()),
 	).Gap(10).Align(widget.AlignStart)
 }
 
-// emojiHome is the server an emoji is from.
-func emojiHome(m *Model, from emojiFrom) ggui.Widget {
+// expressionHome is the server one is from.
+func expressionHome(it expression, from expressionFrom) ggui.Widget {
 	d := from.place
 	small := func(text string) *widget.TextWidget {
 		return widget.Text(text).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightRegular).NoWrap()
@@ -193,8 +288,12 @@ func emojiHome(m *Model, from emojiFrom) ggui.Widget {
 	default:
 		add(small("Private Server"))
 	}
+	head := "This " + it.noun + " is from"
+	if !from.joined {
+		head = "Get this " + it.noun + " from"
+	}
 	parts := []ggui.Widget{
-		widget.Text("This emoji is from").Style(line18).Color(subtleColor).NoWrap(),
+		widget.Text(head).Style(line18).Color(subtleColor).NoWrap(),
 		widget.Row(
 			picture(d.IconURL, d.Name, 32, 8),
 			widget.Expanded(widget.Column(
@@ -203,16 +302,40 @@ func emojiHome(m *Model, from emojiFrom) ggui.Widget {
 			).Stretch()),
 		).Gap(10).Align(widget.AlignCenter),
 	}
-	if others := from.others[:min(len(from.others), 2*emojiCardRow)]; len(others) > 0 {
-		for row := range slices.Chunk(others, emojiCardRow) {
-			pics := make([]ggui.Widget, len(row))
-			for i, e := range row {
-				pics[i] = ui.Tooltip(pictureOf(e, 32), emojiCode(e))
-			}
-			parts = append(parts, widget.Row(pics...).Gap(12))
-		}
+	others := slices.DeleteFunc(slices.Clone(from.others), func(o expression) bool { return o.id == it.id })
+	if others = others[:min(len(others), 2*emojiCardRow)]; len(others) > 0 && !from.joined {
+		parts = append(parts, showMore(it.noun, others))
 	}
 	return widget.Column(parts...).Gap(8).Stretch()
+}
+
+// showMore shows more of what the server of one has, once that is asked for.
+func showMore(noun string, others []expression) ggui.Widget {
+	label := "Show More Emoji"
+	if noun == "sticker" {
+		label = "Show More Stickers"
+	}
+	open := ggui.State(false)
+	head := ui.ButtonWith(widget.Row(
+		widget.Text(label).Size(12).LineHeight(16.0/12).Weight(ggui.WeightRegular).Color(subtleColor).NoWrap(),
+		ggui.View(open, func(on bool) ggui.Widget {
+			if on {
+				return lucide.ChevronDown.Icon().Size(16).Color(subtleColor)
+			}
+			return lucide.ChevronRight.Icon().Size(16).Color(subtleColor)
+		}),
+	).Gap(4).Align(widget.AlignCenter), func(u ggui.UI) { u.Set(open, !u.Peek(open)) }).Variant(bareRow).Pad(0).Start().Name(label)
+	return widget.Column(widget.Align(head).Left(), ggui.If(open, func() ggui.Widget {
+		var rows []ggui.Widget
+		for row := range slices.Chunk(others, emojiCardRow) {
+			pics := make([]ggui.Widget, len(row))
+			for i, o := range row {
+				pics[i] = ui.Tooltip(o.draw(32), o.title)
+			}
+			rows = append(rows, widget.Row(pics...).Gap(12))
+		}
+		return widget.Padding(widget.Column(rows...).Gap(8), 8, 0, 0, 0)
+	})).Stretch()
 }
 
 // emojiCardBox is a card of one part, or of two of which the second is a

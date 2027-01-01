@@ -635,3 +635,22 @@ func TestSkinTone(t *testing.T) {
 		t.Errorf("sent %q", got)
 	}
 }
+
+// A tap on a sticker tells where it is from, and what else is there.
+func TestStickerCard(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Stickers: []backend.Sticker{{ID: 9100, Name: "ocean", URL: "demo:ocean"}}})
+	h.wait("the sticker", func() bool { return h.sees(ggui.RoleImage, "ocean") })
+	h.p.Settle(time.Second)
+	node, _ := h.p.FindSemantics(ggui.RoleImage, "ocean")
+	h.p.Move(node.Rect.Center())
+	h.p.Settle(time.Second)
+	h.see("Click to learn more")
+	h.shot("sticker-tip", desktop)
+	h.p.Click(node.Rect.Center())
+	h.see("Get this sticker from")
+	h.p.Tap("Show More Stickers")
+	h.wait("another", func() bool { return h.sees(ggui.RoleImage, "forest") })
+	h.p.Settle(time.Second)
+	h.shot("sticker-card", desktop)
+}

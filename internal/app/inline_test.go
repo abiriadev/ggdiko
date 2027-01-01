@@ -60,7 +60,7 @@ func TestEmojiCard(t *testing.T) {
 	h.p.Key("escape")
 	h.gone("A default emoji. You can use this emoji everywhere on Discord.")
 	h.p.Click(at(":teapot:"))
-	h.see("This emoji is from")
+	h.see("Get this emoji from")
 	h.see("Join Server")
 	h.shot("emoji-card-server", desktop)
 	h.p.Key("escape")

@@ -1127,6 +1127,16 @@ func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Disc
 	return backend.Discovered{}, errors.New("fake: unknown server")
 }
 
+// StickerSource knows stickers as EmojiSource does emoji.
+func (s *Session) StickerSource(ctx context.Context, sticker backend.ID) (backend.StickerHome, error) {
+	place, _, err := s.EmojiSource(ctx, sticker)
+	out := backend.StickerHome{Place: place}
+	if place.ID.Valid() {
+		out.Others = []backend.Sticker{{ID: 9101, Name: "sunset", URL: "demo:sunset"}, {ID: 9102, Name: "forest", URL: "demo:forest"}}
+	}
+	return out, err
+}
+
 // EmojiSource knows the emoji of the first server Discover has: any of
 // more than 9000.
 func (s *Session) EmojiSource(ctx context.Context, emoji backend.ID) (backend.Discovered, []backend.Emoji, error) {

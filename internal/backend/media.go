@@ -19,6 +19,15 @@ type Sticker struct {
 	Lottie bool
 }
 
+// StickerHome is where a sticker is from: a pack of Discord's own, or a
+// server that lets anyone in, with its stickers. It is empty if that is not
+// to be known.
+type StickerHome struct {
+	Pack   string
+	Place  Discovered
+	Others []Sticker
+}
+
 // stickerFull is the size stickers are made at, and asked for at when no
 // other is wanted.
 const stickerFull = 320

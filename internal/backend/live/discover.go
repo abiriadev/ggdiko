@@ -157,6 +157,44 @@ func (s *Session) Invited(ctx context.Context, code string) (backend.Discovered,
 	return out, nil
 }
 
+func (s *Session) StickerSource(ctx context.Context, id backend.ID) (backend.StickerHome, error) {
+	var of struct {
+		Pack discord.Snowflake `json:"pack_id"`
+	}
+	known := func(err error) error {
+		var status *httputil.HTTPError
+		if errors.As(err, &status) && status.Status == 404 {
+			return nil // of a server that is not open to all
+		}
+		return err
+	}
+	if err := s.ask(ctx, &of, "GET", api.Endpoint+"stickers/"+id.String(), nil); err != nil {
+		return backend.StickerHome{}, known(err)
+	}
+	if of.Pack.IsValid() {
+		var pack struct {
+			Name string `json:"name"`
+		}
+		err := s.ask(ctx, &pack, "GET", api.Endpoint+"sticker-packs/"+of.Pack.String(), nil)
+		return backend.StickerHome{Pack: pack.Name}, err
+	}
+	var in struct {
+		discoverable
+		Stickers []discord.Sticker `json:"stickers"`
+	}
+	if err := s.ask(ctx, &in, "GET", api.Endpoint+"stickers/"+id.String()+"/guild", nil); err != nil {
+		return backend.StickerHome{}, known(err)
+	}
+	out := backend.StickerHome{Place: in.discovered()}
+	out.Place.Discoverable = true
+	for _, st := range in.Stickers {
+		if st.Available {
+			out.Others = append(out.Others, sticker(st.ID, st.Name, st.FormatType))
+		}
+	}
+	return out, nil
+}
+
 func (s *Session) EmojiSource(ctx context.Context, emoji backend.ID) (backend.Discovered, []backend.Emoji, error) {
 	var in struct {
 		Guild *struct {
