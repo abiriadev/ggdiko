@@ -11,7 +11,7 @@ require (
 	github.com/ggstaxx/ggau v0.4.0
 	github.com/ggstaxx/ggcode v0.1.2-0.20261231013615-0d3e3117c526
 	github.com/ggstaxx/ggfx v0.24.0
-	github.com/ggstaxx/gglottie v0.0.0-20261228124105-7c5406ef3d71
+	github.com/ggstaxx/gglottie v0.0.0-20270101022733-663e0ef234a2
 	github.com/ggstaxx/ggvd v0.0.0-20261231160138-a4f0b8851bb7
 	github.com/ggstaxx/ggwd v0.12.2
 	github.com/gorilla/websocket v1.5.3
@@ -60,7 +60,3 @@ replace github.com/thomas-vilte/dave-go => ./third_party/dave-go
 replace github.com/diamondburned/arikawa/v3 => github.com/abiriadev/arikawa/v3 v3.6.1-0.20270101014507-b5df25a113f3
 
 replace github.com/diamondburned/ningen/v3 => github.com/abiriadev/ningen/v3 v3.0.1-0.20261231041146-ddc1e8e2834c
-
-// Until https://github.com/ggstaxx/gglottie/pull/1 is merged: gglottie on
-// ggui v0.47.0.
-replace github.com/ggstaxx/gglottie => github.com/ggstaxx/gglottie v0.0.0-20261231153557-c82f47ae22d8
