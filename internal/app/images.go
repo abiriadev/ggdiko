@@ -19,7 +19,6 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/widget"
-	_ "golang.org/x/image/webp"
 )
 
 // maxImageBytes bounds what one picture may take to download.
