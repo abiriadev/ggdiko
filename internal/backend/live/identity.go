@@ -19,7 +19,7 @@ var gatewayURL = "wss://gateway.discord.gg"
 
 // newState builds the ningen state for a token, presenting the session as
 // the web client in a browser: see browser.go and transport.go.
-func newState(token string, tags *tagBook) *ningen.State {
+func newState(token string, tags *tagBook, asked *requestBook) *ningen.State {
 	p := newPersona()
 
 	id := gateway.DefaultIdentifier(token)
@@ -39,10 +39,10 @@ func newState(token string, tags *tagBook) *ningen.State {
 		// Calls that began before the session are told of without asking.
 		gateway.AutoCallConnect
 
-	codec := ws.NewCodec(gateway.OpUnmarshalers)
+	codec := ws.NewCodec(withChannelOps(gateway.OpUnmarshalers))
 	codec.Headers.Set("User-Agent", browserUserAgent())
 	codec.Headers.Set("Origin", "https://discord.com")
-	conn := ws.NewConnWithDialer(codec, newDialer())
+	conn := &requestConn{Connection: ws.NewConnWithDialer(codec, newDialer()), book: asked}
 	socket := ws.NewCustomWebsocket(conn, gateway.AddGatewayParams(gatewayURL))
 	gw := gateway.FromWebsocketGateway(ws.NewGateway(socket, &gateway.DefaultGatewayOpts), gateway.State{Identifier: id})
 	sess := session.NewWithGateway(gw, handler.New())

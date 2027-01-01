@@ -38,7 +38,9 @@ type Session struct {
 	state *ningen.State
 	// tags are the server tags read from Discord's answers.
 	tags *tagBook
-	me   backend.User
+	// requests are the direct messages that are only asked for.
+	requests *requestBook
+	me       backend.User
 	// premium is whether the account has Nitro.
 	premium bool
 
@@ -93,13 +95,14 @@ var _ backend.Session = (*Session)(nil)
 // Connect signs in to Discord with a user token. It is a
 // backend.Connector.
 func Connect(ctx context.Context, token string) (backend.Session, error) {
-	tags := &tagBook{}
+	tags, asked := &tagBook{}, &requestBook{}
 	s := &Session{
-		state:  newState(token, tags),
-		tags:   tags,
-		subs:   map[int]func(backend.Event){},
-		latest: map[discord.ChannelID]discord.MessageID{},
-		opened: map[discord.ChannelID]bool{},
+		state:    newState(token, tags, asked),
+		requests: asked,
+		tags:     tags,
+		subs:     map[int]func(backend.Event){},
+		latest:   map[discord.ChannelID]discord.MessageID{},
+		opened:   map[discord.ChannelID]bool{},
 
 		waiting:  map[string]chan answer{},
 		forms:    map[backend.ID]*gateway.InteractionModalCreateEvent{},
@@ -157,6 +160,7 @@ func (s *Session) handle(ev any) {
 			s.options = optionsOf(*ev.UserSettings, ev.RawEventBody)
 		}
 		s.mu.Unlock()
+		s.requests.noteReady(ev.RawEventBody)
 		s.noteThreads(ev.RawEventBody)
 		s.noteBoostBars(ev.RawEventBody)
 		if ev.UserSettings != nil {
@@ -474,9 +478,16 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 // directMessages lists the direct messages, the one with the latest
 // message first.
 func (s *Session) directMessages() []backend.Channel {
+	out, _ := s.privateChannels()
+	return out
+}
+
+// privateChannels are the direct messages, and those that are only asked
+// for.
+func (s *Session) privateChannels() (out, asked []backend.Channel) {
 	chs, err := s.state.Cabinet.PrivateChannels()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	s.mu.Lock()
 	last := func(c discord.Channel) discord.MessageID {
@@ -484,7 +495,7 @@ func (s *Session) directMessages() []backend.Channel {
 	}
 	slices.SortStableFunc(chs, func(a, b discord.Channel) int { return cmp.Compare(last(b), last(a)) })
 	s.mu.Unlock()
-	out := make([]backend.Channel, 0, len(chs))
+	out = make([]backend.Channel, 0, len(chs))
 	for _, c := range chs {
 		kind := kindOf(c.Type)
 		if kind != backend.KindDM && kind != backend.KindGroupDM {
@@ -510,10 +521,15 @@ func (s *Session) directMessages() []backend.Channel {
 				ch.Faces[i] = sized(c.DMRecipients[i].AvatarURLWithType(discord.PNGImage), 64)
 			}
 		}
+		if is, spam := s.requests.of(c.ID); is {
+			ch.Spam = spam
+			asked = append(asked, ch)
+			continue
+		}
 		ch.Unread, ch.Mentions = s.unread(c)
 		out = append(out, ch)
 	}
-	return out
+	return out, asked
 }
 
 // dmName names a direct message after who it is with, and a group by its

@@ -126,6 +126,8 @@ type Model struct {
 	Guild    *ggui.StateValue[backend.ID]
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders *ggui.StateValue[[]int64]
+	// Requests are the direct messages that are only asked for.
+	Requests *ggui.StateValue[[]backend.Channel]
 	// HomeUnread counts the unread messages of the direct messages.
 	HomeUnread *ggui.StateValue[int]
 	Channels   *ggui.StateValue[[]backend.Channel]
@@ -388,6 +390,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Conn:        ggui.State(backend.Connecting),
 		Guilds:      ggui.State([]backend.Guild(nil)).WithEqual(slices.Equal[[]backend.Guild]),
 		Guild:       ggui.State(backend.ID(0)),
+		Requests:    ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
 		HomeUnread:  ggui.State(0),
 		Channels:    ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
 		Channel:     ggui.State(backend.ID(0)),
@@ -415,6 +418,11 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Current = ggui.Derived(func(r ggui.Read) backend.Channel {
 		id := r.Get(m.Channel)
 		for _, c := range r.Get(m.Channels) {
+			if c.ID == id {
+				return c
+			}
+		}
+		for _, c := range r.Get(m.Requests) {
 			if c.ID == id {
 				return c
 			}
@@ -645,6 +653,7 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Voiced, nil)
 	u.Set(m.Guild, 0)
 	u.Set(m.HomeUnread, 0)
+	u.Set(m.Requests, nil)
 	u.Set(m.Channels, nil)
 	u.Set(m.Channel, 0)
 	u.Set(m.Messages, nil)
@@ -910,7 +919,7 @@ func (m *Model) reread(u ggui.UI) {
 		if people {
 			contacts = s.Contacts()
 		}
-		mentions := homeMentions(s)
+		mentions, asked := homeMentions(s), s.Requests()
 		m.port.Post(func(u ggui.UI) {
 			m.reading = false
 			if m.session == s {
@@ -928,7 +937,8 @@ func (m *Model) reread(u ggui.UI) {
 						u.Set(m.Channels, channels)
 					}
 				}
-				u.Set(m.HomeUnread, incoming(u.Peek(m.Contacts))+mentions)
+				u.Set(m.Requests, asked)
+				u.Set(m.HomeUnread, incoming(u.Peek(m.Contacts))+pendingRequests(asked)+mentions)
 			}
 			// Events of another account's session may wait too.
 			if m.guildsStale || m.readStale || m.peopleStale {
@@ -948,7 +958,9 @@ func homeMentions(s backend.Session) int {
 }
 
 func (m *Model) countHome(u ggui.UI) {
-	u.Set(m.HomeUnread, incoming(u.Peek(m.Contacts))+homeMentions(m.session))
+	asked := m.session.Requests()
+	u.Set(m.Requests, asked)
+	u.Set(m.HomeUnread, incoming(u.Peek(m.Contacts))+pendingRequests(asked)+homeMentions(m.session))
 }
 
 func (m *Model) refreshGuilds(u ggui.UI) {
@@ -1012,8 +1024,8 @@ func (m *Model) showGuild(u ggui.UI, id backend.ID) {
 	u.Set(m.Guild, id)
 	channels := m.session.Channels(id)
 	u.Set(m.Channels, channels)
-	if id == backend.Home && u.Peek(m.Page) == PageFriends {
-		return // the friends stay up
+	if at := u.Peek(m.Page); id == backend.Home && (at == PageFriends || at == PageRequests || at == PageChat && m.isRequest(u, u.Peek(m.Channel))) {
+		return // the friends stay up, and so do the requests
 	}
 	want := m.lastChannel[id]
 	if !slices.ContainsFunc(channels, func(c backend.Channel) bool { return c.ID == want && c.Kind.Opens() }) {
@@ -1030,7 +1042,7 @@ func (m *Model) SelectChannel(u ggui.UI, id backend.ID) {
 	if m.session == nil || u.Peek(m.Channel) == id {
 		return
 	}
-	if !slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == id && c.Kind.Opens() }) {
+	if !slices.ContainsFunc(u.Peek(m.Channels), func(c backend.Channel) bool { return c.ID == id && c.Kind.Opens() }) && !m.isRequest(u, id) {
 		return
 	}
 	m.showChannel(u, id)

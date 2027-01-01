@@ -32,6 +32,8 @@ type Page int
 const (
 	PageChat Page = iota
 	PageFriends
+	// PageRequests is those who ask to write to the account.
+	PageRequests
 	PageGuide
 	PageRoles
 	// PageBoosts is what the boosts of a server come to.

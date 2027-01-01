@@ -35,9 +35,10 @@ type Session struct {
 	messages     map[backend.ID][]backend.Message  // by channel, oldest first
 	read         map[backend.ID]backend.ID         // by channel: the last message read
 	members      map[backend.ID]backend.MemberList // by guild
-	groups       map[backend.ID][]backend.User     // who is in a group beside the account
-	emojis       map[backend.ID][]backend.Emoji    // by guild
-	stickers     map[backend.ID][]backend.Sticker  // by guild
+	requests     []backend.Channel
+	groups       map[backend.ID][]backend.User    // who is in a group beside the account
+	emojis       map[backend.ID][]backend.Emoji   // by guild
+	stickers     map[backend.ID][]backend.Sticker // by guild
 	contacts     []backend.Contact
 	saved        []backend.Saved
 	scheduled    []backend.Scheduled

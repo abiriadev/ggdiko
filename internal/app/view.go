@@ -366,6 +366,8 @@ func chatPane(m *Model) ggui.Widget {
 				ui.Divider(),
 				widget.Expanded(friendsPage(m)),
 			).Stretch()
+		case PageRequests:
+			return requestsPage(m)
 		case PageGuide:
 			return guidePage(m)
 		case PageRoles:

@@ -73,6 +73,8 @@ func channelPane(m *Model) ggui.Widget {
 		switch r.Get(m.Page) {
 		case PageFriends:
 			return friendsKey
+		case PageRequests:
+			return requestsKey
 		case PageGuide:
 			return guideKey
 		case PageRoles:
@@ -80,7 +82,11 @@ func channelPane(m *Model) ggui.Widget {
 		case PageBoosts:
 			return boostsKey
 		}
-		return r.Get(m.Channel).String()
+		at := r.Get(m.Channel)
+		if slices.ContainsFunc(r.Get(m.Requests), func(c backend.Channel) bool { return c.ID == at }) {
+			return requestsKey
+		}
+		return at.String()
 	})
 	atHome := ggui.Equal(m.Guild, backend.Home)
 	// rows are the channels as they are listed, with those talking under
@@ -148,14 +154,16 @@ func channelPane(m *Model) ggui.Widget {
 		if s.id == backend.Home {
 			heading := widget.Padding(widget.Row(
 				widget.Expanded(widget.Text("Direct Messages").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(channelColor).NoWrap()),
+				ui.Tooltip(widget.Box(cleanUpMenu(m)).Size(24, 24), "More"),
+				widget.EmptyBox().Width(4),
 				ui.Tooltip(widget.Box(ui.ButtonWith(lucide.Plus.Icon().Size(16), m.newMessageDialog).
 					Variant(headerIcon).Pad(4).Radius(4).Name("Create Message")).Size(24, 24), "Create Message"),
-			).Align(widget.AlignCenter), 0, 4, 2, 8)
-			top := []ggui.Widget{friendsRow(m, shownKey)}
+			).Align(widget.AlignCenter), 0, 4, 1, 8)
+			top := []ggui.Widget{friendsRow(m, shownKey), requestsRow(m, shownKey)}
 			for _, p := range homePlaces {
 				top = append(top, homeRow(m, p.icon, p.name, ggui.Const(false), ggui.Empty(), func(ggui.UI) { _ = platform.OpenURL(p.url) }))
 			}
-			top = append(top, widget.Padding(ui.Divider(), 11, 0, 10, 0), heading)
+			top = append(top, widget.Padding(ui.Divider(), 11, 0, 8, 0), heading)
 			view := ggui.State(ggui.Size{})
 			body := widget.Column(widget.Measured(widget.Padding(widget.Column(top...).Gap(2).Stretch(), 9, 8, 2, 8), lead),
 				widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(view).H }), 0, 8, 17, 8)).Stretch()
@@ -223,6 +231,13 @@ func channelPane(m *Model) ggui.Widget {
 	// Discover belongs to no server, and has a column of its own.
 	discovering := ggui.Equal(m.Page, PageDiscover)
 	return ggui.If(discovering, discoverColumn).Else(func() ggui.Widget { return pane })
+}
+
+// cleanUpMenu is what else there is to do with the direct messages.
+func cleanUpMenu(m *Model) ggui.Widget {
+	more := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), m.posted("Clean up Group DMs\u2026", m.cleanUpDialog)).Name("More direct message actions")
+	more.Trigger().Variant(headerIcon).Pad(4).Radius(4)
+	return more
 }
 
 // friendsKey is the friends page among the channels of the direct messages.

@@ -295,6 +295,8 @@ type Channel struct {
 	// the pictures of two of the others, for a group with none of its own.
 	Members int
 	Faces   [2]string
+	// Spam is whether Discord takes a message request for spam.
+	Spam bool
 	// Named is whether a group's name is its own, rather than made of
 	// who is in it.
 	Named bool
@@ -1196,6 +1198,18 @@ type Session interface {
 	// OpenDM is the direct message channel with another account, made if
 	// there is none.
 	OpenDM(ctx context.Context, user ID) (ID, error)
+	// Requests are the direct messages of accounts that this one has not
+	// taken up yet, the latest first. They are not among the channels.
+	Requests() []Channel
+	// RequestPreviews reads the last message of each of those asked for.
+	RequestPreviews(ctx context.Context, channels []ID) (map[ID]Message, error)
+	// AnswerRequest takes a request up as a direct message, or turns it
+	// down.
+	AnswerRequest(ctx context.Context, channel ID, accept bool) error
+	// LastActivity is when a direct message last had a message.
+	LastActivity(channel ID) time.Time
+	// LeaveGroups leaves groups without a word in any of them.
+	LeaveGroups(ctx context.Context, groups []ID) error
 	// CloseDM takes a direct message off the list, or leaves a group.
 	CloseDM(ctx context.Context, channel ID) error
 	// OpenGroup makes a group direct message with several accounts.
