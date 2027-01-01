@@ -348,7 +348,11 @@ type groundedNode struct {
 
 // Layout implements ggui.CustomNode.
 func (n *groundedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
-	size := lc.Measure(n.list, c)
+	// ggui's list paints rows it has not laid out where it has no width at
+	// all, which ends the program (ironpark/ggui#118).
+	given := c
+	c.MaxW = max(c.MaxW, 1)
+	size := given.Constrain(lc.Measure(n.list, c))
 	tall := 0.0
 	for _, r := range n.rows() {
 		if !r.laid {
@@ -359,7 +363,7 @@ func (n *groundedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
 		tall += r.height
 	}
 	if tall = math.Ceil(tall); tall < size.H {
-		lc.Measure(n.list, ggui.Constraints{MinW: size.W, MaxW: size.W, MinH: tall, MaxH: tall})
+		lc.Measure(n.list, ggui.Constraints{MinW: size.W, MaxW: max(size.W, 1), MinH: tall, MaxH: tall})
 		lc.Place(n.list, ggui.Pt(0, size.H-tall))
 		return size
 	}
