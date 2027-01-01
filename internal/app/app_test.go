@@ -172,13 +172,18 @@ func ready(t *testing.T, size ggui.Size) *harness {
 	return h
 }
 
-// shot writes a picture of the client to GGDIKO_RENDER_DIR, if set.
+// shot gives the window a size and writes a picture of the client to
+// GGDIKO_RENDER_DIR, if set. The size stays for what follows, with a picture
+// or without, so that a test goes the same way in both.
 func (h *harness) shot(name string, size ggui.Size) {
+	h.t.Helper()
 	dir := os.Getenv("GGDIKO_RENDER_DIR")
 	if dir == "" {
+		h.p.Frame()
+		h.p.Resize(size)
+		h.p.Frame()
 		return
 	}
-	h.t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		h.t.Fatal(err)
 	}
