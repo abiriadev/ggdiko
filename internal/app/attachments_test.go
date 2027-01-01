@@ -56,9 +56,9 @@ func TestTextCard(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Resize(ggui.Sz(1100, 1400))
 	h.p.Tap("announcements")
-	h.named("Expand (7 lines)")
-	h.p.Tap("Expand (7 lines)")
-	h.named("Collapse")
+	h.named("Expand (8 lines)")
+	h.p.Tap("Expand (8 lines)")
+	h.named("Collapse (8 lines)")
 }
 
 func TestJumboCount(t *testing.T) {

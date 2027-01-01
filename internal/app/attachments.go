@@ -264,7 +264,7 @@ func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Wi
 	draw := func() ggui.Widget {
 		switch {
 		case showsText(a):
-			return textCard(a)
+			return textCard(m, a)
 		case isAudio(a) && m != nil:
 			return audioCard(m, a)
 		}

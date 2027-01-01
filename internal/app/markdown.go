@@ -236,11 +236,9 @@ func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Wid
 		quoted.ink = subtleColor
 		content := quoted.blocks(block.Children, depth+1, false)
 		b.spoilers = quoted.spoilers
-		// The bar is as tall as the quote: the row stretches it.
-		return narrowed(widget.Row(
-			widget.EmptyBox().Width(4).Radius(4).Fill(quoteBar),
-			widget.Expanded(widget.Padding(widget.Styled(content).Color(subtleColor), 0, 8, 0, 12)),
-		).Stretch(), false, func(room float64) float64 { return room * blockShare })
+		// The bar is as tall as the quote, and that as wide as its words.
+		return narrowed(widget.Stack(widget.Padding(widget.Styled(content).Color(subtleColor), 0, 8, 0, 16)).
+			Over(widget.Row(widget.EmptyBox().Width(4).Radius(4).Fill(quoteBar)).Stretch()), false, func(room float64) float64 { return room * blockShare })
 	case markup.ListItem:
 		return b.listItem(block, edited)
 	}
@@ -298,10 +296,8 @@ func (b *bodyBuilder) listItem(block markup.Block, edited bool) ggui.Widget {
 		}
 		mark = widget.Align(widget.Padding(dot, line/2-1.5, 0, 0, 0)).Left().Top()
 	}
-	return widget.Padding(widget.Row(
-		widget.Box(mark).Width(room).Height(line),
-		widget.Expanded(b.text(block.Inlines, inlineStyle{}, edited)),
-	).Align(widget.AlignStart), 0, 0, 0, step*float64(block.Level))
+	return widget.Padding(widget.Stack(widget.Padding(b.text(block.Inlines, inlineStyle{}, edited), 0, 0, 0, room)).
+		Over(widget.Align(widget.Box(mark).Width(room).Height(line)).Top().Left()), 0, 0, 0, step*float64(block.Level))
 }
 
 // jumboCount is how many emoji a paragraph holds, or 0 if it holds
