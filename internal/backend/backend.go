@@ -320,6 +320,8 @@ type Channel struct {
 	// CanWebhook where it may make webhooks, which following another
 	// server's announcements into the channel takes.
 	ReadOnly, CanWebhook bool
+	// NewPins is whether it has pins the account has not looked at.
+	NewPins bool
 	// Private is true where not everyone in the server may come.
 	Private bool
 	// Joined is whether the account is in a thread.
@@ -1152,6 +1154,7 @@ type Session interface {
 	// ReactionsCleared.
 	ClearReactions(ctx context.Context, channel, message ID, emoji Emoji) error
 	// Pins are the pinned messages of a channel, the latest pinned first.
+	// Asking for them is to look at them: none is new after that.
 	Pins(ctx context.Context, channel ID) ([]Message, error)
 	// Mentions are the latest messages that mention the account, the
 	// latest first, wherever they are.

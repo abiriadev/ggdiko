@@ -45,7 +45,7 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 	out := backend.Channel{
 		ID: backend.ID(c.ID), GuildID: idOf(c.GuildID), ParentID: idOf(c.ParentID),
 		Name: c.Name, Kind: backend.KindThread, Joined: s.state.ThreadState.ThreadIsJoined(c.ID),
-		OwnerID: backend.ID(c.OwnerID),
+		OwnerID: backend.ID(c.OwnerID), NewPins: s.newPins(c),
 	}
 	if parent, err := s.state.Cabinet.Channel(c.ParentID); err == nil {
 		out.Post = parent.Type == discord.GuildForum

@@ -41,7 +41,12 @@ type pinsState struct {
 // the shown channel. They are asked for each time it opens.
 func pinsButton(m *Model) ggui.Widget {
 	open := m.pinsOpen
-	popover := ui.PopoverWith(glyph("pin", 20), ggui.If(open, func() ggui.Widget {
+	// A dot at its foot says that some were not looked at yet.
+	fresh := ggui.If(ggui.Map(m.Current, func(c backend.Channel) bool { return c.NewPins }), func() ggui.Widget {
+		return widget.Box(widget.EmptyBox().Size(8, 8).Radius(4).Fill(blurple)).Pad(2).Radius(6).Fill(theme.Bg)
+	})
+	icon := widget.Stack(glyph("pin", 20)).Over(fresh, ggui.EdgeInsets{Left: 9, Top: 9, Right: -1, Bottom: -1})
+	popover := ui.PopoverWith(icon, ggui.If(open, func() ggui.Widget {
 		return pinsPanel(m, func(u ggui.UI, id backend.ID) {
 			u.Set(open, false)
 			// On the client's own port: work begun from the panel's

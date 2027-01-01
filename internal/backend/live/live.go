@@ -82,6 +82,7 @@ type Session struct {
 	calls   calls
 	// offered are the tags the account's servers have for their members.
 	offered map[discord.GuildID]serverTag
+	pins pinTimes
 	// boostBars are the servers that show their boosts over the channels.
 	boostBars map[discord.GuildID]bool
 	// sizes are how many were in each server, and when the account came
@@ -290,6 +291,8 @@ func (s *Session) handle(ev any) {
 		for _, id := range ev.IDs {
 			s.emit(backend.MessageDeleted{ChannelID: backend.ID(ev.ChannelID), ID: backend.ID(id)})
 		}
+	case *gateway.ChannelPinsUpdateEvent:
+		s.notePin(ev)
 	case *threadMemberEvent:
 		s.noteThreadMember(ev)
 	case *stickersEvent:
@@ -466,6 +469,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			CanManage:  may.Has(discord.PermissionManageChannels),
 			CanPermit:  may.Has(discord.PermissionManageRoles),
 			Private:    private(c),
+			NewPins:    s.newPins(c),
 			CanPin:     may.Has(permissionPin),
 			CanClear:   may.Has(discord.PermissionManageMessages), NoReactions: known && !may.Has(discord.PermissionAddReactions),
 			ReadOnly: known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
@@ -511,7 +515,7 @@ func (s *Session) privateChannels() (out, asked []backend.Channel) {
 		}
 		ch := backend.Channel{
 			ID: backend.ID(c.ID), Kind: kind,
-			Name: s.dmName(c), IconURL: dmIcon(c), Muted: s.state.MutedState.Channel(c.ID),
+			Name: s.dmName(c), IconURL: dmIcon(c), NewPins: s.newPins(c), Muted: s.state.MutedState.Channel(c.ID),
 			MutedUntil: mutedUntil(s.state.MutedState.ChannelOverrides(c.ID).MuteConfig),
 		}
 		if kind == backend.KindDM && len(c.DMRecipients) == 1 {
@@ -1185,6 +1189,7 @@ func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Messa
 	if err != nil {
 		return nil, err
 	}
+	s.seePins(ctx, discord.ChannelID(channel))
 	out := make([]backend.Message, len(msgs))
 	for i, msg := range msgs {
 		out[i] = s.message(msg)

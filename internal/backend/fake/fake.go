@@ -310,13 +310,24 @@ func (s *Session) Pins(ctx context.Context, channel backend.ID) ([]backend.Messa
 	if err := s.wait(ctx); err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	var out []backend.Message
+	seen := false
+	s.mu.Lock()
 	for _, m := range slices.Backward(s.messages[channel]) {
 		if m.Pinned {
 			out = append(out, m)
 		}
+	}
+	for _, chs := range s.channels {
+		for i := range chs {
+			if chs[i].ID == channel && chs[i].NewPins {
+				chs[i].NewPins, seen = false, true
+			}
+		}
+	}
+	s.mu.Unlock()
+	if seen {
+		s.emit(backend.GuildsChanged{})
 	}
 	return out, nil
 }
