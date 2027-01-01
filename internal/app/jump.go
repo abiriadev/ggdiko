@@ -100,31 +100,42 @@ func (m *Model) reveal(u ggui.UI, id backend.ID) {
 	next := jump{ID: id, N: u.Peek(m.Jumped).N + 1}
 	u.Set(m.Jumped, next)
 	u.Set(m.Marked, id)
+	if m.flash != nil {
+		m.flash.on(u)
+	}
 	port := m.port
-	u.Async(next, func(ctx context.Context, _ jump) (struct{}, error) {
-		select {
-		case <-time.After(jumpMark):
-		case <-ctx.Done():
-		}
-		return struct{}{}, nil
-	}, func(ggui.UI, struct{}, error) {
-		port.Post(func(u ggui.UI) {
-			if u.Peek(m.Jumped) == next {
-				u.Set(m.Marked, 0)
+	after := func(d time.Duration, act ggui.Action) {
+		u.Async(next, func(ctx context.Context, _ jump) (struct{}, error) {
+			select {
+			case <-time.After(d):
+			case <-ctx.Done():
 			}
+			return struct{}{}, nil
+		}, func(ggui.UI, struct{}, error) {
+			port.Post(func(u ggui.UI) {
+				if u.Peek(m.Jumped) == next {
+					act(u)
+				}
+			})
 		})
+	}
+	after(jumpMark, func(u ggui.UI) {
+		if m.flash != nil {
+			m.flash.off(u)
+		}
 	})
+	after(jumpMark+flashOut, ggui.SetTo(m.Marked, backend.ID(0)))
 }
 
-// rowFill is what is behind a message's row: a tint while it is marked by
-// a jump, or for as long as it mentions the account.
+// rowFill is what is behind a message's row: a tint while it is
+// answered, or for as long as it mentions the account.
 func rowFill(m *Model, msg backend.Message, hover ggui.Source[bool]) ggui.Source[color.Color] {
 	return ggui.Derived(func(r ggui.Read) color.Color {
 		over := r.Get(hover) || r.Get(m.OnMessage) == msg.ID
 		switch {
-		case (r.Get(m.Marked) == msg.ID || r.Get(m.Replying).ID == msg.ID) && over:
+		case r.Get(m.Replying).ID == msg.ID && over:
 			return markedHovered
-		case r.Get(m.Marked) == msg.ID, r.Get(m.Replying).ID == msg.ID:
+		case r.Get(m.Replying).ID == msg.ID:
 			return markedFill
 		case msg.MentionsMe && over:
 			return mentionedHovered

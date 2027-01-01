@@ -93,6 +93,7 @@ func messageList(m *Model) ggui.Widget {
 	return ggui.Remount(m.Channel, func(b ggui.Build, _ backend.ID) ggui.Widget {
 		port := b.Port()
 		clear(m.pickers)
+		m.flash = newFlash()
 
 		// A row is built once and kept while its message and its shape
 		// stay the same, so a new message costs one row, not the list.
@@ -754,6 +755,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		row = widget.Row(widget.EmptyBox().Width(mentionedBarWidth).Fill(mentionedBar), widget.Expanded(row)).Stretch()
 	}
 	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))
+	row = flashed(m, msg, row)
 	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	if !msg.Private {
 		// Discord knows nothing of a private message to act on.
@@ -867,6 +869,7 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	}
 	hover := ggui.State(false)
 	row = widget.Box(row).Corners(ggui.Corners{TopRight: 4, BottomRight: 4}).BindFill(rowFill(m, msg, hover))
+	row = flashed(m, msg, row)
 	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	row = widget.Padding(withActions(m, msg, row), 0, rowGutter, 0, 0)
 	return m.apart(row, shape)

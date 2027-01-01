@@ -230,6 +230,7 @@ type Model struct {
 	// marks, for a moment.
 	Jumped *ggui.StateValue[jump]
 	Marked *ggui.StateValue[backend.ID]
+	flash  *flash
 	// OnMessage is the message the keys are at, or zero.
 	OnMessage *ggui.StateValue[backend.ID]
 

@@ -310,3 +310,27 @@ func (n *groundedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
 
 // Paint implements ggui.CustomNode.
 func (n *groundedNode) Paint(pc *ggui.Paint) { pc.Child(n.list) }
+
+// under is child with back behind it, as large as it.
+func under(child, back ggui.Widget) ggui.Widget {
+	return ggui.Custom(func(m *ggui.Mount) *underNode {
+		return &underNode{child: m.Slot(child), back: m.Slot(back)}
+	})
+}
+
+type underNode struct{ child, back ggui.ChildSlot }
+
+// Layout implements ggui.CustomNode.
+func (n *underNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	size := lc.Measure(n.child, c)
+	lc.Measure(n.back, ggui.Tight(size))
+	lc.Place(n.back, ggui.Point{})
+	lc.Place(n.child, ggui.Point{})
+	return size
+}
+
+// Paint implements ggui.CustomNode.
+func (n *underNode) Paint(pc *ggui.Paint) {
+	pc.Child(n.back)
+	pc.Child(n.child)
+}
