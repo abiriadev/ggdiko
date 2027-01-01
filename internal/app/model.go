@@ -293,6 +293,10 @@ type Model struct {
 	// and InvitesSeen counts the answers about them.
 	invited     map[string]loaded[backend.Discovered]
 	InvitesSeen *ggui.StateValue[int]
+	// plans are what the servers that messages link to events of have
+	// planned.
+	threadNews map[backend.ID]*ggui.StateValue[backend.ThreadNews]
+	plans      map[backend.ID]*ggui.StateValue[fetched[backend.GuildEvent]]
 	// pickers open the picker of a shown message, by its ID.
 	pickers map[backend.ID]*ggui.StateValue[bool]
 	// Saved are the messages kept for later: bookmarks and reminders.
@@ -445,6 +449,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Page = ggui.State(PageChat)
 	m.Contacts = ggui.State([]backend.Contact(nil)).WithEqual(slices.Equal[[]backend.Contact])
 	m.invited, m.InvitesSeen = map[string]loaded[backend.Discovered]{}, ggui.State(0)
+	m.threadNews = map[backend.ID]*ggui.StateValue[backend.ThreadNews]{}
+	m.plans = map[backend.ID]*ggui.StateValue[fetched[backend.GuildEvent]]{}
 	m.pickers = map[backend.ID]*ggui.StateValue[bool]{}
 	m.Saved = ggui.State([]backend.Saved(nil)).WithEqual(func(a, b []backend.Saved) bool { return false })
 	m.Changes = ggui.State(0)
@@ -656,6 +662,8 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Page, PageChat)
 	u.Set(m.Contacts, nil)
 	clear(m.invited)
+	clear(m.plans)
+	clear(m.threadNews)
 	u.Set(m.FriendDraft, "")
 	u.Set(m.FriendsTab, 0)
 	u.Set(m.FriendNote, "")
@@ -677,6 +685,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			m.markRead(u)
 		}
 		m.tellNews(u, ev.Message)
+		m.tellThread(u, ev.Message.ChannelID)
 		m.notify(u, ev)
 		// A message ends its author's typing.
 		m.stopTyping(u, ev.Message.ChannelID, ev.Message.Author.ID)
@@ -690,6 +699,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			msgs[i] = ev.Message
 			return msgs
 		})
+		m.tellThread(u, ev.Message.ChannelID)
 	case backend.Reacted:
 		m.reacted(u, ev.ChannelID, ev.MessageID, func(rs []backend.Reaction) []backend.Reaction {
 			return backend.Tally(rs, ev)
@@ -716,9 +726,11 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			}
 			return slices.Delete(slices.Clone(msgs), i, i+1)
 		})
+		m.tellThread(u, ev.ChannelID)
 	case backend.GuildsChanged:
 		m.guildsStale = true
 		m.reread(u)
+		m.tellThread(u, 0)
 	case backend.MembersNamed:
 		m.rename(u, ev)
 	case backend.MembersChanged:

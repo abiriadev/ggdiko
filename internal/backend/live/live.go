@@ -76,6 +76,8 @@ type Session struct {
 	boostBars map[discord.GuildID]bool
 	// threadSet is what the account chose for the threads it is in.
 	threadSet map[discord.ChannelID]threadSetting
+	// said is what was said in threads.
+	said map[discord.ChannelID]threadSaid
 	// games and effects are those looked up, which do not change.
 	games   map[backend.ID]backend.Game
 	effects map[backend.ID]backend.ProfileEffect
@@ -140,6 +142,7 @@ func (s *Session) handle(ev any) {
 	s.noteCall(ev)
 	s.noteStream(ev)
 	s.noteRoom(ev)
+	s.noteSaid(ev)
 	switch ev := ev.(type) {
 	case *gateway.ReadyEvent:
 		s.mu.Lock()
@@ -1302,6 +1305,9 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		if th.LastMessageID.IsValid() {
 			out.Thread.Last = th.LastMessageID.Time()
 		}
+		if th.ThreadMetadata != nil {
+			out.Thread.Archived = th.ThreadMetadata.Archived
+		}
 	case msg.Type == discord.ThreadCreatedMessage && msg.Reference != nil:
 		out.Thread = backend.ThreadRef{ID: backend.ID(msg.Reference.ChannelID), Name: msg.Content}
 	}
@@ -1380,6 +1386,9 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		if ref.Poll != nil && out.Reply.Content == "" {
 			out.Reply.Content = ref.Poll.Question.Text
 		}
+		said := *ref
+		said.Content, said.GuildID = out.Reply.Content, guild
+		out.Reply.Mentions = s.mentions(said)
 	case msg.Type == discord.InlinedReplyMessage && msg.Reference != nil:
 		// A reply whose original Discord did not send: it is deleted, or
 		// could not be loaded.

@@ -791,36 +791,105 @@ func countOf(n int, thing string) string {
 
 const (
 	// The card of a thread under the message it was started from.
-	threadCardWidth  = 280
+	threadCardWidth  = 498
 	threadCardHeight = 56
-	// recentThread is how lately something was said in a thread for its
-	// card to tell when: by default a thread is put away after as long.
-	recentThread = 3 * 24 * time.Hour
 )
 
 // threadChip is the way from a message to the thread started from it: a
-// card with its name and how much was said in it.
+// card with its name, how much was said in it and the last of that.
 func threadChip(m *Model, ref backend.ThreadRef) ggui.Widget {
+	known := backend.ThreadNews{Count: ref.Messages, Archived: ref.Archived, Time: ref.Last}
+	at, ok := m.threadNews[ref.ID]
+	if !ok {
+		if now, ok := m.newsOf(ref.ID); ok {
+			known = now
+		}
+		at = ggui.State(known).WithEqual(func(a, b backend.ThreadNews) bool {
+			return a.Count == b.Count && a.Archived == b.Archived && a.Time.Equal(b.Time) && a.Last.Equal(b.Last)
+		})
+		m.threadNews[ref.ID] = at
+	}
+	return ggui.View(at, func(now backend.ThreadNews) ggui.Widget { return threadNewsCard(m, ref, now) })
+}
+
+func (m *Model) newsOf(thread backend.ID) (backend.ThreadNews, bool) {
+	if m.session == nil {
+		return backend.ThreadNews{}, false
+	}
+	return m.session.ThreadNews(thread)
+}
+
+// tellThread has the card of a thread, or with no ID those of all, show what
+// is known of it now.
+func (m *Model) tellThread(u ggui.UI, thread backend.ID) {
+	for id, at := range m.threadNews {
+		if thread.Valid() && id != thread {
+			continue
+		}
+		if now, ok := m.newsOf(id); ok {
+			u.Set(at, now)
+		}
+	}
+}
+
+func threadNewsCard(m *Model, ref backend.ThreadRef, now backend.ThreadNews) ggui.Widget {
 	small := func(text string) *widget.TextWidget {
 		return widget.Text(text).Size(14).LineHeight(18.0 / 14).NoWrap()
 	}
 	see := "See Thread"
-	if ref.Messages > 0 {
-		see = countOf(ref.Messages, "Message")
+	if now.Count > 0 {
+		see = countOf(now.Count, "Message")
 	}
-	last := "There are no recent messages in this thread."
-	if now := m.Now(); now.Sub(ref.Last) < recentThread {
-		last = "Last message " + relativeTime(ref.Last, now)
+	var last ggui.Widget
+	dated := !now.Time.IsZero()
+	switch {
+	case now.Archived || now.Count > 0 && !now.Last.ID.Valid():
+		last, dated = small("There are no recent messages in this thread.").Ellipsis(), dated && !now.Archived
+	case now.Count == 0:
+		last, dated = small("There are no messages in this thread yet.").Ellipsis(), false
+	default:
+		who := now.Last.Author
+		parts := []ggui.Widget{
+			widget.Padding(picture(who.AvatarURL, who.Name, 16, 8), 0, 8, 0, 0),
+			widget.Padding(widget.Opacity(small(who.Name).Weight(ggui.WeightMedium).Color(nameInk(who)), .64), 0, 4, 0, 0),
+		}
+		if who.Tag != "" {
+			parts = append(parts, widget.Padding(serverTag(m, who), 0, 4, 0, 0))
+		}
+		said := previewLine(m, now.Last, nil)
+		if previewText(m, now.Last.Content) == "" {
+			what := "Click to see message"
+			switch {
+			case len(now.Last.Stickers) > 0:
+				what = "Click to see sticker"
+			case len(now.Last.Attachments)+len(now.Last.Embeds) > 0:
+				what = "Click to see attachment"
+			}
+			said = small(what).Italic().Ellipsis()
+		}
+		last = widget.Row(append(parts, widget.Flexible(said))...).Align(widget.AlignCenter)
 	}
+	under := []ggui.Widget{widget.Flexible(last)}
+	if dated {
+		under = append(under, widget.Padding(small(shortAgo(now.Time, m.Now())).Color(theme.MutedFg), 0, 0, 0, 8))
+	}
+	hover := ggui.State(false)
 	card := widget.Box(widget.Column(
 		widget.Row(
 			widget.Flexible(small(ref.Name).Weight(ggui.WeightSemibold).Color(strongColor).Ellipsis()),
-			small(see+" \u203a").Weight(ggui.WeightSemibold).Color(linkColor),
+			ggui.View(hover, func(over bool) ggui.Widget {
+				more := widget.Span(see + " \u203a").Weight(ggui.WeightSemibold).Color(linkColor)
+				if over {
+					more = more.Underline()
+				}
+				return widget.RichText(more).Size(14).LineHeight(18.0 / 14).NoWrap()
+			}),
 		).Gap(8),
-		small(last).Ellipsis(),
-	).Gap(2)).Width(threadCardWidth).Height(threadCardHeight).Pad(7).Radius(4).Fill(theme.Card).Border(1, cardLine)
-	return widget.Row(ui.ButtonWith(card, func(u ggui.UI) { m.OpenThread(u, ref.ID) }).
-		Ghost().Pad(0).Radius(4).Name("Open thread " + ref.Name))
+		widget.Row(under...).Align(widget.AlignCenter),
+	).Gap(2)).Height(threadCardHeight).Pad(8).Radius(4).Fill(theme.Card).Border(1, cardLine)
+	tap := ui.ButtonWith(card, func(u ggui.UI) { m.OpenThread(u, ref.ID) }).
+		Ghost().Pad(0).Radius(4).Name("Open thread " + ref.Name)
+	return widget.Align(fitContent(widget.Within(tap).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) }), threadCardWidth)).Left()
 }
 
 // newThreadDialog asks for the name of a thread started from a message.

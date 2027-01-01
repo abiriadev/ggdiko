@@ -210,3 +210,18 @@ func (s *Session) JoinThread(ctx context.Context, id backend.ID, join bool) erro
 	s.emit(backend.GuildsChanged{})
 	return nil
 }
+
+func (s *Session) ThreadNews(thread backend.ID) (backend.ThreadNews, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.threads[thread]
+	if !ok {
+		return backend.ThreadNews{}, false
+	}
+	msgs := s.messages[thread]
+	out := backend.ThreadNews{Count: max(t.Messages, len(msgs)), Archived: t.Archived, Time: t.Last}
+	if len(msgs) > 0 {
+		out.Last, out.Time = msgs[len(msgs)-1], msgs[len(msgs)-1].Time
+	}
+	return out, true
+}

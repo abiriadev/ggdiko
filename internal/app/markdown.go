@@ -320,6 +320,16 @@ func jumboCount(nodes []markup.Inline) int {
 	return n
 }
 
+// line draws inline nodes as one line, which ends where its room does.
+func (b *bodyBuilder) line(nodes []markup.Inline) ggui.Widget {
+	shown, at := map[int]bool{}, 0
+	rich := widget.RichText(b.spans(nil, nodes, inlineStyle{}, shown, &at)...).Size(b.size).LineHeight(b.lineSpace()).NoWrap().Ellipsis()
+	if b.ink != nil {
+		return rich.Color(b.ink)
+	}
+	return rich
+}
+
 // text draws inline nodes as one paragraph.
 func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool) ggui.Widget {
 	count := countSpoilers(nodes)

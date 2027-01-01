@@ -50,6 +50,17 @@ type ThreadRef struct {
 	Name     string
 	Messages int
 	Last     time.Time // when something was last said in it, if known
+	Archived bool
+}
+
+// ThreadNews is what the card of a thread tells of it.
+type ThreadNews struct {
+	Count    int
+	Archived bool
+	// Last is the last that was said, with no ID where that is not known,
+	// and Time when.
+	Last Message
+	Time time.Time
 }
 
 // NewThread is a thread to start.

@@ -1162,9 +1162,9 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 				text = "Click to see message"
 			}
 		}
-		said := widget.Text(text).Size(size).LineHeight(18.0 / size).Color(subtleColor).NoWrap().Ellipsis()
+		said := previewLine(m, backend.Message{Content: r.Content, Mentions: r.Mentions}, subtleColor)
 		if placeholder {
-			said = said.Italic()
+			said = widget.Text(text).Size(size).LineHeight(18.0 / size).Color(subtleColor).NoWrap().Ellipsis().Italic()
 		}
 		var who ggui.Widget = badge
 		if !m.shape.Compact {
@@ -1195,6 +1195,18 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 
 // previewText is a message's first line as plain text.
 func previewText(m *Model, content string) string {
+	return plainLine(m, leadLine(content), func(backend.MentionKind, backend.ID) (string, bool) { return "", false })
+}
+
+// previewLine is that line as it is written, cut where its room ends.
+func previewLine(m *Model, msg backend.Message, ink color.Color) ggui.Widget {
+	b := &bodyBuilder{m: m, msg: msg, size: cardText, ink: ink}
+	return b.line(markup.ParseInline(leadLine(msg.Content)))
+}
+
+// leadLine is the first line of a message without what marks it as
+// something else than text.
+func leadLine(content string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(content), "\n")
 	// What marks the line as a heading, small print, a quote or an item of
 	// a list is not part of what it says.
@@ -1204,7 +1216,7 @@ func previewText(m *Model, content string) string {
 			break
 		}
 	}
-	return plainLine(m, line, func(backend.MentionKind, backend.ID) (string, bool) { return "", false })
+	return line
 }
 
 // plainLine is a line of a message without its markup, with the mentions

@@ -541,6 +541,8 @@ type Reply struct {
 	ID      ID
 	Author  User
 	Content string
+	// Mentions names the mention tokens in Content, as a message's do.
+	Mentions []Mention
 	// Gone is true when the answered message was deleted, or Discord did
 	// not say what it was.
 	Gone bool
@@ -551,6 +553,12 @@ type Reply struct {
 	// Sticker when it has a sticker: what stands for it where it has no
 	// words.
 	Attached, Sticker bool
+}
+
+// Equal reports whether two replies show the same.
+func (r Reply) Equal(o Reply) bool {
+	return r.ID == o.ID && r.Author == o.Author && r.Content == o.Content && r.Gone == o.Gone && r.Pinged == o.Pinged &&
+		r.Attached == o.Attached && r.Sticker == o.Sticker && slices.Equal(r.Mentions, o.Mentions)
 }
 
 // PollResult is what Discord says in a channel when a poll there has
@@ -749,7 +757,7 @@ type Origin struct {
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
 		m.Content == o.Content && m.System == o.System && m.Notice == o.Notice && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
-		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply == o.Reply && m.Thread == o.Thread &&
+		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply.Equal(o.Reply) && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&
 		m.App == o.App && m.Flags == o.Flags && m.Used == o.Used && m.Private == o.Private && m.Waiting == o.Waiting && m.Forwarded == o.Forwarded && m.Origin == o.Origin && slices.Equal(m.Reactions, o.Reactions) && m.Poll.Equal(o.Poll) && m.PollResult == o.PollResult
@@ -1078,6 +1086,9 @@ type Session interface {
 	// Threads asks for a page of a channel's threads, or a forum's posts:
 	// the active ones or the archived ones.
 	Threads(ctx context.Context, channel ID, archived bool, offset int) (ThreadPage, error)
+	// ThreadNews is what is known of a thread now, and false for one that
+	// is not. It changes with GuildsChanged and with the messages there.
+	ThreadNews(thread ID) (ThreadNews, bool)
 	// Tags are the tags a forum offers.
 	Tags(forum ID) []Tag
 	// ShowThread lists a thread among its guild's channels from now on,
