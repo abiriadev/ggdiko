@@ -628,7 +628,7 @@ func (ed *profileEdits) profile(frame *profileFrame) ggui.Widget {
 			Over(widget.Align(widget.Padding(ggui.View(m.Self, func(self backend.Self) ggui.Widget {
 				mine := st
 				mine.profile.Status = self.Status
-				return profileFace(m, mine, profileFace120, profileRing, 20)
+				return profileFace(m, mine, profileFace120, profileRing, 24)
 			}), 80-profileRing, 0, 0, 32-profileRing)).Left().Top()).
 			Over(widget.Align(profileSaying(m, st, look)).Left().Top())
 		if ed.premium {

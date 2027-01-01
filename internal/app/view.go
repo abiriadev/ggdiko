@@ -554,7 +554,7 @@ func channelPage(m *Model) ggui.Widget {
 		threadMore(m),
 		widget.Padding(searchField(m, ggui.Map(room, func(s ggui.Size) float64 {
 			// It gives way in a narrow window, down to its glass.
-			return min(max(64, s.W-348), searchFieldWidth)
+			return min(max(64, s.W-344), searchFieldWidth)
 		})), 0, 0, 0, 4),
 	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, m.shape.pad())
 

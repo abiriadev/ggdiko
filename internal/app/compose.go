@@ -182,11 +182,12 @@ func composerView(m *Model) ggui.Widget {
 			}),
 			sendButton(m, empty))...).Gap(8)
 	})
+	// The room between the words and the buttons is the first to go.
 	line := &halfTall{drawn: m.Offers.note, BoxWidget: widget.Box(widget.Row(
-		widget.Padding(attachMenu(m), 12, 0),
-		widget.Expanded(widget.Padding(withPlaceholder(m.composer.Attach(field)), 17, 0)),
+		widget.Padding(attachMenu(m), 12, 20, 12, 0),
+		widget.Expanded(widget.Padding(withPlaceholder(m.composer.Attach(field)), 17, 20, 17, 0)),
 		widget.Padding(tools, 12, 0),
-	).Gap(20).Align(widget.AlignStart)).Pad(0, 11)}
+	).Align(widget.AlignStart)).Pad(0, 11)}
 	box := widget.Box(widget.Column(
 		replyBar(m), scheduleBar(m), pendingView(m), line, letterCount(m),
 	).Stretch()).Radius(8).Clip().Fill(theme.Muted).Border(1, theme.Border)

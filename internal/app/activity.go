@@ -213,7 +213,7 @@ func recentCard(m *Model, a backend.Activity, look profileLook) ggui.Widget {
 
 // activityPane is what an account does and did, under their headings. none
 // is what stands there for one that shows nothing of it.
-func activityPane(m *Model, p backend.Profile, look profileLook, none ggui.Widget) ggui.Widget {
+func activityPane(m *Model, p backend.Profile, look profileLook, hold func(ggui.Widget) ggui.Widget, none ggui.Widget) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		recent := ggui.State([]backend.Activity(nil)).WithEqual(func(a, b []backend.Activity) bool { return false })
 		if !p.User.Bot {
@@ -250,7 +250,7 @@ func activityPane(m *Model, p backend.Profile, look profileLook, none ggui.Widge
 			if len(parts) == 0 {
 				return none
 			}
-			return widget.Column(parts...).Gap(24).Stretch()
+			return hold(widget.Column(parts...).Gap(24).Stretch())
 		})
 	})
 }

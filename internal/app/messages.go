@@ -830,8 +830,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	} else if shape.head {
 		after := func(w ggui.Widget, room float64) ggui.Widget { return widget.Padding(w, 0, 0, 0, room) }
 		header := []ggui.Widget{
-			// A long name gives way to the time after it.
-			widget.Flexible(opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, true, nil))),
+			opensProfile(m, msg.Author, roleNamed(m, msg.Author, m.shape.FontSize, ggui.WeightMedium, true, nil)),
 		}
 		if msg.Author.Bot || msg.Author.Tag != "" {
 			header = append(header, after(authorTag(m, msg.Author), 4))
@@ -851,7 +850,8 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		}
 		// The time is smaller than the name: it is let down to its line.
 		header = append(header, widget.Padding(m.dated(stampText(m.stamp(msg.Time)), msg.Time), 2, 0, 0, room))
-		named := widget.Box(widget.Row(header...).Align(widget.AlignCenter)).Height(m.shape.FontSize * lineSpace)
+		// Where there is no room for the time it goes under the name.
+		named := widget.Box(widget.Wrap(header...).Align(widget.AlignCenter)).MinHeight(m.shape.FontSize * lineSpace)
 		row = widget.Padding(widget.Row(
 			widget.Padding(opensProfile(m, msg.Author, livingFace(msg.Author, avatarSize, hover)), 2, 0, 0, 0),
 			widget.Expanded(widget.Column(named, body).Stretch()),
