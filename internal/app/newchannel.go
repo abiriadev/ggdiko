@@ -29,7 +29,7 @@ func litField(height float64, inner ggui.Widget) ggui.Widget {
 		return widget.EmptyBox().Height(height).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
 	})
 	return widget.Stack(widget.Column(frame).Stretch()).Over(
-		widget.Within(widget.Box(inner).Height(height)).
+		widget.Within(widget.Box(widget.Align(inner).At(0, .5)).Height(height)).
 			OnFocus(func(in bool) { ggui.RunAction(ggui.SetTo(writing, in)) }),
 		ggui.EdgeInsets{})
 }

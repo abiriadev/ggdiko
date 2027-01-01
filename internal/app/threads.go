@@ -311,7 +311,7 @@ func threadBell(c backend.Channel, m *Model) ggui.Widget {
 }
 
 // threadsButton is the header's button that lists the shown channel's
-// threads. In a thread it is the menu that joins or leaves it.
+// threads. In a thread those of its channel, and the thread's bell.
 func threadsButton(m *Model) ggui.Widget {
 	type state struct {
 		kind   backend.ChannelKind
@@ -328,7 +328,11 @@ func threadsButton(m *Model) ggui.Widget {
 	}), func(s state) ggui.Widget {
 		switch s.kind {
 		case backend.KindThread:
-			return threadBell(s.thread, m)
+			if s.thread.Post {
+				return threadBell(s.thread, m)
+			}
+			// Beside its bell are the threads of the channel it is in.
+			s.id = s.thread.ParentID
 		case backend.KindText, backend.KindAnnouncement:
 		default:
 			return ggui.Empty()
@@ -364,7 +368,11 @@ func threadsButton(m *Model) ggui.Widget {
 			).Stretch()).Radius(8).Clip().Fill(theme.Card)
 		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).AlignOffset(-1).Gap(8).Width(s.wide + 2).Pad(0)
 		popover.Trigger().BindVariant(litWhile(open, toolLook)).Size(tool32)
-		return ui.Tooltip(popover, "Threads")
+		list := ui.Tooltip(popover, "Threads")
+		if s.kind == backend.KindThread {
+			return widget.Row(list, threadBell(s.thread, m)).Gap(8)
+		}
+		return list
 	})
 }
 

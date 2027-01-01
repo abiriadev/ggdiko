@@ -166,3 +166,30 @@ func TestThreadSettings(t *testing.T) {
 		t.Errorf("asked %q", asked)
 	}
 }
+
+// A thread has a list of its own members, grouped as a channel's is.
+func TestThreadMembers(t *testing.T) {
+	m, s := connectMock(t)
+	heard[backend.GuildsChanged](t, s, func() { m.dispatch("THREAD_CREATE", threadJSON("6002", "notes")) })
+	if list := s.Members(6002); len(list.Rows) != 0 {
+		t.Fatalf("members before Discord sent any = %+v", list)
+	}
+	in := func(id, name, status string, roles ...string) map[string]any {
+		return map[string]any{"user_id": id, "member": map[string]any{"user": map[string]any{"id": id, "username": name}, "roles": roles},
+			"presence": map[string]any{"user": map[string]any{"id": id}, "status": status}}
+	}
+	m.dispatch("THREAD_MEMBER_LIST_UPDATE", map[string]any{"guild_id": guildID, "thread_id": "6002", "members": []any{
+		in("102", "clyde", "offline"), in("101", "marlow", "idle", roleID),
+	}})
+	var got []string
+	list := s.Members(6002)
+	for end := time.Now().Add(5 * time.Second); len(list.Rows) == 0 && time.Now().Before(end); list = s.Members(6002) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	for _, r := range list.Rows {
+		got = append(got, r.Section+r.Member.User.Name)
+	}
+	if want := []string{"maintainers", "marlow", "Offline", "clyde"}; !slices.Equal(got, want) || list.Total != 2 || list.Online != 1 {
+		t.Fatalf("members = %q, %d of %d online; want %q", got, list.Online, list.Total, want)
+	}
+}

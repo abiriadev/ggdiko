@@ -201,6 +201,9 @@ func unreadMark(c backend.Channel) ggui.Widget {
 // markName names the client's own icon of a channel, if it has one: with a
 // lock where not everyone may come.
 func markName(c backend.Channel) string {
+	if c.Post {
+		return "chat"
+	}
 	name := kindGlyph(c.Kind)
 	if c.Private && (name == "hash" || name == "voice") {
 		name += "-lock"
@@ -245,6 +248,8 @@ func kindGlyph(k backend.ChannelKind) string {
 		return "announce"
 	case backend.KindForum:
 		return "forum"
+	case backend.KindThread:
+		return "thread"
 	}
 	return ""
 }
@@ -257,8 +262,6 @@ func channelIcon(k backend.ChannelKind) *icons.Widget {
 		return lucide.Megaphone.Icon()
 	case backend.KindForum:
 		return lucide.MessagesSquare.Icon()
-	case backend.KindThread:
-		return lucide.CornerDownRight.Icon()
 	case backend.KindDM:
 		return lucide.AtSign.Icon()
 	case backend.KindGroupDM:
@@ -389,11 +392,16 @@ func addToDMButton(m *Model) ggui.Widget {
 func channelPage(m *Model) ggui.Widget {
 	name := ggui.Map(m.Current, func(c backend.Channel) string { return c.Name })
 	// A thread is named after the channel it is in.
-	parent := ggui.Map(m.Current, func(c backend.Channel) string {
+	parent := ggui.Derived(func(r ggui.Read) backend.Channel {
+		c := r.Get(m.Current)
 		if c.Kind != backend.KindThread {
-			return ""
+			return backend.Channel{}
 		}
-		return m.channelName(c.ParentID)
+		all := r.Get(m.Channels)
+		if i := slices.IndexFunc(all, func(in backend.Channel) bool { return in.ID == c.ParentID }); i >= 0 {
+			return backend.Channel{ID: c.ParentID, Name: all[i].Name, Kind: all[i].Kind, Private: all[i].Private}
+		}
+		return backend.Channel{ID: c.ParentID, Name: m.channelName(c.ParentID)}
 	})
 	// topical is what the header says of a channel after its name.
 	type topical struct {
@@ -426,11 +434,11 @@ func channelPage(m *Model) ggui.Widget {
 	// What is shown gives way to the tools, and is cut where it has no room.
 	named := widget.Row(
 		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
-			if c.Post {
-				return backend.Channel{Kind: backend.KindForum}
-			}
-			return backend.Channel{Kind: c.Kind, Private: c.Private}
+			return backend.Channel{Kind: c.Kind, Private: c.Private, Post: c.Post}
 		}), func(c backend.Channel) ggui.Widget {
+			if c.Kind == backend.KindThread {
+				return ggui.Empty() // after the channel it is in
+			}
 			if c.Kind == backend.KindDM {
 				// A direct message is headed by the face of the other, as
 				// in Discord.
@@ -445,13 +453,18 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return markOf(c, 20, channelColor)
 		}),
-		ggui.View(parent, func(p string) ggui.Widget {
-			if p == "" {
+		ggui.View(ggui.Combine(parent, ggui.Map(m.Current, func(c backend.Channel) bool { return c.Post }), func(p backend.Channel, post bool) threadHead {
+			return threadHead{p, post}
+		}), func(h threadHead) ggui.Widget {
+			if !h.over.ID.Valid() {
 				return ggui.Empty()
 			}
 			return widget.Row(
-				widget.Box(widget.Text(p).Size(16).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap().Ellipsis()).MaxWidth(200),
-				lucide.ChevronRight.Icon().Size(16).Color(theme.MutedFg),
+				markOf(h.over, 20, channelColor),
+				widget.Box(ui.ButtonWith(widget.Text(h.over.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
+					func(u ggui.UI) { m.SelectChannel(u, h.over.ID) }).Variant(headName).Pad(0, 1).Radius(4).Name("Channel "+h.over.Name)).MaxWidth(200),
+				widget.Box(widget.Center(lucide.ChevronRight.Icon().Size(12).Color(theme.MutedFg))).Size(10, 24),
+				markOf(backend.Channel{Kind: backend.KindThread, Post: h.post}, 20, channelColor),
 			).Gap(8).Align(widget.AlignCenter)
 		}),
 		ui.ContextMenuFunc(widget.Box(headerTitle(name)).MaxWidth(360), func() []ui.MenuEntry {
@@ -539,10 +552,10 @@ func channelPage(m *Model) ggui.Widget {
 			)
 		}),
 		threadMore(m),
-		searchField(m, ggui.Map(room, func(s ggui.Size) float64 {
+		widget.Padding(searchField(m, ggui.Map(room, func(s ggui.Size) float64 {
 			// It gives way in a narrow window, down to its glass.
-			return min(max(64, s.W-344), searchFieldWidth)
-		})),
+			return min(max(64, s.W-348), searchFieldWidth)
+		})), 0, 0, 0, 4),
 	).Gap(8).Align(widget.AlignCenter)).Height(headerHeight).Pad(0, 8, 0, m.shape.pad())
 
 	hasChannel := ggui.Map(m.Channel, backend.ID.Valid)
@@ -900,6 +913,18 @@ func statusColor(s backend.Status) color.Color {
 	}
 	return statusOffline
 }
+
+// threadHead is what stands before the name of a thread in its header: the
+// channel it is in, and whether it is a post of a forum.
+type threadHead struct {
+	over backend.Channel
+	post bool
+}
+
+// headName is the name of that channel, which opens it.
+var headName = buttonLook("head-name", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Label: theme.Fg, HoverLabel: theme.Fg}
+})
 
 // headerTitle is the name of what a page shows, in its header.
 func headerTitle(name ggui.Source[string]) ggui.Widget {

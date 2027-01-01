@@ -92,6 +92,10 @@ type Session struct {
 	saving sync.Mutex
 	// threadSet is what the account chose for the threads it is in.
 	threadSet map[discord.ChannelID]threadSetting
+	// threadPeople are those in the threads that were open, and askedPeople
+	// the thread last asked for.
+	threadPeople map[discord.ChannelID][]threadPerson
+	askedPeople  discord.ChannelID
 	// said is what was said in threads.
 	said map[discord.ChannelID]threadSaid
 	// games and effects are those looked up, which do not change.
@@ -160,6 +164,7 @@ func (s *Session) handle(ev any) {
 	s.noteCall(ev)
 	s.noteStream(ev)
 	s.noteRoom(ev)
+	s.noteThreadPeople(ev)
 	s.noteSaid(ev)
 	switch ev := ev.(type) {
 	case *gateway.ReadyEvent:
@@ -959,10 +964,11 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 		return s.recipients(*ch)
 	}
 	if slices.Contains(threadTypes, ch.Type) {
-		// A thread is seen by whoever sees its channel.
-		if ch, err = s.state.Cabinet.Channel(ch.ParentID); err != nil {
-			return backend.MemberList{}
+		// The server's events come with the list of the channel it is in.
+		if over, err := s.state.Cabinet.Channel(ch.ParentID); err == nil {
+			s.state.MemberState.RequestMemberList(over.GuildID, over.ID, 0)
 		}
+		return s.threadMembers(*ch)
 	}
 	// Ask for the first part of the list, and keep being told of it. The
 	// answer comes as an event; until then there may be nothing to show.

@@ -130,6 +130,9 @@ func composerView(m *Model) ggui.Widget {
 		if c.Post {
 			return "Send a message in \"" + c.Name + "\""
 		}
+		if c.Kind == backend.KindThread {
+			return "Message \"" + c.Name + "\""
+		}
 		return "Message " + c.Title()
 	})
 	field := ggui.View(title, func(title string) ggui.Widget {

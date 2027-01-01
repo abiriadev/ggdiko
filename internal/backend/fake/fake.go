@@ -802,11 +802,38 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 				}
 				list := s.members[guild]
 				list.Rows = slices.Clone(list.Rows)
+				if c.Kind == backend.KindThread {
+					return threadMembers(list, s.messages[channel])
+				}
 				return list
 			}
 		}
 	}
 	return backend.MemberList{}
+}
+
+// threadMembers is of a server's list those who wrote in a thread.
+func threadMembers(all backend.MemberList, msgs []backend.Message) backend.MemberList {
+	var out backend.MemberList
+	head := -1
+	for _, row := range all.Rows {
+		if row.Section != "" {
+			row.Count, head = 0, len(out.Rows)
+			out.Rows = append(out.Rows, row)
+			continue
+		}
+		if head < 0 || !slices.ContainsFunc(msgs, func(m backend.Message) bool { return m.Author.ID == row.Member.User.ID }) {
+			continue
+		}
+		out.Rows[head].Count++
+		out.Rows = append(out.Rows, row)
+		out.Total++
+		if row.Member.Status != backend.StatusOffline {
+			out.Online++
+		}
+	}
+	out.Rows = slices.DeleteFunc(out.Rows, func(r backend.MemberRow) bool { return r.Section != "" && r.Count == 0 })
+	return out
 }
 
 // Typed announces that who began typing in a channel.

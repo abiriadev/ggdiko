@@ -584,8 +584,9 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 		var note ggui.Widget
 		if o.starter != "" {
 			note = widget.RichText(widget.Span("Started by "), widget.Span(o.starter).Weight(ggui.WeightSemibold).Color(strongColor)).Size(16).LineHeight(1.25)
+			note = widget.Padding(note, 0, 0, 2, 0)
 		}
-		return beginning(beginningMark(tagFill, 64, glyph("thread", 32).Color(theme.MutedFg)), o.name, note)
+		return beginning(beginningMark(tagFill, 64, glyph("thread", 32).Color(subtleColor)), o.name, note)
 	case o.peer.ID.Valid():
 		return dmBeginning(m, o.peer)
 	case o.kind == backend.KindGroupDM:
