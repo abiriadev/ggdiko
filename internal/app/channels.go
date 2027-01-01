@@ -13,7 +13,6 @@ import (
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -154,7 +153,7 @@ func channelPane(m *Model) ggui.Widget {
 			).Align(widget.AlignCenter), 0, 4, 2, 8)
 			top := []ggui.Widget{friendsRow(m, shownKey)}
 			for _, p := range homePlaces {
-				top = append(top, homeRow(m, p.icon(), p.name, ggui.Const(false), ggui.Empty(), func(ggui.UI) { _ = platform.OpenURL(p.url) }))
+				top = append(top, homeRow(m, p.icon, p.name, ggui.Const(false), ggui.Empty(), func(ggui.UI) { _ = platform.OpenURL(p.url) }))
 			}
 			top = append(top, widget.Padding(ui.Divider(), 11, 0, 10, 0), heading)
 			view := ggui.State(ggui.Size{})
@@ -231,7 +230,7 @@ const friendsKey = "friends"
 
 func friendsRow(m *Model, shownKey ggui.Source[string]) ggui.Widget {
 	shown := ggui.Equal(shownKey, friendsKey)
-	return homeRow(m, lucide.Users.Icon(), "Friends", shown, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
+	return homeRow(m, "person", "Friends", shown, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
 		if n := incoming(cs); n > 0 {
 			return mentionBadge(n)
 		}
@@ -241,9 +240,9 @@ func friendsRow(m *Model, shownKey ggui.Source[string]) ggui.Widget {
 
 // homeRow is a row over the direct messages: an icon, a name, and what may
 // be at its end.
-func homeRow(m *Model, icon *icons.Widget, name string, shown ggui.Source[bool], end ggui.Widget, act ggui.Action) ggui.Widget {
+func homeRow(m *Model, icon, name string, shown ggui.Source[bool], end ggui.Widget, act ggui.Action) ggui.Widget {
 	return homeListRow(name, shown, false, widget.Row(
-		icon.Size(20),
+		glyph(icon, 20),
 		widget.Expanded(widget.Text(name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()),
 		end,
 	).Gap(12).Align(widget.AlignCenter), act).Pad(m.shape.rowPad()+4, 16, m.shape.rowPad()+4, 8)
@@ -252,12 +251,11 @@ func homeRow(m *Model, icon *icons.Widget, name string, shown ggui.Source[bool],
 // homePlaces are what Discord offers over the direct messages that this
 // client has no page of: they open in the browser.
 var homePlaces = []struct {
-	name, url string
-	icon      func() *icons.Widget
+	name, url, icon string
 }{
-	{"Nitro", "https://discord.com/store", lucide.CircleGauge.Icon},
-	{"Shop", "https://discord.com/shop", lucide.Store.Icon},
-	{"Quests", "https://discord.com/quest-home", lucide.Swords.Icon},
+	{"Nitro", "https://discord.com/store", "nitro"},
+	{"Shop", "https://discord.com/shop", "shop"},
+	{"Quests", "https://discord.com/quest-home", "quests"},
 }
 
 // The looks of a row of the home column, which is brighter at rest than

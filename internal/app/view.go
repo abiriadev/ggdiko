@@ -158,9 +158,12 @@ func titleBar(m *Model) ggui.Widget {
 		var mark ggui.Widget
 		switch {
 		case p.home:
-			mark = lucide.MessageCircle.Icon().Size(16).Color(subtleColor)
+			mark = glyph("chat", 16).Color(subtleColor)
+			if p.name == "Friends" {
+				mark = glyph("person", 16).Color(subtleColor)
+			}
 		case p.name == "Discover":
-			mark = lucide.Compass.Icon().Size(16).Color(subtleColor)
+			mark = glyph("compass", 16).Color(subtleColor)
 		default:
 			mark = picture(p.icon, p.name, 16, 4)
 		}
@@ -339,7 +342,7 @@ func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
 	body := widget.Column(lines...).Stretch()
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-		Scrim: color.NRGBA{A: 0xb3},
+		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			box := widget.Box(widget.Column(
 				head,

@@ -175,7 +175,7 @@ func (m *Model) newServerDialog(u ggui.UI) {
 		Over(widget.Align(widget.Opacity(shut, .5)).At(1, 0), ggui.EdgeInsets{Top: 11, Right: 14})
 	dialog = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-		Scrim: theme.Scrim,
+		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, "Create Your Server")), 56, 24)
 		},

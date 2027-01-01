@@ -33,7 +33,7 @@ func reactionsView(m *Model, msg backend.Message) ggui.Widget {
 		light := ggui.Map(m.ThemeMode, func(now ThemeChoice) bool { return now == ThemeLight })
 		chips = append(chips, ggui.View(light, func(light bool) ggui.Widget { return reactionChip(m, msg, g, light) }))
 	}
-	if m != nil && !msg.Private {
+	if m != nil && !msg.Private && msg.ChannelID.Valid() {
 		more := pickerButton(m, glyph("emoji", 18), "Add another reaction", nil, tabEmoji, picks{reaction: true, emoji: func(u ggui.UI, e backend.Emoji) {
 			m.ToggleReaction(u, msg, e)
 		}}).Side(widget.PopupRight)

@@ -131,7 +131,7 @@ func (m *Model) openServerProfile(_ ggui.UI, guild backend.ID) {
 		})
 		shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true,
-			Scrim: color.RGBA{A: 0xb3},
+			Scrim: windowScrim,
 			Build: func(func()) ggui.Widget {
 				return editor
 			},

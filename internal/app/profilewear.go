@@ -39,7 +39,7 @@ func (m *Model) pickerDialog(title string, width, height float64, body ggui.Widg
 	m.port.Post(func(u ggui.UI) {
 		shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-			Scrim: color.RGBA{A: 0xb3},
+			Scrim: windowScrim,
 			Build: func(func()) ggui.Widget { return widget.Padding(widget.Center(view), 24) },
 		}))
 	})

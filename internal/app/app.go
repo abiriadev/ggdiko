@@ -35,7 +35,9 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 		})
 		ggui.RunAction(m.Start)
 		look := ggui.Combine3(m.ThemeMode, ggui.SystemDark(), m.TextScale, func(choice ThemeChoice, system bool, scale float64) *theme.Theme {
-			return Theme(choice.Resolve(system), scale)
+			choice = choice.Resolve(system)
+			windowScrim.light.Store(choice == ThemeLight)
+			return Theme(choice, scale)
 		})
 		return provideLook(look, ggui.Component(func(b ggui.Build) ggui.Widget {
 			// Watched here, under the theme: ggui takes the window's

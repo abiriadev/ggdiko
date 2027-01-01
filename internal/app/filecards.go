@@ -128,7 +128,7 @@ func textCardOf(a backend.Attachment, text string) ggui.Widget {
 		if full {
 			in = widget.Scroll(in)
 		}
-		return widget.Box(in).Height(height - 2).Clip()
+		return widget.Box(thinBar(in)).Height(height - 2).Clip()
 	})
 	url := a.URL
 	icon := func(name string, src ggui.Widget, do ggui.Action) ggui.Widget {

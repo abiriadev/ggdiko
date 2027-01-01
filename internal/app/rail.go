@@ -9,9 +9,7 @@ import (
 	"time"
 
 	"github.com/ironpark/ggui"
-	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -203,18 +201,18 @@ func guildRail(m *Model) ggui.Widget {
 	)
 	rule := widget.Padding(widget.Box(ui.Divider()).Width(32), 0, 0, 0, m.shape.pad()+4)
 	// Under the servers, as in Discord: what makes one.
-	action := func(name string, icon *icons.Glyph, act ggui.Action) ggui.Widget {
+	action := func(name, icon string, act ggui.Action) ggui.Widget {
 		return railRow(m, ggui.Const(false), ggui.Const(false),
 			ui.Tooltip(ui.ButtonWith(
-				widget.Box(widget.Center(icon.Icon().Size(20))).Size(guildIconSize, guildIconSize), act,
+				widget.Box(widget.Center(glyph(icon, 20))).Size(guildIconSize, guildIconSize), act,
 			).Variant(railLook).Pad(0).Radius(guildIconRadius).Name(name), name).Side(widget.PopupRight),
 		)
 	}
-	add := action("Add a Server", lucide.Plus, func(ggui.UI) { m.port.Post(m.newServerDialog) })
+	add := action("Add a Server", "plus-circle", func(ggui.UI) { m.port.Post(m.newServerDialog) })
 	discovering := ggui.Equal(m.Page, PageDiscover)
 	discover := railRow(m, discovering, ggui.Const(false),
 		ui.Tooltip(ui.ButtonWith(
-			widget.Box(widget.Center(lucide.Compass.Icon().Size(20))).Size(guildIconSize, guildIconSize), m.OpenDiscover,
+			widget.Box(widget.Center(glyph("compass", 20))).Size(guildIconSize, guildIconSize), m.OpenDiscover,
 		).BindVariant(ggui.Map(discovering, func(on bool) *ui.ButtonVariant {
 			if on {
 				return railShown

@@ -589,36 +589,39 @@ func isBlank(s string) bool {
 // The times it offers are those of the hour the pointer came to it in.
 func attachMenu(m *Model) ggui.Widget {
 	hour := ggui.State(m.Now().Truncate(time.Hour))
-	return widget.Within(ggui.View(hour, func(time.Time) ggui.Widget { return attachMenuNow(m) })).OnHover(func(over bool) {
+	// Only a text channel has threads to make.
+	threads := ggui.Map(m.Current, func(c backend.Channel) bool { return c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement })
+	type now struct {
+		hour    time.Time
+		threads bool
+	}
+	at := ggui.Derived(func(r ggui.Read) now { return now{r.Get(hour), r.Get(threads)} })
+	return widget.Within(ggui.View(at, func(n now) ggui.Widget { return attachMenuNow(m, n.threads) })).OnHover(func(over bool) {
 		if over {
 			ggui.RunAction(ggui.SetTo(hour, m.Now().Truncate(time.Hour)))
 		}
 	})
 }
 
-func attachMenuNow(m *Model) ggui.Widget {
+func attachMenuNow(m *Model, threads bool) ggui.Widget {
 	mark := func(name string) ggui.Widget { return glyph(name, 20) }
-	menu := ui.MenuWith(lucide.Plus.Icon().Size(20),
-		ui.MenuItem("Upload a File", func(ggui.UI) { m.port.Post(m.ChooseFiles) }).Leading(mark("upload")),
-		ui.MenuItem("Create Thread", func(ggui.UI) {
-			m.port.Post(func(u ggui.UI) {
-				c := u.Peek(m.Current)
-				if c.Kind != backend.KindText && c.Kind != backend.KindAnnouncement {
-					u.Set(m.SendErr, "A thread can be started in a text channel only.")
-					return
-				}
-				m.newThreadDialog(u, backend.Message{ChannelID: c.ID})
-			})
-		}).Leading(mark("thread-new")),
+	entries := []ui.MenuEntry{ui.MenuItem("Upload a File", func(ggui.UI) { m.port.Post(m.ChooseFiles) }).Leading(mark("upload"))}
+	if threads {
+		entries = append(entries, ui.MenuItem("Create Thread", func(ggui.UI) {
+			m.port.Post(func(u ggui.UI) { m.newThreadDialog(u, backend.Message{ChannelID: u.Peek(m.Current).ID}) })
+		}).Leading(mark("thread-new")))
+	}
+	entries = append(entries,
 		ui.MenuItem("Create Poll", func(ggui.UI) { m.port.Post(m.pollDialog) }).Leading(mark("poll")),
 		ui.MenuItem("Use Apps", func(u ggui.UI) {
 			u.Set(m.Draft, "/")
 			m.port.Post(m.focusDraft)
 		}).Leading(mark("apps")),
 		ui.Submenu("Schedule Message", m.scheduleEntries()...).Leading(mark("calendar-new")),
-	).Name("More message options")
+	)
+	menu := ui.MenuWith(lucide.Plus.Icon().Size(20), entries...).Name("More message options")
 	menu.Trigger().Variant(composeTool).Size(tool32)
-	menu.Popup().Side(widget.PopupTop).Gap(4)
+	menu.Popup().Side(widget.PopupTop).Gap(8)
 	return menu
 }
 

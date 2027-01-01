@@ -107,7 +107,7 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	}
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-		Scrim: theme.Scrim,
+		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, d.title)), 56, 24)
 		},

@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"sync/atomic"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/layout"
@@ -63,6 +64,22 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t = t.SetColor(theme.Var(name), c)
 	}
 	return p.floats(p.buttons(t)).Set(ggui.TextScaleKey, scale)
+}
+
+// windowScrim dims the client behind a dialog. ggui paints what is behind
+// an overlay without asking the theme, where theme.Scrim would be that of
+// ggui's own theme, a tenth of black: so this is told which it is.
+var windowScrim = &scrimInk{}
+
+type scrimInk struct{ light atomic.Bool }
+
+func (i *scrimInk) RGBA() (r, g, b, a uint32) { return i.shade().RGBA() }
+
+func (i *scrimInk) shade() color.NRGBA {
+	if i.light.Load() {
+		return color.NRGBA{A: 0x85}
+	}
+	return color.NRGBA{A: 0xb8}
 }
 
 // line18 is Discord's line of small text: 14 on 18.
@@ -148,7 +165,7 @@ type look struct {
 	mentioned, mentionedBar            color.RGBA // a message that mentions the account, and the line down its edge
 	marked, rowHover                   color.RGBA // the message jumped to; the one under the pointer
 	reactedText                        color.RGBA // the count of a reaction the account gave
-	thumb                              color.RGBA // of a scrollbar
+	thumb, wideThumb                   color.RGBA // of a list's scrollbar; of that of the messages and of a page
 	hint                               color.RGBA // what a search field says while it is empty
 	crown                              color.RGBA // the mark of a server's owner
 	notice                             color.RGBA // what a notice in a channel says
@@ -229,7 +246,7 @@ func (p look) own() map[string]color.RGBA {
 		"mentioned": p.mentioned, "mentioned-bar": p.mentionedBar, "marked": p.marked, "strong": p.strong,
 		"subtle": p.subtle, "channel": p.channel, "row-hover": p.rowHover, "panel": p.panel,
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
-		"thumb": p.thumb, "crown": p.crown, "placeholder": placeholder, "hint": p.hint,
+		"thumb": p.thumb, "wide-thumb": p.wideThumb, "crown": p.crown, "placeholder": placeholder, "hint": p.hint,
 		"reacted-text": p.reactedText, "stamp": p.stamp, "day-ink": p.dayInk, "notice": p.notice, "quote-bar": p.quoteBar, "overlay": p.overlay,
 	}
 }
@@ -279,7 +296,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x006dd4), danger: rgb(0xd22d39), dangerText: rgb(0xb92733),
 		spoiler: rgb(0x8f9097), mention: rgb(0xd4d7f9), mentionText: rgb(0x2e3c88),
 		mentioned: rgb(0xfaf4e7), mentionedBar: rgb(0xbb7300), marked: rgb(0xe0e2f9),
-		rowHover: rgb(0xeeeeef), crown: rgb(0x945300), hint: rgb(0x696a73), thumb: rgb(0x8b8c94), reactedText: rgb(0x273478),
+		rowHover: rgb(0xeeeeef), crown: rgb(0x945300), hint: rgb(0x696a73), thumb: rgb(0x8b8c94), wideThumb: rgb(0x8f9097), reactedText: rgb(0x273478),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.24,
 		border: 0.28, inputBorder: 0.4, buttonBorder: 0.2,
 		brand: rgb(0x525fe0), good: rgb(0x01713a), input: color.RGBA{A: 5},
@@ -293,7 +310,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x76aff6), danger: rgb(0xda3e44), dangerText: rgb(0xffa09b),
 		spoiler: rgb(0x7d7e87), mention: rgb(0x3b3e65), mentionText: rgb(0xcdd7ff),
 		mentioned: rgb(0x413c34), mentionedBar: rgb(0xfdb833), marked: rgb(0x373a56),
-		rowHover: rgb(0x3d3e45), crown: rgb(0xfcb529), hint: rgb(0xa4a5ab), thumb: rgb(0x767780), reactedText: rgb(0xdfe4ff),
+		rowHover: rgb(0x3d3e45), crown: rgb(0xfcb529), hint: rgb(0xa4a5ab), thumb: rgb(0x767780), wideThumb: rgb(0x7d7e87), reactedText: rgb(0xdfe4ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x94a8ff), good: rgb(0x7ecb94), input: color.RGBA{A: 20},
@@ -307,7 +324,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x4d96ee), danger: rgb(0xda3e44), dangerText: rgb(0xf87e7a),
 		spoiler: rgb(0x666770), mention: rgb(0x282b50), mentionText: rgb(0xa9bbff),
 		mentioned: rgb(0x2a241b), mentionedBar: rgb(0xfdb833), marked: rgb(0x232540),
-		rowHover: rgb(0x28282d), crown: rgb(0xea9800), hint: rgb(0x8f9097), thumb: rgb(0x5f606a), reactedText: rgb(0xb9c8ff),
+		rowHover: rgb(0x28282d), crown: rgb(0xea9800), hint: rgb(0x8f9097), thumb: rgb(0x5f606a), wideThumb: rgb(0x666770), reactedText: rgb(0xb9c8ff),
 		subtleVeil: 0.12, normalVeil: 0.16, strongVeil: 0.2,
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x798df9), good: rgb(0x5eb479), input: color.RGBA{A: 31},
@@ -321,7 +338,7 @@ var looks = map[ThemeChoice]look{
 		link: rgb(0x2781e7), danger: rgb(0xda3e44), dangerText: rgb(0xeb5f5e),
 		spoiler: rgb(0x595a63), mention: rgb(0x15183a), mentionText: rgb(0x8ca0fd),
 		mentioned: rgb(0x130d00), mentionedBar: rgb(0xfdb833), marked: rgb(0x0e1027),
-		rowHover: rgb(0x121213), crown: rgb(0xce8100), hint: rgb(0x7d7e87), thumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
+		rowHover: rgb(0x121213), crown: rgb(0xce8100), hint: rgb(0x7d7e87), thumb: rgb(0x595a63), wideThumb: rgb(0x595a63), reactedText: rgb(0x9aadff),
 		subtleVeil: 0.12, normalVeil: 0.2, strongVeil: 0.24,
 		border: 0.2, inputBorder: 0.24, buttonBorder: 0.16,
 		brand: rgb(0x6374f4), good: rgb(0x41a063), input: color.RGBA{A: 31},
@@ -349,11 +366,29 @@ func provideLook(look ggui.Readable[*theme.Theme], child ggui.Widget) ggui.Widge
 		}
 		// Discord's menus and cards are there at once, and its thumb is
 		// a line of 4 in the middle of a bar of 8.
-		thumb := theme.Var("thumb")
-		return env.With(ggui.PopupDurationKey, 0).With(ggui.ScrollStyleKey, ggui.ScrollStyle{
-			Color: thumb, HoverColor: thumb, Thickness: 4, HoverThickness: 4, Margin: 2,
-		})
+		return env.With(ggui.PopupDurationKey, 0).With(ggui.ScrollStyleKey, barOf("thumb", 4))
 	}, child))
+}
+
+// barOf is a scrollbar with a thumb of wide and half as much on each side.
+func barOf(thumb string, wide float64) ggui.ScrollStyle {
+	ink := theme.Var(thumb)
+	return ggui.ScrollStyle{Color: ink, HoverColor: ink, Thickness: wide, HoverThickness: wide, Margin: wide / 2}
+}
+
+// wideBar gives the scrolls in child the bar of 16 that Discord has beside
+// the messages and the pages of the settings. Its lists have one of 8.
+func wideBar(child ggui.Widget) ggui.Widget {
+	return ggui.WithEnv(func(env ggui.Env) ggui.Env {
+		return env.With(ggui.ScrollStyleKey, barOf("wide-thumb", 8))
+	}, child)
+}
+
+// thinBar is the bar of a list again, for what is inside a wideBar.
+func thinBar(child ggui.Widget) ggui.Widget {
+	return ggui.WithEnv(func(env ggui.Env) ggui.Env {
+		return env.With(ggui.ScrollStyleKey, barOf("thumb", 4))
+	}, child)
 }
 
 var (

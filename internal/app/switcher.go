@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ironpark/ggui"
@@ -30,6 +31,7 @@ type switchPlace struct {
 	guild    backend.Guild
 	channel  backend.Channel
 	friend   backend.User
+	status   backend.Status // of friend
 	category string
 	// head, when not empty, is said over the place in the list.
 	head string
@@ -196,7 +198,7 @@ func switchPlaces(all placeBook, query string, here backend.ID, friends ...backe
 	if kind == 0 || kind == '@' {
 		for _, c := range friends {
 			if c.Relation == backend.RelationFriend && !known[c.User.ID] {
-				add(switchPlace{guild: backend.Guild{ID: backend.Home}, friend: c.User}, false, 0)
+				add(switchPlace{guild: backend.Guild{ID: backend.Home}, friend: c.User, status: c.Status}, false, 0)
 			}
 		}
 	}
@@ -357,7 +359,9 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 				}
 			})).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { take(u, i) }))
 		}
-		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 17, 0, 0)).BindOffset(scrolled)
+		// The bar has a track here, which no other list of Discord's has.
+		return widget.Stack(widget.Align(widget.Padding(widget.EmptyBox().Size(8, switcherList-8).Radius(4).Fill(hoveredFill), 0, 4, 0, 0)).Right()).
+			Over(wideBar(widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 0, 16, 0, 0)).BindOffset(scrolled)), ggui.EdgeInsets{})
 	})
 	key := func(s string) ggui.Widget {
 		return widget.Box(widget.Center(widget.Text(s).Size(12).Color(theme.Fg).NoWrap())).Size(15, 20).Radius(4).Fill(theme.Sidebar)
@@ -384,25 +388,38 @@ func (m *Model) OpenSwitcher(u ggui.UI) {
 		}
 		return 20 + switcherField + 16 + switchTop(found, r.Get(at)) - r.Get(scrolled) + switcherRow/2
 	}), switchArrows)
+	// The line over the tip is there once something is typed.
+	line := ggui.If(ggui.Map(query, func(s string) bool { return s != "" }), func() ggui.Widget { return ui.Divider() })
 	m.switcher = shut
 	overlay = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-		Scrim:     color.NRGBA{A: 0xd9},
+		Scrim:     windowScrim,
 		OnDismiss: func() { m.switcher, early = nil, false },
 		Build: func(func()) ggui.Widget {
 			box := widget.Box(widget.Column(
 				widget.Padding(widget.Box(widget.Row(widget.Expanded(field)).Align(widget.AlignCenter)).Height(switcherField).Pad(0, 12).Radius(8).Fill(inputFill).Border(1, theme.InputBorder), 0, 17, 0, 0),
 				widget.Padding(widget.Box(list).Height(switcherList), 16, 0, 10, 0),
-				widget.Padding(ui.Divider(), 0, 17, 0, 0),
-				widget.Padding(tip, 10, 17, 14, 0),
+				widget.Padding(line, 0, 17, 0, 0),
+				widget.Padding(tip, 10, 17, 13, 0),
 			).Stretch()).Width(switcherWidth).Pad(20, 3, 0, 20).Radius(12).Fill(theme.Card).Border(1, theme.Border)
 			return widget.Center(widget.Column(
-				widget.TextOf(title).Size(18).LineHeight(24.0/18).Weight(ggui.WeightMedium).Color(viewerInk),
+				widget.TextOf(title).Size(18).LineHeight(24.0/18).Weight(ggui.WeightMedium).Color(color.White),
 				widget.Stack(box).Over(arrows),
 				widget.EmptyBox().Height(24),
-			).Gap(6).Align(widget.AlignCenter))
+			).Gap(7).Align(widget.AlignCenter))
 		},
 	}))
+}
+
+// smallStatus puts a status on the corner of a picture of 20.
+func smallStatus(pic ggui.Widget, s backend.Status) ggui.Widget {
+	return widget.Stack(pic).Over(nudged(widget.Align(statusMark(s, 6, 2, theme.Card)).Right().Bottom(), 2, 2))
+}
+
+// switchBadge is a count of mentions in the list, which is square here.
+func switchBadge(n int) ggui.Widget {
+	return widget.Box(widget.Text(strconv.Itoa(n)).Size(12).LineHeight(1).Weight(ggui.WeightMedium).Color(badgeText).NoWrap()).
+		Pad(3, 5).Radius(3).Fill(badgeFill)
 }
 
 // switchTop is where in the list the row of a place begins.
@@ -451,9 +468,12 @@ func switchRow(p switchPlace) ggui.Widget {
 		lead = picture(p.guild.IconURL, p.guild.Name, 20, 3)
 		unread, note, end = p.guild.Unread, "Server", ""
 	case p.friend.ID.Valid():
-		lead, end = picture(p.friend.AvatarURL, p.friend.Name, 20, 10), ""
+		lead, end = smallStatus(picture(p.friend.AvatarURL, p.friend.Name, 20, 10), p.status), ""
 	case direct:
 		lead, end = picture(p.channel.IconURL, p.channel.Name, 20, 10), ""
+		if p.channel.Kind == backend.KindDM {
+			lead = smallStatus(lead, p.channel.Status)
+		}
 	default:
 		lead = markOf(p.channel, 16, subtleColor)
 	}
@@ -465,7 +485,7 @@ func switchRow(p switchPlace) ggui.Widget {
 		name = append(name, widget.Opacity(widget.Text(who).Size(16).Color(subtleColor).NoWrap(), .6))
 	}
 	if n := p.channel.Mentions; n > 0 {
-		name = append(name, mentionBadge(n))
+		name = append(name, switchBadge(n))
 	}
 	if note != "" {
 		name = append(name, widget.Padding(widget.Text(note).Size(10).LineHeight(1.4).Weight(ggui.WeightSemibold).Color(theme.MutedFg).NoWrap(), 3, 0, 0, 0))

@@ -240,8 +240,8 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 	side := widget.Box(widget.Column(
 		widget.Padding(head, 8, 24, 16, 24),
 		widget.Padding(find, 0, 16),
-		widget.Expanded(widget.Scroll(widget.Padding(pages, 12, 16, 16, 16))),
-	).Stretch()).Width(settingsSidebar).Pad(16, 0, 0, 0)
+		widget.Expanded(sideScroll(widget.Scroll(widget.Padding(pages, 12, 16, 16, 16)))),
+	).Stretch()).Width(settingsSidebar-1).Pad(16, 0, 0, 0)
 
 	header := widget.Box(widget.Row(
 		widget.Expanded(widget.TextOf(page).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()),
@@ -264,14 +264,15 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 	})
 	window := widget.Box(widget.Row(
 		side,
-		widget.Expanded(widget.Box(widget.Column(header, widget.EmptyBox().Height(1).Fill(thin(0x97979f, 0x0a)), widget.Expanded(body)).Stretch()).Fill(panelFill)),
+		widget.EmptyBox().Width(1).Fill(barLine),
+		widget.Expanded(widget.Box(widget.Column(header, widget.EmptyBox().Height(1).Fill(barLine), widget.Expanded(wideBar(body))).Stretch()).Fill(panelFill)),
 	).Stretch()).Radius(settingsRadius).Clip().Fill(theme.Bg).Border(1, theme.Border)
 	// From the client's own port: a window opened from a button would
 	// close with it, as soon as what the button is drawn from changes.
 	m.port.Post(func(u ggui.UI) {
 		shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-			Scrim: color.RGBA{A: 0xb3},
+			Scrim: windowScrim,
 			Build: func(func()) ggui.Widget { return widget.Padding(window, settingsMargin) },
 		}))
 	})
@@ -290,7 +291,7 @@ func sectionList(p *sectionsPage) ggui.Widget {
 			}
 			return sectionDim
 		})
-		rows[i] = widget.Box(ui.ButtonWith(widget.Text(title).Size(16).LineHeight(1.25).NoWrap().Ellipsis(), func(u ggui.UI) {
+		rows[i] = widget.Box(ui.ButtonWith(widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightRegular).NoWrap().Ellipsis(), func(u ggui.UI) {
 			top := 0.0
 			for _, size := range p.sizes[:i] {
 				top += u.Peek(size).H + settingsRule
@@ -309,7 +310,7 @@ func sectionList(p *sectionsPage) ggui.Widget {
 // The looks of a section's name in the list.
 var (
 	sectionDim = ui.NewVariant("section-dim", func(t *theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Label: channelColor.In(t), HoverLabel: strongColor.In(t)}
+		return ui.ButtonStyle{Label: theme.MutedFg.In(t), HoverLabel: strongColor.In(t)}
 	})
 	sectionLit = ui.NewVariant("section-lit", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: strongColor.In(t), HoverLabel: strongColor.In(t)}
@@ -328,8 +329,8 @@ func settingsFace(m *Model, edit ggui.Action) ggui.Widget {
 		return ui.ButtonWith(widget.Row(
 			face(me, 48),
 			widget.Expanded(widget.Column(
-				widget.Text(me.Name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-				widget.Row(widget.Text("Edit Profiles").Size(14).Color(channelColor).NoWrap(), glyph("pencil", 12).Color(channelColor)).Gap(4).Align(widget.AlignCenter),
+				widget.Text(me.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+				widget.Row(widget.Text("Edit Profiles").Size(14).LineHeight(18.0/14).Weight(ggui.WeightRegular).Color(theme.MutedFg).NoWrap(), glyph("pencil", 12).Color(theme.MutedFg)).Gap(4).Align(widget.AlignCenter),
 			).Gap(2).Stretch()),
 		).Gap(12).Align(widget.AlignCenter), edit).Ghost().Start().Pad(0).Radius(8).Name("Edit Profiles")
 	})
@@ -914,8 +915,10 @@ func (m *Model) looksLike() ggui.Widget {
 		return widget.Padding(widget.Row(widget.Expanded(words), side).Gap(24).Align(widget.AlignStart), 8, 32, 24, 8)
 	})
 	return widget.Column(
-		widget.Text("Preview").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(channelColor),
-		widget.Box(ggui.Inert(preview)).Radius(8).Border(1, theme.InputBorder),
+		widget.Text("Preview").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(theme.MutedFg),
+		// A window that is not tall has it scroll, which keeps what it is the
+		// look of in sight.
+		widget.Box(capped(thinBar(widget.Scroll(ggui.Inert(preview))), ggui.Map(m.window, func(s ggui.Size) float64 { return s.H/4 - 2 }))).Radius(8).Border(1, theme.InputBorder).Clip(),
 	).Gap(8).Stretch()
 }
 

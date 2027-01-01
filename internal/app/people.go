@@ -217,8 +217,7 @@ var (
 		return ui.ButtonStyle{Fill: t.SidebarAccent, Hover: t.SidebarAccent, Label: strongColor, HoverLabel: strongColor}
 	})
 	pillBrand = ui.NewVariant("pill-brand", func(t *theme.Theme) ui.ButtonStyle {
-		faint := blurple
-		return ui.ButtonStyle{Fill: color.NRGBA{faint.R, faint.G, faint.B, 0x29}, Label: brandColor, HoverLabel: brandColor}
+		return ui.ButtonStyle{Fill: thin(0x5764f3, 0x29), Hover: t.SidebarAccent, Label: brandColor, HoverLabel: brandColor}
 	})
 )
 
@@ -228,8 +227,8 @@ var headerIcon = ui.NewVariant("header-icon", func(*theme.Theme) ui.ButtonStyle 
 	return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
 })
 
-func headerButton(icon *icons.Widget, name string, act ggui.Action) ggui.Widget {
-	return ui.Tooltip(widget.Box(ui.ButtonWith(icon.Size(20), act).Variant(headerIcon).Pad(6).Radius(8).Name(name)).Size(32, 32), name)
+func headerButton(icon, name string, act ggui.Action) ggui.Widget {
+	return ui.Tooltip(widget.Box(ui.ButtonWith(glyph(icon, 20), act).Variant(headerIcon).Pad(6).Radius(8).Name(name)).Size(32, 32), name)
 }
 
 // friendsHeader is the head of the friends page: its name, its tabs beside
@@ -273,12 +272,12 @@ func friendsHeader(m *Model) ggui.Widget {
 			ggui.SetTo(m.FriendsTab, friendsAdd)).Variant(look).Pad(4, 12).Radius(8).Name("Add Friend")).Height(32))
 		return widget.Row(
 			widget.Expanded(widget.Row(
-				lucide.Users.Icon().Size(20).Color(channelColor),
+				glyph("person", 20).Color(channelColor),
 				widget.Padding(headerTitle(ggui.Const("Friends")), 0, 12, 0, 6),
 				widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.SidebarAccent),
 				widget.Padding(widget.Row(tabs...).Gap(16).Align(widget.AlignCenter), 0, 0, 0, 12),
 			).Align(widget.AlignCenter)),
-			headerButton(lucide.MessageCirclePlus.Icon(), "New Group DM", m.newMessageDialog),
+			headerButton("chat-new", "New Group DM", m.newMessageDialog),
 		).Align(widget.AlignCenter)
 	})
 }
@@ -379,7 +378,7 @@ func addFriendPage(m *Model) ggui.Widget {
 				tint = theme.Destructive
 			}
 			return widget.Align(widget.Text(strconv.Itoa(n)).Size(14).LineHeight(18.0 / 14).Color(tint)).Right()
-		}), 7, 0, 0, 0),
+		}), 6, 0, 0, 0),
 	).Stretch()
 	edge := ggui.Map(m.FriendAnswer, func(a FriendAnswer) color.Color {
 		switch {
@@ -419,7 +418,7 @@ func addFriendPage(m *Model) ggui.Widget {
 			heading("Add Friend"),
 			widget.Padding(under("You can add friends with their Discord username."), 8, 0, 16, 0),
 			widget.Box(widget.Column(
-				widget.Box(ask).Height(56),
+				widget.Box(ask).Height(55),
 				ui.Divider(),
 				widget.Padding(note, 12, 0),
 			).Stretch()).Pad(1, 13).Radius(16).Fill(inputFill).Border(1, theme.InputBorder).BindBorderColor(edge),
@@ -534,11 +533,11 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 		if c.User.Tag != "" {
 			names = append(names, widget.Padding(authorTag(m, c.User), 0, 0, 0, 4))
 		}
-		button := func(icon *icons.Widget, label, name string, lit color.Color, act ggui.Action) ggui.Widget {
+		button := func(icon ggui.Widget, label, name string, lit color.Color, act ggui.Action) ggui.Widget {
 			look := ui.NewVariant("contact", func(t *theme.Theme) ui.ButtonStyle {
 				return ui.ButtonStyle{Fill: circle.In(t), Hover: circle.In(t), Label: subtleColor, HoverLabel: lit}
 			})
-			return ui.Tooltip(widget.Box(ui.ButtonWith(icon.Size(20), act).Variant(look).Pad(8).Radius(18).Name(name)).Size(36, 36), label)
+			return ui.Tooltip(widget.Box(ui.ButtonWith(icon, act).Variant(look).Pad(8).Radius(18).Name(name)).Size(36, 36), label)
 		}
 		var buttons []ggui.Widget
 		none := func(u ggui.UI) { m.SetRelation(u, id, backend.RelationNone) }
@@ -551,14 +550,14 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 			more.Trigger().Variant(ui.NewVariant("contact-more", func(t *theme.Theme) ui.ButtonStyle {
 				return ui.ButtonStyle{Fill: circle.In(t), Hover: circle.In(t), Label: subtleColor, HoverLabel: strongColor}
 			})).Pad(8).Radius(18)
-			buttons = append(buttons, button(lucide.MessageCircle.Icon(), "Message", "Message "+name, strongColor, act),
+			buttons = append(buttons, button(glyph("chat", 20), "Message", "Message "+name, strongColor, act),
 				ui.Tooltip(widget.Box(more).Size(36, 36), "More"))
 		case isIncoming(c):
 			buttons = append(buttons,
 				button(lucide.Check.Icon(), "Accept", "Accept friend request from "+name, goodColor, func(u ggui.UI) { m.SetRelation(u, id, backend.RelationFriend) }),
 				button(lucide.X.Icon(), "Ignore", "Ignore friend request from "+name, theme.Destructive, none))
 		default:
-			buttons = append(buttons, button(lucide.X.Icon(), "Cancel", "Cancel friend request to "+name, theme.Destructive, none))
+			buttons = append(buttons, button(lucide.X.Icon().Size(20), "Cancel", "Cancel friend request to "+name, theme.Destructive, none))
 		}
 		var said ggui.Widget = widget.Text(line).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightMedium).Color(lineColor).NoWrap().Ellipsis()
 		if doing := doingWords(c.Doing, !c.User.Bot, false, 14); doing != nil && isFriend(c) {
@@ -662,7 +661,7 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	view := profileView(m, m.guildNow(guild), state, note, reload, dismiss)
 	shown = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
-		Scrim: color.RGBA{A: 0xb3},
+		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget { return view },
 	}))
 	m.loadProfile(s, guild, who, state, note, false)

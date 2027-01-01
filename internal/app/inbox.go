@@ -20,7 +20,7 @@ import (
 
 // The sizes of the inbox, as Discord's are measured.
 const (
-	inboxWidth = 560.0
+	inboxWidth = 562.0
 	// inboxHead is how tall what is over its list is.
 	inboxHead = 103.0
 	// inboxChannels is how many unread channels the inbox lists, and
@@ -39,7 +39,7 @@ func inboxButton(m *Model) ggui.Widget {
 			// On the client's own port: the panel is gone by then.
 			m.port.Post(func(u ggui.UI) { m.goTo(u, guild, channel, message) })
 		})
-	})).BindOpen(open).Name("Inbox").Align(widget.PopupEnd).Width(inboxWidth).Pad(0)
+	})).BindOpen(open).Name("Inbox").Align(widget.PopupEnd).AlignOffset(-1).Gap(7).Width(inboxWidth).Pad(0)
 	popover.Trigger().BindVariant(litWhile(open, titleTool)).Size(tool24)
 	return ui.Tooltip(popover, "Inbox")
 }

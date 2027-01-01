@@ -257,7 +257,7 @@ func messageList(m *Model) ggui.Widget {
 			return messageSkeleton(m, channel, "Loading messages")
 		})
 		// A drag selects through the messages it reaches, as on a page.
-		return widget.Stack(grounded(widget.SelectionArea(scroller), func() []*tallRow { return listed })).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
+		return widget.Stack(wideBar(grounded(widget.SelectionArea(scroller), func() []*tallRow { return listed }))).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
 			Over(widget.Align(messageKeys(m)).Bottom().Left()).
 			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
 			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
