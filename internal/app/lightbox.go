@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -31,6 +33,7 @@ type media struct {
 	pic backend.Picture
 	// name is the file's name, if it has one, and link the file itself.
 	name, link string
+	size       int64 // of the file, if known
 }
 
 // mediaOf lists the pictures of a message the viewer can show, in the
@@ -39,19 +42,19 @@ func mediaOf(msg backend.Message) []media {
 	var out []media
 	for _, a := range msg.Attachments {
 		if a.Picture.URL != "" && !a.Video {
-			out = append(out, media{a.Picture, a.Name, a.URL})
+			out = append(out, media{a.Picture, a.Name, a.URL, a.Size})
 		}
 	}
 	for _, e := range msg.Embeds {
 		switch {
 		case e.Video:
 		case e.Image.URL != "":
-			out = append(out, media{e.Image, "", e.Image.URL})
+			out = append(out, media{pic: e.Image, link: e.Image.URL})
 			for _, p := range e.More {
-				out = append(out, media{p, "", p.URL})
+				out = append(out, media{pic: p, link: p.URL})
 			}
 		case e.Thumbnail.URL != "":
-			out = append(out, media{e.Thumbnail, "", e.Thumbnail.URL})
+			out = append(out, media{pic: e.Thumbnail, link: e.Thumbnail.URL})
 		}
 	}
 	return out
@@ -83,7 +86,7 @@ func mediaWith(m *Model, msg backend.Message, p backend.Picture, name, link stri
 		}
 	}
 	if len(items) == 0 {
-		items = []media{{p, name, link}}
+		items = []media{{pic: p, name: name, link: link}}
 	}
 	view := pictureWith(p, name, w, h, false, radius, func(u ggui.UI) { m.showMedia(u, msg, items, at) })
 	return ui.ContextMenuFunc(view, func() []ui.MenuEntry {
@@ -214,6 +217,8 @@ var (
 	viewerEdge  = color.NRGBA{0xff, 0xff, 0xff, 0x29}
 	viewerInk   = color.RGBA{0xdf, 0xe0, 0xe6, 0xff}
 	viewerQuiet = color.RGBA{0x94, 0x95, 0xa0, 0xff}
+	// viewerMark is of the icons of its buttons.
+	viewerMark = color.RGBA{0x96, 0x97, 0x9e, 0xff}
 	// viewerTool is a button of the viewer's bar, dark whatever the theme.
 	viewerTool = ui.NewVariant("viewer-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x1f}, Label: viewerInk}
@@ -243,7 +248,7 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 		return func(u ggui.UI) { u.Set(index, (u.Peek(index)+by+len(items))%len(items)) }
 	}
 	tool := func(name string, icon *icons.Widget, do ggui.Action) *ui.ButtonWidget {
-		return ui.ButtonWith(icon.Size(18).Color(viewerInk), do).Variant(viewerTool).Pad(0).Radius(8).Name(name)
+		return ui.ButtonWith(icon.Size(16).Color(viewerMark), do).Variant(viewerTool).Pad(0).Radius(8).Name(name)
 	}
 	sized := func(w ggui.Widget) ggui.Widget { return widget.Box(w).Size(viewerButton, viewerButton) }
 	// fitted is how large a picture is shown in the room the window has:
@@ -290,14 +295,11 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 		if v.zoom {
 			zoomName, zoomIcon = "Zoom Out", lucide.ZoomOut.Icon()
 		}
-		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(18).Color(viewerInk),
+		more := ui.MenuWith(lucide.Ellipsis.Icon().Size(16).Color(viewerMark),
 			ui.MenuItem("Copy Image", func(u ggui.UI) { m.copyMedia(u, it) }).Leading(lucide.Copy.Icon().Size(16)),
 			ui.MenuItem("Copy Media Link", func(ggui.UI) { ggui.CurrentClipboard().Write(it.link) }).Leading(lucide.Link.Icon().Size(16)),
 			ui.MenuItem("Save Image", func(u ggui.UI) { m.saveMedia(u, it) }).Leading(lucide.Download.Icon().Size(16)),
-			ui.MenuItem("Forward", func(ggui.UI) {
-				overlay.Dismiss()
-				m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
-			}).Leading(lucide.Forward.Icon().Size(16)),
+			ui.Submenu("View Details", details(it)...),
 		).Name("More")
 		more.Trigger().Variant(viewerTool).Pad(0).Radius(8)
 		return widget.Box(widget.Row(
@@ -308,11 +310,15 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 					zoomIn(u)
 				}
 			}).Selected(v.zoom)), zoomName),
+			ui.Tooltip(sized(tool("Forward", lucide.Forward.Icon(), func(ggui.UI) {
+				overlay.Dismiss()
+				m.port.Post(func(u ggui.UI) { m.forwardDialog(u, msg) })
+			})), "Forward"),
 			ui.Tooltip(sized(tool("Open in Browser", lucide.ExternalLink.Icon(), func(ggui.UI) { _ = platform.OpenURL(it.link) })), "Open in Browser"),
 			ui.Tooltip(sized(more), "More"),
 		).Gap(4)).Pad(3).Radius(12).Fill(viewerFill).Border(1, viewerEdge)
 	})
-	closer := widget.Box(ui.ButtonWith(lucide.X.Icon().Size(20).Color(viewerInk), shut).Variant(viewerClose).Pad(0).Radius(12).Name("Close")).
+	closer := widget.Box(ui.ButtonWith(lucide.X.Icon().Size(20).Color(viewerMark), shut).Variant(viewerClose).Pad(0).Radius(12).Name("Close")).
 		Size(viewerBar, viewerBar)
 	bar := widget.Row(widget.Expanded(widget.Align(author).Left()), tools, closer).Gap(viewerGap).Align(widget.AlignCenter)
 
@@ -328,13 +334,13 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 			return widget.Center(img)
 		}
 		arrow := func(name string, icon *icons.Widget, by int) ggui.Widget {
-			return widget.Box(ui.ButtonWith(icon.Size(22).Color(viewerInk), step(by)).Variant(viewerClose).Pad(0).Radius(20).Name(name)).Size(40, 40)
+			return widget.Box(ui.ButtonWith(icon.Size(20).Color(viewerMark), step(by)).Variant(viewerClose).Pad(0).Radius(12).Name(name)).Size(40, 40)
 		}
-		return widget.Row(
-			arrow("Previous", lucide.ChevronLeft.Icon(), -1),
-			widget.Expanded(widget.Center(img)),
-			arrow("Next", lucide.ChevronRight.Icon(), 1),
-		).Gap(viewerGap).Align(widget.AlignCenter)
+		// The picture is in the middle of the window whatever its width,
+		// and the arrows are over it where they must be.
+		return widget.Stack(widget.Center(img)).Expand().
+			Over(widget.Align(arrow("Previous", lucide.ArrowLeft.Icon(), -1)).At(0, .5)).
+			Over(widget.Align(arrow("Next", lucide.ArrowRight.Icon(), 1)).At(1, .5))
 	})
 	// Zoomed, the picture has the whole window and is larger than it: it
 	// is moved under the pointer, which is over the part it looks at.
@@ -358,6 +364,26 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 		return widget.Scroll(widget.Scroll(widget.Center(img)).Horizontal().Bar(clear).BindOffset(panX)).Bar(clear).BindOffset(panY)
 	})
 
+	// All the pictures of the message are at the foot, the others dimmed.
+	strip := ggui.View(shown, func(v view) ggui.Widget {
+		if len(items) == 1 || v.zoom {
+			return ggui.Empty()
+		}
+		small := make([]ggui.Widget, len(items))
+		for i, it := range items {
+			round := ggui.AllCorners(2)
+			if i == 0 {
+				round.TopLeft, round.BottomLeft = 8, 8
+			}
+			if i == len(items)-1 {
+				round.TopRight, round.BottomRight = 8, 8
+			}
+			name := fmt.Sprintf("Item %d of %d", i+1, len(items))
+			small[i] = viewerThumb(it, round, name, i == v.at, ggui.SetTo(index, i))
+		}
+		return widget.Center(widget.Row(small...).Gap(2))
+	})
+
 	overlay = u.Present(ggui.NewOverlay(ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: viewerScrim,
@@ -368,9 +394,51 @@ func (m *Model) showMedia(u ggui.UI, msg backend.Message, items []media, at int)
 			return widget.Shortcut(widget.Measured(widget.Stack(back).Expand().Over(zoomed).Over(widget.Column(
 				widget.Padding(bar, viewerPadY, viewerPadX, viewerGap, viewerPadX),
 				widget.Expanded(widget.Padding(stage, 0, viewerPadX)),
-				widget.EmptyBox().Height(viewerPadY+viewerBar+viewerGap),
+				widget.Padding(widget.Box(strip).Height(viewerBar), viewerGap, viewerPadX, viewerPadY, viewerPadX),
 			).Stretch()), room), ggui.MustChord("left"), func() { ggui.RunAction(step(-1)) }).
 				Add(ggui.MustChord("right"), func() { ggui.RunAction(step(1)) })
 		},
 	}))
+}
+
+// viewerThumb is one of the pictures at the foot of the viewer: dim unless
+// it is the one shown, and less so under the pointer.
+func viewerThumb(it media, round ggui.Corners, name string, on bool, act ggui.Action) ggui.Widget {
+	const side = 40
+	hover := ggui.State(false)
+	pic := widget.AsyncImage(backend.Resized(it.pic.URL, 2*side, 2*side)).Loader(loadImage).Size(side, side).Fit(ggui.FitCover).Alt(name)
+	var face ggui.Widget = pic
+	if !on {
+		dim := ggui.TweenOf(ggui.Map(hover, func(over bool) float64 {
+			if over {
+				return .15
+			}
+			return .5
+		}), 200*time.Millisecond).Easing(ggui.EaseInOut)
+		face = widget.Stack(pic).Expand().Over(widget.Opacity(widget.EmptyBox().Fill(color.Black), .5).BindOpacity(dim))
+	}
+	return widget.Semantics(widget.Within(widget.Pointer(widget.Box(face).Size(side, side).Corners(round).Clip().Fill(color.RGBA{0x17, 0x17, 0x1c, 0xff})).
+		Cursor(ggui.CursorShapePointer).OnTap(act)).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) }), ggui.RoleButton, name)
+}
+
+// details are what the viewer tells of a picture's file.
+func details(it media) []ui.MenuEntry {
+	size := fmt.Sprintf("%dx%d", it.pic.Width, it.pic.Height)
+	if it.size > 0 {
+		size += " (" + roughSize(it.size) + ")"
+	}
+	return []ui.MenuEntry{
+		ui.MenuItem("Filename", nil).Description(it.fileName()),
+		ui.MenuItem("Size", nil).Description(size),
+	}
+}
+
+// roughSize is the size of a file in whole megabytes, as Discord tells it
+// there.
+func roughSize(n int64) string {
+	mb := (max(n, 1) + 1024*1000 - 1) / (1024 * 1000)
+	if mb < 1000 {
+		return fmt.Sprintf("%d MB", mb)
+	}
+	return fmt.Sprintf("%.4g GB", math.Round(float64(mb)/100)/10)
 }

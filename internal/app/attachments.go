@@ -236,12 +236,12 @@ func gifTag() ggui.Widget {
 var gifFill = rgb(0x1e1f22)
 
 // attachedPicture is the picture of a file, or the first frame of a video,
-// w by h: in a mosaic, where it is cut to that and has no corners of its
-// own.
+// w by h: in a mosaic, where it is cut to that and its own corners are
+// small.
 func attachedPicture(m *Model, msg backend.Message, a backend.Attachment, w, h float64, inMosaic bool) ggui.Widget {
 	radius := 8.0
 	if inMosaic {
-		radius = 0
+		radius = 3
 	}
 	if a.Video || m == nil {
 		return pictureWith(a.Picture, a.Name, w, h, a.Video, radius, func(ggui.UI) { _ = platform.OpenURL(a.URL) })
