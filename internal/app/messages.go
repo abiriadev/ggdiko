@@ -112,8 +112,13 @@ func messageList(m *Model) ggui.Widget {
 		// made again at each change, which would end what was mounted in
 		// them, with the rows that stay.
 		scope := ggui.CurrentScope()
+		// Each is a component: ggui keeps the nodes drawn by hand with the
+		// component around them, which would be the whole list. So a row is
+		// built only as it is first laid out.
 		mount := func(build func() ggui.Widget) (*tallRow, ggui.Cleanup) {
-			row, dispose := scope.Mount(build)
+			row, dispose := scope.Mount(func() ggui.Widget {
+				return ggui.Component(func(ggui.Build) ggui.Widget { return build() })
+			})
 			return tall(row), dispose
 		}
 		rows := map[backend.ID]built{}

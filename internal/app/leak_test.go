@@ -46,3 +46,26 @@ func TestLeftChannelsAreLetGo(t *testing.T) {
 		})
 	}
 }
+
+// A channel that is open all day holds what is in it now, not all that was.
+func TestMessagesLetGoOfAreNotHeld(t *testing.T) {
+	h := ready(t, desktop)
+	come := func(n int) uint64 {
+		for i := range n {
+			h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: fmt.Sprintf("line %d of **many** with `code`", i)})
+			if i%20 == 19 {
+				h.p.Frame()
+			}
+		}
+		runtime.GC()
+		runtime.GC()
+		var s runtime.MemStats
+		runtime.ReadMemStats(&s)
+		return s.HeapAlloc
+	}
+	// To as many as a channel keeps at most, and the same again and again.
+	before := come(3 * mostAtEnd)
+	if after := come(4 * mostAtEnd); after > before+8<<20 {
+		t.Errorf("the heap grew from %d to %d MB", before>>20, after>>20)
+	}
+}
