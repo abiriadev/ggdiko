@@ -121,17 +121,26 @@ func composerView(m *Model) ggui.Widget {
 	failed := ggui.NotEqual(m.SendErr, "")
 	// The buttons open the one panel, each at its own tab.
 	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.InsertEmoji}
-	tools := widget.Row(
-		composeButton("gift", "Send a gift", func(ggui.UI) { _ = platform.OpenURL("https://discord.com/nitro") }),
-		toolPicker(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen),
-		toolPicker(m, glyph("sticker", 20), "Open sticker picker", m.stickersOpen, tabStickers, chosen),
-		toolPicker(m, emojiMark(), "Add Emoji", m.emojiOpen, tabEmoji, chosen),
-		composeButton("apps", "Apps", func(u ggui.UI) {
-			u.Set(m.Draft, "/")
-			m.focusDraft(u)
-		}),
-		sendButton(m, empty),
-	).Gap(8)
+	// Beside a call there is room for the last two alone.
+	talk := ggui.Map(m.Current, func(c backend.Channel) bool {
+		return c.Kind == backend.KindVoice || c.Kind == backend.KindStage
+	})
+	tools := ggui.View(talk, func(talk bool) ggui.Widget {
+		var all []ggui.Widget
+		if !talk {
+			all = append(all,
+				composeButton("gift", "Send a gift", func(ggui.UI) { _ = platform.OpenURL("https://discord.com/nitro") }),
+				toolPicker(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen),
+				toolPicker(m, glyph("sticker", 20), "Open sticker picker", m.stickersOpen, tabStickers, chosen))
+		}
+		return widget.Row(append(all,
+			toolPicker(m, emojiMark(), "Add Emoji", m.emojiOpen, tabEmoji, chosen),
+			composeButton("apps", "Apps", func(u ggui.UI) {
+				u.Set(m.Draft, "/")
+				m.focusDraft(u)
+			}),
+			sendButton(m, empty))...).Gap(8)
+	})
 	line := &halfTall{BoxWidget: widget.Box(widget.Row(
 		widget.Padding(attachMenu(m), 12, 0),
 		widget.Expanded(widget.Padding(withPlaceholder(m.composer.Attach(field)), 17, 0)),

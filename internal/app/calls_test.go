@@ -175,6 +175,9 @@ func TestShareSound(t *testing.T) {
 	h.p.Tap("Settings")
 	h.page(pageVoice)
 	h.named("Share sound with your screen")
+	// It is further down the page than the window shows.
+	h.p.Scroll(ggui.Pt(desktop.W-300, desktop.H/2), ggui.Pt(0, -30))
+	h.p.Settle(300 * time.Millisecond)
 	h.p.Tap("Share sound with your screen")
 	h.wait("the setting", func() bool { return h.p.Read(h.m.ShareSound) && h.p.Read(h.m.Prefs()).ShareSound })
 	h.shot("settings-voice", desktop)

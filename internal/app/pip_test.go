@@ -70,6 +70,9 @@ func TestChatWidth(t *testing.T) {
 	h.p.Tap("Show Chat")
 	h.wait("the chat", func() bool { return h.has("Resize Chat") })
 	h.shot("stage-chat-wide", big)
+	if !h.has("Add Emoji") || !h.has("Apps") || h.has("Open GIF picker") || h.has("Send a gift") {
+		t.Error("the composer beside a call has not the two buttons of it")
+	}
 	h.p.Set(h.m.ChatWide, 600)
 	h.wait("it kept", func() bool { return h.p.Read(h.m.Prefs()).ChatWidth == 600 })
 
