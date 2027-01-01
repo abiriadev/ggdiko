@@ -186,7 +186,7 @@ func (m *Model) fullWindow(head ggui.Widget, all []fullPage, at string) {
 	room := ggui.Combine(m.window, sideWidth, func(s ggui.Size, side float64) float64 { return s.W - side - fullClose })
 	narrow := ggui.Map(room, func(w float64) float64 { return max(460, min(fullColumn, w)) })
 	leave.width = narrow
-	shut := ui.ButtonWith(lucide.X.Icon().Size(18), leave.try(m, gone)).Variant(closeRing).Size(closeSize).Name("Close settings")
+	shut := ui.ButtonWith(widget.Box(widget.Center(lucide.X.Icon().Size(18))).Size(36, 36).Radius(18).Border(2, subtleColor), leave.try(m, gone)).Variant(closeRing).Size(closeSize).Pad(0).Name("Close settings")
 	closer := widget.Column(shut, widget.Text("ESC").Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).Color(subtleColor).NoWrap()).
 		Gap(6).Align(widget.AlignCenter)
 	body := ggui.View(page, func(name string) ggui.Widget {
@@ -306,7 +306,7 @@ var (
 		return ui.ButtonStyle{Hover: rowTint, Label: t.Destructive, HoverLabel: t.Destructive}
 	})
 	closeRing = ui.NewVariant("close-ring", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Hover: rowTint, Label: subtleColor, HoverLabel: strongColor, Border: subtleColor}
+		return ui.ButtonStyle{Hover: rowTint, Label: subtleColor, HoverLabel: strongColor}
 	})
 	closeSize = ui.NewVariant("close-36", func(*theme.Theme) ui.ButtonSize { return square(36, 18) })
 	brandInk  = theme.Var("brand-ink")

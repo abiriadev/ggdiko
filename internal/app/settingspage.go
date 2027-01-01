@@ -212,7 +212,12 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 		main := widget.Box(listRow(p.name, on, false, widget.Row(
 			mark,
 			widget.Expanded(widget.Text(p.name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
-		).Gap(8).Align(widget.AlignCenter), ggui.SetTo(page, p.name)).Pad(8)).Height(36)
+		).Gap(8).Align(widget.AlignCenter), ggui.SetTo(page, p.name)).BindVariant(ggui.Map(on, func(on bool) *ui.ButtonVariant {
+			if on {
+				return settingsPageOn
+			}
+			return settingsPageOff
+		})).Pad(8)).Height(36)
 		return widget.Column(main, ggui.If(on, func() ggui.Widget {
 			return ggui.View(inside, func(now *sectionsPage) ggui.Widget {
 				if now == nil || len(now.titles) < 2 || now.titles[0] == "" {
@@ -341,8 +346,15 @@ func sectionList(p *sectionsPage) ggui.Widget {
 		}))
 }
 
-// The looks of a section's name in the list.
+// The looks of a page's name in the list, which are fainter than those of
+// a channel, and of a section's name under it.
 var (
+	settingsPageOff = ui.NewVariant("settings-page", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: mutedFill, Label: t.MutedFg, HoverLabel: strongColor}
+	})
+	settingsPageOn = ui.NewVariant("settings-page-shown", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: hoveredFill, Hover: hoveredFill, Label: strongColor, HoverLabel: strongColor}
+	})
 	sectionDim = ui.NewVariant("section-dim", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: theme.MutedFg.In(t), HoverLabel: strongColor.In(t)}
 	})
@@ -353,7 +365,7 @@ var (
 
 // rowDanger is a row of the settings that cannot be taken back.
 var rowDanger = ui.NewVariant("row-danger", func(t *theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Hover: t.Accent, Label: t.Destructive, HoverLabel: t.Destructive}
+	return ui.ButtonStyle{Hover: dangerTint, Label: t.Destructive, HoverLabel: t.Destructive}
 })
 
 // settingsFace is the account over the pages of the settings, with the way
