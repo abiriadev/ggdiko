@@ -201,7 +201,7 @@ func (m *Model) communityDialog(u ggui.UI, guild backend.ID) {
 
 // tongues are the languages a server can be in, as Discord names them.
 var tongues = [][2]string{
-	{"id", "Indonesian"}, {"da", "Danish"}, {"de", "German"}, {"en-GB", "English, UK"}, {"en-US", "English, US"}, {"es-ES", "Spanish"},
+	{"id", "Indonesian"}, {"da", "Danish"}, {"de", "German"}, {"en-GB", "English, UK"}, {"en-US", "English"}, {"es-ES", "Spanish"},
 	{"es-419", "Spanish, LATAM"}, {"fr", "French"}, {"hr", "Croatian"}, {"it", "Italian"}, {"lt", "Lithuanian"}, {"hu", "Hungarian"},
 	{"nl", "Dutch"}, {"no", "Norwegian"}, {"pl", "Polish"}, {"pt-BR", "Portuguese, Brazilian"}, {"ro", "Romanian, Romania"}, {"fi", "Finnish"},
 	{"sv-SE", "Swedish"}, {"vi", "Vietnamese"}, {"tr", "Turkish"}, {"cs", "Czech"}, {"el", "Greek"}, {"bg", "Bulgarian"}, {"ru", "Russian"},
@@ -226,7 +226,7 @@ func communitySettings(m *Model, guild backend.ID) ggui.Widget {
 		language := of(now, func(g backend.GuildSettings) string { return g.Language }, func(g *backend.GuildSettings, v string) { g.Language = v })
 		about := of(now, func(g backend.GuildSettings) string { return g.Description }, func(g *backend.GuildSettings, v string) { g.Description = v })
 		return widget.Column(
-			pageTitle("Community Settings", ""),
+			widget.Padding(pageTitle("Community Settings", ""), 0, 0, 8, 0),
 			row("Rules or guidelines channel", "Please select the channel that hosts your rules. This channel will by default start from the top and will feature a special header.",
 				channelSelect(m, guild, "Rules or guidelines channel", "None", rules, rooms...)),
 			thinRule(),
@@ -235,12 +235,12 @@ func communitySettings(m *Model, guild backend.ID) ggui.Widget {
 					widget.Text("Optional Without a moderator channel, raid alerts and lockdown notices won't be delivered.").Size(12).LineHeight(16.0/12).Color(hintColor)).Gap(8).Stretch()),
 			thinRule(),
 			row("Safety Notifications Channel", "This is the channel where Discord will send you important safety updates about your server. As some info might be sensitive, we recommend selecting a role-restricted channel.",
-				channelSelect(m, guild, "Safety Notifications Channel", "None", safety, rooms...)),
+				channelSelect(m, guild, "Safety Notifications Channel", "Select...", safety, rooms...)),
 			thinRule(),
-			row("Server Primary Language", "This helps us to personalize recommendations and features for your server.",
+			row("Server Primary Language", "This helps Discord customize features for you and your members.",
 				tallSelect(ui.Select(language).Options(codes).Name("Server Primary Language").Format(func(c string) string { return names[c] }))),
 			thinRule(),
-			row("Server Description", "How did your server get started? Why should people join?",
+			row("Server Description", "Describe your community. This description will be displayed in external embeds of this server's invite link.",
 				areaBox(about, "Server Description", "Tell the world a bit about this server.", 104, 120)),
 			thinRule(),
 			widget.Row(
