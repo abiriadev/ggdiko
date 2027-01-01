@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/ironpark/ggui"
-	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
@@ -43,7 +42,12 @@ var cardLooks = []cardLook{
 
 // cardGround is the ground of a server's card in its color, lit from
 // below.
-func cardGround(c uint32) *widget.BoxWidget {
+//
+// Discord's is an ellipse 1.054 of the width and 1.27 of the height from
+// its middle, which is 1.27 down. A gradient here is a circle of the
+// shorter side, so it is the one that bends as that ellipse does where the
+// two colors meet, halfway up, and has each at the same height.
+func cardGround(c uint32, wide, high float64) *widget.BoxWidget {
 	look := cardLook{color: c, lit: c}
 	for _, l := range cardLooks {
 		if l.color == c {
@@ -53,9 +57,12 @@ func cardGround(c uint32) *widget.BoxWidget {
 	if c == 0 {
 		look.color = 0x121214
 	}
+	const lit, dark = 1.27 * (1 - .2065), 1.27 * (1 - .8516)
+	across := .53 * 1.054 * wide / high
+	middle := (lit+dark)/2 + across*across/(.53*1.27)
 	return widget.EmptyBox().Gradient(ggui.RadialGradient(
-		ggui.GradientStop{Color: rgb(look.lit), Offset: .2065}, ggui.GradientStop{Color: rgb(look.color), Offset: .8516},
-	).Center(.5, 1.27).Radius(1.5))
+		ggui.GradientStop{Color: rgb(look.lit), Offset: (middle - lit) / (middle - dark)}, ggui.GradientStop{Color: rgb(look.color), Offset: 1},
+	).Center(.5, middle).Radius(middle - dark)).Height(high)
 }
 
 // traitEmoji is the emoji of a word of a server, as emoji are drawn: what
@@ -160,7 +167,7 @@ func areaBox(text ggui.Binding[string], name, hint string, high float64, most in
 	said := ggui.If(ggui.Derived(func(r ggui.Read) bool { return r.Get(text) == "" }), func() ggui.Widget {
 		return widget.Padding(widget.Text(hint).Size(16).LineHeight(1.25).Color(hintColor), 12, 10)
 	})
-	return litField(high, widget.Stack(widget.Box(said).Height(high)).Over(widget.Padding(widget.TextInput(text).Name(name).
+	return litField(high, widget.Stack(widget.EmptyBox()).Expand().Over(said, ggui.EdgeInsets{}).Over(widget.Padding(widget.TextInput(text).Name(name).
 		Filter(func(s string) string { return cutTo(s, most) }).Style(ggui.TextStyle{Size: 16, LineHeight: 1.25}), 12, 10), ggui.EdgeInsets{}))
 }
 
@@ -198,9 +205,9 @@ func cardColors(chosen ggui.Binding[uint32]) ggui.Widget {
 			}
 			look := cardLooks[i+j]
 			on := ggui.Map(chosen, func(c uint32) bool { return c == look.color })
-			ring := ggui.If(on, func() ggui.Widget { return widget.EmptyBox().Radius(11).Border(2, brandInk) })
+			ring := ggui.If(on, func() ggui.Widget { return widget.EmptyBox().Radius(11).Border(1, brandInk) })
 			cells[j] = widget.Expanded(ui.ButtonWith(widget.Row(widget.Expanded(widget.Stack(widget.Column(
-				widget.Box(cardGround(look.color)).Height(64).Radius(8).Clip().Border(1, rowTint),
+				cardGround(look.color, 133, 64).Radius(8).Border(1, rowTint),
 			).Stretch()).Over(ring, ggui.EdgeInsets{Top: -3, Right: -3, Bottom: -3, Left: -3}))), ggui.SetTo(chosen, look.color)).Variant(bareLook).Pad(0).Radius(8).Name(look.name).BindSelected(on))
 		}
 		rows = append(rows, widget.Row(cells...).Gap(gap))
@@ -246,7 +253,7 @@ func traitFields(m *Model, now *ggui.StateValue[backend.GuildProfile]) ggui.Widg
 			pick,
 			widget.Expanded(widget.TextInput(text).Lines(1).Name("Trait "+n).Filter(func(s string) string { return cutTo(s, 24) }).Style(ggui.TextStyle{Size: 16})),
 			ggui.If(some, func() ggui.Widget {
-				return ui.ButtonWith(lucide.CircleX.Icon().Size(18).Color(subtleColor), func(u ggui.UI) {
+				return ui.ButtonWith(glyph("circle-x", 18).Color(subtleColor), func(u ggui.UI) {
 					edit(u, i, func(t *backend.Trait) { *t = backend.Trait{} })
 				}).Variant(bareLook).Size(tool24).Name("Clear trait " + n)
 			}),
@@ -263,30 +270,32 @@ func traitFields(m *Model, now *ggui.StateValue[backend.GuildProfile]) ggui.Widg
 	return widget.Column(rows...).Gap(8).Stretch()
 }
 
+// cardHigh is how tall the ground of a card is.
+const cardHigh = 120
+
 // cardFrame is a card of a server: its ground with its icon over the edge,
 // and under that what the card says.
 func cardFrame(ground, icon ggui.Widget, says ...ggui.Widget) ggui.Widget {
-	const high = 120
 	return widget.Box(widget.Stack(widget.Column(
-		widget.Box(ground).Height(high),
+		ground,
 		widget.Padding(widget.Column(says...).Stretch(), 44, 16, 16, 16),
 	).Stretch()).Over(widget.Align(widget.Box(icon).Pad(3).Radius(19).Fill(overlayFill)).Left().Top(),
-		ggui.EdgeInsets{Left: 16, Top: high - 34})).Radius(16).Clip().Fill(overlayFill).Border(1, theme.Border)
+		ggui.EdgeInsets{Left: 16, Top: cardHigh - 34})).Radius(16).Clip().Fill(overlayFill).Border(1, theme.Border)
 }
 
 // privateCard is what those outside see of a server that hides its card.
 func privateCard() ggui.Widget {
 	mark := widget.Box(widget.Center(widget.Text("?").Size(24).Color(strongColor))).Size(64, 64).Radius(16).Fill(rgb(0x121214))
-	return cardFrame(cardGround(0), mark,
+	return cardFrame(cardGround(0, 300, cardHigh), mark,
 		widget.Text("Private Server").Size(20).LineHeight(1.2).Weight(ggui.WeightMedium).Color(strongColor),
 		widget.Padding(smallLine("The server has limited who can see this profile."), 8, 0, 0, 0))
 }
 
 // serverPreview is the card of a server as it would be.
 func serverPreview(g backend.Guild, was backend.Discovered, p backend.GuildProfile) ggui.Widget {
-	var ground ggui.Widget = cardGround(p.Color)
+	var ground ggui.Widget = cardGround(p.Color, 300, cardHigh)
 	if was.BannerURL != "" {
-		ground = widget.AsyncImage(was.BannerURL).Loader(loadImage).Size(300, 120).Fit(ggui.FitCover).Alt("Server banner")
+		ground = widget.AsyncImage(was.BannerURL).Loader(loadImage).Size(300, cardHigh).Fit(ggui.FitCover).Alt("Server banner")
 	}
 	url := g.IconURL
 	if p.NewIcon {

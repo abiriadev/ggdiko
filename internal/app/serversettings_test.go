@@ -1,20 +1,65 @@
 package app
 
 import (
+	"image"
+	"image/color"
 	"testing"
 	"time"
 
+	"github.com/ggstaxx/ggfx"
 	"github.com/ironpark/ggui"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
 )
 
+// TestCardGrounds looks at the grounds a server's card may have: each is
+// drawn, in its own color, and the preview wears the one chosen.
+func TestCardGrounds(t *testing.T) {
+	h := ready(t, desktop)
+	openSettingsOf(h)
+	h.named("Server name")
+	size := ggui.Sz(1100, 1300)
+	h.p.Resize(size)
+	h.p.Settle(300 * time.Millisecond)
+	img := h.picture(size)
+	seen := map[color.RGBA]string{}
+	for _, look := range cardLooks {
+		f, ok := h.p.Find(look.name)
+		if !ok {
+			t.Fatalf("no ground %q", look.name)
+		}
+		c := f.Center()
+		at := img.RGBAAt(int(c.X), int(c.Y))
+		if other, twice := seen[at]; twice {
+			t.Errorf("%q and %q are both %v", look.name, other, at)
+		}
+		seen[at] = look.name
+	}
+	// The card itself, over its middle, for two of them.
+	card := map[color.RGBA]bool{}
+	for _, c := range []uint32{cardLooks[1].color, cardLooks[2].color} {
+		look := ggui.Const(Theme(ThemeDark, 1))
+		p := ggui.NewProbe(provideLook(look, serverPreview(backend.Guild{Name: "Hat Stand"}, backend.Discovered{}, backend.GuildProfile{Name: "Hat Stand", Color: c})), ggui.Sz(300, 300))
+		shown := ggfx.NewImage(300, 300)
+		p.Draw(shown)
+		out := image.NewRGBA(shown.Bounds())
+		shown.ReadPixels(out.Pix)
+		shown.Deallocate()
+		p.Close()
+		card[out.RGBAAt(150, 60)] = true
+	}
+	if len(card) != 2 {
+		t.Errorf("the preview is the same on two grounds: %v", card)
+	}
+}
+
 func TestServerSettingsPages(t *testing.T) {
 	h := ready(t, desktop)
 	openSettingsOf(h)
 	h.named("Server name")
-	h.shot("server-profile", desktop)
+	h.shot("server-profile", ggui.Sz(1280, 1400))
+	h.p.Resize(desktop)
 
 	// What is chosen is saved together, from Discord's bar.
 	h.page("Engagement")
