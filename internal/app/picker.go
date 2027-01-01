@@ -64,12 +64,24 @@ type pickerEmoji struct {
 	Plain emoji.Emoji
 	// From is the server a custom emoji is of, as the picker names it.
 	From string
+	// Locked is whether it takes Nitro to use it here.
+	Locked bool
 }
 
 // Equal reports whether two are the same emoji under one name. Its name
 // says all there is of a Unicode emoji.
 func (e pickerEmoji) Equal(o pickerEmoji) bool {
-	return e.Emoji == o.Emoji && e.Label == o.Label && e.Code == o.Code && e.From == o.From
+	return e.Emoji == o.Emoji && e.Label == o.Label && e.Code == o.Code && e.From == o.From && e.Locked == o.Locked
+}
+
+// customEmoji is an emoji of a server.
+func customEmoji(e backend.Emoji, from string, locked bool) pickerEmoji {
+	return pickerEmoji{Emoji: e, Label: ":" + e.Name + ":", Code: ":" + e.Name + ":", From: from, Locked: locked}
+}
+
+// plainQuery is what a search looks for.
+func plainQuery(query string) string {
+	return strings.ToLower(strings.Trim(strings.TrimSpace(query), ":"))
 }
 
 func plainEmoji(e emoji.Emoji) pickerEmoji {
@@ -96,13 +108,36 @@ type pickerRow struct {
 	Server      bool
 	// Folded is whether the group's emoji are put away.
 	Folded bool
+	// Locked is whether it takes Nitro to use what is in the row. Lead is
+	// set of the first such row, over which the lock is, and End of the one
+	// that ends them.
+	Locked, Lead, End bool
+	// More is the key of the group whose other emoji the last cell of the
+	// row shows.
+	More string
+}
+
+// high is the height of the row.
+func (r pickerRow) high() float64 {
+	switch {
+	case r.End:
+		return lockedEnd
+	case r.Heading == "":
+		return pickerCell
+	case r.Lead:
+		return lockedLead + 1 + pickerGap + pickerHead
+	case r.Heading == frequent:
+		return pickerHead
+	}
+	return pickerGap + pickerHead
 }
 
 // Equal reports whether two rows show the same, which one of a search often
 // does after another key.
 func (a pickerRow) Equal(b pickerRow) bool {
 	return a.Key == b.Key && a.Heading == b.Heading && a.Title == b.Title && a.Icon == b.Icon &&
-		a.Server == b.Server && a.Folded == b.Folded && slices.EqualFunc(a.Emojis, b.Emojis, pickerEmoji.Equal)
+		a.Server == b.Server && a.Folded == b.Folded && a.Locked == b.Locked && a.Lead == b.Lead &&
+		a.End == b.End && a.More == b.More && slices.EqualFunc(a.Emojis, b.Emojis, pickerEmoji.Equal)
 }
 
 // pickerRows lays groups of emoji out in rows: each group under its
@@ -134,13 +169,13 @@ func pickerRows(query string, custom []emojiGroup, folded ...map[string]bool) []
 			})
 		}
 	}
-	query = strings.ToLower(strings.Trim(strings.TrimSpace(query), ":"))
+	query = plainQuery(query)
 	var found []pickerEmoji
 	for _, g := range custom {
 		var own []pickerEmoji
-		for _, e := range g.emojis {
+		for i, e := range slices.Concat(g.emojis, g.locked) {
 			if query == "" || strings.Contains(strings.ToLower(e.Name), query) {
-				own = append(own, pickerEmoji{Emoji: e, Label: ":" + e.Name + ":", Code: ":" + e.Name + ":", From: g.name})
+				own = append(own, customEmoji(e, g.name, i >= len(g.emojis)))
 			}
 		}
 		if query == "" {
@@ -195,9 +230,9 @@ func frequentEmoji(uses map[string]int, custom []emojiGroup) []pickerEmoji {
 			continue
 		}
 		for _, g := range custom {
-			for _, e := range g.emojis {
+			for i, e := range slices.Concat(g.emojis, g.locked) {
 				if e.ID.String() == key {
-					list = append(list, pickerEmoji{Emoji: e, Label: ":" + e.Name + ":", Code: ":" + e.Name + ":", From: g.name})
+					list = append(list, customEmoji(e, g.name, i >= len(g.emojis)))
 				}
 			}
 		}
@@ -326,12 +361,12 @@ func partAt(scrolled float64, heights []float64, heads []bool) int {
 // heading the line between the servers and Discord's groups.
 type railMark struct {
 	key, heading, title, icon string
-	server                    bool
+	server, locked            bool
 }
 
 // railMark is what the rail has for the group a row is the heading of.
 func (r pickerRow) railMark() railMark {
-	return railMark{key: r.Key, heading: r.Heading, title: r.Title, icon: r.Icon, server: r.Server}
+	return railMark{key: r.Key, heading: r.Heading, title: r.Title, icon: r.Icon, server: r.Server, locked: r.Locked}
 }
 
 // toggled is set with one name more, or one less.
@@ -367,9 +402,16 @@ func pickerInspector(face ggui.Widget, name, from string) ggui.Widget {
 
 // groupMark is the mark of a group of emoji, on the rail and over them.
 func groupMark(k railMark, size float64, ink color.Color) ggui.Widget {
+	if k.locked && !k.server {
+		return lucide.Gem.Icon().Size(size).Color(ink)
+	}
 	if k.server {
 		if size > 16 {
-			return picture(k.icon, cmpOr(k.title, k.heading), 32, 8)
+			face := picture(k.icon, cmpOr(k.title, k.heading), 32, 8)
+			if k.locked {
+				return lockBadge(face)
+			}
+			return face
 		}
 		return picture(k.icon, cmpOr(k.title, k.heading), size, 3)
 	}
@@ -379,6 +421,8 @@ func groupMark(k railMark, size float64, ink color.Color) ggui.Widget {
 	}[k.heading]
 	return glyph(cmpOr(name, "emoji"), size).Color(ink)
 }
+
+func sameGroups(a, b []emojiGroup) bool { return slices.EqualFunc(a, b, emojiGroup.Equal) }
 
 // emojiPicker is the tab emoji are chosen from: a search field over every
 // emoji by group, the groups down a rail beside them, and at the foot the
@@ -395,16 +439,22 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 		groups := ggui.Derived(func(r ggui.Read) []emojiGroup {
 			r.Get(m.Changes)
 			return m.emojiGroups(r.Get(m.Guild))
-		}).WithEqual(func(a, b []emojiGroup) bool { return slices.EqualFunc(a, b, emojiGroup.Equal) })
+		}).WithEqual(sameGroups)
+		locked := ggui.Derived(func(r ggui.Read) []emojiGroup {
+			r.Get(m.Changes)
+			return m.lockedEmoji(r.Get(m.Guild))
+		}).WithEqual(sameGroups)
+		whole := ggui.State(map[string]bool(nil)).WithEqual(maps.Equal[map[string]bool])
 		// What was used most is as it was when the panel opened: a pick
 		// does not move the emoji under the pointer.
 		var uses map[string]int
 		ggui.RunAction(func(u ggui.UI) { uses = u.Peek(m.EmojiUses) })
 		rows := ggui.Derived(func(r ggui.Read) []pickerRow {
 			q, custom, away := r.Get(query), r.Get(groups), r.Get(folded)
-			rows := pickerRows(q, custom, away)
+			shut := r.Get(locked)
+			rows := withLocked(pickerRows(q, custom, away), lockedRows(q, shut, away, r.Get(whole)))
 			if strings.TrimSpace(q) == "" {
-				rows = append(frequentRows(uses, custom, away[frequent]), rows...)
+				rows = append(frequentRows(uses, slices.Concat(custom, shut), away[frequent]), rows...)
 			}
 			return rows
 		})
@@ -415,14 +465,21 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 		list := widget.VirtualList(rows, func(r pickerRow) string { return r.Key },
 			func(_ ggui.Build, _ string, row ggui.Source[pickerRow]) ggui.Widget {
 				return ggui.View(row, func(row pickerRow) ggui.Widget {
+					if row.End {
+						return lockedLast()
+					}
 					if row.Heading != "" {
 						top := pickerGap
 						if row.Heading == frequent {
 							top = 0
 						}
-						return widget.Box(widget.Align(pickerHeading(groupMark(row.railMark(), 16, theme.Fg), cmpOr(row.Title, row.Heading), row.Folded, func(u ggui.UI) {
+						head := widget.Box(widget.Align(pickerHeading(groupMark(row.railMark(), 16, theme.Fg), cmpOr(row.Title, row.Heading), row.Folded, func(u ggui.UI) {
 							u.Set(folded, toggled(u.Peek(folded), row.Key))
 						})).Left()).Height(top+pickerHead).Pad(top, 8, 0, 8)
+						if row.Locked {
+							return onLocked(head, top+pickerHead, row.Lead)
+						}
+						return head
 					}
 					cells := make([]ggui.Widget, len(row.Emojis))
 					for i, e := range row.Emojis {
@@ -430,8 +487,15 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 						if e.Plain.Tones {
 							face = ggui.View(m.SkinTone, func(tone int) ggui.Widget { return widget.Center(emojiGlyph(e.toned(tone), pickerGlyph)) })
 						}
+						act := func(u ggui.UI) { pick(u, e.toned(u.Peek(m.SkinTone))) }
+						if e.Locked {
+							act = func(ggui.UI) { m.port.Post(func(u ggui.UI) { nitroOffer(u, false) }) }
+							if !row.Locked {
+								face = lockOver(face, 40, 2)
+							}
+						}
 						cells[i] = widget.Within(
-							ui.ButtonWith(face, func(u ggui.UI) { pick(u, e.toned(u.Peek(m.SkinTone))) }).
+							ui.ButtonWith(face, act).
 								Variant(cellLook).Pad(0).Radius(4).Name(e.Label),
 						).OnHover(func(on bool) {
 							if on {
@@ -440,19 +504,32 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 						})
 						cells[i] = widget.Box(cells[i]).Size(pickerCell, pickerCell)
 					}
-					return widget.Padding(widget.Row(cells...), 0, 0, 0, 8)
+					if row.More != "" {
+						more := ui.ButtonWith(widget.Center(widget.Box(widget.Center(lucide.ChevronDown.Icon().Size(24).Color(strongColor))).
+							Size(40, 40).Radius(20).Border(1, lockedLine)), func(u ggui.UI) { u.Set(whole, toggled(u.Peek(whole), row.More)) }).
+							Variant(bareRow).Pad(0).Radius(4).Name("Show more")
+						cells = append(cells, widget.Box(more).Size(pickerCell, pickerCell))
+					}
+					line := widget.Padding(widget.Row(cells...), 0, 0, 0, 8)
+					if row.Locked {
+						return onLocked(line, pickerCell, false)
+					}
+					return line
 				})
 			}).EstimatedExtent(pickerCell)
 
 		// What was used most is first on the rail, then the servers, by
 		// their pictures, and a line sets them off from Discord's own
 		// groups.
-		marks := ggui.Map(groups, func(groups []emojiGroup) []railMark {
+		marks := ggui.Combine(groups, locked, func(groups, locked []emojiGroup) []railMark {
 			out := []railMark{{key: frequent, heading: frequent}}
 			for _, g := range groups {
 				out = append(out, railMark{key: g.key, heading: g.name, title: g.title, icon: g.icon, server: true})
 			}
-			if len(groups) > 0 {
+			for _, g := range locked {
+				out = append(out, railMark{key: g.key, heading: g.name, title: g.title, icon: g.icon, server: true, locked: true})
+			}
+			if len(groups)+len(locked) > 0 {
 				out = append(out, railMark{})
 			}
 			for _, g := range emoji.Groups() {
@@ -468,10 +545,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 			}
 			heights, heads := make([]float64, len(rows)), make([]bool, len(rows))
 			for i, row := range rows {
-				heights[i], heads[i] = pickerCell, row.Heading != ""
-				if heads[i] {
-					heights[i] = pickerHead + pickerGap
-				}
+				heights[i], heads[i] = row.high(), row.Heading != ""
 			}
 			return rows[partAt(r.Get(scrolled), heights, heads)].Key
 		})
@@ -504,7 +578,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 			}
 			e.Emoji = e.toned(r.Get(m.SkinTone))
 			return e
-		}).WithEqual(func(a, b pickerEmoji) bool { return a.Emoji == b.Emoji && a.Label == b.Label }), func(e pickerEmoji) ggui.Widget {
+		}).WithEqual(func(a, b pickerEmoji) bool { return a.Equal(b) }), func(e pickerEmoji) ggui.Widget {
 			from := e.From
 			if from == thisServer {
 				from = "this server"
@@ -533,7 +607,19 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 				ggui.If(none, func() ggui.Widget {
 					return widget.Center(widget.Text("No emojis match your search").Size(16).Color(theme.MutedFg))
 				}), ggui.EdgeInsets{},
-			), foot)),
+			).Over(nitroFloat("emoji", ggui.Derived(func(r ggui.Read) bool {
+				at, top, in := r.Get(scrolled), 0.0, false
+				for _, row := range r.Get(rows) {
+					if row.Lead {
+						in = at >= top+lockedLead
+					}
+					if row.End {
+						return in && top+lockedEnd > at+pickerSight
+					}
+					top += row.high()
+				}
+				return false
+			})), ggui.EdgeInsets{}), foot)),
 		).Stretch()
 	})
 }

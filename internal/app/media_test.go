@@ -95,10 +95,30 @@ func TestPremiumPickers(t *testing.T) {
 	}
 	h.p.Tap("Open sticker picker")
 	h.named("Sticker sunset")
-	if h.has("Sticker from afar") {
-		t.Error("a sticker of another server is offered without Nitro")
+	// Another server's is there, under a lock that tells of Nitro.
+	h.named("Sticker from afar")
+	h.shot("picker-locked-stickers", roomy)
+	h.p.Tap("Sticker from afar")
+	h.see("Say it with a sticker")
+	h.shot("picker-offer", roomy)
+	h.p.Tap("Close")
+	h.gone("Say it with a sticker")
+	if h.has("Sticker sunset") {
+		h.p.Key("Escape")
 	}
-	h.p.Key("Escape")
+	h.p.Tap("Add Emoji")
+	h.named(":hangul:")
+	h.shot("picker-locked", roomy)
+	h.p.Tap(":moving:")
+	h.named("View All Nitro Perks")
+	h.p.Tap("Close")
+	h.wait("the offer to go", func() bool { return !h.has("View All Nitro Perks") })
+	if strings.Contains(h.p.Read(h.m.Draft), "moving") {
+		t.Error("a locked emoji was written")
+	}
+	if h.has(":hangul:") {
+		h.p.Key("Escape")
+	}
 
 	h.s.SetPremium(true)
 	if got := names(); !strings.HasPrefix(got, "This Server/still This Server/moving ") || !strings.HasSuffix(got, "/hangul") {
