@@ -96,11 +96,16 @@ func stickerDrawn(st backend.Sticker, size float64) func(plays bool) ggui.Widget
 }
 
 // justItsPicture reports whether a message's text is only the address of
-// the picture under it, which then need not be read.
+// the picture under it, which then need not be read. That of a video is
+// shown, as in Discord, but for a GIF that is one.
 func justItsPicture(msg backend.Message) bool {
+	file := ""
+	if len(msg.Embeds) == 1 && msg.Embeds[0].GIF.URL != "" {
+		file = msg.Embeds[0].VideoURL
+	}
 	return len(msg.Embeds) == 1 && msg.Embeds[0].URL != "" && msg.Embeds[0].URL == strings.TrimSpace(msg.Content) &&
 		msg.Embeds[0].Image.URL != "" && msg.Embeds[0].Equal(backend.Embed{
-		URL: msg.Embeds[0].URL, Image: msg.Embeds[0].Image, Video: msg.Embeds[0].Video,
+		URL: msg.Embeds[0].URL, Image: msg.Embeds[0].Image, Video: msg.Embeds[0].Video, VideoURL: file,
 		VideoWidth: msg.Embeds[0].VideoWidth, VideoHeight: msg.Embeds[0].VideoHeight, Color: msg.Embeds[0].Color,
 		GIF: msg.Embeds[0].GIF,
 	})

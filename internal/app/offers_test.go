@@ -72,7 +72,7 @@ func TestCompletesWhileEditing(t *testing.T) {
 func TestGIFWithoutItsAddress(t *testing.T) {
 	still := backend.Picture{URL: "https://example.com/w.gif", Width: 320, Height: 240}
 	msg := backend.Message{Content: "https://example.com/w", Embeds: []backend.Embed{{URL: "https://example.com/w", Image: still, Video: true,
-		GIF: backend.GIF{URL: "https://example.com/w", Preview: still}}}}
+		VideoURL: "https://example.com/w.mp4", GIF: backend.GIF{URL: "https://example.com/w", Preview: still}}}}
 	if !justItsPicture(msg) {
 		t.Error("its address shows")
 	}

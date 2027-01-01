@@ -40,7 +40,14 @@ var art = func() func(name string) *widget.SVGSource {
 func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
 	r := msg.PollResult
 	see := func(u ggui.UI) { m.jumpFrom(u, r.Poll, msg.ID) }
-	mark := widget.Box(widget.Center(widget.SVGFrom(art("poll")).Size(16, 16).Color(theme.MutedFg))).Width(avatarSize).Height(22)
+	markWidth, left, gap, hang, stamp := float64(avatarSize), m.shape.pad(), m.shape.pad(), 0.0, 12.0
+	if m.shape.Compact {
+		// The line begins a little before the card, as the words of the
+		// others do.
+		markWidth, hang, gap, stamp = 16, 5.7, 16, 11
+		left = m.shape.pad() + compactInset - hang - gap - markWidth
+	}
+	mark := widget.Box(widget.Center(widget.SVGFrom(art("poll")).Size(16, 16).Color(theme.MutedFg))).Width(markWidth).Height(22)
 	size := m.shape.FontSize
 	line := widget.RichText(
 		widget.Span(msg.Author.Name).Color(strongColor).Weight(ggui.WeightMedium),
@@ -48,7 +55,7 @@ func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
 		widget.Span(r.Question).Color(strongColor).Weight(ggui.WeightMedium).OnTap(func() { m.port.Post(see) }).Name("Go to the poll "+r.Question),
 		widget.Span(" has closed."),
 	).Size(size).Color(theme.MutedFg)
-	head := widget.Wrap(line, widget.Padding(ui.Caption(m.stamp(msg.Time)).NoWrap(), 3, 0, 0, 0)).Gap(4)
+	head := widget.Wrap(line, widget.Padding(stampText(m.stamp(msg.Time)).Size(stamp).NoWrap(), 3, 0, 0, 0)).Gap(4)
 
 	// What won: its emoji, or a mark of ours where it has none.
 	var picture ggui.Widget = widget.SVGFrom(art("no-winner")).Size(24, 24).Color(theme.Fg)
@@ -83,6 +90,6 @@ func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
 
 	return widget.Padding(widget.Row(
 		mark,
-		widget.Expanded(widget.Column(head, widget.Padding(widget.Align(card).Left(), 8, 0, 2, 0))),
-	).Gap(messageInset-avatarSize).Align(widget.AlignStart), 4, 24, 2, 16)
+		widget.Expanded(widget.Column(head, widget.Padding(widget.Align(card).Left(), 8, 0, 2, hang))),
+	).Gap(gap).Align(widget.AlignStart), 4, 24, 2, left)
 }

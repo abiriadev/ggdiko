@@ -602,7 +602,6 @@ func stops(name string, value ggui.Binding[float64], offered []float64, write fu
 	return widget.Column(marks, ticks.Over(slider, ggui.EdgeInsets{})).Gap(8).Stretch()
 }
 
-
 // shapeField is one choice of the client's shape, to bind a control to.
 func shapeField[T any](m *Model, get func(Shape) T, set func(*Shape, T)) ggui.Binding[T] {
 	return ggui.Bind(

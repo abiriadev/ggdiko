@@ -1002,17 +1002,18 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	default:
 		spans = append(spans, widget.Span(msg.System))
 	}
-	line := widget.RichText(append(spans, widget.Span("  ").Size(12),
-		widget.WidgetSpan(m.dated(stampText(m.stamp(msg.Time)), msg.Time)).Alt(m.stamp(msg.Time)))...).
-		Size(size).LineHeight(lineSpace).Color(noticeColor).Selectable()
 	left, markWidth, words := m.shape.pad(), float64(avatarSize), m.shape.messageInset()
-	gap := left
+	gap, stamp := left, 12.0
 	if m.shape.Compact {
+		stamp = 11
 		// The mark stands closer to the words, and those before the others'.
 		words = compactInset
 		gap, markWidth = 16, 18
 		left += compactInset - 3.4 - gap - markWidth
 	}
+	line := widget.RichText(append(spans, widget.Span("  ").Size(12),
+		widget.WidgetSpan(m.dated(stampText(m.stamp(msg.Time)).Size(stamp), msg.Time)).Alt(m.stamp(msg.Time)))...).
+		Size(size).LineHeight(lineSpace).Color(noticeColor).Selectable()
 	var row ggui.Widget = widget.Row(
 		widget.Box(widget.Center(noticeMark(msg))).Size(markWidth, size*lineSpace),
 		widget.Expanded(profilePopup(m, msg.Author, widget.PopupRight, func(show ggui.Action) ggui.Widget {
