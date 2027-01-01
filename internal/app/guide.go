@@ -178,7 +178,7 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 		head = append(head, widget.Box(ui.Button("Invite", func(u ggui.UI) { m.inviteDialog(u, to) }).Secondary().Size(ui.ButtonLarge).Name("Invite to the server")).Width(100))
 	}
 	out := []ggui.Widget{
-		widget.Row(widget.Box(picture(g.IconURL, g.Name, face-8, 26)).Pad(4).Radius(30).Fill(theme.Bg)),
+		widget.Row(widget.Box(serverFace(g, face-8, 26)).Pad(4).Radius(30).Fill(theme.Bg)),
 		widget.Padding(widget.Row(head...).Gap(8).Align(widget.AlignCenter), 16, 0, 0, 0),
 	}
 	card := func(name string, act ggui.Action, parts ...ggui.Widget) ggui.Widget {
@@ -215,9 +215,13 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 		said := ggui.Widget(widget.RichText(words...).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium))
 		box := widget.Box(said).Pad(16).Radius(8).Fill(theme.Card)
 		if by := guide.WelcomeBy; by.ID.Valid() {
+			who := []ggui.Widget{widget.Flexible(widget.Text(by.Name).Style(line18).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())}
+			if g.Owned && by.ID == me.ID {
+				who = append(who, ui.Tooltip(glyph("crown", 12).Color(theme.Var("crown")), "Server Owner"))
+			}
 			// Who welcomes looks over the edge.
 			box = widget.Box(widget.Column(
-				widget.Padding(widget.Text(by.Name).Style(line18).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(), 4, 0, 10, 58), said,
+				widget.Padding(widget.Row(who...).Gap(4).Align(widget.AlignCenter), 4, 0, 10, 58), said,
 			).Stretch()).Pad(0, 16, 16, 16).Radius(8).Fill(theme.Card)
 			out = append(out, widget.Padding(widget.Stack(widget.Padding(box, 20, 0, 0, 0)).
 				Over(widget.Align(widget.Padding(picture(by.AvatarURL, by.Name, 48, 24), 0, 0, 0, 20)).Left().Top()), gap-20, 0, 0, 0))
@@ -245,7 +249,7 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 		}
 		if g.Rules.Valid() {
 			cards = append(cards, card("Read the rules", func(u ggui.UI) { m.SelectChannel(u, g.Rules) },
-				mark(lucide.BookCheck.Icon().Size(18).Color(subtleColor)), titled("Read the rules", "")))
+				mark(glyph("rules", 20).Color(subtleColor)), titled("Read the rules", "")))
 		}
 		part("Get Started", cards)
 	}
@@ -260,6 +264,14 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 	}
 	column := widget.Padding(widget.Center(widget.Box(widget.Column(out...).Stretch()).MaxWidth(pageWidth)), high-over, 16, 32, 16)
 	return widget.Scroll(widget.Padding(widget.Stack(column).Under(widget.Align(widget.Column(banner).Stretch()).Top()), 16, 16, 0, 16))
+}
+
+// serverFace is the icon of a server, or its initials as they are written.
+func serverFace(g backend.Guild, size, radius float64) ggui.Widget {
+	if g.IconURL != "" {
+		return picture(g.IconURL, g.Name, size, radius)
+	}
+	return widget.Box(widget.Center(widget.Text(initials(g.Name)).Size(size*.3).Weight(ggui.WeightMedium).NoWrap())).Size(size, size).Radius(radius).Fill(theme.Card)
 }
 
 // guideCard is the look of a thing to do or to read.
