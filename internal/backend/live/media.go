@@ -170,6 +170,22 @@ func (s *Session) sendSticker(ctx context.Context, channel backend.ID, out backe
 	return &msg, err
 }
 
+// waves are Discord's own stickers for greeting someone who joined.
+var waves = [...]backend.Sticker{
+	sticker(749054660769218631, "Wave", discord.StickerFormatLottie),
+	sticker(751606379340365864, "Wave", discord.StickerFormatLottie),
+	sticker(754108890559283200, "Wave", discord.StickerFormatLottie),
+	sticker(781291131828699156, "Wave", discord.StickerFormatAPNG),
+	sticker(816087792291282944, "Sup", discord.StickerFormatLottie),
+	sticker(819128604311027752, "Scream", discord.StickerFormatLottie),
+}
+
+// greetingSticker is the one of waves that Discord offers an account under
+// a notice: always the same for the two.
+func greetingSticker(self discord.UserID, notice discord.MessageID) backend.Sticker {
+	return waves[(self.Time().UnixMilli()+notice.Time().UnixMilli())%int64(len(waves))]
+}
+
 func stickers(items []discord.StickerItem) []backend.Sticker {
 	var out []backend.Sticker
 	for _, it := range items {

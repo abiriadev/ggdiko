@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/diamondburned/arikawa/v3/discord"
+
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
@@ -34,6 +36,18 @@ func TestStickers(t *testing.T) {
 	msg, err := s.Send(ctx, 1002, backend.Outgoing{Sticker: 71, Nonce: "n"})
 	if err != nil || len(msg.Stickers) != 1 || msg.Stickers[0] != got[0] || msg.Nonce != "n" {
 		t.Errorf("sent %+v, %v", msg.Stickers, err)
+	}
+}
+
+// The sticker under a notice follows from when the account and the notice
+// were made, as in Discord.
+func TestGreetingSticker(t *testing.T) {
+	at := func(ms int64) uint64 { return uint64(ms-1420070400000) << 22 }
+	self := discord.UserID(at(1500000000000)) // a multiple of 6
+	for i, want := range waves {
+		if got := greetingSticker(self, discord.MessageID(at(1600000000002+int64(i)))); got != want {
+			t.Errorf("%d: %v, want %v", i, got, want)
+		}
 	}
 }
 

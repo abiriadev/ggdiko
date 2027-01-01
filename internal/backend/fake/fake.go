@@ -281,6 +281,11 @@ func (s *Session) HideEmbeds(ctx context.Context, msg backend.Message) error {
 	return nil
 }
 
+func (s *Session) Greet(ctx context.Context, notice backend.Message) error {
+	_, err := s.Send(ctx, notice.ChannelID, backend.Outgoing{Sticker: notice.Greet.ID, ReplyTo: notice.ID})
+	return err
+}
+
 // Deleted removes a message, as a deletion made elsewhere.
 func (s *Session) Deleted(channel, id backend.ID) {
 	s.mu.Lock()

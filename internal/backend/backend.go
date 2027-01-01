@@ -694,6 +694,9 @@ type Message struct {
 	System string
 	// Notice is what such a notice is about.
 	Notice Notice
+	// Greet is the sticker that the account may greet someone who joined
+	// with, or has no ID where it may not.
+	Greet  Sticker
 	Time   time.Time
 	Edited time.Time // zero unless edited
 	// Nonce is what Send was given, on the echo of a message this client
@@ -756,7 +759,7 @@ type Origin struct {
 // Equal reports whether two messages show the same.
 func (m Message) Equal(o Message) bool {
 	return m.ID == o.ID && m.ChannelID == o.ChannelID && m.Author == o.Author &&
-		m.Content == o.Content && m.System == o.System && m.Notice == o.Notice && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
+		m.Content == o.Content && m.System == o.System && m.Notice == o.Notice && m.Greet == o.Greet && m.Time.Equal(o.Time) && m.Edited.Equal(o.Edited) &&
 		m.Nonce == o.Nonce && m.Pinned == o.Pinned && m.MentionsMe == o.MentionsMe && m.Reply.Equal(o.Reply) && m.Thread == o.Thread &&
 		slices.Equal(m.Mentions, o.Mentions) && slices.Equal(m.Attachments, o.Attachments) && slices.Equal(m.Stickers, o.Stickers) &&
 		slices.EqualFunc(m.Embeds, o.Embeds, Embed.Equal) && slices.EqualFunc(m.Components, o.Components, Component.Equal) &&
@@ -1012,6 +1015,9 @@ type Session interface {
 	SetFiles(ctx context.Context, channel, message ID, files []Attachment) error
 	// HideEmbeds takes the previews off a message, for everyone.
 	HideEmbeds(ctx context.Context, message Message) error
+	// Greet answers the notice that someone joined with the sticker that is
+	// its Greet.
+	Greet(ctx context.Context, notice Message) error
 	// Delete takes a message away. That also arrives as a MessageDeleted.
 	Delete(ctx context.Context, channel, message ID) error
 	// React adds the account's reaction to a message, and Unreact takes

@@ -860,6 +860,9 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			return line
 		})),
 	).Gap(gap).Align(widget.AlignStart)
+	if msg.Greet.ID.Valid() && m.mayWrite(msg.ChannelID) {
+		row = widget.Column(row, widget.Padding(widget.Align(waveButton(m, msg)).Left(), 2, 0, 2, markWidth+gap)).Stretch()
+	}
 	row = widget.Padding(row, 4, 24, 4, left)
 	if msg.Thread.ID == msg.ID && msg.ID.Valid() {
 		// One that began with the notice, and not with a message, has its
@@ -875,14 +878,24 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	return m.apart(row, shape)
 }
 
+// waveButton greets someone who joined, with a sticker.
+func waveButton(m *Model, msg backend.Message) ggui.Widget {
+	return ui.ButtonWith(widget.Row(
+		stickerView(msg.Greet, 24),
+		widget.Text("Wave to say hi!").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap(),
+	).Gap(4).Align(widget.AlignCenter), func(ggui.UI) {
+		m.do("Your greeting was not sent", func(ctx context.Context, s backend.Session) error { return s.Greet(ctx, msg) }, nil)
+	}).Variant(cardButton).Size(eventButton).Name("Wave to say hi!")
+}
+
 // noticeMark is the mark of what a notice tells of.
 func noticeMark(msg backend.Message) ggui.Widget {
 	const size = 16
 	switch msg.Notice {
 	case backend.NoticeJoin:
-		return lucide.ArrowRight.Icon().Size(size).Color(joinedColor)
+		return widget.SVGFrom(art("joined")).Size(size, size).Color(joinedColor)
 	case backend.NoticeLeave:
-		return lucide.ArrowLeft.Icon().Size(size).Color(leftColor)
+		return widget.SVGFrom(art("left")).Size(size, size).Color(leftColor)
 	case backend.NoticeBoost:
 		return widget.SVGFrom(art("boost")).Size(size, size).Color(rgb(0xff73fa))
 	case backend.NoticePin:

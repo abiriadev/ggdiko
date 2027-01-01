@@ -739,6 +739,35 @@ func (s *Session) HideEmbeds(ctx context.Context, msg backend.Message) error {
 	return s.ask(ctx, nil, "PATCH", messagePath(msg.ChannelID, msg.ID), map[string]any{"flags": flags})
 }
 
+// greetWith is the sticker to greet someone who joined with, if the account
+// may: not a bot, nor where the server wants no such answers.
+func (s *Session) greetWith(msg discord.Message) backend.Sticker {
+	if msg.Type != discord.GuildMemberJoinMessage || msg.Author.Bot {
+		return backend.Sticker{}
+	}
+	g, err := s.state.Cabinet.Guild(msg.GuildID)
+	if err != nil || g.SystemChannelFlags&discord.SuppressJoinNotificationReplies != 0 {
+		return backend.Sticker{}
+	}
+	me, err := s.state.Cabinet.Me()
+	if err != nil {
+		return backend.Sticker{}
+	}
+	if m, err := s.state.Cabinet.Member(msg.GuildID, me.ID); err == nil && m.IsPending {
+		return backend.Sticker{}
+	}
+	return greetingSticker(me.ID, msg.ID)
+}
+
+func (s *Session) Greet(ctx context.Context, notice backend.Message) error {
+	return s.ask(ctx, nil, "POST", api.EndpointChannels+notice.ChannelID.String()+"/greet", map[string]any{
+		"sticker_ids": []string{notice.Greet.ID.String()},
+		"message_reference": map[string]string{
+			"guild_id": notice.GuildID.String(), "channel_id": notice.ChannelID.String(), "message_id": notice.ID.String(),
+		},
+	})
+}
+
 func messagePath(channel, message backend.ID) string {
 	return api.EndpointChannels + channel.String() + "/messages/" + message.String()
 }
@@ -1336,6 +1365,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		server = g.Name
 	}
 	out.Notice = noticeOf(msg.Type)
+	out.Greet = s.greetWith(msg)
 	out.System = systemText(out.Author.Name, server, msg, func(u discord.User) string { return s.user(u, msg.GuildID).Name })
 	if msg.Type == discord.ChannelNameChangeMessage && msg.GuildID.IsValid() {
 		// In a server it is a thread that was named again, or a forum's post.

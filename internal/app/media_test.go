@@ -56,6 +56,24 @@ func TestStickers(t *testing.T) {
 	h.shot("stickers", desktop)
 }
 
+// Someone who joined is greeted with a sticker, from the notice of it.
+func TestWave(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, System: "Marlow just landed.", Notice: backend.NoticeJoin,
+		Greet: backend.Sticker{ID: 704, Name: "dancing teapot", URL: "demo:teapot", Lottie: true}})
+	h.named("Wave to say hi!")
+	notice := h.last()
+	h.p.Settle(time.Second)
+	h.shot("wave", desktop)
+	time.Sleep(100 * time.Millisecond)
+	h.shot("wave", desktop)
+	h.p.Tap("Wave to say hi!")
+	h.wait("the sticker in answer", func() bool {
+		got := h.last()
+		return got.Reply.ID == notice.ID && len(got.Stickers) == 1 && got.Stickers[0].ID == 704
+	})
+}
+
 // With Nitro the emoji and stickers of the other servers are offered
 // too, and animated emoji; without it they are not.
 func TestPremiumPickers(t *testing.T) {

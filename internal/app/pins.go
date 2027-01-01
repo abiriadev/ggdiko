@@ -155,6 +155,17 @@ func (m *Model) mayPin(channel backend.ID) bool {
 	return may
 }
 
+// mayWrite is whether the account may write in the shown channel, if
+// channel is that.
+func (m *Model) mayWrite(channel backend.ID) bool {
+	may := false
+	ggui.RunAction(func(u ggui.UI) {
+		cur := u.Peek(m.Current)
+		may = cur.ID == channel && !cur.ReadOnly
+	})
+	return may
+}
+
 // askPin pins a message, or takes the pin off, once that is confirmed.
 func (m *Model) askPin(u ggui.UI, msg backend.Message, pin bool) {
 	var shown ggui.OverlayHandle
