@@ -441,45 +441,6 @@ var framedCard = ui.NewVariant("framed-card", func(t *theme.Theme) ui.ButtonStyl
 	return ui.ButtonStyle{Hover: t.Secondary, Label: t.Fg, HoverLabel: t.Fg, Border: t.Border}
 })
 
-const activeNowWidth = 360
-
-// activeNow is what the friends are doing, or that none is doing a thing.
-func activeNow(m *Model) ggui.Widget {
-	body := ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
-		var cards []ggui.Widget
-		for _, c := range cs {
-			if c.Relation != backend.RelationFriend || c.Activity == "" || c.Status == backend.StatusOffline {
-				continue
-			}
-			cards = append(cards, ui.ButtonWith(widget.Row(
-				withStatus(face(c.User, 32), c.Status, panelFill),
-				widget.Expanded(widget.Column(
-					widget.Text(c.User.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
-					widget.Text(c.Activity).Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap().Ellipsis(),
-				).Gap(0).Stretch()),
-			).Gap(12).Align(widget.AlignCenter), func(u ggui.UI) { m.ShowProfile(u, c.User) }).
-				Variant(activeCard).Start().Pad(16).Radius(8).Name("Activity of "+c.User.Name))
-		}
-		if len(cards) == 0 {
-			return widget.Box(widget.Column(
-				widget.Text("It's quiet for now...").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).Align(0.5),
-				widget.Text("When a friend starts an activity\u2014like playing a game or hanging out on voice\u2014we\u2019ll show it here!").
-					Size(14).LineHeight(18.0/14).Color(subtleColor).Align(0.5),
-			).Gap(4).Stretch()).Pad(16).Radius(8).Fill(panelFill)
-		}
-		return widget.Column(cards...).Gap(8).Stretch()
-	})
-	return widget.Box(widget.Scroll(widget.Padding(widget.Column(
-		widget.Text("Active Now").Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor),
-		body,
-	).Gap(8).Stretch(), 15, 16, 14, 16))).Width(activeNowWidth)
-}
-
-// activeCard is the look of a friend who is doing something.
-var activeCard = ui.NewVariant("active-card", func(t *theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Fill: panelFill.In(t), Hover: t.Secondary, Label: t.Fg, HoverLabel: t.Fg}
-})
-
 func incoming(cs []backend.Contact) int {
 	n := 0
 	for _, c := range cs {

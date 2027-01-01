@@ -54,6 +54,11 @@ func (s *Session) Contacts() []backend.Contact {
 		}
 		if kind == backend.RelationFriend {
 			c.Status, c.Activity, c.Doing = s.presence(id)
+			if p, err := s.state.PresenceStore.Presence(0, id); err == nil && p != nil {
+				if now := activitiesOf(p.Activities); len(now) > 0 {
+					c.Now = now[0]
+				}
+			}
 		}
 		out = append(out, c)
 	}

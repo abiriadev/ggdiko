@@ -236,7 +236,8 @@ func Demo(at time.Time) *Session {
 		backend.Sticker{ID: 701, Name: "sunset", URL: "demo:sunset"}, backend.Sticker{ID: 702, Name: "forest", URL: "demo:forest"},
 		backend.Sticker{ID: 703, Name: "ocean", URL: "demo:ocean"}, backend.Sticker{ID: 704, Name: "dancing teapot", URL: "demo:teapot", Lottie: true})
 	s.SetContacts(
-		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go", Doing: demoDoing},
+		backend.Contact{User: DemoFriend, Relation: backend.RelationFriend, Status: backend.StatusIdle, Activity: "Playing Go", Doing: demoDoing,
+			Now: backend.Activity{Kind: backend.DoingPlay, Head: "Playing", Name: "Go", App: 9701, Since: at.Add(-20 * time.Minute)}},
 		backend.Contact{User: backend.User{ID: 104, Name: "Rowan", Username: "rowan.w"}, Relation: backend.RelationFriend},
 		backend.Contact{User: backend.User{ID: 105, Name: "Hazel", Username: "hazel_b", AvatarURL: "demo:forest"}, Relation: backend.RelationIncoming},
 		backend.Contact{User: backend.User{ID: 106, Name: "Spam Bot", Username: "spam"}, Relation: backend.RelationBlocked},

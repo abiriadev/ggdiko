@@ -28,6 +28,9 @@ type Contact struct {
 	Status   Status
 	Activity string
 	Doing    Doing
+	// Now is the first of what it plays, hears or watches, or the zero one:
+	// its own words are none.
+	Now Activity
 }
 
 // SortContacts orders contacts by name.
