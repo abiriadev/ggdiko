@@ -807,6 +807,9 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		case st.err != "":
 			parts = append(parts, widget.Box(widget.Text(st.err).Size(14)).Pad(12).Radius(8).Fill(theme.Muted).Border(1, theme.Border))
 		}
+		if p.Private {
+			parts = append(parts, privateNote(p, look))
+		}
 		// The buttons come before what the account says of itself, as in
 		// Discord.
 		if !self {
@@ -873,7 +876,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		if !self && loaded {
 			parts = append(parts, profileSection("Note (only visible to you)", noteField(m, p, note)))
 		}
-		facts := widget.Padding(widget.Column(parts...).Gap(24).Stretch(), 4, 24, 32, 32)
+		facts := widget.Padding(widget.Column(parts...).Gap(24).Stretch(), 4, 32, 32, 32)
 		// The card reaches to the foot of the window, and what the account
 		// says of itself scrolls under its picture. In a narrow window it is
 		// as high as it needs to be, and the window scrolls.
@@ -992,6 +995,9 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		)
 		shut := ui.ButtonWith(lucide.X.Icon().Size(16), ggui.Do(dismiss)).Secondary().Size(ui.ButtonIcon).Name("Close profile")
 		var ground ggui.Widget = body
+		if p.Private {
+			ground = widget.Column(look.privateBand(), widget.Expanded(body)).Stretch()
+		}
 		if look.themed && p.Banner != "" {
 			ground = widget.Stack(ground).Under(look.backdrop(p.Banner))
 		}

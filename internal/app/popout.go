@@ -96,9 +96,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		rows := []ggui.Widget{}
 		if p.Private {
 			// It lies on the profile's own colors, without the card's veil.
-			said := widget.Box(widget.Center(widget.Row(
-				glyph("lock", 16).Color(theme.Fg), widget.Text("Private Profile").Size(14).Weight(ggui.WeightSemibold).NoWrap(),
-			).Gap(4).Align(widget.AlignCenter))).Height(32)
+			said := widget.Box(privateWords()).Height(32)
 			if !look.themed {
 				said = said.Fill(theme.Popover)
 			}
@@ -377,7 +375,7 @@ func noteButton(m *Model, hover ggui.Source[bool], p backend.Profile, whole ggui
 func privateNote(p backend.Profile, look profileLook) ggui.Widget {
 	return widget.Box(
 		widget.Text(p.User.Name+"'s profile is private, so some info is hidden. Add them as a friend to see more.").Size(14).LineHeight(18.0/14),
-	).Pad(12).Radius(8).Fill(look.glass()).Border(1, look.edge())
+	).Pad(11).Radius(8).Fill(look.glass()).Border(1, look.edge())
 }
 
 // doingKinds are how Discord begins the line of what an account does,

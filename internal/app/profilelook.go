@@ -27,6 +27,8 @@ type profileLook struct {
 	look  *theme.Theme
 	// high is the ground of what is raised over the card.
 	high color.RGBA
+	// band are the colors of what is across the top of a private profile.
+	band [2]color.RGBA
 	// light is whether the profile is written in dark on a light ground.
 	light bool
 }
@@ -62,6 +64,9 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 	for i, share := range [...]float64{.8, .2} {
 		c, a := okMix(over, .6, behind, share)
 		l.ground[i] = mixed(behind, c, a)
+	}
+	for i, share := range [...]float64{.65, .6} {
+		l.band[i] = premultiplied(okMix(over, .6, top, share))
 	}
 	white := func(a uint8) color.NRGBA { return color.NRGBA{0xff, 0xff, 0xff, a} }
 	ink := func(a uint8) color.NRGBA { return color.NRGBA{A: a} }
@@ -118,6 +123,28 @@ func profileTint(top, bottom color.RGBA, light bool) color.RGBA {
 		return fromHSL(h, 1, .8)
 	}
 	return fromHSL(h, 1, .95)
+}
+
+// premultiplied is a color that lets what is under it through.
+func premultiplied(c color.RGBA, a float64) color.RGBA {
+	part := func(v uint8) uint8 { return uint8(float64(v)*a + .5) }
+	return color.RGBA{part(c.R), part(c.G), part(c.B), part(0xff)}
+}
+
+// privateWords say that a profile is private.
+func privateWords() ggui.Widget {
+	return widget.Center(widget.Row(
+		glyph("lock", 16).Color(theme.Fg), widget.Text("Private Profile").Size(14).Weight(ggui.WeightSemibold).NoWrap(),
+	).Gap(4).Align(widget.AlignCenter))
+}
+
+// privateBand is across the top of the window of a private profile.
+func (l profileLook) privateBand() ggui.Widget {
+	box := widget.Box(privateWords()).Height(48)
+	if !l.themed {
+		return box.Fill(theme.Popover)
+	}
+	return l.under(box, l.band, 0, 0)
 }
 
 // glass is the ground of a card within the profile.
