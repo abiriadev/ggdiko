@@ -42,7 +42,10 @@ type Session struct {
 	unseen map[discord.ChannelID]unseen
 	// requests are the direct messages that are only asked for.
 	requests *requestBook
-	me       backend.User
+	// kinds are the names of the categories of Discover, once asked for.
+	kindsMu sync.Mutex
+	kinds   map[int]string
+	me      backend.User
 	// premium is whether the account has Nitro.
 	premium bool
 

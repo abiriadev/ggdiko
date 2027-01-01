@@ -1073,7 +1073,7 @@ type Session interface {
 	Arrange(ctx context.Context, entries []RailEntry) error
 	// Discover lists the servers open to all that fit a query, and says
 	// how many there are in all.
-	Discover(ctx context.Context, q DiscoverQuery) ([]Discovered, int, error)
+	Discover(ctx context.Context, q DiscoverQuery) (DiscoverFound, error)
 	// GuildCard is what Discord tells anyone of a server that shows
 	// itself: the one behind a tag, say.
 	GuildCard(ctx context.Context, guild ID) (Discovered, error)

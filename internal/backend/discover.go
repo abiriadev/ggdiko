@@ -60,12 +60,37 @@ const (
 )
 
 // DiscoverQuery asks Discover for servers: those of a category, or with
-// Search those that fit the words. Offset skips the first ones.
+// Search those that fit the words, of a category too if it is not zero.
+// Language is the code of the one they speak, for a search. Offset skips the
+// first ones.
 type DiscoverQuery struct {
 	Category DiscoverCategory
 	Search   string
+	Language string
 	Offset   int
 }
 
-// DiscoverPage is how many servers Discover answers with at once.
-const DiscoverPage = 24
+// DiscoverFound is a part of what Discover lists.
+type DiscoverFound struct {
+	Servers []Discovered
+	// Total is how many there are in all, as far as Discord tells.
+	Total int
+	// Kinds are the categories of what a search found, the largest first.
+	// They come with its first part.
+	Kinds []DiscoverKind
+}
+
+// DiscoverKind is a category with how many of what was found are in it.
+// Zero is all of them.
+type DiscoverKind struct {
+	Category DiscoverCategory
+	Name     string
+	Count    int
+}
+
+// DiscoverFeatured is how many servers a page of Discover shows, and
+// DiscoverPage how many a search answers with at once.
+const (
+	DiscoverFeatured = 30
+	DiscoverPage     = 12
+)

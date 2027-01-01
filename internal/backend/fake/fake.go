@@ -1162,33 +1162,44 @@ func (s *Session) EmojiSource(ctx context.Context, emoji backend.ID) (backend.Di
 	return backend.Discovered{}, nil, nil
 }
 
-func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]backend.Discovered, int, error) {
+func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) (backend.DiscoverFound, error) {
 	if err := s.wait(ctx); err != nil {
-		return nil, 0, err
+		return backend.DiscoverFound{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.SendErr != nil {
-		return nil, 0, s.SendErr
+		return backend.DiscoverFound{}, s.SendErr
 	}
-	var all []backend.Discovered
-	if q.Search == "" {
-		all = s.discover[q.Category]
-	} else {
+	all, size := s.discover[q.Category], backend.DiscoverFeatured
+	var kinds []backend.DiscoverKind
+	if q.Search != "" {
+		all, size = nil, backend.DiscoverPage
+		names := map[backend.DiscoverCategory]string{backend.DiscoverGaming: "Gaming", backend.DiscoverMusic: "Music", backend.DiscoverEntertainment: "Entertainment",
+			backend.DiscoverScience: "Science & Tech", backend.DiscoverEducation: "Education"}
 		// A search looks through every category, and lists a server once.
 		seen := map[backend.ID]bool{}
 		for _, c := range slices.Sorted(maps.Keys(s.discover)) {
+			count := 0
 			for _, d := range s.discover[c] {
 				text := strings.ToLower(d.Name + " " + d.Description)
-				if !seen[d.ID] && strings.Contains(text, strings.ToLower(q.Search)) {
+				if !strings.Contains(text, strings.ToLower(q.Search)) {
+					continue
+				}
+				count++
+				if !seen[d.ID] && (q.Category == backend.DiscoverHome || q.Category == c) {
 					seen[d.ID] = true
 					all = append(all, d)
 				}
 			}
+			if count > 0 && names[c] != "" {
+				kinds = append(kinds, backend.DiscoverKind{Category: c, Name: names[c], Count: count})
+			}
 		}
+		kinds = append([]backend.DiscoverKind{{Name: "All", Count: len(all)}}, kinds...)
 	}
 	from := min(q.Offset, len(all))
-	return slices.Clone(all[from:min(from+backend.DiscoverPage, len(all))]), len(all), nil
+	return backend.DiscoverFound{Servers: slices.Clone(all[from:min(from+size, len(all))]), Total: len(all), Kinds: kinds}, nil
 }
 
 func (s *Session) Arrange(ctx context.Context, entries []backend.RailEntry) error {

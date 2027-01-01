@@ -1,7 +1,9 @@
 package live
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -53,30 +55,82 @@ func (d discoverable) discovered() backend.Discovered {
 	return out
 }
 
-func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) ([]backend.Discovered, int, error) {
-	args := url.Values{"offset": {strconv.Itoa(q.Offset)}, "limit": {strconv.Itoa(backend.DiscoverPage)}}
-	path := api.Endpoint + "discoverable-guilds"
+// discoverKinds are the names of the categories Discover sorts servers
+// into, which Discord tells apart from what it finds.
+func (s *Session) discoverKinds(ctx context.Context) map[int]string {
+	s.kindsMu.Lock()
+	defer s.kindsMu.Unlock()
+	if s.kinds == nil {
+		var all []struct {
+			ID   int             `json:"id"`
+			Name json.RawMessage `json:"name"`
+		}
+		if s.ask(ctx, &all, "GET", api.Endpoint+"discovery/categories?locale=en-US", nil) != nil {
+			return nil
+		}
+		s.kinds = map[int]string{}
+		for _, k := range all {
+			// The name is by itself, or with those of other languages.
+			var name string
+			if json.Unmarshal(k.Name, &name) != nil {
+				var names struct {
+					Default string `json:"default"`
+				}
+				_ = json.Unmarshal(k.Name, &names)
+				name = names.Default
+			}
+			s.kinds[k.ID] = name
+		}
+	}
+	return s.kinds
+}
+
+func (s *Session) Discover(ctx context.Context, q backend.DiscoverQuery) (backend.DiscoverFound, error) {
+	args, path := url.Values{"offset": {strconv.Itoa(q.Offset)}}, api.Endpoint+"discoverable-guilds"
 	if q.Search != "" {
 		path += "/search"
 		args.Set("query", q.Search)
-		args.Set("with_counts", "true")
-	} else if q.Category != backend.DiscoverHome {
-		args.Set("categories", strconv.Itoa(int(q.Category)))
+		args.Set("limit", strconv.Itoa(backend.DiscoverPage))
+		args.Set("language_code", cmp.Or(q.Language, "en"))
+		args.Set("with_counts", strconv.FormatBool(q.Offset == 0))
+		if q.Category != backend.DiscoverHome {
+			args.Set("category_id", strconv.Itoa(int(q.Category)))
+		}
+	} else {
+		args.Set("limit", strconv.Itoa(backend.DiscoverFeatured))
+		if q.Category != backend.DiscoverHome {
+			args.Set("categories", strconv.Itoa(int(q.Category)))
+		}
 	}
 	var ans struct {
 		Guilds []discoverable `json:"guilds"`
 		Total  int            `json:"total"`
 		// A search counts under another name.
 		Found int `json:"total_count"`
+		Kinds []struct {
+			ID    string `json:"id"`
+			Count int    `json:"count"`
+		} `json:"categories"`
 	}
 	if err := s.state.Client.WithContext(ctx).RequestJSON(&ans, "GET", path+"?"+args.Encode()); err != nil {
-		return nil, 0, err
+		return backend.DiscoverFound{}, err
 	}
-	out := make([]backend.Discovered, len(ans.Guilds))
+	out := backend.DiscoverFound{Servers: make([]backend.Discovered, len(ans.Guilds)), Total: max(ans.Total, ans.Found)}
 	for i, g := range ans.Guilds {
-		out[i] = g.discovered()
+		out.Servers[i] = g.discovered()
 	}
-	return out, max(ans.Total, ans.Found), nil
+	if len(ans.Kinds) > 0 {
+		names := s.discoverKinds(ctx)
+		for _, k := range ans.Kinds {
+			id, err := strconv.Atoi(k.ID)
+			if name := names[id]; err == nil && name != "" {
+				out.Kinds = append(out.Kinds, backend.DiscoverKind{Category: backend.DiscoverCategory(id), Name: name, Count: k.Count})
+			} else if id == -1 {
+				out.Kinds = append(out.Kinds, backend.DiscoverKind{Name: "All", Count: k.Count})
+			}
+		}
+	}
+	return out, nil
 }
 
 // guildCard is what Discord tells of a server to those outside.

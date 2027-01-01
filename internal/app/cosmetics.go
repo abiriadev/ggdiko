@@ -418,8 +418,11 @@ func tagCard(m *Model, guild backend.ID, tag, badge string, shut ggui.Action) gg
 		case st.loading:
 			return widget.Box(widget.Center(ui.Spinner().Size(32).Name("Loading server"))).Size(width+34, 66).Radius(16).Fill(theme.Card).Border(1, cardLine)
 		case st.err != "":
-			return widget.Box(widget.Row(tagChip(nil, tag, badge, 0), widget.Expanded(smallLine(st.err))).
-				Gap(8).Align(widget.AlignCenter)).Width(width).Pad(16).Radius(16).Fill(theme.Card).Border(1, cardLine)
+			line := []ggui.Widget{widget.Expanded(smallLine(st.err))}
+			if tag != "" {
+				line = append([]ggui.Widget{tagChip(nil, tag, badge, 0)}, line...)
+			}
+			return widget.Box(widget.Row(line...).Gap(8).Align(widget.AlignCenter)).Width(width).Pad(16).Radius(16).Fill(theme.Card).Border(1, cardLine)
 		}
 		d := st.got
 		d.Tag, d.TagBadge = cmpOr(d.Tag, tag), cmpOr(d.TagBadge, badge)
