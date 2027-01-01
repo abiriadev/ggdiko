@@ -193,3 +193,16 @@ func TestThreadMembers(t *testing.T) {
 		t.Fatalf("members = %q, %d of %d online; want %q", got, list.Online, list.Total, want)
 	}
 }
+
+// A message has the card of a thread that someone begins from it.
+func TestThreadBegunFromAMessage(t *testing.T) {
+	m, s := connectMock(t)
+	said := m.add("101", "marlow", "who brings the rope")
+	heard[backend.MessageCreated](t, s, func() { m.dispatch("MESSAGE_CREATE", said) })
+	ev := heard[backend.MessageUpdated](t, s, func() {
+		m.dispatch("THREAD_CREATE", threadJSON(said["id"].(string), "rope"))
+	})
+	if ev.Message.Thread.Name != "rope" || ev.Message.Thread.ID != ev.Message.ID || ev.Message.Content != "who brings the rope" {
+		t.Errorf("the message became %+v", ev.Message)
+	}
+}

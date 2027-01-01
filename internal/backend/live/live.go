@@ -321,8 +321,13 @@ func (s *Session) handle(ev any) {
 		s.noteThreadMember(ev)
 	case *stickersEvent:
 		s.noteStickers(ev)
+	case *gateway.ThreadCreateEvent:
+		if from, err := s.state.Cabinet.Message(ev.ParentID, discord.MessageID(ev.ID)); err == nil {
+			s.emit(backend.MessageUpdated{Message: s.message(*from)}) // has the thread's card now
+		}
+		s.emit(backend.GuildsChanged{})
 	case *gateway.GuildCreateEvent, *gateway.GuildUpdateEvent, *gateway.GuildDeleteEvent,
-		*gateway.ThreadCreateEvent, *gateway.ThreadUpdateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent,
+		*gateway.ThreadUpdateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent,
 		*gateway.ThreadMemberUpdateEvent, *gateway.ThreadMembersUpdateEvent,
 		*gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent,
 		*gateway.GuildEmojisUpdateEvent,
@@ -1408,6 +1413,19 @@ func greeting(author string, at time.Time) string {
 	return strings.Replace(greetings[at.UnixMilli()%int64(len(greetings))], "%s", author, 1)
 }
 
+// threadOn is the thread begun from a message. Discord sends it with messages
+// that are fetched; of one begun since, it has the ID of the message.
+func (s *Session) threadOn(msg discord.Message) *discord.Channel {
+	if msg.Thread != nil {
+		return msg.Thread
+	}
+	ch, err := s.state.Cabinet.Channel(discord.ChannelID(msg.ID))
+	if err != nil || ch.ParentID != msg.ChannelID {
+		return nil
+	}
+	return ch
+}
+
 // message converts a Discord message.
 func (s *Session) message(msg discord.Message) backend.Message {
 	msg.GuildID = s.guildOfMessage(msg)
@@ -1448,7 +1466,7 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		Origin:    origin,
 	}
 	out.Poll = poll(msg.Poll)
-	switch th := msg.Thread; {
+	switch th := s.threadOn(msg); {
 	case th != nil:
 		out.Thread = backend.ThreadRef{ID: backend.ID(th.ID), Name: th.Name, Messages: th.MessageCount}
 		if th.LastMessageID.IsValid() {
