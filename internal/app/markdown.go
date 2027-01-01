@@ -392,8 +392,15 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 		rich = rich.Size(b.size).LineHeight(b.lineSpace())
 	}
 	if count > 0 {
-		// The spans are made again when a spoiler is shown.
-		rich.BindSpans(ggui.Map(b.spoilers.shown, build))
+		// The spans are made again when a spoiler is shown. What is mounted
+		// in them, as the chip of a mention is, goes with the message: made
+		// in a Derived it would belong to nothing, and stay with all that
+		// is around it until the window closes.
+		scope := ggui.CurrentScope()
+		rich.BindSpans(ggui.Map(b.spoilers.shown, func(shown map[int]bool) (spans []widget.TextSpan) {
+			scope.Run(func() { spans = build(shown) })
+			return spans
+		}))
 	}
 	return rich
 }
