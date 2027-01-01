@@ -114,39 +114,45 @@ func TestCreateCategory(t *testing.T) {
 }
 
 func TestEditChannel(t *testing.T) {
-	h := ready(t, desktop)
-	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, u.Peek(h.m.Current)) })
-	h.named("Topic")
-	h.shot("manage-edit-channel", desktop)
-	h.typed("Name", "lobby")
-	h.typed("Topic", "Come in")
-	h.p.Tap("Slow mode")
+	h := ready(t, ggui.Sz(1280, 1400))
+	open := func() { h.p.Do(func(u ggui.UI) { h.m.editChannel(u, u.Peek(h.m.Current)) }) }
+	open()
+	h.named("Channel Topic")
+	h.shot("channel-overview", ggui.Sz(1280, 1400))
+	h.typed("Channel Name", "lobby")
+	h.typed("Channel Topic", "in")
+	// What is pressed goes around the caret, which stays in the middle.
+	h.p.Tap("Bold")
+	h.p.Settle(50 * time.Millisecond)
+	h.p.Text("Come")
+	h.p.Tap("Slowmode")
 	h.p.Tap("30 seconds")
+	h.p.Tap("Content Visibility: Spoiler Channel")
 	h.s.SendErr = errors.New("missing permissions")
-	h.p.Tap("Save")
-	h.see("Missing permissions.")
+	h.save()
+	h.wait("the complaint", func() bool { return len(h.m.toasts) == 1 })
 	h.s.SendErr = nil
-	h.p.Tap("Save")
+	h.save()
 	h.wait("the new name", func() bool { return h.p.Read(h.m.Current).Name == "lobby" })
-	want := backend.ChannelEdit{Name: "lobby", Topic: "Come in", Parent: 1001, Slow: 30 * time.Second}
+	want := backend.ChannelEdit{Name: "lobby", Topic: "in**Come**", Parent: 1001, Slow: 30 * time.Second}
 	got := h.s.ChannelSettings(fake.DemoGeneral)
-	if got.Name != want.Name || got.Topic != want.Topic || got.Parent != want.Parent || got.Slow != want.Slow || got.Adult {
+	if got.Name != want.Name || got.Topic != want.Topic || got.Parent != want.Parent || got.Slow != want.Slow || got.Adult || !got.Spoiler {
 		t.Errorf("settings = %+v", got)
 	}
-	h.gone("Topic")
+	h.p.Settle(900 * time.Millisecond)
+	h.gone("Save Changes")
 
 	// Deleting asks first, and closes what showed the channel.
-	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, u.Peek(h.m.Current)) })
 	h.p.Tap("Delete Channel")
 	h.named("Delete it")
 	h.p.Settle(300 * time.Millisecond)
-	h.shot("manage-delete-channel", desktop)
+	h.shot("manage-delete-channel", ggui.Sz(1280, 1400))
 	if !h.channelNamed("lobby").ID.Valid() {
 		t.Error("deleted before it was confirmed")
 	}
 	h.p.Tap("Delete it")
 	h.wait("the channel to go", func() bool { return !h.channelNamed("lobby").ID.Valid() })
-	h.gone("Topic")
+	h.wait("the settings to close", func() bool { return h.m.leaving == nil })
 	if got := h.p.Read(h.m.Channel); got != fake.DemoRandom {
 		t.Errorf("shows %v", got)
 	}
@@ -154,37 +160,79 @@ func TestEditChannel(t *testing.T) {
 
 func TestEditCategory(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, h.channelIn(u, 1004)) })
-	h.named("Name")
-	if _, ok := h.p.Find("Topic"); ok {
-		t.Error("a category has a topic")
+	h.p.Do(func(u ggui.UI) { h.m.editChannel(u, h.channelIn(u, 1004)) })
+	h.named("Category Name")
+	for _, name := range []string{"Channel Topic", "Invites", "Integrations"} {
+		if _, ok := h.p.Find(name); ok {
+			t.Errorf("a category has %s", name)
+		}
 	}
-	h.typed("Name", "Workshop")
-	h.p.Tap("Save")
+	h.typed("Category Name", "Workshop")
+	h.save()
 	h.wait("the new name", func() bool { return h.channelNamed("Workshop").ID == 1004 })
+}
+
+// TestEditVoiceChannel changes what only a voice channel has.
+func TestEditVoiceChannel(t *testing.T) {
+	h := ready(t, ggui.Sz(1280, 1400))
+	var c backend.Channel
+	for _, o := range h.s.Channels(fake.DemoGuild) {
+		if o.Kind == backend.KindVoice {
+			c = o
+			break
+		}
+	}
+	h.p.Do(func(u ggui.UI) { h.m.editChannel(u, c) })
+	h.named("Bitrate")
+	if _, ok := h.p.Find("Channel Topic"); ok {
+		t.Error("a voice channel has a topic")
+	}
+	h.p.Tap("Region Override")
+	h.p.Tap("Japan")
+	h.p.Tap("720p")
+	h.shot("channel-voice", ggui.Sz(1280, 1400))
+	h.save()
+	h.wait("the region", func() bool { got := h.s.ChannelSettings(c.ID); return got.Region == "japan" && got.HD })
 }
 
 func TestChannelPermissions(t *testing.T) {
 	h := ready(t, desktop)
-	h.p.Do(func(u ggui.UI) { h.m.editChannelDialog(u, u.Peek(h.m.Current)) })
+	h.p.Do(func(u ggui.UI) { h.m.editChannel(u, u.Peek(h.m.Current)) })
 	h.p.Tap("Permissions")
-	h.named("Who")
-	h.shot("manage-permissions", desktop)
+	h.see("Use permissions to customize who can do what in this channel.")
+	h.p.Tap("Advanced permissions")
+	h.named("View Channel, Deny")
+	h.shot("channel-permissions", ggui.Sz(1280, 1400))
 	if _, ok := h.p.FindText("Speak"); ok {
 		t.Error("a text channel has permissions of a voice channel")
 	}
-	// The first of the choices is "Deny" of the first permission.
-	h.p.Tap("Deny")
-	h.p.Tap("Who")
-	h.p.Tap("@tea club")
-	h.p.Tap("Allow")
-	h.p.Tap("Save Permissions")
-	h.gone("Who")
-	got := h.s.Overwrites(fake.DemoGeneral)
+	h.p.Tap("View Channel, Deny")
+	// It is a private one now, which tells who sees it.
+	h.see("Who can access this channel?")
+	h.p.Tap("Add members or roles")
+	h.named("Search roles")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("channel-add-roles", desktop)
+	h.p.Tap("tea club")
+	h.p.Tap("Done")
+	h.named("Remove tea club")
+	h.shot("channel-private", ggui.Sz(1280, 1400))
+	h.save()
 	want := []backend.Overwrite{{ID: fake.DemoGuild, Name: "everyone", Deny: backend.MayView}, {ID: 8, Name: "tea club", Allow: backend.MayView}}
-	if !slices.Equal(got, want) {
-		t.Errorf("overwrites = %+v, want %+v", got, want)
+	same := func() bool {
+		got := h.s.Overwrites(fake.DemoGeneral)
+		return slices.Equal(saying(got), saying(want))
 	}
+	h.wait("the permissions", same)
+	h.p.Settle(900 * time.Millisecond)
+	h.gone("Save Changes")
+
+	// The category says otherwise, and can be followed again.
+	h.p.Tap("Sync Now")
+	h.p.Tap("Sync Permissions")
+	want = h.s.Overwrites(1001)
+	h.wait("the category's", same)
+	h.gone("Sync Now")
 }
 
 func openSettingsOf(h *harness) {
@@ -221,44 +269,71 @@ func TestRenameServer(t *testing.T) {
 }
 
 func TestRoles(t *testing.T) {
-	h := ready(t, desktop)
+	tall := ggui.Sz(1280, 1400) // that no switch is below the window
+	h := ready(t, tall)
 	openSettingsOf(h)
 	h.p.Tap("Roles")
 	h.named("Edit role maintainers")
-	h.shot("manage-roles", desktop)
+	h.shot("manage-roles", tall)
 	h.p.Tap("Create Role")
-	h.named("Role name")
-	h.p.Tap("Role name")
-	h.p.Text("gardeners")
-	h.typed("Role color", "#12")
-	h.see("Six hexadecimal digits, like #3498db.")
+	h.named("Role name") // it is there at once, to be changed
+	h.typed("Role name", "gardeners")
 	h.p.Tap("Color #2ecc71")
-	h.p.Tap("Show its members apart in the member list")
-	h.shot("manage-role", desktop)
-	h.p.Tap("Create")
-	h.named("Edit role gardeners") // the list follows
-	roles := h.s.Roles(fake.DemoGuild)
-	if got := roles[len(roles)-1].Edit(); got != (backend.RoleEdit{Name: "gardeners", Color: 0x2ecc71, Hoist: true}) {
-		t.Errorf("made %+v", got)
-	}
+	h.p.Tap("Display role members separately from online members")
+	h.shot("role-display", tall)
 
-	h.p.Tap("Edit role tea club")
-	h.named("Role name")
+	// Another role is not shown while this one has changes.
+	h.p.Tap("Role tea club")
+	h.p.Settle(200 * time.Millisecond)
+	h.see("Edit Role \u2014 gardeners")
+	h.p.Settle(1200 * time.Millisecond)
+	h.save()
+	made := func() backend.Role { roles := h.s.Roles(fake.DemoGuild); return roles[len(roles)-1] }
+	h.wait("the role", func() bool {
+		return made().Edit() == (backend.RoleEdit{Name: "gardeners", Color: 0x2ecc71, Hoist: true})
+	})
+	h.p.Settle(900 * time.Millisecond)
+
+	h.p.Tap("Role tea club")
+	h.see("Edit Role \u2014 tea club")
+	h.p.Tap("Permissions")
+	h.typed("Search permissions", "admin")
 	h.p.Tap("Administrator")
-	h.p.Tap("Save Role")
-	h.gone("Role name")
-	if got := h.s.Roles(fake.DemoGuild)[1]; !got.Permissions.Has(backend.MayAdminister) || !got.Mentionable {
-		t.Errorf("changed to %+v", got)
+	h.shot("role-permissions", tall)
+	h.save()
+	h.wait("the permission", func() bool {
+		got := h.s.Roles(fake.DemoGuild)[1]
+		return got.Permissions.Has(backend.MayAdminister) && got.Mentionable
+	})
+	h.p.Settle(900 * time.Millisecond)
+
+	// Who has it, and who is to.
+	h.p.Tap("Manage Members")
+	h.named("Remove Marlow")
+	h.shot("role-members", tall)
+	has := func() bool {
+		p, _ := h.s.Profile(context.Background(), fake.DemoGuild, fake.DemoFriend.ID)
+		return slices.ContainsFunc(p.Roles, func(r backend.Role) bool { return r.Name == "tea club" })
 	}
-	h.p.Tap("Edit role gardeners")
-	h.p.Tap("Delete Role")
+	h.p.Tap("Remove Marlow")
+	h.wait("the role to go", func() bool { return !has() })
+
+	h.p.Tap("Role gardeners")
+	h.see("Edit Role \u2014 gardeners")
+	h.p.Tap("More Options")
+	h.p.Tap("Delete")
 	h.p.Tap("Okay")
+	h.named("Edit role maintainers") // back at the list
 	h.gone("Edit role gardeners")
 
-	// Everyone's role has no name to change and cannot be deleted.
+	// Everyone's role has nothing but permissions, and cannot be deleted.
 	h.p.Tap("Edit role @everyone")
-	h.see("What every member may do, whatever their other roles.")
-	if _, ok := h.p.Find("Delete Role"); ok {
+	h.see("Edit Role \u2014 @everyone")
+	if _, ok := h.p.Find("Role name"); ok {
+		t.Error("everyone's role can be renamed")
+	}
+	h.p.Tap("More Options")
+	if _, ok := h.p.Find("Delete"); ok {
 		t.Error("everyone's role can be deleted")
 	}
 }

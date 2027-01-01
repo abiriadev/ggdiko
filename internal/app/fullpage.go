@@ -40,6 +40,8 @@ const (
 	pageColumn pageRoom = iota
 	// pageWide takes all the room there is beside the button that closes.
 	pageWide
+	// pageBare lays itself out in all the room, from edge to edge.
+	pageBare
 )
 
 // fullPage is a page of a whole window. act, if any, is what its row does
@@ -61,6 +63,8 @@ type leaving struct {
 	hard  float64
 	red   *ggui.StateValue[bool]
 	tries int
+	// width is how wide the column of a page is.
+	width ggui.Source[float64]
 }
 
 // unsaved is a page's changes that are not saved yet.
@@ -179,6 +183,7 @@ func (m *Model) fullWindow(head ggui.Widget, all []fullPage, at string) {
 
 	room := ggui.Combine(m.window, sideWidth, func(s ggui.Size, side float64) float64 { return s.W - side - fullClose })
 	narrow := ggui.Map(room, func(w float64) float64 { return max(460, min(fullColumn, w)) })
+	leave.width = narrow
 	shut := ui.ButtonWith(lucide.X.Icon().Size(18), leave.try(m, gone)).Variant(closeRing).Size(closeSize).Name("Close settings")
 	closer := widget.Column(shut, widget.Text("ESC").Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).Color(subtleColor).NoWrap()).
 		Gap(6).Align(widget.AlignCenter)
@@ -189,11 +194,13 @@ func (m *Model) fullWindow(head ggui.Widget, all []fullPage, at string) {
 				continue
 			}
 			width := ggui.Source[float64](narrow)
-			if p.width != pageColumn {
+			if p.width == pageWide {
 				width = room
 			}
 			inner := p.body(gone)
-			inner = widget.Scroll(widget.Row(widget.Box(inner).BindWidth(width).Pad(fullTop, fullPad, 80, fullPad)))
+			if p.width != pageBare {
+				inner = columnOf(inner, width)
+			}
 			// The button follows the edge of the page.
 			return widget.Stack(inner).Expand().Over(widget.Row(
 				widget.EmptyBox().BindWidth(width), widget.Padding(closer, fullTop, 0, 0, 0),
@@ -222,6 +229,14 @@ func (m *Model) fullWindow(head ggui.Widget, all []fullPage, at string) {
 		}))
 	})
 }
+
+// columnOf is a page in a column, which scrolls with all the room beside it.
+func columnOf(page ggui.Widget, width ggui.Source[float64]) ggui.Widget {
+	return widget.Scroll(widget.Row(widget.Box(page).BindWidth(width).Pad(fullTop, fullPad, 80, fullPad)))
+}
+
+// pageColumn is the usual column for a part of a page that is bare.
+func (m *Model) pageColumn(page ggui.Widget) ggui.Widget { return columnOf(page, m.leaving.width) }
 
 // changesBar is the bar at the foot of a page with changes, which springs
 // up once there are any, and shakes in red when one tries to leave them.

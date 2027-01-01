@@ -288,10 +288,10 @@ func (n auditNames) value(key string, v any) string {
 	return "?"
 }
 
-// permissionNames lists the permissions in a set the client knows.
-func permissionNames(p backend.Permissions) string {
+// permissionNames lists the permissions in a set that are among those known.
+func permissionNames(p backend.Permissions, among []backend.Permission) string {
 	var out []string
-	for _, known := range backend.AllPermissions {
+	for _, known := range among {
 		if p.Has(known.Bit) {
 			out = append(out, known.Name)
 		}
@@ -322,10 +322,17 @@ func (n auditNames) lines(e auditEntry) []string {
 			text := func(v any) backend.Permissions { s, _ := v.(string); return backend.Permissions(snowflake(s)) }
 			was, now := text(c.Old), text(c.New)
 			label := map[string]string{"permissions": "Permissions", "allow": "Allowed", "deny": "Denied"}[c.Key]
-			if more := permissionNames(now &^ was); more != "" {
+			// What a channel says is in the words of its settings.
+			among := backend.AllPermissions
+			if c.Key != "permissions" && e.Target != nil {
+				if ch, err := n.s.state.Cabinet.Channel(discord.ChannelID(snowflake(*e.Target))); err == nil {
+					among = backend.PermissionsIn(kindOf(ch.Type))
+				}
+			}
+			if more := permissionNames(now&^was, among); more != "" {
 				out = append(out, label+", added: "+more)
 			}
-			if less := permissionNames(was &^ now); less != "" {
+			if less := permissionNames(was&^now, among); less != "" {
 				out = append(out, label+", removed: "+less)
 			}
 			continue

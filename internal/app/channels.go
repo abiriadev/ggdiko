@@ -542,7 +542,7 @@ func (m *Model) categoryEntries(c backend.Channel) []ui.MenuEntry {
 	entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, c.GuildID, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
 		entries = append(entries, ui.MenuSeparator(),
-			m.posted("Edit Category", func(u ggui.UI) { m.editChannelDialog(u, c) }),
+			m.posted("Edit Category", func(u ggui.UI) { m.editChannel(u, c) }),
 			m.posted("Delete Category", func(u ggui.UI) { m.confirmDeleteChannel(u, c, nil) }).Destructive())
 	}
 	return m.withID(entries, "Copy Category ID", c.ID)
@@ -647,7 +647,7 @@ func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, me
 			Variant(rowTool).Size(tool24).Name("Invite to "+c.Name), invite))
 	}
 	if c.CanManage {
-		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("gear", 16), func(u ggui.UI) { m.editChannelDialog(u, c) }).
+		tools = append(tools, ui.Tooltip(ui.ButtonWith(glyph("gear", 16), func(u ggui.UI) { m.editChannel(u, c) }).
 			Variant(rowTool).Size(tool24).Name("Edit "+c.Name), "Edit Channel"))
 	}
 	room := 24*float64(len(tools)) - 4
@@ -759,7 +759,7 @@ func (m *Model) titleEntries(c backend.Channel) []ui.MenuEntry {
 	entries = append(entries, ui.MenuSeparator(),
 		told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
 	if c.CanManage {
-		entries = append(entries, m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
+		entries = append(entries, m.posted("Edit Channel", func(u ggui.UI) { m.editChannel(u, c) }))
 	}
 	entries = append(entries, ui.MenuSeparator())
 	if c.CanInvite {
@@ -829,7 +829,7 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 	}
 	if c.CanManage && !direct {
 		entries = append(entries, ui.MenuSeparator(), m.moveEntry(c), ui.MenuSeparator(),
-			m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
+			m.posted("Edit Channel", func(u ggui.UI) { m.editChannel(u, c) }))
 		entries = append(entries, m.ownerEntries(c, false)...)
 	}
 	if group {

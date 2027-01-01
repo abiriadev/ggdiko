@@ -2,7 +2,6 @@ package backend
 
 import (
 	"context"
-	"slices"
 	"time"
 )
 
@@ -49,80 +48,23 @@ func (p Permissions) With(which Permissions, on bool) Permissions {
 	return p &^ which
 }
 
-// Permission describes one of Permissions.
+// Permission describes one of Permissions: what it is called, among which
+// others, and what it lets one do.
 type Permission struct {
-	Bit   Permissions
-	Name  string
-	Group string
-	// In is which channels can say otherwise than the roles do.
-	In Reach
-}
-
-// Reach is the kinds of channel a permission has a meaning in.
-type Reach int
-
-const (
-	// ReachServer is a permission for the whole server alone.
-	ReachServer Reach = iota
-	ReachChannels
-	ReachText
-	ReachVoice
-)
-
-// AllPermissions lists the permissions a role can have, by group.
-var AllPermissions = []Permission{
-	{MayAdminister, "Administrator", "General", ReachServer},
-	{MayView, "View Channels", "General", ReachChannels},
-	{MayManageChannels, "Manage Channels", "General", ReachChannels},
-	{MayManageRoles, "Manage Roles", "General", ReachChannels},
-	{MayManageServer, "Manage Server", "General", ReachServer},
-	{MaySeeAuditLog, "View Audit Log", "General", ReachServer},
-	{1 << 29, "Manage Webhooks", "General", ReachChannels},
-	{MayManageEmoji, "Manage Emoji and Stickers", "General", ReachServer},
-	{1 << 33, "Manage Events", "General", ReachServer},
-	{1 << 0, "Create Invites", "Members", ReachChannels},
-	{MayRenameSelf, "Change Nickname", "Members", ReachServer},
-	{MayRenameOthers, "Manage Nicknames", "Members", ReachServer},
-	{MayKick, "Kick Members", "Members", ReachServer},
-	{MayBan, "Ban Members", "Members", ReachServer},
-	{MayTimeOut, "Time Out Members", "Members", ReachServer},
-	{1 << 11, "Send Messages", "Text", ReachText},
-	{1 << 38, "Send Messages in Threads", "Text", ReachText},
-	{1 << 35, "Create Public Threads", "Text", ReachText},
-	{1 << 36, "Create Private Threads", "Text", ReachText},
-	{1 << 34, "Manage Threads", "Text", ReachText},
-	{1 << 14, "Embed Links", "Text", ReachText},
-	{1 << 15, "Attach Files", "Text", ReachText},
-	{1 << 6, "Add Reactions", "Text", ReachText},
-	{1 << 18, "Use External Emoji", "Text", ReachText},
-	{1 << 37, "Use External Stickers", "Text", ReachText},
-	{MayMentionEveryone, "Mention Everyone and All Roles", "Text", ReachText},
-	{1 << 13, "Manage Messages", "Text", ReachText},
-	{1 << 16, "Read Message History", "Text", ReachText},
-	{1 << 31, "Use App Commands", "Text", ReachText},
-	{MayConnect, "Connect", "Voice", ReachVoice},
-	{1 << 21, "Speak", "Voice", ReachVoice},
-	{1 << 9, "Share Screen and Video", "Voice", ReachVoice},
-	{1 << 22, "Mute Members", "Voice", ReachVoice},
-	{1 << 23, "Deafen Members", "Voice", ReachVoice},
-	{1 << 24, "Move Members", "Voice", ReachVoice},
+	Bit               Permissions
+	Name, Group, Note string
 }
 
 // PermissionsIn are the permissions a channel of a kind can say otherwise
 // about. A category says it for all the channels in it.
 func PermissionsIn(kind ChannelKind) []Permission {
-	return slices.DeleteFunc(slices.Clone(AllPermissions), func(p Permission) bool {
-		voice := kind == KindVoice || kind == KindStage
-		switch p.In {
-		case ReachServer:
-			return true
-		case ReachText:
-			return kind == KindStage
-		case ReachVoice:
-			return !voice && kind != KindCategory
-		}
-		return false
-	})
+	switch {
+	case kind == KindCategory:
+		return categoryPermissions
+	case kind.Speaks():
+		return voicePermissions
+	}
+	return textPermissions
 }
 
 // ChannelEdit is what can be changed about a channel, or is asked for a
@@ -138,9 +80,17 @@ type ChannelEdit struct {
 	Slow time.Duration
 	// Adult keeps the channel for those of age.
 	Adult bool
-	// HideAfter, for a thread alone, is how long it stays in the list with
-	// nothing said in it.
+	// Spoiler has those who come confirm that they want to see it.
+	Spoiler bool
+	// HideAfter is how long a thread stays in the list with nothing said
+	// in it: this one, or those made in the channel.
 	HideAfter time.Duration
+	// Bitrate, in bits a second, Limit, how many can be in it or 0, Region,
+	// where it is served from or "", and HD, for cameras in 720p at least,
+	// are of a voice channel alone.
+	Bitrate, Limit int
+	Region         string
+	HD             bool
 	// Private, for a new channel, hides it from all but the roles in For.
 	Private bool
 	For     []ID
@@ -223,10 +173,15 @@ type Manager interface {
 	// none.
 	SetGuildIcon(ctx context.Context, guild ID, picture []byte) error
 
-	// ChannelSettings is how a channel is set up now.
+	// ChannelSettings is how a channel is set up now, as far as the client
+	// keeps it: without the region and the picture of a voice channel, and
+	// what threads in a channel have for HideAfter. ReadChannel asks for
+	// all of it.
 	ChannelSettings(channel ID) ChannelEdit
+	ReadChannel(ctx context.Context, channel ID) (ChannelEdit, error)
 	CreateChannel(ctx context.Context, guild ID, e ChannelEdit) (ID, error)
-	EditChannel(ctx context.Context, channel ID, e ChannelEdit) error
+	// EditChannel changes what differs between was and now.
+	EditChannel(ctx context.Context, channel ID, was, now ChannelEdit) error
 	DeleteChannel(ctx context.Context, channel ID) error
 	// MoveChannels puts the channels of a guild the account sees, all of
 	// them and the categories, in an order.
@@ -240,7 +195,7 @@ type Manager interface {
 	Everyone(guild ID) Role
 	// RoleCounts is how many members of a guild have each role.
 	RoleCounts(ctx context.Context, guild ID) (map[ID]int, error)
-	CreateRole(ctx context.Context, guild ID, e RoleEdit) error
+	CreateRole(ctx context.Context, guild ID, e RoleEdit) (ID, error)
 	EditRole(ctx context.Context, guild, role ID, e RoleEdit) error
 	DeleteRole(ctx context.Context, guild, role ID) error
 	// MoveRoles puts the roles the account ranks above, all of them, in

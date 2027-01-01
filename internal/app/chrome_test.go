@@ -129,7 +129,7 @@ func TestQuietRows(t *testing.T) {
 	h.named("Edit random")
 	h.shot("quiet-rows", desktop)
 	h.p.Tap("Edit random")
-	h.see("Slow mode")
+	h.see("Slowmode")
 }
 
 // TestFolderLooks draws a folder closed, open and in a color of its own.

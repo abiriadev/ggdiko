@@ -583,7 +583,7 @@ func (ed *profileEdits) swatch(name string, width, height float64, get func(atti
 	card := ggui.If(open, func() ggui.Widget {
 		var c uint32
 		ggui.RunAction(func(u ggui.UI) { c = get(u.Peek(ed.now)) })
-		return colorCard(c, func(u ggui.UI, c uint32) { ed.change(u, func(a *attire) { set(a, c) }) })
+		return colorCard(c, true, func(u ggui.UI, c uint32) { ed.change(u, func(a *attire) { set(a, c) }) })
 	})
 	return widget.Popup(ui.ButtonWith(shown, func(u ggui.UI) { u.Set(open, !u.Peek(open)) }).Ghost().Pad(0).Radius(8).Name(name).Disabled(locked), card).
 		BindOpen(open).Side(widget.PopupBottom).Gap(8)

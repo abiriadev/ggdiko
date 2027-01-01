@@ -290,6 +290,9 @@ func shakeTurn(t float64) float64 {
 
 var cssEase = ggui.CubicBezier(.25, .1, .25, 1)
 
+// roleColors are the colors offered at a tap, 0 being none.
+var roleColors = []uint32{0, 0x1abc9c, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe91e63, 0xf1c40f, 0xe67e22, 0xe74c3c, 0x95a5a6}
+
 // folderDialog is Discord's Folder Settings: a folder's name and color.
 func (m *Model) folderDialog(u ggui.UI, f backend.Folder) {
 	name, tint := ggui.State(f.Name), ggui.State(f.Color)

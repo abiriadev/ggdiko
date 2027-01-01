@@ -79,8 +79,8 @@ func TestChannelRequests(t *testing.T) {
 			return err
 		}, `POST /guilds/1000/channels {"name":"den","permission_overwrites":[{"allow":"0","deny":"1049600","id":"1000","type":0},` +
 			`{"allow":"1049600","deny":"0","id":"100","type":1},{"allow":"1049600","deny":"0","id":"7000","type":0}],"type":2}`},
-		{func() error { return s.EditChannel(ctx, 1002, now) }, "nothing"},
-		{func() error { return s.EditChannel(ctx, 1002, moved) }, `PATCH /channels/1002 {"name":"lobby","parent_id":null,"rate_limit_per_user":30}`},
+		{func() error { return s.EditChannel(ctx, 1002, now, now) }, "nothing"},
+		{func() error { return s.EditChannel(ctx, 1002, now, moved) }, `PATCH /channels/1002 {"name":"lobby","parent_id":null,"rate_limit_per_user":30}`},
 		{func() error { return s.DeleteChannel(ctx, 1002) }, `DELETE /channels/1002`},
 		{func() error { return s.SetOverwrite(ctx, 1002, backend.Overwrite{ID: 7000, Allow: backend.MayView}) },
 			`PUT /channels/1002/permissions/7000 {"allow":"1024","deny":"0","id":"7000","type":0}`},
@@ -117,7 +117,8 @@ func TestRoleRequests(t *testing.T) {
 	}{
 		{func() error { return s.RenameGuild(ctx, 1000, "Birch Lodge") }, `PATCH /guilds/1000 {"name":"Birch Lodge"}`},
 		{func() error {
-			return s.CreateRole(ctx, 1000, backend.RoleEdit{Name: "tea", Permissions: backend.MayKick})
+			_, err := s.CreateRole(ctx, 1000, backend.RoleEdit{Name: "tea", Permissions: backend.MayKick})
+			return err
 		},
 			`POST /guilds/1000/roles {"color":0,"hoist":false,"mentionable":false,"name":"tea","permissions":"2"}`},
 		// Only what changed: a color of two shades would go otherwise.

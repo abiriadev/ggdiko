@@ -44,7 +44,7 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 	put(emoji, "Stickers", "Expression", "sticker", pageColumn, func() ggui.Widget { return stickersPage(m, g.ID) })
 	put(emoji, "Soundboard", "Expression", "party", pageColumn, func() ggui.Widget { return soundsPage(m, g.ID) })
 	put(server, "Members", "People", "members", pageWide, func() ggui.Widget { return membersPage(m, g) })
-	put(g.May.Has(backend.MayManageRoles), "Roles", "People", "badge", pageColumn, func() ggui.Widget { return rolesPage(m, g) })
+	put(g.May.Has(backend.MayManageRoles), "Roles", "People", "badge", pageBare, func() ggui.Widget { return rolesPage(m, g) })
 	put(server, "Invites", "People", "invite", pageColumn, func() ggui.Widget { return invitesPage(m, g.ID) })
 	put(server, "Access", "People", "mail", pageColumn, func() ggui.Widget { return accessPage(m, g.ID) })
 	put(server, "Integrations", "Apps", "puzzle", pageColumn, func() ggui.Widget { return integrationsPage(m, g.ID) })

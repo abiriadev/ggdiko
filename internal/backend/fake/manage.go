@@ -111,6 +111,19 @@ func (s *Session) ChannelSettings(channel backend.ID) backend.ChannelEdit {
 	return e
 }
 
+func (s *Session) ReadChannel(ctx context.Context, channel backend.ID) (backend.ChannelEdit, error) {
+	e := s.ChannelSettings(channel)
+	if e.Kind.Speaks() && e.Bitrate == 0 {
+		e.Bitrate = 64000
+	}
+	if !e.Kind.Speaks() && e.Kind != backend.KindCategory && e.HideAfter == 0 {
+		e.HideAfter = 3 * 24 * time.Hour
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return e, s.SendErr
+}
+
 // place puts a guild's channels in the order they are listed in. The lock
 // is held.
 func (s *Session) place(guild backend.ID) {
@@ -165,7 +178,7 @@ func (s *Session) CreateChannel(ctx context.Context, guild backend.ID, e backend
 	return id, err
 }
 
-func (s *Session) EditChannel(ctx context.Context, channel backend.ID, e backend.ChannelEdit) error {
+func (s *Session) EditChannel(ctx context.Context, channel backend.ID, _, e backend.ChannelEdit) error {
 	return s.manage(ctx, func() error {
 		c, err := s.channel(channel)
 		if err != nil {
@@ -261,12 +274,14 @@ func edited(r backend.Role, e backend.RoleEdit) backend.Role {
 	return r
 }
 
-func (s *Session) CreateRole(ctx context.Context, guild backend.ID, e backend.RoleEdit) error {
-	return s.manage(ctx, func() error {
+func (s *Session) CreateRole(ctx context.Context, guild backend.ID, e backend.RoleEdit) (made backend.ID, err error) {
+	err = s.manage(ctx, func() error {
 		s.nextID++
-		s.roles[guild] = append(slices.Clone(s.roles[guild]), edited(backend.Role{ID: s.nextID, Below: true}, e))
+		made = s.nextID
+		s.roles[guild] = append(slices.Clone(s.roles[guild]), edited(backend.Role{ID: made, Below: true}, e))
 		return nil
 	})
+	return made, err
 }
 
 func (s *Session) EditRole(ctx context.Context, guild, role backend.ID, e backend.RoleEdit) error {

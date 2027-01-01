@@ -152,12 +152,13 @@ func TestThreadSettings(t *testing.T) {
 	if err := s.SetMuted(ctx, 1000, 6002, backend.Mute{}); err != nil {
 		t.Fatal(err)
 	}
-	next := s.(*Session).ChannelSettings(6002)
+	was := s.(*Session).ChannelSettings(6002)
+	next := was
 	if next.HideAfter != 3*24*time.Hour {
 		t.Errorf("hides after %v", next.HideAfter)
 	}
 	next.HideAfter = time.Hour
-	if err := s.(*Session).EditChannel(ctx, 6002, next); err != nil {
+	if err := s.(*Session).EditChannel(ctx, 6002, was, next); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{`PATCH /channels/6002/thread-members/@me/settings {"muted":false}`, `PATCH /channels/6002 {"auto_archive_duration":60}`}

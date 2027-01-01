@@ -279,76 +279,6 @@ func nameField(value string) backend.Field {
 	return backend.Field{ID: "name", Label: "Name", Kind: backend.FieldText, Required: true, MaxLength: 100, Values: []string{value}}
 }
 
-// categoryField asks for one of a guild's categories. It is nothing for a
-// guild that has none.
-func (m *Model) categoryField(guild, now backend.ID) []backend.Field {
-	choices := []backend.Choice{{Label: "No category", Value: "0"}}
-	for _, c := range m.session.Channels(guild) {
-		if c.Kind == backend.KindCategory {
-			choices = append(choices, backend.Choice{Label: c.Name, Value: c.ID.String()})
-		}
-	}
-	if len(choices) == 1 {
-		return nil
-	}
-	return []backend.Field{{ID: "parent", Label: "Category", Kind: backend.FieldChoice, Required: true, Choices: choices, Values: []string{now.String()}}}
-}
-
-// editChannelDialog changes a channel or a category.
-func (m *Model) editChannelDialog(u ggui.UI, c backend.Channel) {
-	if m.session == nil {
-		return
-	}
-	now := m.session.ChannelSettings(c.ID)
-	fields := []backend.Field{nameField(now.Name)}
-	title, what := "Edit Channel", "Channel"
-	writes := now.Kind == backend.KindText || now.Kind == backend.KindAnnouncement || now.Kind == backend.KindForum
-	if now.Kind == backend.KindCategory {
-		title, what = "Edit Category", "Category"
-	} else {
-		if writes {
-			topic := backend.Field{ID: "topic", Label: "Topic", Kind: backend.FieldText, MaxLength: 1024, Lines: true}
-			if now.Topic != "" {
-				topic.Values = []string{now.Topic}
-			}
-			fields = append(fields, topic)
-		}
-		fields = append(fields, m.categoryField(c.GuildID, now.Parent)...)
-		slow := slowModes
-		if !slices.Contains(slow, now.Slow) {
-			slow = append(slices.Clone(slow), now.Slow)
-		}
-		fields = append(fields,
-			backend.Field{ID: "slow", Label: "Slow mode", Description: "How long one must wait between messages.", Kind: backend.FieldChoice, Required: true,
-				Choices: spans(slow, "Off"), Values: []string{strconv.Itoa(int(now.Slow / time.Second))}},
-			backend.Field{ID: "adult", Label: "Age-restricted", Kind: backend.FieldBool, Required: true, Values: []string{strconv.FormatBool(now.Adult)}})
-	}
-	m.present(u, sheet{
-		title: title, button: "Save", fields: fields,
-		submit: func(ctx context.Context, s backend.Session, a backend.Answers) error {
-			next := now
-			next.Name = answered(a, "name")
-			if writes {
-				next.Topic = answered(a, "topic")
-			}
-			if now.Kind != backend.KindCategory {
-				next.Slow, next.Adult = firstSpan(a, "slow"), answered(a, "adult") == "true"
-				if len(a["parent"]) > 0 {
-					next.Parent = firstID(a, "parent")
-				}
-			}
-			return s.EditChannel(ctx, c.ID, next)
-		},
-		extra: func(dismiss func()) []ggui.Widget {
-			out := []ggui.Widget{ui.Button("Delete "+what, func(u ggui.UI) { m.confirmDeleteChannel(u, c, ggui.Do(dismiss)) }).Destructive()}
-			if c.CanPermit {
-				out = append(out, ui.Button("Permissions", func(u ggui.UI) { m.permissionsDialog(u, c.ID, now) }).Outline())
-			}
-			return out
-		},
-	})
-}
-
 // say is what a channel says about one permission of a role.
 type say int
 
@@ -368,96 +298,9 @@ func sayOf(o backend.Overwrite, p backend.Permissions) say {
 	return sayNothing
 }
 
-// permissionsDialog changes what a channel allows whom, whatever their
-// roles say.
-func (m *Model) permissionsDialog(u ggui.UI, channel backend.ID, now backend.ChannelEdit) {
-	if m.session == nil {
-		return
-	}
-	was := m.session.Overwrites(channel)
-	if len(was) == 0 {
-		return
-	}
-	guild := was[0].ID
-	list := slices.Clone(was)
-	for _, r := range m.session.Roles(guild) {
-		if !slices.ContainsFunc(list, func(o backend.Overwrite) bool { return o.ID == r.ID }) {
-			list = append(list, backend.Overwrite{ID: r.ID, Name: r.Name})
-		}
-	}
-	before := slices.Clone(list)
-	edits := ggui.State(list).WithEqual(slices.Equal[[]backend.Overwrite])
-	who := ggui.State(guild)
-	names := make([]backend.ID, len(list))
-	label := func(id backend.ID) string {
-		for _, o := range before {
-			if o.ID == id {
-				if o.Member {
-					return o.Name + " (member)"
-				}
-				return "@" + o.Name
-			}
-		}
-		return ""
-	}
-	for i, o := range list {
-		names[i] = o.ID
-	}
-	at := func(list []backend.Overwrite, id backend.ID) int {
-		return slices.IndexFunc(list, func(o backend.Overwrite) bool { return o.ID == id })
-	}
-	rows := ggui.View(who, func(id backend.ID) ggui.Widget {
-		var out []ggui.Widget
-		group := ""
-		for _, p := range backend.PermissionsIn(now.Kind) {
-			if p.Group != group {
-				group = p.Group
-				out = append(out, widget.Padding(ui.Caption(group), 6, 0, 0, 0))
-			}
-			value := ggui.Bind(func(r ggui.Read) say {
-				l := r.Get(edits)
-				return sayOf(l[at(l, id)], p.Bit)
-			}, func(u ggui.UI, v say) {
-				l := slices.Clone(u.Peek(edits))
-				o := &l[at(l, id)]
-				o.Allow, o.Deny = o.Allow.With(p.Bit, v == sayYes), o.Deny.With(p.Bit, v == sayNo)
-				u.Set(edits, l)
-			})
-			out = append(out, widget.Row(
-				widget.Expanded(widget.Text(p.Name)),
-				ui.ToggleGroup(value).Options([]say{sayNo, sayNothing, sayYes}).Outline().Size(ui.ButtonSmall).Name(p.Name).
-					Format(func(v say) string { return [...]string{"By role", "Deny", "Allow"}[v] }),
-			).Gap(12).Align(widget.AlignCenter))
-		}
-		return widget.Column(out...).Gap(8).Stretch()
-	})
-	m.ask(u, question{
-		title: "Permissions of " + now.Name, width: 560, button: "Save Permissions",
-		body: widget.Column(
-			ui.Field("Who", ui.Select(who).Options(names).Format(label).Name("Who")),
-			rows,
-		).Gap(12).Stretch(),
-		held: func(r ggui.Read) bool { return slices.Equal(r.Get(edits), before) },
-		submit: func(u ggui.UI) func(context.Context, backend.Session) error {
-			next := u.Peek(edits)
-			return func(ctx context.Context, s backend.Session) error {
-				for i, o := range next {
-					if o == before[i] {
-						continue
-					}
-					if err := s.SetOverwrite(ctx, channel, o); err != nil {
-						return err
-					}
-					before[i] = o // not to send it again if a later one fails
-				}
-				return nil
-			}
-		},
-	})
-}
-
-// rolesPage lists the roles, the highest first.
-func rolesPage(m *Model, g backend.Guild) ggui.Widget {
+// roleList lists the roles, the highest first. open edits one of them, and
+// create makes one.
+func roleList(m *Model, g backend.Guild, open func(ggui.UI, backend.ID, roleTab), create ggui.Action) ggui.Widget {
 	query := ggui.State("")
 	everyone := ui.ButtonWith(widget.Row(
 		widget.Box(widget.Center(glyph("members", 20).Color(subtleColor))).Size(32, 32).Radius(16).Fill(panelFill),
@@ -466,7 +309,7 @@ func rolesPage(m *Model, g backend.Guild) ggui.Widget {
 			widget.Text("@everyone \u2022 applies to all server members").Size(12).LineHeight(16.0/12).Color(subtleColor),
 		).Gap(4).Stretch()),
 		lucide.ChevronRight.Icon().Size(24).Color(subtleColor),
-	).Gap(16).Align(widget.AlignCenter), func(u ggui.UI) { m.roleDialog(u, g, m.session.Everyone(g.ID)) }).
+	).Gap(16).Align(widget.AlignCenter), func(u ggui.UI) { open(u, g.ID, rolePermits) }).
 		Variant(leadingCard).Start().Pad(16).Radius(8).Name("Edit role @everyone")
 	const counts, tools = 112.0, 243.0
 	members := ggui.State(map[backend.ID]int(nil)).WithEqual(func(a, b map[backend.ID]int) bool { return false })
@@ -500,7 +343,7 @@ func rolesPage(m *Model, g backend.Guild) ggui.Widget {
 			if q != "" && !strings.Contains(strings.ToLower(r.Name), q) {
 				continue
 			}
-			edit := func(u ggui.UI) { m.roleDialog(u, g, r) }
+			edit := func(u ggui.UI) { open(u, r.ID, roleDisplay) }
 			face := "pencil"
 			if !r.Below {
 				face = "eye"
@@ -512,7 +355,7 @@ func rolesPage(m *Model, g backend.Guild) ggui.Widget {
 			more := ui.MenuWith(lucide.Ellipsis.Icon().Size(20), m.roleEntries(g, r)...).Name("More about role " + r.Name)
 			more.Trigger().Secondary().Size(square40)
 			line := widget.Row(
-				widget.Expanded(widget.Row(roleShield(r), widget.Flexible(widget.Text(r.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
+				widget.Expanded(widget.Row(shieldOf(r, 24), widget.Flexible(widget.Text(r.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
 					roleIcon(backend.User{RoleIcon: r.Icon})).Gap(8).Align(widget.AlignCenter)),
 				widget.Box(widget.Align(widget.Row(widget.Text(count).Size(16).LineHeight(1.25).Color(subtleColor).NoWrap(), glyph("user", 20).Color(subtleColor)).
 					Gap(4).Align(widget.AlignCenter)).Right()).Width(counts),
@@ -535,7 +378,7 @@ func rolesPage(m *Model, g backend.Guild) ggui.Widget {
 		saidText(widget.Span("Use roles to group your server members and assign permissions.")),
 		widget.Padding(everyone, 16, 0, 32, 0),
 		widget.Row(widget.Expanded(search),
-			ui.Button("Create Role", func(u ggui.UI) { m.roleDialog(u, g, backend.Role{}) }).Size(ui.ButtonSmall).Name("Create Role"),
+			ui.Button("Create Role", create).Size(ui.ButtonSmall).Name("Create Role"),
 		).Gap(16).Align(widget.AlignCenter),
 		widget.Padding(saidText(widget.Span("Members use the color of the highest role they have on this list. "),
 			widget.Span("Reorder Roles").Color(linkColor).OnTap(func() { m.port.Post(func(u ggui.UI) { m.reorderRolesDialog(u, g.ID) }) }),
@@ -546,9 +389,14 @@ func rolesPage(m *Model, g backend.Guild) ggui.Widget {
 
 // roleEntries is the menu of a role in the list of them.
 func (m *Model) roleEntries(g backend.Guild, r backend.Role) []ui.MenuEntry {
+	return m.roleEntriesThen(g, r, nil)
+}
+
+// roleEntriesThen is that menu where gone is done once the role is deleted.
+func (m *Model) roleEntriesThen(g backend.Guild, r backend.Role, gone ggui.Action) []ui.MenuEntry {
 	var out []ui.MenuEntry
-	if r.Below && !r.Managed {
-		out = append(out, m.posted("Delete", func(u ggui.UI) { m.deleteRole(u, g, r, nil) }).Destructive().Leading(menuGlyph("trash")))
+	if r.Below && !r.Managed && r.ID != g.ID {
+		out = append(out, m.posted("Delete", func(u ggui.UI) { m.deleteRole(u, g, r, gone) }).Destructive().Leading(menuGlyph("trash")))
 	}
 	if m.shape.opts.Developer || len(out) == 0 {
 		out = append(out, ui.MenuItem("Copy Role ID", func(ggui.UI) { ggui.CurrentClipboard().Write(r.ID.String()) }).Leading(menuGlyph("id")))
@@ -564,15 +412,6 @@ func (m *Model) deleteRole(u ggui.UI, g backend.Guild, r backend.Role, then ggui
 	})
 }
 
-// roleShield is the mark of a role in its color.
-func roleShield(r backend.Role) ggui.Widget {
-	ink := color.Color(rgb(0x99aab5))
-	if r.Color != 0 {
-		ink = rgb(r.Color)
-	}
-	return glyph("shield-user", 24).Color(ink)
-}
-
 // leadingCard is a card that leads somewhere.
 var leadingCard = ui.NewVariant("leading-card", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: t.Card, Hover: overlayFill, Border: t.Border, Label: t.Fg, HoverLabel: t.Fg}
@@ -580,9 +419,6 @@ var leadingCard = ui.NewVariant("leading-card", func(t *theme.Theme) ui.ButtonSt
 
 // square40 is a button as tall as a field, for an icon.
 var square40 = ui.NewVariant("square-40", func(*theme.Theme) ui.ButtonSize { return square(40, 8) })
-
-// roleColors are the colors offered at a tap, 0 being none.
-var roleColors = []uint32{0, 0x1abc9c, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe91e63, 0xf1c40f, 0xe67e22, 0xe74c3c, 0x95a5a6}
 
 // colorOf reads "#3498db". Nothing is no color.
 func colorOf(text string) (uint32, bool) {
@@ -600,90 +436,6 @@ func colorText(c uint32) string {
 	}
 	hex := strconv.FormatUint(uint64(c), 16)
 	return "#" + strings.Repeat("0", 6-len(hex)) + hex
-}
-
-// roleDialog changes a role, or makes one when r is the zero one.
-func (m *Model) roleDialog(u ggui.UI, g backend.Guild, r backend.Role) {
-	if m.session == nil {
-		return
-	}
-	isNew, everyone := !r.ID.Valid(), r.ID == g.ID
-	was := r.Edit()
-	name, tint := ggui.State(was.Name), ggui.State(colorText(was.Color))
-	hoist, mentionable := ggui.State(was.Hoist), ggui.State(was.Mentionable)
-	may := ggui.State(was.Permissions)
-
-	var parts []ggui.Widget
-	if everyone {
-		parts = append(parts, ui.Caption("What every member may do, whatever their other roles."))
-	} else {
-		var swatches []ggui.Widget
-		for _, c := range roleColors {
-			label := "No color"
-			if c != 0 {
-				label = "Color " + colorText(c)
-			}
-			swatches = append(swatches, ui.ButtonWith(roleDot(c), ggui.SetTo(tint, colorText(c))).
-				Ghost().Size(ui.ButtonIconSmall).Name(label).
-				BindSelected(ggui.Map(tint, func(t string) bool { now, ok := colorOf(t); return ok && now == c })))
-		}
-		parts = append(parts,
-			ui.Field("Name", ui.TextField(name).Name("Role name").Filter(func(s string) string { return cutTo(s, 100) })),
-			ui.Field("Color", ui.TextField(tint).Name("Role color").Placeholder("None, or #3498db")).
-				BindError(ggui.Map(tint, func(t string) string {
-					if _, ok := colorOf(t); !ok {
-						return "Six hexadecimal digits, like #3498db."
-					}
-					return ""
-				})),
-			widget.Wrap(swatches...).Gap(2),
-			ui.Switch(hoist, "Show its members apart in the member list"),
-			ui.Switch(mentionable, "Let anyone mention it"),
-		)
-	}
-	group := ""
-	for _, p := range backend.AllPermissions {
-		if p.Group != group {
-			group = p.Group
-			parts = append(parts, widget.Padding(ui.Caption(group+" permissions"), 8, 0, 0, 0))
-		}
-		// Nobody can hand out what they may not do themselves.
-		parts = append(parts, ui.Switch(ggui.Bind(
-			func(r ggui.Read) bool { return r.Get(may).Has(p.Bit) },
-			func(u ggui.UI, on bool) { u.Set(may, u.Peek(may).With(p.Bit, on)) },
-		), p.Name).Disabled(!g.May.Has(p.Bit)))
-	}
-	read := func(get func(ggui.Source[string]) string, on func(ggui.Source[bool]) bool, p backend.Permissions) backend.RoleEdit {
-		c, _ := colorOf(get(tint))
-		return backend.RoleEdit{Name: strings.TrimSpace(get(name)), Color: c, Permissions: p, Hoist: on(hoist), Mentionable: on(mentionable)}
-	}
-	q := question{
-		title: "Role " + r.Name, width: 520, button: "Save Role", body: widget.Column(parts...).Gap(12).Stretch(),
-		held: func(r ggui.Read) bool {
-			next := read(func(s ggui.Source[string]) string { return r.Get(s) }, func(s ggui.Source[bool]) bool { return r.Get(s) }, r.Get(may))
-			_, ok := colorOf(r.Get(tint))
-			return !ok || next.Name == "" || next == was
-		},
-		submit: func(u ggui.UI) func(context.Context, backend.Session) error {
-			next := read(func(s ggui.Source[string]) string { return u.Peek(s) }, func(s ggui.Source[bool]) bool { return u.Peek(s) }, u.Peek(may))
-			return func(ctx context.Context, s backend.Session) error {
-				if isNew {
-					return s.CreateRole(ctx, g.ID, next)
-				}
-				return s.EditRole(ctx, g.ID, r.ID, next)
-			}
-		},
-	}
-	if isNew {
-		q.title, q.button = "Create Role", "Create"
-	} else if !everyone && !r.Managed {
-		q.extra = func(dismiss func()) []ggui.Widget {
-			return []ggui.Widget{ui.Button("Delete Role", func(u ggui.UI) {
-				m.deleteRole(u, g, r, ggui.Do(dismiss))
-			}).Destructive()}
-		}
-	}
-	m.ask(u, q)
 }
 
 // fetched is a list a page asks for, with how that went.

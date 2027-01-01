@@ -33,7 +33,7 @@ func TestWelcome(t *testing.T) {
 	h.open(id + 2)
 	h.see("Welcome to #cups!")
 	h.p.Tap("Edit Channel")
-	h.see("Slow mode")
+	h.see("Slowmode")
 }
 
 // TestLetIn lets a role into a private channel from its beginning.

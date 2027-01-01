@@ -168,8 +168,37 @@ func (s *Session) ChannelSettings(channel backend.ID) backend.ChannelEdit {
 	return backend.ChannelEdit{
 		Name: c.Name, Kind: kindOf(c.Type), Parent: idOf(c.ParentID), Topic: c.Topic,
 		Slow: time.Duration(c.UserRateLimit) * time.Second, Adult: c.NSFW,
-		HideAfter: hideAfter(*c),
+		HideAfter: hideAfter(*c), Spoiler: c.Flags&spoilerChannel != 0,
+		Bitrate: int(c.VoiceBitrate), Limit: int(c.VoiceUserLimit),
 	}
+}
+
+// spoilerChannel is the flag of a channel that is covered until one wants
+// to see it.
+const spoilerChannel discord.ChannelFlags = 1 << 21
+
+func (s *Session) ReadChannel(ctx context.Context, channel backend.ID) (backend.ChannelEdit, error) {
+	out := s.ChannelSettings(channel)
+	var more struct {
+		Region  string `json:"rtc_region"`
+		Quality int    `json:"video_quality_mode"`
+		Hide    int    `json:"default_auto_archive_duration"`
+	}
+	if out.Kind == backend.KindCategory {
+		return out, nil
+	}
+	if err := s.ask(ctx, &more, "GET", api.EndpointChannels+channel.String(), nil); err != nil {
+		return out, err
+	}
+	out.Region, out.HD = more.Region, more.Quality == 2
+	if out.HideAfter == 0 && !out.Kind.Speaks() {
+		// Discord's own, for a channel that says nothing of it.
+		out.HideAfter = 3 * 24 * time.Hour
+		if more.Hide > 0 {
+			out.HideAfter = time.Duration(more.Hide) * time.Minute
+		}
+	}
+	return out, nil
 }
 
 // hideAfter is how long a thread stays in the list without a message.
@@ -184,12 +213,23 @@ func hideAfter(c discord.Channel) time.Duration {
 func channelFields(e backend.ChannelEdit) map[string]any {
 	out := map[string]any{
 		"name": e.Name, "topic": e.Topic, "rate_limit_per_user": int(e.Slow / time.Second), "nsfw": e.Adult, "parent_id": nil,
+		"bitrate": e.Bitrate, "user_limit": e.Limit, "rtc_region": nil, "video_quality_mode": 1,
+	}
+	if e.Region != "" {
+		out["rtc_region"] = e.Region
+	}
+	if e.HD {
+		out["video_quality_mode"] = 2
 	}
 	if e.Parent.Valid() {
 		out["parent_id"] = e.Parent.String()
 	}
 	if e.HideAfter > 0 {
-		out["auto_archive_duration"] = int(e.HideAfter / time.Minute)
+		key := "default_auto_archive_duration"
+		if e.Kind == backend.KindThread {
+			key = "auto_archive_duration"
+		}
+		out[key] = int(e.HideAfter / time.Minute)
 	}
 	return out
 }
@@ -236,8 +276,16 @@ func (s *Session) CreateChannel(ctx context.Context, guild backend.ID, e backend
 	return backend.ID(made.ID), nil
 }
 
-func (s *Session) EditChannel(ctx context.Context, channel backend.ID, e backend.ChannelEdit) error {
-	body := changed(channelFields(s.ChannelSettings(channel)), channelFields(e))
+func (s *Session) EditChannel(ctx context.Context, channel backend.ID, was, now backend.ChannelEdit) error {
+	body := changed(channelFields(was), channelFields(now))
+	if was.Spoiler != now.Spoiler {
+		// The flags go together, those the client does not know with them.
+		c, err := s.state.Cabinet.Channel(discord.ChannelID(channel))
+		if err != nil {
+			return err
+		}
+		body["flags"] = c.Flags ^ spoilerChannel
+	}
 	if len(body) == 0 {
 		return nil
 	}
@@ -305,8 +353,16 @@ func roleFields(e backend.RoleEdit) map[string]any {
 	}
 }
 
-func (s *Session) CreateRole(ctx context.Context, guild backend.ID, e backend.RoleEdit) error {
-	return s.ask(ctx, nil, "POST", api.EndpointGuilds+guild.String()+"/roles", roleFields(e))
+func (s *Session) CreateRole(ctx context.Context, guild backend.ID, e backend.RoleEdit) (backend.ID, error) {
+	var made discord.Role
+	if err := s.ask(ctx, &made, "POST", api.EndpointGuilds+guild.String()+"/roles", roleFields(e)); err != nil {
+		return 0, err
+	}
+	// The gateway tells of it too, maybe later: it can be shown at once.
+	if err := s.state.Cabinet.RoleSet(discord.GuildID(guild), &made, false); err == nil {
+		s.emit(backend.GuildsChanged{})
+	}
+	return backend.ID(made.ID), nil
 }
 
 func (s *Session) EditRole(ctx context.Context, guild, role backend.ID, e backend.RoleEdit) error {

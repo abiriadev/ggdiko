@@ -365,8 +365,8 @@ func (f *dragLeaf) Paint(pc *ggui.Paint) {
 var hues = []color.Color{rgb(0xff0000), rgb(0xffff00), rgb(0x00ff00), rgb(0x00ffff), rgb(0x0000ff), rgb(0xff00ff), rgb(0xff0000)}
 
 // colorCard chooses a color: on a field of its shades, by its hue, by its
-// number, or among a few that go with it. Zero is none.
-func colorCard(from uint32, set func(ggui.UI, uint32)) ggui.Widget {
+// number, or if offer is set among a few that go with it. Zero is none.
+func colorCard(from uint32, offer bool, set func(ggui.UI, uint32)) ggui.Widget {
 	start := hsvOf(rgb(from & 0xffffff))
 	now := ggui.State(start)
 	text := ggui.State(hexOf(from))
@@ -411,9 +411,12 @@ func colorCard(from uint32, set func(ggui.UI, uint32)) ggui.Widget {
 		near[i] = ui.ButtonWith(widget.EmptyBox().Size(34, 34).Radius(4).Fill(c.color()).Border(1, rgb(0x84858d)), func(u ggui.UI) { put(u, c) }).
 			Ghost().Pad(0).Radius(4).Name("Suggested color " + hexOf(c.number()))
 	}
-	return widget.Box(widget.Column(
+	parts := []ggui.Widget{
 		widget.Column(shades, hue).Gap(4),
 		widget.Box(widget.Row(widget.Text("#").Size(16).Color(theme.MutedFg), widget.Expanded(typed)).Gap(6).Align(widget.AlignCenter)).Height(40),
-		widget.Row(near...).Gap(12),
-	).Gap(16).Stretch()).Width(254).Pad(16).Radius(4).Fill(theme.Popover).Border(1, theme.Border)
+	}
+	if offer {
+		parts = append(parts, widget.Row(near...).Gap(12))
+	}
+	return widget.Box(widget.Column(parts...).Gap(16).Stretch()).Width(254).Pad(16).Radius(4).Fill(theme.Popover).Border(1, theme.Border)
 }

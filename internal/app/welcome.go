@@ -140,7 +140,7 @@ func beginningMore(m *Model, o opening) ggui.Widget {
 		return ui.Button(label, func(ggui.UI) { m.port.Post(func(u ggui.UI) { act(u, u.Peek(m.Current)) }) }).
 			Leading(icon).Secondary().Size(ui.ButtonSmall).Radius(8)
 	}
-	edit := func() ggui.Widget { return small(glyph("pencil", 16), "Edit Channel", m.editChannelDialog) }
+	edit := func() ggui.Widget { return small(glyph("pencil", 16), "Edit Channel", m.editChannel) }
 	var parts []ggui.Widget
 	switch {
 	case o.private && o.permits:

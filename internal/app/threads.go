@@ -270,7 +270,7 @@ func (m *Model) editThreadDialog(u ggui.UI, c backend.Channel) {
 			if c.CanManage {
 				next.Slow = firstSpan(a, "slow")
 			}
-			return s.EditChannel(ctx, c.ID, next)
+			return s.EditChannel(ctx, c.ID, now, next)
 		},
 		extra: func(dismiss func()) []ggui.Widget {
 			if !c.CanManage {
