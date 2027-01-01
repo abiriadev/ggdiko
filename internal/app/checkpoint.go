@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"strconv"
 	"strings"
 
 	"github.com/ironpark/ggui"
+	"github.com/ironpark/ggui/icons/lucide"
+	"github.com/ironpark/ggui/platform"
+	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/widget"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -76,12 +80,58 @@ func checkpointCard(m *Model, c backend.Checkpoint) ggui.Widget {
 	case len(c.Figure) > 0:
 		inside = widget.Padding(figure(), 16, 0, 44, (checkpointNarrow-checkpointFigure)/2)
 	}
-	card := widget.Stack(widget.Box(widget.EmptyBox()).Size(width, checkpointHeight).Fill(colors[1])).
+	launch := ui.ButtonWith(widget.Center(lucide.ArrowRight.Icon().Size(14).Color(ink)), func(ggui.UI) { _ = platform.OpenURL(webClient) }).
+		Variant(bareRow).Pad(0).Name("Launch Checkpoint")
+	ground := colors[1]
+	texture := widget.AsyncImage(fmt.Sprintf("stipple:%vx%02x%02x%02x", width, ground.R, ground.G, ground.B)).
+		Loader(func(context.Context, string) (image.Image, error) {
+			return stippled(int(width), checkpointHeight, ground), nil
+		}).
+		Size(width, checkpointHeight).Alt("")
+	card := widget.Stack(widget.Box(texture).Size(width, checkpointHeight).Fill(ground)).
 		Over(widget.Align(plate).Left().Top(), ggui.EdgeInsets{}).
 		Over(widget.Align(year).Right().Top(), ggui.EdgeInsets{Right: yearAt}).
 		Over(inside, ggui.EdgeInsets{}).
-		Over(widget.Align(foot).Left().Bottom(), ggui.EdgeInsets{})
+		Over(widget.Align(foot).Left().Bottom(), ggui.EdgeInsets{}).
+		Over(widget.Align(widget.Stack(widget.Padding(widget.EmptyBox().Size(28, 28).Fill(ink), 2, 0, 0, 2)).
+			Over(widget.Align(widget.Box(launch).Size(28, 28).Fill(colors[0]).Border(2, ink)).Left().Top(), ggui.EdgeInsets{})).Right().Bottom(), ggui.EdgeInsets{Right: 8, Bottom: 8})
 	return widget.Align(widget.Semantics(widget.Box(card).Size(width, checkpointHeight).Clip(), ggui.RoleGroup, "Checkpoint 2026")).Left()
+}
+
+// webClient is Discord in the browser, where one's own Checkpoint is.
+const webClient = "https://discord.com/app"
+
+// stipple is a pattern that lays out light points among dark ones, the more
+// of them the lighter a place is: ordered dithering, of four by four.
+var stipple = [4][4]float64{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}
+
+// stippled is a color as the ground of a card, in points two wide: dark at
+// the left and the foot, and light toward the right.
+func stippled(w, h int, c color.RGBA) image.Image {
+	tone := func(t float64) color.RGBA { // laid over the color
+		at := func(v uint8) uint8 {
+			b := float64(v) / 255
+			if b < .5 {
+				return uint8(2*b*t*255 + .5)
+			}
+			return uint8((1-2*(1-b)*(1-t))*255 + .5)
+		}
+		return color.RGBA{at(c.R), at(c.G), at(c.B), 255}
+	}
+	dark, light := tone(.22), tone(.6)
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			u, v := float64(x)/checkpointWidth, float64(y)/float64(h)
+			much := .1 + .9*math.Pow(u, .9)*(1-.75*math.Pow(v, 4))
+			ink := dark
+			if much > (stipple[y/2%4][x/2%4]+.5)/16 {
+				ink = light
+			}
+			out.SetRGBA(x, y, ink)
+		}
+	}
+	return out
 }
 
 // checkpointLines are what was done in the year, one under the other.
