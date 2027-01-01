@@ -68,7 +68,10 @@ func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
 			share = (100*r.WinnerVotes + r.Total/2) / r.Total
 		}
 		words = []ggui.Widget{
-			widget.Text(r.Winner).Size(14).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
+			widget.Row(
+				widget.Flexible(widget.Text(r.Winner).Size(14).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()),
+				widget.Stack(widget.Box(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(badgeText))).Size(16, 16), glyph("circle-check", 16).Color(rgb(0x008545))),
+			).Gap(4).Align(widget.AlignCenter),
 			widget.Text(fmt.Sprintf("Winning answer \u2022 %d%%", share)).Size(12).Color(theme.MutedFg).NoWrap(),
 		}
 	}
