@@ -232,7 +232,8 @@ var accountPlate = plateShape{height: 56, picture: .4, ground: [4]float64{.1, .1
 const plateWide = 16.0 / 3
 
 // nameplated puts the picture an account wears behind its name under a
-// row. words is what the row says, which the picture fades under.
+// row. words is what the row says, which the picture fades under: widgets
+// of their own, as they are laid out apart from the row.
 func nameplated(row ggui.Widget, u backend.User, words ggui.Widget, shape plateShape) ggui.Widget {
 	if u.Nameplate == "" {
 		return row

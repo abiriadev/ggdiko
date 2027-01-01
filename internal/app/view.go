@@ -711,34 +711,38 @@ func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.
 	if mem.Color != 0 {
 		who.Color = mem.Color
 	}
-	// A name with no color is gray here, and lit under the pointer.
-	var name ggui.Widget = widget.Text(who.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
-	if who.Color != 0 || who.Color2 != 0 || who.NameFont != 0 {
-		name = roleNamed(m, who, textSize, ggui.WeightMedium, true, hover)
-	}
-	// The tag of a server and the gem of one who boosts this one follow
-	// the name, as in Discord, which shows no role's picture here.
-	after := []ggui.Widget{widget.Flexible(name)}
-	if mem.User.Tag != "" {
-		after = append(after, tagChip(nil, mem.User.Tag, mem.User.TagBadge, 0))
-	}
-	if mem.Owner {
-		owner := "Server Owner"
-		if m.inGroup() {
-			owner = "Group Owner"
+	// Made twice: for the row, and for the nameplate to measure.
+	title := func() ggui.Widget {
+		// A name with no color is gray here, and lit under the pointer.
+		var name ggui.Widget = widget.Text(who.Name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+		if who.Color != 0 || who.Color2 != 0 || who.NameFont != 0 {
+			name = roleNamed(m, who, textSize, ggui.WeightMedium, true, hover)
 		}
-		after = append(after, ui.Tooltip(glyph("crown", 14).Color(crownColor), owner))
-	}
-	if !mem.Boosting.IsZero() {
-		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(14, 14).Color(rgb(0xff73fa)), "Server boosting since "+mem.Boosting.Local().Format("Jan 2, 2006")))
-	}
-	if len(after) > 1 {
-		name = widget.Row(after...).Gap(4).Align(widget.AlignCenter)
+		// The tag of a server and the gem of one who boosts this one follow
+		// the name, as in Discord, which shows no role's picture here.
+		after := []ggui.Widget{widget.Flexible(name)}
+		if mem.User.Tag != "" {
+			after = append(after, tagChip(nil, mem.User.Tag, mem.User.TagBadge, 0))
+		}
+		if mem.Owner {
+			owner := "Server Owner"
+			if m.inGroup() {
+				owner = "Group Owner"
+			}
+			after = append(after, ui.Tooltip(glyph("crown", 14).Color(crownColor), owner))
+		}
+		if !mem.Boosting.IsZero() {
+			after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(14, 14).Color(rgb(0xff73fa)), "Server boosting since "+mem.Boosting.Local().Format("Jan 2, 2006")))
+		}
+		if len(after) > 1 {
+			name = widget.Row(after...).Gap(4).Align(widget.AlignCenter)
+		}
+		return name
 	}
 	// The second line lies two higher than its place, as in Discord.
-	words, text := name, widget.Box(widget.Align(name).Left()).Height(20)
+	words, text := title(), widget.Box(widget.Align(title()).Left()).Height(20)
 	if line := doingLine(mem.Doing, !mem.User.Bot, talks); line != nil {
-		words = widget.Column(name, line)
+		words = widget.Column(words, doingLine(mem.Doing, !mem.User.Bot, talks))
 		text = widget.Box(widget.Column(text, nudged(line, 0, -2)).Stretch()).Height(34)
 	}
 	pic := livingFace(mem.User, 32, hover)

@@ -256,7 +256,7 @@ func accountBar(m *Model) ggui.Widget {
 	card := ggui.If(open, func() ggui.Widget { return accountCard(m, ggui.SetTo(open, false)) })
 	menu := widget.Popup(ui.ButtonWith(widget.Row(
 		avatar(),
-		widget.Expanded(widget.Column(
+		widget.Expanded(widget.Padding(widget.Column(
 			ggui.View(m.Me, func(u backend.User) ggui.Widget {
 				return styledName(u.Name, u.Style(), nameType{size: 16, line: 18.0 / 16, weight: ggui.WeightMedium, lines: 1})
 			}),
@@ -267,7 +267,7 @@ func accountBar(m *Model) ggui.Widget {
 				}
 				return text
 			}).Slide(0, 8).Duration(220*time.Millisecond),
-		).Stretch()),
+		).Gap(2).Stretch(), 0, 0, 1, 0)),
 	).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).Variant(nameLook).Start().Pad(4).Radius(4).Name("Account"), card).
 		BindOpen(open).Side(widget.PopupTop).Gap(12)
 	return widget.Box(widget.Row(
@@ -277,7 +277,7 @@ func accountBar(m *Model) ggui.Widget {
 			ui.ButtonWith(glyph("gear", 20), m.openSettings).Variant(panelTool).Size(tool32).Name("Settings"),
 			"User Settings",
 		), m.settingsEntries),
-	).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 12, 0, 8)
+	).Gap(8).Align(widget.AlignCenter)).Height(56).Pad(0, 12, 0, 7)
 }
 
 // speakingRing is around the account's own picture while it speaks in a

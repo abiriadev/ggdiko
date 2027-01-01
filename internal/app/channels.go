@@ -303,10 +303,14 @@ func homeListRow(name string, shown ggui.Source[bool], unread bool, content ggui
 // takes it off the list while the pointer is there.
 func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.Action) ggui.Widget {
 	hover := ggui.State(false)
-	plain := widget.Text(c.Name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
-	if font := nameFont(c.Peer.NameFont); font != nil {
-		plain = plain.Font(font).Tracking(nameTracking[c.Peer.NameFont])
+	written := func() *widget.TextWidget {
+		text := widget.Text(c.Name).Size(textSize).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap().Ellipsis()
+		if font := nameFont(c.Peer.NameFont); font != nil {
+			text = text.Font(font).Tracking(nameTracking[c.Peer.NameFont])
+		}
+		return text
 	}
+	plain := written()
 	// The effect of the name shows under the pointer and on the shown one.
 	var name ggui.Widget = plain
 	if style := c.Peer.Style(); len(style.Colors) > 0 {
@@ -370,7 +374,15 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 			Variant(headerIcon).Pad(3).Name(shut+" "+c.Name)).Size(24, 24)
 	})
 	tall := 2*m.shape.rowPad() + 32
-	return widget.Within(widget.Stack(nameplatedWhile(lit, widget.Box(row).Height(tall), c.Peer, widget.Column(lines...), listPlate(tall, 52))).
+	// What the nameplate fades under, as wide as what is written.
+	words := []ggui.Widget{written()}
+	if c.Peer.Tag != "" || c.Peer.Bot || c.Peer.System {
+		words[0] = widget.Row(widget.Flexible(written()), listTag(m, c.Peer)).Gap(4)
+	}
+	if line := doingLine(c.Doing, !c.Peer.Bot, false); line != nil {
+		words = append(words, line)
+	}
+	return widget.Within(widget.Stack(nameplatedWhile(lit, widget.Box(row).Height(tall), c.Peer, widget.Column(words...), listPlate(tall, 52))).
 		Over(widget.Align(button).Right(), ggui.EdgeInsets{Right: 8})).
 		OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 }
