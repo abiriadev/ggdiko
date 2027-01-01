@@ -57,7 +57,7 @@ func (m *Model) makeEntries(g backend.Guild) []serverEntry {
 			serverEntry{"folder-add", m.posted("Create Category", func(u ggui.UI) { m.newCategoryDialog(u, g.ID) })})
 	}
 	if g.May.Has(backend.MayManageEvents) {
-		out = append(out, serverEntry{"calendar-new", m.posted("Create Event", func(u ggui.UI) { m.newEventDialog(u, g.ID, nil) })})
+		out = append(out, serverEntry{"calendar-new", m.posted("Create Event", func(u ggui.UI) { m.eventSteps(u, g.ID, backend.GuildEvent{}) })})
 	}
 	return out
 }

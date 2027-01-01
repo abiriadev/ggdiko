@@ -112,3 +112,17 @@ func emojiPicture(data []byte) ([]byte, error) {
 	}
 	return scaled(img, b, w, h)
 }
+
+// coverPicture makes of a picture what the cover of an event takes: one
+// that is not wider than 1600, whole.
+func coverPicture(data []byte) ([]byte, error) {
+	img, _, err := readPicture(data)
+	if err != nil {
+		return nil, err
+	}
+	b := img.Bounds()
+	if b.Dx() <= 1600 {
+		return data, nil
+	}
+	return scaled(img, b, 1600, b.Dy()*1600/b.Dx())
+}

@@ -72,6 +72,9 @@ type bodyBuilder struct {
 	// boxed is whether the text is that of a box a bot laid out: it is
 	// smaller than a message's, but spaced as one.
 	boxed bool
+	// pressed is whether it is in something to press as a whole, where
+	// the text is not to be selected.
+	pressed bool
 	// lead stands before the words in their first line, or over them if
 	// they do not begin with a line of text.
 	lead ggui.Widget
@@ -366,7 +369,10 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 		return spans
 	}
 	spans := build(nil)
-	rich := widget.RichText(spans...).Selectable()
+	rich := widget.RichText(spans...)
+	if !b.pressed {
+		rich = rich.Selectable()
+	}
 	switch {
 	case style.size == jumboEmojiSize:
 	case style.size > 0:

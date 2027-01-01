@@ -110,10 +110,10 @@ func (m *Model) linkedEventCard(guild backend.ID, e backend.GuildEvent) ggui.Wid
 		widget.Text(e.Name).Size(20).LineHeight(24.0 / 20).Weight(ggui.WeightMedium).Color(strongColor),
 	}
 	if e.Description != "" {
-		b := &bodyBuilder{m: m, msg: backend.Message{ChannelID: e.Channel, GuildID: guild}, size: cardText}
+		b := &bodyBuilder{m: m, msg: backend.Message{ChannelID: e.Channel, GuildID: guild}, size: cardText, pressed: true}
 		parts = append(parts, widget.Padding(markupBlocks(b, e.Description), 8, 0, 0, 0))
 	}
-	place, at := ggui.Widget(lucide.MapPin.Icon().Size(16).Color(strongColor)), e.Where
+	place, at := ggui.Widget(glyph("place", 16).Color(strongColor)), e.Where
 	if e.Channel.Valid() {
 		place, at = glyph("voice", 16).Color(strongColor), cmpOr(m.channelName(e.Channel), "Unknown channel")
 	}
@@ -138,7 +138,7 @@ func (m *Model) linkedEventCard(guild backend.ID, e backend.GuildEvent) ggui.Wid
 	if e.ImageURL != "" {
 		card = widget.Column(widget.AsyncImage(e.ImageURL).Loader(loadImage).Size(goneInviteWidth, 173).Fit(ggui.FitCover).Alt("Event cover"), card).Stretch()
 	}
-	return ui.ButtonWith(widget.Box(card).MaxWidth(goneInviteWidth).Radius(8).Clip().Fill(theme.Card).Border(1, cardLine), func(u ggui.UI) { m.eventsDialog(u, guild) }).
+	return ui.ButtonWith(widget.Box(card).MaxWidth(goneInviteWidth).Radius(8).Clip().Fill(theme.Card).Border(1, cardLine), func(u ggui.UI) { m.eventDialog(u, guild, e.ID, func() {}) }).
 		Variant(bareRow).Pad(0).Radius(8).Start().Name("Event: " + e.Name)
 }
 

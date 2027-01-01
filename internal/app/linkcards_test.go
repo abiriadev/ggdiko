@@ -108,7 +108,7 @@ func TestEventLinks(t *testing.T) {
 	h := ready(t, desktop)
 	guild := fake.DemoGuild
 	event := backend.GuildEvent{Name: "Kite making", Description: "Bring paper, string and **two sticks**.", Start: demoNow.Add(time.Hour), Where: "The old boathouse", By: fake.DemoFriend}
-	if err := h.s.CreateEvent(t.Context(), guild, event); err != nil {
+	if _, err := h.s.CreateEvent(t.Context(), guild, event); err != nil {
 		t.Fatal(err)
 	}
 	planned, err := h.s.Events(t.Context(), guild)

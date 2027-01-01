@@ -19,7 +19,7 @@ import (
 
 // inviteAges and inviteUses are the limits Discord's own client offers.
 var (
-	inviteAges = []time.Duration{30 * time.Minute, time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 0}
+	inviteAges = []time.Duration{30 * time.Minute, time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour, 0}
 	inviteUses = []int{0, 1, 5, 10, 25, 50, 100}
 )
 
@@ -46,13 +46,13 @@ func usesLabel(n int) string {
 func aboutInvite(o backend.InviteOptions) string {
 	switch {
 	case o.MaxAge == 0 && o.MaxUses == 0:
-		return "This link never expires, and any number of people can use it."
+		return "Your invite link will never expire."
 	case o.MaxAge == 0:
-		return "This link expires after " + countOf(o.MaxUses, "use") + "."
+		return "Your invite link expires after " + countOf(o.MaxUses, "use") + "."
 	case o.MaxUses == 0:
-		return "This link expires after " + ageLabel(o.MaxAge) + ", and any number of people can use it."
+		return "Your invite link expires in " + ageLabel(o.MaxAge) + "."
 	}
-	return "This link expires after " + ageLabel(o.MaxAge) + " or " + countOf(o.MaxUses, "use") + "."
+	return "Your invite link expires in " + ageLabel(o.MaxAge) + ", or after " + countOf(o.MaxUses, "use") + "."
 }
 
 // inviteTarget is the channel an invite to a server leads to: the shown
@@ -117,72 +117,41 @@ type inviteState struct {
 	copied  bool
 }
 
-// inviteDialog makes an invite to a channel and shows its link. Another
-// one is made only when asked for: each stays good until it runs out.
-func (m *Model) inviteDialog(u ggui.UI, to backend.Channel) {
+// inviteHigh is how tall the dialog that invites is at most.
+const inviteHigh = 800.0
+
+// inviteDialog makes an invite to a channel, to send to friends or to copy.
+func (m *Model) inviteDialog(u ggui.UI, to backend.Channel) { m.inviteTo(u, to, 0) }
+
+// inviteTo is inviteDialog, with an event of the server that the link then
+// leads to, or none.
+func (m *Model) inviteTo(u ggui.UI, to backend.Channel, event backend.ID) {
 	s := m.session
 	if s == nil || !to.ID.Valid() {
 		return
 	}
-	server := ""
-	for _, g := range u.Peek(m.Guilds) {
-		if g.ID == to.GuildID {
-			server = g.Name
-		}
+	title, other := "Invite friends to "+m.guildNow(to.GuildID).Name, "Or, send a server invite link to a friend"
+	if event.Valid() {
+		title, other = "Invite friends to event", "Or, send an event invite link to a friend"
 	}
-	age, uses := ggui.State(backend.DefaultInvite.MaxAge), ggui.State(backend.DefaultInvite.MaxUses)
-	state := ggui.State(inviteState{loading: true})
-	create := func(u ggui.UI) {
-		o := backend.InviteOptions{MaxAge: u.Peek(age), MaxUses: u.Peek(uses)}
+	state := ggui.State(inviteState{loading: true, options: backend.DefaultInvite})
+	create := func(u ggui.UI, o backend.InviteOptions) {
 		u.Set(state, inviteState{loading: true, options: o})
-		m.port.Post(func(u ggui.UI) {
-			u.Async(to.ID, func(ctx context.Context, id backend.ID) (string, error) {
-				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				defer cancel()
-				return s.CreateInvite(ctx, id, o)
-			}, func(u ggui.UI, link string, err error) {
-				if err != nil {
-					u.Set(state, inviteState{err: "The link was not made: " + err.Error(), options: o})
-					return
-				}
-				u.Set(state, inviteState{link: link, options: o})
-			})
+		var link string
+		m.attempt(func(ctx context.Context, s backend.Session) (err error) {
+			link, err = s.CreateInvite(ctx, to.ID, o)
+			return err
+		}, func(u ggui.UI, err error) {
+			if err != nil {
+				u.Set(state, inviteState{err: "The link was not made: " + err.Error(), options: o})
+				return
+			}
+			if event.Valid() {
+				link += "?event=" + event.String()
+			}
+			u.Set(state, inviteState{link: link, options: o})
 		})
 	}
-	link := ggui.View(state, func(st inviteState) ggui.Widget {
-		var content ggui.Widget
-		switch {
-		case st.loading:
-			content = widget.Text("Making a link...").Color(theme.MutedFg)
-		case st.err != "":
-			return widget.Text(st.err).Color(theme.Destructive)
-		default:
-			content = widget.Text(st.link).NoWrap().Ellipsis().Selectable()
-		}
-		label := "Copy"
-		if st.copied {
-			label = "Copied"
-		}
-		return widget.Row(
-			widget.Expanded(widget.Box(content).Pad(8, 12).Radius(8).Fill(theme.Muted)),
-			ui.Button(label, func(u ggui.UI) {
-				ggui.CurrentClipboard().Write(st.link)
-				st.copied = true
-				u.Set(state, st)
-			}).Leading(lucide.Copy.Icon().Size(16)).Name(label+" link").Disabled(st.link == ""),
-		).Gap(8).Align(widget.AlignCenter)
-	})
-	about := ggui.Map(state, func(st inviteState) string {
-		if st.link == "" {
-			return ""
-		}
-		return aboutInvite(st.options)
-	})
-	// The same choices again would get the same link from Discord.
-	same := ggui.Derived(func(r ggui.Read) bool {
-		st := r.Get(state)
-		return st.loading || st.err == "" && st.options == backend.InviteOptions{MaxAge: r.Get(age), MaxUses: r.Get(uses)}
-	})
 	// As Discord's: the friends, each with a button that sends the link
 	// to them, over the link itself.
 	query := ggui.State("")
@@ -211,13 +180,13 @@ func (m *Model) inviteDialog(u ggui.UI, to backend.Channel) {
 			friends = append(friends, c.User)
 		}
 	}
-	type shown struct {
+	type offered struct {
 		query string
 		ready bool
 	}
-	people := ggui.View(ggui.Derived(func(r ggui.Read) shown {
-		return shown{strings.ToLower(strings.TrimSpace(r.Get(query))), r.Get(state).link != ""}
-	}), func(v shown) ggui.Widget {
+	people := ggui.View(ggui.Derived(func(r ggui.Read) offered {
+		return offered{strings.ToLower(strings.TrimSpace(r.Get(query))), r.Get(state).link != ""}
+	}), func(v offered) ggui.Widget {
 		var rows []ggui.Widget
 		for _, who := range friends {
 			if v.query != "" && !strings.Contains(strings.ToLower(who.Name), v.query) && !strings.Contains(strings.ToLower(who.Username), v.query) {
@@ -225,41 +194,152 @@ func (m *Model) inviteDialog(u ggui.UI, to backend.Channel) {
 			}
 			button := ggui.View(ggui.Map(sent, func(done map[backend.ID]bool) bool { return done[who.ID] }), func(done bool) ggui.Widget {
 				if done {
-					return ui.Button("Sent", nil).Outline().Size(ui.ButtonSmall).Disabled(true)
+					return ui.Button("Sent", nil).Secondary().Size(ui.ButtonSmall).Disabled(true)
 				}
-				return ui.Button("Invite", send(who)).Outline().Size(ui.ButtonSmall).Disabled(!v.ready).Name("Invite " + who.Name)
+				return ui.Button("Invite", send(who)).Secondary().Size(ui.ButtonSmall).Disabled(!v.ready).Name("Invite " + who.Name)
 			})
-			rows = append(rows, widget.Row(
+			rows = append(rows, widget.Box(widget.Row(
 				picture(who.AvatarURL, who.Name, 32, 16),
 				widget.Expanded(widget.Column(
-					widget.Text(who.Name).Size(16).Weight(ggui.WeightMedium).NoWrap().Ellipsis(),
-					widget.Text(who.Username).Size(12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+					widget.Text(who.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).NoWrap().Ellipsis(),
+					widget.Text(who.Username).Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap().Ellipsis(),
 				).Gap(0).Stretch()),
 				button,
-			).Gap(12).Align(widget.AlignCenter))
+			).Gap(10).Align(widget.AlignCenter)).Height(48))
 		}
 		if len(rows) == 0 {
-			return widget.Padding(ui.Caption("No friends to invite here."), 8, 0)
+			return widget.Padding(widget.Text("No friends to invite here.").Style(plain18).Color(subtleColor), 12, 24)
 		}
-		return widget.Box(widget.Scroll(widget.Column(rows...).Gap(12).Stretch())).MaxHeight(200)
+		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 8, 24, 8, 24))
 	})
-	find := widget.Box(widget.Row(
-		lucide.Search.Icon().Size(16).Color(theme.MutedFg),
-		widget.Expanded(widget.TextInput(query).Name("Search for friends").Placeholder("Search for friends").Style(ggui.TextStyle{Size: 16})),
-	).Gap(8).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border)
-	u.Present(ui.Dialog("Invite friends to "+server, widget.Column(
-		widget.Text("Recipients will land in "+to.Title()).Size(14).Color(theme.MutedFg),
-		find,
-		people,
-		ui.Divider(),
-		widget.Text("Or, send a server invite link to a friend").Size(14).Weight(ggui.WeightMedium),
-		link,
-		ui.CaptionOf(about),
-		widget.Row(
-			widget.Expanded(ui.Field("Expires after", ui.Select(age).Options(inviteAges).Format(ageLabel).Name("Expires after"))),
-			widget.Expanded(ui.Field("Can be used", ui.Select(uses).Options(inviteUses).Format(usesLabel).Name("Can be used"))),
-		).Gap(12),
-	).Gap(12).Stretch()).Width(480).Name("Invite friends").
-		Footer(ui.Button("Make New Link", create).Outline().BindDisabled(same)))
-	create(u)
+	edit := func() { m.port.Post(func(u ggui.UI) { m.inviteSettings(u, to, u.Peek(state).options, create) }) }
+	about := ggui.View(state, func(st inviteState) ggui.Widget {
+		if st.loading {
+			return widget.EmptyBox().Height(16)
+		}
+		text := ""
+		if st.err == "" {
+			text = aboutInvite(st.options)
+		}
+		small := func(words string) *widget.TextWidget {
+			return widget.Text(words).Size(12).LineHeight(16.0 / 12).NoWrap()
+		}
+		return widget.Row(
+			small(text).Color(theme.MutedFg),
+			ui.ButtonWith(small("Edit invite link."), func(ggui.UI) { edit() }).Variant(textLink).Pad(0).Radius(0).Name("Edit invite link"),
+		).Gap(3)
+	})
+	mark, name := ggui.Widget(ggui.Empty()), to.Name
+	if kindGlyph(to.Kind) != "" {
+		mark = inked(to.Kind, 16, subtleColor)
+	}
+	var shown ggui.OverlayHandle
+	shut := ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).Ghost().Pad(0).Radius(8).Name("Close")
+	box := widget.Stack(widget.Box(widget.HugY(widget.Column(
+		widget.Padding(widget.Column(
+			widget.Text(title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+			widget.Row(
+				widget.Text("Recipients will land in ").Size(16).LineHeight(1.25).Color(subtleColor).NoWrap(), mark,
+				widget.Flexible(widget.Text(name).Size(16).LineHeight(1.25).Color(subtleColor).NoWrap().Ellipsis()),
+			).Gap(2).Align(widget.AlignCenter),
+		).Gap(8).Stretch(), 24, 60, 24, 24),
+		widget.Padding(findField(query, "Search for friends"), 0, 24),
+		widget.Flexible(people),
+		widget.EmptyBox().Height(1).Fill(rowTint),
+		widget.Padding(widget.Column(
+			fieldLabel(other),
+			widget.Padding(copyLine(state), 0, 0, 8, 0),
+			about,
+		).Gap(8).Stretch(), 24),
+	).Stretch())).Width(modalWidth).MaxHeight(inviteHigh).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(dialogShadow)).
+		Over(widget.Align(widget.Box(shut).Size(40, 40)).At(1, 0), ggui.EdgeInsets{Top: 9, Right: 9})
+	shown = present(u, "Invite friends", box)
+	create(u, backend.DefaultInvite)
+}
+
+// copyLine is a field with a link, once there is one, and the button that
+// copies it.
+func copyLine(state *ggui.StateValue[inviteState]) ggui.Widget {
+	return ggui.View(state, func(st inviteState) ggui.Widget {
+		if st.err != "" {
+			return widget.Text(st.err).Style(plain18).Color(theme.Destructive)
+		}
+		label := "Copy"
+		if st.copied {
+			label = "Copied"
+		}
+		button := ui.Button(label, func(u ggui.UI) {
+			ggui.CurrentClipboard().Write(st.link)
+			st.copied = true
+			u.Set(state, st)
+		}).Size(copyButton).Name(label + " link").Disabled(st.link == "")
+		if st.copied {
+			button = button.Variant(successButton)
+		}
+		return widget.Box(widget.Row(
+			widget.Expanded(widget.Padding(widget.Text(st.link).Size(16).LineHeight(1.25).NoWrap().Ellipsis().Selectable(), 0, 0, 0, 10)), button,
+		).Gap(10).Align(widget.AlignCenter)).Height(40).Pad(4).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
+	})
+}
+
+// textLink is a button that looks like a link in a text.
+var textLink = ui.NewVariant("text-link", func(*theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Label: linkColor, HoverLabel: linkColor, Underline: true}
+})
+
+var copyButton = ui.NewVariant("copy-link", func(*theme.Theme) ui.ButtonSize {
+	return ui.ButtonSize{Height: 30, Pad: ggui.Insets(0, 20), Radius: 4}
+})
+
+// inviteSettings asks how long a link is to last and what it gives, and
+// has another made.
+func (m *Model) inviteSettings(u ggui.UI, to backend.Channel, was backend.InviteOptions, create func(ggui.UI, backend.InviteOptions)) {
+	now := ggui.State(was).WithEqual(func(a, b backend.InviteOptions) bool { return false })
+	age := of(now, func(o backend.InviteOptions) time.Duration { return o.MaxAge }, func(o *backend.InviteOptions, v time.Duration) { o.MaxAge = v })
+	uses := of(now, func(o backend.InviteOptions) int { return o.MaxUses }, func(o *backend.InviteOptions, v int) { o.MaxUses = v })
+	parts := []ggui.Widget{
+		questioned("Expire After", false, tallSelect(ui.Select(age).Options(inviteAges).Format(ageLabel).Name("Expire After"))),
+		questioned("Max Number of Uses", false, tallSelect(ui.Select(uses).Options(inviteUses).Format(usesLabel).Name("Max Number of Uses"))),
+	}
+	// A role can be given by who may give it otherwise.
+	if g := m.guildNow(to.GuildID); g.May.Has(backend.MayManageRoles) && m.session != nil {
+		names := map[backend.ID]string{}
+		var offered []backend.ID
+		for _, r := range m.session.Roles(to.GuildID) {
+			if r.ID != to.GuildID && r.Below {
+				offered, names[r.ID] = append(offered, r.ID), r.Name
+			}
+		}
+		if len(offered) > 0 {
+			roles := of(now, func(o backend.InviteOptions) []backend.ID { return o.Roles }, func(o *backend.InviteOptions, v []backend.ID) {
+				// Discord gives no role to who is there for a while only.
+				o.Roles, o.Temporary = v, o.Temporary && len(v) == 0
+			})
+			parts = append(parts, questioned("Roles (Optional)", false, tallSelect(ui.ComboboxMultiple(roles).Options(offered).Name("Roles").Placeholder("Select Roles").
+				Format(func(id backend.ID) string { return names[id] }))))
+		}
+	}
+	name, note := "Grant temporary membership", "Temporary members are automatically kicked when they disconnect unless a role has been assigned"
+	lent := of(now, func(o backend.InviteOptions) bool { return o.Temporary }, func(o *backend.InviteOptions, v bool) {
+		o.Temporary = v
+		if v {
+			o.Roles = nil
+		}
+	})
+	if to.Kind.Speaks() {
+		name, note = "Invite a Guest", "Guests are automatically kicked when they leave the voice channel. They cannot see other channels in the server."
+		lent = of(now, func(o backend.InviteOptions) bool { return o.Guest }, func(o *backend.InviteOptions, v bool) { o.Guest = v })
+	}
+	parts = append(parts, widget.Row(widget.Expanded(label(name, note)), ui.Switch(lent, "").Name(name)).Gap(24).Align(widget.AlignStart))
+	var shown ggui.OverlayHandle
+	shown = modal{
+		title: "Server invite link settings", body: widget.Column(parts...).Gap(20).Stretch(),
+		buttons: []*ui.ButtonWidget{
+			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
+			ui.Button("Generate a New Link", func(u ggui.UI) {
+				shown.Dismiss()
+				create(u, u.Peek(now))
+			}),
+		},
+	}.show(u)
 }

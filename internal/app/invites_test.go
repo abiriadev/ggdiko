@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestInvite(t *testing.T) {
 	h.open(fake.DemoRandom)
 	h.p.Tap("Invite to Server")
 	h.see("https://discord.gg/not-a-real-invite-1")
-	h.see("This link expires after 1 day, and any number of people can use it.")
+	h.see("Your invite link expires in 30 days.")
 	h.shot("invite", desktop)
 	// A friend is sent the link in a direct message.
 	h.p.Tap("Invite Marlow")
@@ -52,22 +53,24 @@ func TestInvite(t *testing.T) {
 		t.Errorf("copied %q", got)
 	}
 
-	// The same choices make no other link; different ones do when asked.
-	if _, ok := h.p.Find("Make New Link"); ok {
-		t.Error("the same link can be asked for again")
-	}
-	h.p.Tap("Expires after")
+	// Another is made with other limits.
+	h.named("Edit invite link")
+	h.p.Tap("Edit invite link")
+	h.named("Expire After")
+	h.shot("invite-settings", desktop)
+	h.p.Tap("Expire After")
 	h.p.Tap("Never")
-	h.p.Tap("Can be used")
+	h.p.Tap("Max Number of Uses")
 	h.p.Tap("5 uses")
+	h.p.Tap("Grant temporary membership")
 	if n := len(h.s.InvitesMade()); n != 1 {
 		t.Fatalf("%d invites made before asking for another", n)
 	}
-	h.p.Tap("Make New Link")
-	h.see("This link expires after 5 uses.")
+	h.p.Tap("Generate a New Link")
+	h.see("Your invite link expires after 5 uses.")
 	made := h.s.InvitesMade()
-	if len(made) != 2 || made[0].Channel != fake.DemoRandom || made[0].Options != backend.DefaultInvite ||
-		made[1].Options != (backend.InviteOptions{MaxUses: 5}) {
+	if len(made) != 2 || made[0].Channel != fake.DemoRandom || !reflect.DeepEqual(made[0].Options, backend.DefaultInvite) ||
+		!reflect.DeepEqual(made[1].Options, backend.InviteOptions{MaxUses: 5, Temporary: true}) {
 		t.Errorf("invites = %+v", made)
 	}
 }
@@ -78,7 +81,10 @@ func TestInviteFails(t *testing.T) {
 	h.p.Tap("Invite to Server")
 	h.see("The link was not made: no more invites")
 	h.s.SendErr = nil
-	h.p.Tap("Make New Link")
+	h.named("Edit invite link")
+	h.p.Tap("Edit invite link")
+	h.named("Generate a New Link")
+	h.p.Tap("Generate a New Link")
 	h.see("https://discord.gg/not-a-real-invite-1")
 }
 
@@ -99,8 +105,10 @@ func TestInviteOnlyWhereAllowed(t *testing.T) {
 
 func TestInviteLabels(t *testing.T) {
 	for want, o := range map[string]backend.InviteOptions{
-		"This link never expires, and any number of people can use it.": {},
-		"This link expires after 1 hour or 1 use.":                      {MaxAge: time.Hour, MaxUses: 1},
+		"Your invite link will never expire.":                 {},
+		"Your invite link expires in 7 days.":                 {MaxAge: 7 * 24 * time.Hour},
+		"Your invite link expires after 5 uses.":              {MaxUses: 5},
+		"Your invite link expires in 1 hour, or after 1 use.": {MaxAge: time.Hour, MaxUses: 1},
 	} {
 		if got := aboutInvite(o); got != want {
 			t.Errorf("%+v = %q, want %q", o, got, want)

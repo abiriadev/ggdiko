@@ -184,15 +184,17 @@ func said(failed ggui.Source[string]) ggui.Widget {
 	})
 }
 
+// radioDot is the mark of a choice of which one is made.
+func radioDot(on bool) ggui.Widget {
+	if on {
+		return widget.Box(widget.Center(widget.EmptyBox().Size(8, 8).Radius(4).Fill(color.White))).Size(20, 20).Radius(10).Fill(blurple)
+	}
+	return widget.Box(widget.EmptyBox()).Size(20, 20).Radius(10).Fill(inputFill).Border(1, theme.MutedFg)
+}
+
 // kindRow is a kind of channel to choose.
 func kindRow(chosen *ggui.StateValue[backend.ChannelKind], o kindOffer) ggui.Widget {
-	dot := ggui.View(ggui.Equal(chosen, o.kind), func(on bool) ggui.Widget {
-		ring := widget.Box(widget.EmptyBox()).Size(20, 20).Radius(10).Fill(inputFill).Border(1, theme.MutedFg)
-		if on {
-			ring = widget.Box(widget.Center(widget.EmptyBox().Size(8, 8).Radius(4).Fill(color.White))).Size(20, 20).Radius(10).Fill(blurple)
-		}
-		return ring
-	})
+	dot := ggui.View(ggui.Equal(chosen, o.kind), radioDot)
 	return ui.ButtonWith(widget.Row(
 		dot,
 		widget.Expanded(widget.Column(

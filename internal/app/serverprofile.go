@@ -155,8 +155,13 @@ func fieldBox(text ggui.Binding[string], name, hint string, most int) ggui.Widge
 
 // areaBox is a field of several lines, high points tall.
 func areaBox(text ggui.Binding[string], name, hint string, high float64, most int) ggui.Widget {
-	return litField(high, widget.Padding(widget.TextInput(text).Name(name).Placeholder(hint).
-		Filter(func(s string) string { return cutTo(s, most) }).Style(ggui.TextStyle{Size: 16, LineHeight: 1.25}), 12, 10))
+	// What it says while it is empty may take more than a line, which the
+	// field itself does not write.
+	said := ggui.If(ggui.Derived(func(r ggui.Read) bool { return r.Get(text) == "" }), func() ggui.Widget {
+		return widget.Padding(widget.Text(hint).Size(16).LineHeight(1.25).Color(hintColor), 12, 10)
+	})
+	return litField(high, widget.Stack(widget.Box(said).Height(high)).Over(widget.Padding(widget.TextInput(text).Name(name).
+		Filter(func(s string) string { return cutTo(s, most) }).Style(ggui.TextStyle{Size: 16, LineHeight: 1.25}), 12, 10), ggui.EdgeInsets{}))
 }
 
 // iconSetting is the picture of a server, to choose or to take away.

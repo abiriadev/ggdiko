@@ -20,9 +20,14 @@ func canInvite(c discord.Channel, may discord.Permissions) bool {
 
 func (s *Session) CreateInvite(ctx context.Context, channel backend.ID, o backend.InviteOptions) (string, error) {
 	var made discord.Invite
-	err := s.state.Client.WithContext(ctx).RequestJSON(&made, "POST", api.EndpointChannels+channel.String()+"/invites", httputil.WithJSONBody(map[string]any{
-		"max_age": int(o.MaxAge / time.Second), "max_uses": o.MaxUses, "temporary": false,
-	}))
+	body := map[string]any{"max_age": int(o.MaxAge / time.Second), "max_uses": o.MaxUses, "temporary": o.Temporary}
+	if o.Guest {
+		body["flags"] = 1
+	}
+	if len(o.Roles) > 0 {
+		body["role_ids"] = o.Roles
+	}
+	err := s.state.Client.WithContext(ctx).RequestJSON(&made, "POST", api.EndpointChannels+channel.String()+"/invites", httputil.WithJSONBody(body))
 	if err != nil {
 		return "", err
 	}

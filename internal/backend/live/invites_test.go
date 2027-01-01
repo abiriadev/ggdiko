@@ -24,7 +24,7 @@ func TestCreateInvite(t *testing.T) {
 		o         backend.InviteOptions
 		age, uses float64
 	}{
-		{backend.DefaultInvite, 86400, 0},
+		{backend.DefaultInvite, 2592000, 0},
 		{backend.InviteOptions{MaxUses: 5}, 0, 5}, // never expires, which must be said
 		{backend.InviteOptions{MaxAge: 30 * time.Minute, MaxUses: 1}, 1800, 1},
 	} {
