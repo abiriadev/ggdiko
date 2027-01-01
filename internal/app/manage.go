@@ -589,7 +589,7 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 				widget.Box(widget.Align(revoke).Right()).Width(roles),
 			).Align(widget.AlignCenter)).Height(62), thinRule()).Stretch()).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) })
 		})
-		create := ui.Button("Create Invite Link", func(u ggui.UI) {
+		add := func(u ggui.UI) {
 			to := channel
 			if !to.Valid() && m.session != nil {
 				to = inviteTarget(m.session.Channels(guild), u.Peek(m.Channel)).ID
@@ -598,7 +598,26 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 				_, err := s.CreateInvite(ctx, to, backend.InviteOptions{})
 				return err
 			}, again)
-		}).Size(ui.ButtonLarge).Name("Create Invite Link")
+		}
+		heads := func(over float64) ggui.Widget {
+			return ggui.If(any, func() ggui.Widget {
+				return widget.Padding(widget.Row(widget.Expanded(head("Inviter")), widget.Box(head("Invite Code")).Width(code),
+					widget.Box(head("Uses")).Width(uses), widget.Box(head("Expires")).Width(expires), widget.EmptyBox().Width(roles)), over, 0, 0, 0)
+			})
+		}
+		if channel.Valid() {
+			// Under a channel the way to make one is a word in the text.
+			return widget.Column(
+				pageTitle("Invites", ""),
+				widget.Padding(widget.Row(widget.Expanded(saidText(
+					widget.Span("Here's a list of all active invite links. You can revoke any one or "),
+					widget.Span("create one").Color(linkColor).OnTap(func() { ggui.RunAction(add) }), widget.Span("."))),
+					pauseButton(m, guild, ui.ButtonSmall)).Gap(16).Align(widget.AlignCenter), 40, 0, 20, 0),
+				thinRule(),
+				heads(20), list,
+			).Stretch()
+		}
+		create := ui.Button("Create Invite Link", add).Size(ui.ButtonLarge).Name("Create Invite Link")
 		return widget.Column(
 			pageTitle("Invites", ""),
 			widget.Padding(widget.Text("Create an invite link anyone can use to join, or invite friends directly.").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium), 8, 0, 40, 0),
@@ -607,12 +626,9 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 					return "Active invite links"
 				}
 				return "No active invite links"
-			})).Style(line18).Color(theme.MutedFg)), ggui.If(ggui.Const(!channel.Valid()), func() ggui.Widget { return pauseButton(m, guild) }), create).
+			})).Style(line18).Color(theme.MutedFg)), pauseButton(m, guild, ui.ButtonLarge), create).
 				Gap(8).Align(widget.AlignCenter),
-			ggui.If(any, func() ggui.Widget {
-				return widget.Padding(widget.Row(widget.Expanded(head("Inviter")), widget.Box(head("Invite Code")).Width(code),
-					widget.Box(head("Uses")).Width(uses), widget.Box(head("Expires")).Width(expires), widget.EmptyBox().Width(roles)), 24, 0, 0, 0)
-			}),
+			heads(24),
 			list,
 		).Stretch()
 	})

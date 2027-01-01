@@ -16,7 +16,7 @@ import (
 var pauseTimes = []int{1, 2, 4, 6, 12, 24}
 
 // pauseButton pauses the invites of a server, or opens them again.
-func pauseButton(m *Model, guild backend.ID) ggui.Widget {
+func pauseButton(m *Model, guild backend.ID, size *ui.Variant[ui.ButtonSize]) ggui.Widget {
 	return refreshing(func(again ggui.Action) ggui.Widget {
 		now := ggui.State(backend.Pauses{})
 		return ggui.Component(func(ggui.Build) ggui.Widget {
@@ -34,9 +34,9 @@ func pauseButton(m *Model, guild backend.ID) ggui.Widget {
 			return ggui.View(now, func(p backend.Pauses) ggui.Widget {
 				open := func(u ggui.UI) { m.securityDialog(u, guild, p, again) }
 				if p.Invites.After(m.Now()) {
-					return ui.Button("Enable Invites", open).Size(ui.ButtonLarge).Name("Enable Invites")
+					return ui.Button("Enable Invites", open).Size(size).Name("Enable Invites")
 				}
-				return ui.Button("Pause Invites", open).Variant(dangerOutline).Size(ui.ButtonLarge).Name("Pause Invites")
+				return ui.Button("Pause Invites", open).Variant(dangerOutline).Size(size).Name("Pause Invites")
 			})
 		})
 	})

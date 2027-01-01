@@ -158,6 +158,18 @@ func TestEditChannel(t *testing.T) {
 	}
 }
 
+// TestChannelInvites lists the invites to one channel.
+func TestChannelInvites(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.editChannel(u, h.channelIn(u, fake.DemoRandom)) })
+	h.page("Invites")
+	h.see("Here's a list of all active invite links. You can revoke any one or create one.")
+	h.see("open-door")
+	h.named("Pause Invites")
+	h.gone("Create Invite Link")
+	h.shot("channel-invites", desktop)
+}
+
 func TestEditCategory(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(func(u ggui.UI) { h.m.editChannel(u, h.channelIn(u, 1004)) })
