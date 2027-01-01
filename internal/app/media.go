@@ -102,6 +102,7 @@ func justItsPicture(msg backend.Message) bool {
 		msg.Embeds[0].Image.URL != "" && msg.Embeds[0].Equal(backend.Embed{
 		URL: msg.Embeds[0].URL, Image: msg.Embeds[0].Image, Video: msg.Embeds[0].Video,
 		VideoWidth: msg.Embeds[0].VideoWidth, VideoHeight: msg.Embeds[0].VideoHeight, Color: msg.Embeds[0].Color,
+		GIF: msg.Embeds[0].GIF,
 	})
 }
 
