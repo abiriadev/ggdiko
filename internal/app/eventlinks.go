@@ -72,9 +72,9 @@ func (m *Model) askPlanned(guild backend.ID) {
 	})
 }
 
-// eventLinkCard is the event a link in a message leads to. Nothing stands
-// there for one that is over or called off.
-func eventLinkCard(m *Model, guild, event backend.ID) ggui.Widget {
+// eventLinkCard is the event a link in a message leads to, and what over
+// draws for one that is over or called off.
+func eventLinkCard(m *Model, guild, event backend.ID, over func() ggui.Widget) ggui.Widget {
 	return ggui.View(m.plannedIn(guild), func(st fetched[backend.GuildEvent]) ggui.Widget {
 		if st.loading {
 			return askedInvite("Resolving Event")
@@ -84,7 +84,7 @@ func eventLinkCard(m *Model, guild, event backend.ID) ggui.Widget {
 				return m.linkedEventCard(guild, e)
 			}
 		}
-		return ggui.Empty()
+		return over()
 	})
 }
 

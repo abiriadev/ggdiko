@@ -136,4 +136,8 @@ func TestEventLinks(t *testing.T) {
 	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "gone: https://discord.com/events/" + guild.String() + "/12"})
 	h.p.Advance(time.Second)
 	h.gone("Resolving Event")
+
+	// But an invite that names it is an invite still.
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "https://discord.gg/kites?event=12"})
+	h.named("Go to Server: " + h.m.guildNow(guild).Name)
 }

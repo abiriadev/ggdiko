@@ -100,7 +100,12 @@ func inviteViews(m *Model, msg backend.Message) []ggui.Widget {
 		if guild, event := m.linkedEvent(url); event.Valid() {
 			if id := event.String(); !slices.Contains(events, id) {
 				events = append(events, id)
-				out = append(out, widget.Align(eventLinkCard(m, guild, event)).Left())
+				// An invite with an event that is over is an invite still.
+				over := ggui.Empty
+				if link := inviteLink.FindStringSubmatch(url); link != nil {
+					over = func() ggui.Widget { return inviteCard(m, link[1], m.invited[link[1]].got) }
+				}
+				out = append(out, widget.Align(eventLinkCard(m, guild, event, over)).Left())
 			}
 			continue
 		}
