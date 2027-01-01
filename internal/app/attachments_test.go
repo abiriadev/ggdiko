@@ -93,7 +93,8 @@ func TestEmbedPictures(t *testing.T) {
 		want  float64
 	}{
 		"wide":     {backend.Embed{Description: long, Image: pic(1200, 600)}, 432},
-		"portrait": {backend.Embed{Description: long, Image: pic(1080, 1255)}, 258.2 + 32},
+		"portrait": {backend.Embed{Description: long, Image: pic(1080, 1255)}, embedMaxWidth},
+		"just":     {backend.Embed{Description: long, Image: pic(300, 300)}, 300 + 32},
 		"small":    {backend.Embed{Description: long, Image: pic(200, 300)}, embedMaxWidth},
 		"film":     {backend.Embed{Title: long, Video: true, VideoWidth: 1552, VideoHeight: 1200, Image: pic(1280, 720)}, 388 + 32},
 		"short":    {backend.Embed{Title: long, Video: true, VideoWidth: 405, VideoHeight: 720, Image: pic(1280, 720)}, 253.1 + 32},

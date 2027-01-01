@@ -550,7 +550,7 @@ func embedPictureFits(e backend.Embed) (w, h float64, bounds bool) {
 		return embedPictureWidth, embedPictureHeight, true
 	}
 	w, h = fitWithin(e.Image.Width, e.Image.Height, embedPictureWidth, embedPictureHeight)
-	return w, h, w > embedPictureSmall
+	return w, h, w >= embedPictureLarge
 }
 
 // embedWidth is how wide a card gets: no wider than a picture that is
@@ -582,9 +582,9 @@ const (
 	// embedPictureWidth and embedPictureHeight bound its large picture.
 	embedPictureWidth  = 400
 	embedPictureHeight = 300
-	// embedPictureSmall is how wide a picture is at most that does not
-	// bound its card, and embedVideoHeight how tall an upright video gets.
-	embedPictureSmall = 256
+	// embedPictureLarge is how wide a picture is at least that bounds its
+	// card, and embedVideoHeight how tall an upright video gets.
+	embedPictureLarge = 300
 	embedVideoHeight  = 450
 )
 
