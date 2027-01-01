@@ -201,3 +201,33 @@ func TestStageBar(t *testing.T) {
 	h.wait("the narrow bar", func() bool { return h.has("Leave the voice channel") && !h.has("More Options") })
 	h.shot("stage-narrow", ggui.Sz(900, 700))
 }
+
+// The color of a picture is to the step what quantize.js makes of it, which
+// is where these are from.
+func TestForemost(t *testing.T) {
+	for i, want := range []color.RGBA{
+		{148, 220, 156, 255}, {179, 28, 116, 255}, {210, 60, 77, 255}, {153, 169, 205, 255}, {82, 103, 192, 255}, {159, 184, 29, 255},
+		{49, 204, 176, 255}, {130, 205, 74, 255}, {156, 13, 228, 255}, {213, 135, 76, 255}, {187, 63, 125, 255}, {108, 24, 191, 255},
+	} {
+		seed := uint32(i + 1)
+		x := seed * 7919
+		next := func() uint32 { x = x*1103515245 + 12345; return x >> 16 & 0x7fff }
+		img := image.NewNRGBA(image.Rect(0, 0, 80, 80))
+		var base [6][3]uint32
+		for i := range base {
+			for ch := range 3 {
+				base[i][ch] = next() % 220
+			}
+		}
+		for p := range 80 * 80 {
+			c := base[next()%(seed%6+1)]
+			r := uint8(c[0] + next()%(5*seed%37+1))
+			g := uint8(c[1] + next()%(3*seed%31+1))
+			b := uint8(c[2] + next()%(7*seed%35+1))
+			img.SetNRGBA(p%80, p/80, color.NRGBA{r, g, b, 255})
+		}
+		if got, _ := foremost(img); got != want {
+			t.Errorf("of picture %d: %v, want %v", seed, got, want)
+		}
+	}
+}

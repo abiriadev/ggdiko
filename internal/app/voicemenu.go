@@ -554,51 +554,60 @@ func blend(c, in color.RGBA, much float64) color.RGBA {
 // pictureInks are the dominant colors of pictures, by their addresses.
 var pictureInks sync.Map
 
-// colorBox is a box of the color space with the pixels in it, each channel
-// in 32 steps.
-type colorBox struct{ px [][3]uint8 }
-
-func (b colorBox) span(ch int) (lo, hi uint8) {
-	lo = 255
-	for _, p := range b.px {
-		lo, hi = min(lo, p[ch]>>3), max(hi, p[ch]>>3)
-	}
-	return lo, hi
+// colorBox is a box of the color space, each channel in 32 steps, and the
+// pixels in it. It may be larger than they are spread.
+type colorBox struct {
+	lo, hi [3]int
+	px     [][3]uint8
 }
 
 func (b colorBox) volume() int {
 	v := 1
 	for ch := range 3 {
-		lo, hi := b.span(ch)
-		v *= int(hi) - int(lo) + 1
+		v *= b.hi[ch] - b.lo[ch] + 1
 	}
 	return v
 }
 
 // split cuts a box in two across its longest side, on the larger half of
-// where its middle pixel is.
+// where its middle pixel is. It follows quantize.js, which Discord has,
+// to the step.
 func (b colorBox) split() (colorBox, colorBox, bool) {
-	ch, long := 0, -1
+	ch := 0
 	for i := range 3 {
-		if lo, hi := b.span(i); int(hi)-int(lo) > long {
-			ch, long = i, int(hi)-int(lo)
+		if b.hi[i]-b.lo[i] > b.hi[ch]-b.lo[ch] {
+			ch = i
 		}
 	}
-	if long <= 0 {
-		return b, colorBox{}, false
-	}
+	lo, hi := b.lo[ch], b.hi[ch]
 	px := slices.Clone(b.px)
 	slices.SortStableFunc(px, func(x, y [3]uint8) int { return order.Compare(x[ch]>>3, y[ch]>>3) })
-	lo, hi := px[0][ch]>>3, px[len(px)-1][ch]>>3
-	middle := px[len(px)/2][ch] >> 3
+	first, last := int(px[0][ch]>>3), int(px[len(px)-1][ch]>>3)
+	if first == last && lo == hi {
+		return b, colorBox{}, false
+	}
+	middle := int(px[len(px)/2][ch] >> 3)
 	cut := middle
 	if left, right := middle-lo, hi-middle; left <= right {
 		cut = min(hi-1, middle+right/2)
 	} else {
-		cut = max(lo, middle-1-left/2)
+		cut = max(lo, (2*middle-2-left)/2)
 	}
-	at := slices.IndexFunc(px, func(p [3]uint8) bool { return p[ch]>>3 > cut })
-	return colorBox{px[:at]}, colorBox{px[at:]}, true
+	// Neither side is left empty, where that can be helped.
+	cut = max(cut, first)
+	if cut >= last && last > first {
+		// Down to where something is above it.
+		for cut >= last {
+			cut--
+		}
+	}
+	at := slices.IndexFunc(px, func(p [3]uint8) bool { return int(p[ch]>>3) > cut })
+	if at < 0 {
+		at = len(px)
+	}
+	one, two := colorBox{b.lo, b.hi, px[:at]}, colorBox{b.lo, b.hi, px[at:]}
+	one.hi[ch], two.lo[ch] = cut, cut+1
+	return one, two, len(two.px) > 0
 }
 
 // dominant is the color of the largest of the five groups the median cut
@@ -629,24 +638,24 @@ func foremost(img image.Image) (color.RGBA, bool) {
 	if len(px) == 0 {
 		return color.RGBA{}, false
 	}
-	boxes := []colorBox{{px}}
+	all := colorBox{lo: [3]int{31, 31, 31}, px: px}
+	for _, p := range px {
+		for ch := range 3 {
+			all.lo[ch], all.hi[ch] = min(all.lo[ch], int(p[ch]>>3)), max(all.hi[ch], int(p[ch]>>3))
+		}
+	}
+	boxes := []colorBox{all}
+	// The one that counts most is split, until there are enough of them or
+	// it cannot be.
 	grow := func(to int, weight func(colorBox) int) {
-		for range 1000 {
-			if len(boxes) >= to {
-				return
-			}
+		for len(boxes) < to {
 			slices.SortStableFunc(boxes, func(x, y colorBox) int { return order.Compare(weight(y), weight(x)) })
-			done := true
-			for i, box := range boxes {
-				if one, two, ok := box.split(); ok {
-					boxes[i], done = one, false
-					boxes = append(boxes, two)
-					break
-				}
-			}
-			if done {
+			one, two, ok := boxes[0].split()
+			if !ok {
 				return
 			}
+			boxes[0] = one
+			boxes = append(boxes, two)
 		}
 	}
 	grow(4, func(b colorBox) int { return len(b.px) })
