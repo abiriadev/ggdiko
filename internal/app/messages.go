@@ -363,6 +363,7 @@ func (m *Model) dayStamp(t time.Time) string {
 type opening struct {
 	kind        backend.ChannelKind
 	post        bool
+	private     bool
 	name, topic string
 	peer        backend.User // the other in a direct message
 	starter     string       // who started a thread, once it is known
@@ -370,7 +371,7 @@ type opening struct {
 
 // openingOf is what the beginning of c tells, given its loaded messages.
 func openingOf(c backend.Channel, msgs []backend.Message) opening {
-	o := opening{kind: c.Kind, post: c.Post, name: c.Name, topic: c.Topic}
+	o := opening{kind: c.Kind, post: c.Post, private: c.Private, name: c.Name, topic: c.Topic}
 	switch c.Kind {
 	case backend.KindDM:
 		o.peer = c.Peer
@@ -401,6 +402,9 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 		return dmBeginning(m, o.peer)
 	}
 	title, note := "Welcome to #"+o.name+"!", "This is the start of the #"+o.name+" channel."
+	if o.private {
+		note = "This is the start of the #" + o.name + " **private** channel."
+	}
 	switch o.kind {
 	case backend.KindVoice, backend.KindStage:
 		title, note = "Welcome to "+o.name+"!", "This is the start of the "+o.name+" channel."
@@ -412,14 +416,10 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 	if o.topic != "" {
 		note += " " + o.topic
 	}
-	var mark ggui.Widget
+	mark := markOf(backend.Channel{Kind: o.kind, Private: o.private}, 42, strongColor)
 	if o.kind.Speaks() {
 		// What is written in a voice channel is its chat.
 		mark = glyph("chat", 42).Color(strongColor)
-	} else if name := kindGlyph(o.kind); name != "" {
-		mark = glyph(name, 42).Color(strongColor)
-	} else {
-		mark = channelIcon(o.kind).Size(42).Color(strongColor)
 	}
 	return beginning(beginningMark(answerFill, 68, mark), title, markupBlocks(&bodyBuilder{m: m}, note))
 }

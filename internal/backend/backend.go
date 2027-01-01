@@ -303,6 +303,8 @@ type Channel struct {
 	Joined bool
 	// Post is true for a thread that is a forum's post, and OwnerID is
 	// who began a thread.
+	// Private is true where not everyone in the server may come.
+	Private bool
 	Post    bool
 	OwnerID ID
 	// Locked is true for a thread that only those who manage it may open

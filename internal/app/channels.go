@@ -620,13 +620,13 @@ func speakRow(m *Model, r sideRow, shown ggui.Source[bool], open ggui.Action, me
 	var icon ggui.Widget = ggui.View(shown, func(on bool) ggui.Widget {
 		switch {
 		case r.busy || r.in:
-			return inked(c.Kind, 20, goodColor)
+			return markOf(c, 20, goodColor)
 		case on:
-			return channelMark(c.Kind, 20)
+			return markOf(c, 20, nil)
 		case c.Unread && !quiet:
-			return inked(c.Kind, 20, subtleColor)
+			return markOf(c, 20, subtleColor)
 		}
-		return inked(c.Kind, 20, channelColor)
+		return markOf(c, 20, channelColor)
 	})
 	if quiet {
 		// A muted one is dim, unless it is the one shown.

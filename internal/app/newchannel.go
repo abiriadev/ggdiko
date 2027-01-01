@@ -327,7 +327,7 @@ func (m *Model) copyChannelDialog(u ggui.UI, c backend.Channel) {
 		widget.Column(
 			fieldLabel("Channel Name"),
 			litField(40, widget.Row(
-				widget.EmptyBox().Width(12), inked(c.Kind, 16, subtleColor), widget.EmptyBox().Width(11),
+				widget.EmptyBox().Width(12), markOf(c, 16, subtleColor), widget.EmptyBox().Width(11),
 				widget.Expanded(widget.AutoFocus(hinted(hintColor, widget.TextInput(name).Lines(1).Name("Channel Name").Placeholder(c.Name).Style(ggui.TextStyle{Size: 16}).
 					Filter(func(s string) string { return channelName(c.Kind, s) })))),
 				widget.EmptyBox().Width(12),

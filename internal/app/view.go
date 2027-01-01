@@ -213,6 +213,32 @@ func unreadMark(c backend.Channel) ggui.Widget {
 
 // channelMark is the mark of a channel of a kind in a list: Discord's
 // leaning hash for one of text.
+// markName names the client's own icon of a channel, if it has one: with a
+// lock where not everyone may come.
+func markName(c backend.Channel) string {
+	name := kindGlyph(c.Kind)
+	if c.Private && (name == "hash" || name == "voice") {
+		name += "-lock"
+	}
+	return name
+}
+
+// markOf is the icon of a channel, in the color around it when ink is nil.
+func markOf(c backend.Channel, size float64, ink color.Color) ggui.Widget {
+	if name := markName(c); name != "" {
+		g := glyph(name, size)
+		if ink != nil {
+			g = g.Color(ink)
+		}
+		return g
+	}
+	icon := channelIcon(c.Kind).Size(size)
+	if ink != nil {
+		icon = icon.Color(ink)
+	}
+	return icon
+}
+
 func channelMark(k backend.ChannelKind, size float64) ggui.Widget {
 	if name := kindGlyph(k); name != "" {
 		return glyph(name, size)
@@ -285,7 +311,7 @@ func plainCode(nodes []markup.Inline) []markup.Inline {
 func (m *Model) topicDialog(u ggui.UI, c backend.Channel) {
 	var shown ggui.OverlayHandle
 	under := widget.Row(
-		channelMark(c.Kind, 18),
+		markOf(c, 18, nil),
 		widget.Flexible(widget.Text(c.Name).Size(16).LineHeight(1.25).Color(theme.MutedFg).NoWrap().Ellipsis()),
 	).Gap(4).Align(widget.AlignCenter)
 	head := widget.Row(
@@ -410,9 +436,9 @@ func channelPage(m *Model) ggui.Widget {
 			if c.Post {
 				return backend.KindForum
 			}
-			return c.Kind
-		}), func(k backend.ChannelKind) ggui.Widget {
-			if k == backend.KindDM {
+			return backend.Channel{Kind: c.Kind, Private: c.Private}
+		}), func(c backend.Channel) ggui.Widget {
+			if c.Kind == backend.KindDM {
 				// A direct message is headed by the face of the other, as
 				// in Discord.
 				return ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
@@ -421,10 +447,7 @@ func channelPage(m *Model) ggui.Widget {
 					return withStatus(picture(c.IconURL, c.Name, 20, 10), c.Status, theme.Bg)
 				})
 			}
-			if name := kindGlyph(k); name != "" {
-				return glyph(name, 20).Color(channelColor)
-			}
-			return channelIcon(k).Size(20).Color(channelColor)
+			return markOf(c, 20, channelColor)
 		}),
 		ggui.View(parent, func(p string) ggui.Widget {
 			if p == "" {

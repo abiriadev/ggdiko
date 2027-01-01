@@ -455,7 +455,7 @@ func switchRow(p switchPlace) ggui.Widget {
 	case direct:
 		lead, end = picture(p.channel.IconURL, p.channel.Name, 20, 10), ""
 	default:
-		lead = inked(p.channel.Kind, 16, subtleColor)
+		lead = markOf(p.channel, 16, subtleColor)
 	}
 	if unread {
 		ink = strongColor

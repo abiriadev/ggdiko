@@ -170,7 +170,7 @@ func inboxCard(m *Model, guild, channel backend.ID, body ggui.Widget, tools ...g
 	parts := []ggui.Widget{picture(cmp(c.IconURL, g.IconURL), cmp(g.Name, c.Name), 32, 8)}
 	if guild != backend.Home {
 		name = widget.Column(
-			widget.Row(inked(c.Kind, 12, subtleColor), widget.Expanded(name)).Gap(4).Align(widget.AlignCenter),
+			widget.Row(markOf(c, 12, subtleColor), widget.Expanded(name)).Gap(4).Align(widget.AlignCenter),
 			widget.Text(where).Size(12).LineHeight(16.0/12).Color(theme.Fg).NoWrap().Ellipsis(),
 		).Stretch()
 		parts = append(parts, lucide.ChevronRight.Icon().Size(12).Color(subtleColor))

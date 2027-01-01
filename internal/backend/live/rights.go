@@ -96,3 +96,18 @@ func (s *Session) unreadIn(c discord.Channel) (unread bool, mentions int) {
 	}
 	return true, 0
 }
+
+// private is whether everyone in a server is kept out of one of its
+// channels: out of sight, or of a channel to talk in, out of the talk.
+func private(c discord.Channel) bool {
+	out := discord.PermissionViewChannel
+	if c.Type == discord.GuildVoice || c.Type == discord.GuildStageVoice {
+		out |= discord.PermissionConnect
+	}
+	for _, o := range c.Overwrites {
+		if discord.GuildID(o.ID) == c.GuildID && o.Type == discord.OverwriteRole {
+			return o.Deny&out != 0
+		}
+	}
+	return false
+}

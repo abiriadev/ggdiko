@@ -435,6 +435,9 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	chs = backend.PlaceThreads(chs)
 	if guild == backend.Home {
 		// The conversation with the latest message first.
+		if sv := s.servers[guild]; sv != nil {
+			chs[i].Private = slices.ContainsFunc(sv.overwrites[chs[i].ID], func(o backend.Overwrite) bool { return o.ID == guild && o.Deny&backend.MayView != 0 })
+		}
 		last := func(c backend.Channel) backend.ID {
 			if msgs := s.messages[c.ID]; len(msgs) > 0 {
 				return msgs[len(msgs)-1].ID

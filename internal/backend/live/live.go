@@ -444,6 +444,7 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			ReadOnly: known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
 		}
 		if out[i].Kind.Readable() {
+			Private:    private(c),
 			out[i].Unread, out[i].Mentions = s.unreadIn(c)
 		}
 	}
