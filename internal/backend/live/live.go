@@ -1567,6 +1567,7 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 		Username:    u.Username,
 		AvatarURL:   pictureOf(u),
 		Bot:         u.Bot,
+		System:      u.DiscordSystem,
 		VerifiedBot: u.Bot && u.PublicFlags&discord.VerifiedBot != 0,
 	}
 	// What the account itself says goes before what was read of it earlier.
@@ -1760,10 +1761,13 @@ func embed(e discord.Embed) backend.Embed {
 	if e.Type == discord.VideoEmbed && e.Title != "" {
 		out.Description = ""
 	}
-	// Discord's own notices about the account ("safety_policy_notice",
-	// "safety_system_notification") come as fields for its client to lay
-	// out, most of them not for reading. Show the heading and the text.
+	// Discord's own notices about the account come as fields for its client
+	// to lay out.
 	if strings.HasPrefix(string(e.Type), "safety_") {
+		out.Title, out.Notice.Kind = "", backend.SystemNotice
+		if e.Type == "safety_policy_notice" {
+			out.Notice.Kind = backend.PolicyNotice
+		}
 		for _, f := range e.Fields {
 			switch f.Name {
 			case "header":
@@ -1772,6 +1776,17 @@ func embed(e discord.Embed) backend.Embed {
 				out.Description = f.Value
 			case "learn_more_link":
 				out.URL = f.Value
+			case "icon_type":
+				out.Notice.Mark = f.Value
+			case "theme":
+				out.Notice.Danger = f.Value == "danger"
+			case "ctas":
+				out.Notice.Details = strings.Contains(f.Value, "policy_violation_detail")
+				out.Notice.Link = strings.Contains(f.Value, "learn_more_link")
+			case "timestamp", "incident_time":
+				if at, err := strconv.ParseFloat(f.Value, 64); err == nil {
+					out.Time = time.Unix(int64(at), 0)
+				}
 			}
 		}
 		if out.Title == "" {

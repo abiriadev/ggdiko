@@ -40,6 +40,8 @@ type User struct {
 	Username  string
 	AvatarURL string
 	Bot       bool
+	// System is the account Discord itself speaks from.
+	System bool
 	// VerifiedBot is a bot that Discord has verified.
 	VerifiedBot bool
 	// Color is the color of the name in the server it is shown in, as
@@ -436,7 +438,34 @@ type Embed struct {
 	Fields []EmbedField
 	// Components are what the preview is made of in the place of all that.
 	Components []Component
+	// Notice is how a word of Discord's own about the account is told. Its
+	// heading, words, time and link are the card's.
+	Notice AccountNotice
 }
+
+// AccountNotice is what is particular to a card in which Discord tells the
+// account of itself.
+type AccountNotice struct {
+	Kind NoticeKind
+	// Mark is the sign before the heading: "default", "danger" or "".
+	Mark string
+	// Danger is whether the foot of the card is a warning's.
+	Danger bool
+	// Details and Link are what the foot offers: to see the violation told
+	// of, and to follow the card's link.
+	Details, Link bool
+}
+
+// NoticeKind is which of Discord's cards about the account one is.
+type NoticeKind int
+
+const (
+	NoNotice NoticeKind = iota
+	// PolicyNotice tells that Discord's rules were broken.
+	PolicyNotice
+	// SystemNotice tells whatever it says.
+	SystemNotice
+)
 
 // Equal reports whether two embeds show the same.
 func (e Embed) Equal(o Embed) bool {
@@ -445,7 +474,7 @@ func (e Embed) Equal(o Embed) bool {
 		e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
 		e.Description == o.Description && e.Footer == o.Footer && e.Color == o.Color &&
 		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video && e.GIF == o.GIF &&
-		e.VideoWidth == o.VideoWidth && e.VideoHeight == o.VideoHeight && slices.Equal(e.Fields, o.Fields) &&
+		e.Notice == o.Notice && e.VideoWidth == o.VideoWidth && e.VideoHeight == o.VideoHeight && slices.Equal(e.Fields, o.Fields) &&
 		slices.EqualFunc(e.Components, o.Components, Component.Equal)
 }
 

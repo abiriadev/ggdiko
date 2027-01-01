@@ -346,7 +346,7 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	out.Private = ans.Private
-	if d := ans.User.Discriminator; ans.User.Bot && d != "" && d != "0" {
+	if d := ans.User.Discriminator; ans.User.Bot && d != "" && d != "0" && d != "0000" {
 		out.Discrim = d
 	}
 	select {

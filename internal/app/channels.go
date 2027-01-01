@@ -329,8 +329,19 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 		peer := c.Peer
 		peer.AvatarURL, peer.Name = c.IconURL, c.Name
 		face = withStatus(livingFace(peer, 32, lit), c.Status, theme.Sidebar)
-		if c.Peer.Tag != "" || c.Peer.Bot {
-			names = append(names, authorTag(m, c.Peer))
+		if c.Peer.System {
+			// Discord's own is neither here nor away.
+			face = livingFace(peer, 32, lit)
+			under = ggui.View(shown, func(on bool) ggui.Widget {
+				ink := color.Color(channelColor)
+				if on {
+					ink = strongColor
+				}
+				return widget.Text("Official Discord Message").Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(ink).NoWrap().Ellipsis()
+			})
+		}
+		if c.Peer.Tag != "" || c.Peer.Bot || c.Peer.System {
+			names = append(names, listTag(m, c.Peer))
 		}
 	} else {
 		shut, face = "Leave Group", groupWithStatus(c, 32, theme.Sidebar)
@@ -810,6 +821,10 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 		guild = backend.Home
 	}
 	copies := func(text string) ggui.Action { return func(ggui.UI) { ggui.CurrentClipboard().Write(text) } }
+	if c.Peer.System {
+		return m.withID(m.withID([]ui.MenuEntry{m.posted("Close DM", func(u ggui.UI) { m.closeDM(u, c) })},
+			"Copy User ID", c.Peer.ID), "Copy Channel ID", c.ID)
+	}
 	entries := []ui.MenuEntry{
 		ui.MenuItem("Mark As Read", func(u ggui.UI) { m.MarkAllRead(u, c.ID) }).Disabled(!c.Unread),
 		ui.MenuSeparator(),

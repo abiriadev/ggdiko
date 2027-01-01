@@ -472,7 +472,7 @@ func activeNow(m *Model) ggui.Widget {
 	return widget.Box(widget.Scroll(widget.Padding(widget.Column(
 		widget.Text("Active Now").Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor),
 		body,
-	).Gap(9).Stretch(), 14, 16))).Width(activeNowWidth)
+	).Gap(8).Stretch(), 15, 16, 14, 16))).Width(activeNowWidth)
 }
 
 // activeCard is the look of a friend who is doing something.
@@ -496,7 +496,8 @@ var bareRow = ui.NewVariant("bare-row", func(t *theme.Theme) ui.ButtonStyle {
 })
 
 // contactRow is one account of the friends page, with what can be done
-// about it: 61 tall, over a line that hides while the pointer is there.
+// about it: 61 tall, over a line that hides while the pointer is there. The
+// scrollbar has room of its own beside it.
 func contactRow(m *Model, c backend.Contact) ggui.Widget {
 	id, name := c.User.ID, c.User.Name
 	hover := ggui.State(false)
@@ -533,7 +534,7 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 			names = append(names, widget.Padding(widget.Text(c.User.Username).Size(14).LineHeight(16.0/14).Weight(ggui.WeightMedium).NoWrap(), 0, 0, 0, 5))
 		}
 		if c.User.Tag != "" {
-			names = append(names, widget.Padding(authorTag(m, c.User), 0, 0, 0, 4))
+			names = append(names, widget.Padding(listTag(m, c.User), 0, 0, 0, 4))
 		}
 		button := func(icon ggui.Widget, label, name string, lit color.Color, act ggui.Action) ggui.Widget {
 			look := ui.NewVariant("contact", func(t *theme.Theme) ui.ButtonStyle {
@@ -583,8 +584,8 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 		return ui.Divider()
 	})
 	return ui.ContextMenuFunc(widget.Within(widget.Column(
-		widget.Padding(edge, 0, 20, 0, 30),
-		widget.Padding(row, 0, 10, 0, 14),
+		widget.Padding(edge, 0, 35, 0, 30),
+		widget.Padding(row, 0, 25, 0, 14),
 	).Stretch()).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) }),
 		func() []ui.MenuEntry { return m.userEntries(c.User) })
 }
@@ -833,7 +834,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		name, below := styledName(p.User.Name, p.NameStyle, nameType{size: 24, line: 32.0 / 24, weight: ggui.WeightSemibold, light: look.light, moves: true}), 0.0
 		if p.User.Bot {
 			// A bot's tag is by its name, and its handle a little lower.
-			name, below = widget.Row(widget.Flexible(name), authorTag(m, p.User)).Gap(4).Align(widget.AlignCenter), 8
+			name, below = widget.Row(widget.Flexible(name), listTag(m, p.User)).Gap(4).Align(widget.AlignCenter), 8
 		}
 		parts := []ggui.Widget{widget.Column(name, widget.Wrap(handle...).Gap(6).RunGap(4).Align(widget.AlignCenter)).Gap(below).Stretch()}
 		switch {
@@ -887,7 +888,11 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 				date(picture(g.IconURL, g.Name, 16, 4), p.Joined),
 			).Gap(8).Align(widget.AlignCenter)
 		}
-		parts = append(parts, profileSection("Member Since", since))
+		came := "Member Since"
+		if p.User.Bot {
+			came = "Created On"
+		}
+		parts = append(parts, profileSection(came, since))
 		if !p.FriendsSince.IsZero() {
 			parts = append(parts, profileSection("Friends Since", widget.Text(p.FriendsSince.Local().Format("Jan 2, 2006")).Size(14).NoWrap()))
 		}
@@ -1278,7 +1283,7 @@ func profileFace(m *Model, st profileState, size, ring, dot float64) ggui.Widget
 		if mem, ok := memberNow(l, p.User.ID); ok && !known {
 			status, known = mem.Status, true
 		}
-		if !known {
+		if !known || p.User.System {
 			return pic
 		}
 		mark := statusMark(status, dot, ring, theme.Card)
@@ -1331,6 +1336,9 @@ func (m *Model) mentionEntry(who backend.User) ui.MenuEntry {
 func (m *Model) relationEntries(who backend.User) []ui.MenuEntry {
 	post := func(do func(ggui.UI)) ggui.Action { return func(ggui.UI) { m.port.Post(do) } }
 	var entries []ui.MenuEntry
+	if who.System {
+		return nil
+	}
 	var r backend.Relation
 	ggui.RunAction(func(u ggui.UI) { r = relationIn(u.Peek(m.Contacts), who.ID) })
 	set := func(to backend.Relation) ggui.Action { return func(u ggui.UI) { m.SetRelation(u, who.ID, to) } }

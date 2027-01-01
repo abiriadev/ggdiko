@@ -560,6 +560,9 @@ func searchField(m *Model, width ggui.Source[float64]) ggui.Widget {
 		}
 		// A direct message is searched by the name of the other.
 		if c := r.Get(m.Current); guild == backend.Home && c.Name != "" {
+			if c.Kind == backend.KindDM && c.Peer.Username != "" {
+				return "Search " + c.Peer.Username
+			}
 			return "Search " + c.Name
 		}
 		return "Search"

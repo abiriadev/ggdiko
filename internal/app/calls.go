@@ -197,7 +197,7 @@ func talkerRow(m *Model, channel backend.ID, t backend.Talker) ggui.Widget {
 	}
 	names := []ggui.Widget{widget.Flexible(callName(who, 14, 18, ggui.WeightMedium, ink))}
 	if who.Tag != "" || who.Bot {
-		names = append(names, authorTag(m, who))
+		names = append(names, listTag(m, who))
 	}
 	parts := []ggui.Widget{pic, widget.Expanded(widget.Row(names...).Gap(4).Align(widget.AlignCenter))}
 	var marks []ggui.Widget
@@ -361,7 +361,7 @@ func callButton(m *Model) ggui.Widget {
 	}
 	at := ggui.Derived(func(r ggui.Read) place {
 		c := r.Get(m.Current)
-		if c.Kind != backend.KindDM && c.Kind != backend.KindGroupDM {
+		if c.Kind != backend.KindDM && c.Kind != backend.KindGroupDM || c.Peer.System {
 			return place{}
 		}
 		call := r.Get(m.Call)
@@ -375,7 +375,7 @@ func callButton(m *Model) ggui.Widget {
 			return ui.Tooltip(ui.ButtonWith(lucide.PhoneOff.Icon().Size(20), m.LeaveCall).
 				Variant(toolLook).Size(tool32).Name("Leave call"), "Leave call")
 		}
-		return ui.Tooltip(ui.ButtonWith(glyph("phone", 20), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
+		return ui.Tooltip(ui.ButtonWith(glyph("call", 20), func(u ggui.UI) { m.JoinCall(u, p.channel) }).
 			Variant(toolLook).Size(tool32).Name("Start Voice Call"), "Start Voice Call")
 	})
 }

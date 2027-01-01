@@ -373,6 +373,9 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 		msg.Components = e.Components
 		return componentsIn(m, msg, true)
 	}
+	if e.Notice.Kind != backend.NoNotice {
+		return noticeCard(msg, e)
+	}
 	if isSpotify(e) {
 		return spotifyCard(e)
 	}

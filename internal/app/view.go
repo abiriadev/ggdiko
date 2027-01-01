@@ -383,13 +383,13 @@ func chatPane(m *Model) ggui.Widget {
 
 // aside is what a button of the header has beside a chat: the members, or
 // in a direct message the other's profile.
-type aside struct{ shown, dm bool }
+type aside struct{ shown, dm, official bool }
 
 // addToDMButton has others come into a direct message: with one it makes a
 // group, and into a group it invites.
 func addToDMButton(m *Model) ggui.Widget {
 	now := ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
-		if c.Kind != backend.KindDM && c.Kind != backend.KindGroupDM {
+		if c.Kind != backend.KindDM && c.Kind != backend.KindGroupDM || c.Peer.System {
 			return backend.Channel{}
 		}
 		return backend.Channel{ID: c.ID, Kind: c.Kind, Members: c.Members, Peer: backend.User{ID: c.Peer.ID}}
@@ -455,8 +455,11 @@ func channelPage(m *Model) ggui.Widget {
 				// A direct message is headed by the face of the other, as
 				// in Discord.
 				return ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
-					return backend.Channel{Name: c.Name, IconURL: c.IconURL, Status: c.Status}
+					return backend.Channel{Name: c.Name, IconURL: c.IconURL, Status: c.Status, Peer: backend.User{System: c.Peer.System}}
 				}), func(c backend.Channel) ggui.Widget {
+					if c.Peer.System {
+						return ggui.Empty()
+					}
 					return withStatus(picture(c.IconURL, c.Name, 20, 10), c.Status, theme.Bg)
 				})
 			}
@@ -515,22 +518,27 @@ func channelPage(m *Model) ggui.Widget {
 			return m.titleEntries(cur)
 		})))
 	}).Else(func() ggui.Widget { return named })).Clip()
+	// What Discord itself says is only read: nothing is done about it.
+	official := ggui.Map(m.Current, func(c backend.Channel) bool { return c.Peer.System })
 	header := widget.Box(widget.Row(
 		widget.Expanded(about),
 		connBadge(m),
 		callButton(m),
 		threadsButton(m),
 		muteButton(m),
-		ggui.View(forum, func(f backend.Channel) ggui.Widget {
-			if f.ID.Valid() {
+		ggui.View(ggui.Combine(forum, official, func(f backend.Channel, system bool) bool { return f.ID.Valid() || system }), func(none bool) ggui.Widget {
+			if none {
 				return ggui.Empty()
 			}
 			return pinsButton(m)
 		}),
 		addToDMButton(m),
 		ggui.View(ggui.Derived(func(r ggui.Read) aside {
-			return aside{r.Get(m.ShowMembers), r.Get(m.Current).Kind == backend.KindDM}
+			return aside{r.Get(m.ShowMembers), r.Get(m.Current).Kind == backend.KindDM, r.Get(official)}
 		}), func(now aside) ggui.Widget {
+			if now.official {
+				return ggui.Empty()
+			}
 			look, tip, on := toolLook, "Show ", now.shown
 			if on {
 				look, tip = toolOn, "Hide "
@@ -563,11 +571,17 @@ func channelPage(m *Model) ggui.Widget {
 			chat := widget.Column(
 				widget.Expanded(messageList(m)),
 				ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
+					if c.Peer.System {
+						return backend.Channel{Peer: backend.User{System: true}}
+					}
 					if !c.ReadOnly {
 						return backend.Channel{}
 					}
 					return backend.Channel{ID: c.ID, Name: c.Name, Kind: c.Kind, ReadOnly: true}
 				}), func(c backend.Channel) ggui.Widget {
+					if c.Peer.System {
+						return officialBar()
+					}
 					if c.ReadOnly {
 						return readOnlyBar(m, c)
 					}
@@ -623,10 +637,7 @@ func membersPane(m *Model) ggui.Widget {
 		if !who.ID.Valid() {
 			return memberList(m)
 		}
-		return widget.Row(
-			ui.Divider().Vertical(),
-			widget.Box(widget.Scroll(widget.Padding(profilePopout(m, who, func(ggui.UI) {}), 8))).Width(popoutWidth+16),
-		).Stretch()
+		return widget.Padding(profileSide(m, who), 8)
 	})
 }
 

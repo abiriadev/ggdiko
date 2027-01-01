@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
+	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -41,7 +43,7 @@ var bannerButton = ui.NewVariant("banner", func(*theme.Theme) ui.ButtonStyle {
 // It is shown at once with what the session already knows, and filled in
 // when Discord's answer is here.
 func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
-	state, menus := newProfileState(who), newProfileMenus()
+	state, menus, hover := newProfileState(who), newProfileMenus(), ggui.State(false)
 	note, draft := ggui.State(""), ggui.State("")
 	allRoles := ggui.State(false)
 	if s := m.session; s != nil {
@@ -59,27 +61,16 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		look := m.profileLook(p)
 		self := p.User.ID == m.self
 
-		// The head: the banner, the picture half over it, and beside the
-		// picture what the account says it is doing.
-		head := widget.Stack(widget.Column(
-			profileBanner(p, popoutBanner),
-			widget.EmptyBox().Height(popoutHeader-popoutBanner),
-		).Stretch()).
-			Over(widget.Align(widget.Padding(
-				opens(profileFace(m, st, popoutFace, popoutRing, 16)), 61-popoutRing, 0, 0, 16-popoutRing,
-			)).Left().Top()).
-			Over(widget.Align(widget.Padding(popoutButtons(m, p, shut, menus.more), 8, 12, 0, 0)).Right().Top()).
-			Over(popoutSaying(m, st, look))
-
 		card := smallCard{m: m, st: st, look: look, opens: opens}
+		if !self {
+			card.note = editNote(hover, p, whole)
+		}
 		parts := []ggui.Widget{card.names()}
-		if shared := popoutShared(p, self); shared != nil {
+		if shared := popoutShared(p, self, 12); shared != nil {
 			parts = append(parts, opens(shared))
 		}
 		if p.Private {
-			parts = append(parts, widget.Box(
-				widget.Text(p.User.Name+"'s profile is private, so some info is hidden. Add them as a friend to see more.").Size(14).LineHeight(18.0/14),
-			).Pad(12).Radius(8).Fill(look.glass()).Border(1, look.edge()))
+			parts = append(parts, privateNote(p, look))
 		}
 		if p.User.Bot && !self {
 			parts = append(parts, addApp(p.User.ID, lucide.Plus.Icon()))
@@ -102,13 +93,13 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 				lucide.Lock.Icon().Size(14).Color(theme.Fg), widget.Text("Private Profile").Size(14).Weight(ggui.WeightSemibold).NoWrap(),
 			).Gap(4).Align(widget.AlignCenter))).Height(32).Fill(theme.Secondary))
 		}
-		rows = append(rows, head, widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body)))
+		rows = append(rows, card.head(menus, 61), widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body)))
 		if !self {
 			rows = append(rows, widget.Padding(popoutField(m, p, draft, shut), 8, 16, 12, 16))
 		} else {
 			rows = append(rows, widget.EmptyBox().Height(4))
 		}
-		return look.framed(rows)
+		return widget.Within(look.framed(rows)).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	})
 }
 
@@ -120,6 +111,23 @@ type smallCard struct {
 	st    profileState
 	look  profileLook
 	opens func(ggui.Widget) ggui.Widget
+	// note, if any, follows the name.
+	note ggui.Widget
+}
+
+// head is the banner, the picture half over it, and beside the picture what
+// the account says it is doing.
+func (c smallCard) head(menus profileMenus, top float64) ggui.Widget {
+	p := c.st.profile
+	return widget.Stack(widget.Column(
+		profileBanner(p, popoutBanner),
+		widget.EmptyBox().Height(popoutHeader-popoutBanner),
+	).Stretch()).
+		Over(widget.Align(widget.Padding(
+			c.opens(profileFace(c.m, c.st, popoutFace, popoutRing, 16)), top-popoutRing, 0, 0, 16-popoutRing,
+		)).Left().Top()).
+		Over(widget.Align(widget.Padding(popoutButtons(c.m, p, menus), 8, 8, 0, 0)).Right().Top()).
+		Over(popoutSaying(c.m, c.st, c.look))
 }
 
 // names are the account's name, and under it its handle, its pronouns, the
@@ -127,8 +135,11 @@ type smallCard struct {
 func (c smallCard) names() ggui.Widget {
 	p := c.st.profile
 	name, below := c.opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light, moves: true})), 0.0
-	if p.User.Bot {
-		name, below = widget.Row(widget.Flexible(name), authorTag(c.m, p.User)).Gap(4).Align(widget.AlignCenter), 8
+	if p.User.Bot || p.User.System {
+		name, below = widget.Row(widget.Flexible(name), listTag(c.m, p.User)).Gap(4).Align(widget.AlignCenter), 8
+	}
+	if c.note != nil {
+		name = widget.Row(widget.Flexible(name), c.note).Gap(4).Align(widget.AlignCenter)
 	}
 	handle := p.User.Username
 	if p.Discrim != "" {
@@ -153,31 +164,46 @@ func (c smallCard) names() ggui.Widget {
 	return widget.Column(name, widget.Wrap(under...).Gap(6).RunGap(2)).Gap(below).Stretch()
 }
 
-// tells is what the account says of itself, the games on its board and
-// what it is doing.
+// tells is what there is of an account under its names: what it says of
+// itself, its games, and what it is doing.
 func (c smallCard) tells() []ggui.Widget {
-	m, p, look, opens := c.m, c.st.profile, c.look, c.opens
-	var parts []ggui.Widget
-	if p.Bio != "" {
-		// Three lines of it, and the way to the rest.
-		bio := []ggui.Widget{widget.Box(widget.Styled(messageBody(m, backend.Message{Content: p.Bio})).Size(14)).MaxHeight(60).Clip()}
-		if longBio(p.Bio) {
-			bio = append(bio, widget.Align(opens(widget.Text("View Full Bio").Size(12).Color(strongColor).NoWrap())).Left())
-		}
-		parts = append(parts, widget.Column(bio...).Gap(8).Stretch())
+	return slices.Concat(c.bio(), c.games(12), c.does())
+}
+
+func (c smallCard) bio() []ggui.Widget {
+	p := c.st.profile
+	if p.Bio == "" {
+		return nil
 	}
-	if len(p.Widgets) > 0 {
-		parts = append(parts, opens(gameCollection(m, p.Widgets, look.light)))
+	// Three lines of it, and the way to the rest.
+	bio := []ggui.Widget{widget.Box(widget.Styled(messageBody(c.m, backend.Message{Content: p.Bio})).Size(14)).MaxHeight(60).Clip()}
+	if longBio(p.Bio) {
+		bio = append(bio, widget.Align(c.opens(widget.Text("View Full Bio").Size(12).Color(strongColor).NoWrap())).Left())
 	}
+	return []ggui.Widget{widget.Column(bio...).Gap(8).Stretch()}
+}
+
+func (c smallCard) games(size float64) []ggui.Widget {
+	p := c.st.profile
+	if len(p.Widgets) == 0 {
+		return nil
+	}
+	return []ggui.Widget{c.opens(gameCollection(c.m, p.Widgets, c.look.light, size))}
+}
+
+func (c smallCard) does() []ggui.Widget {
+	p := c.st.profile
 	if len(p.Activities) > 0 {
-		parts = append(parts, opens(popoutActivity(m, p.Activities, look)))
-	} else if doing, what := popoutDoing(m, c.st); what != "" {
-		parts = append(parts, widget.Box(widget.Column(
-			widget.Text(doing).Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap(),
-			widget.Text(what).Size(14).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
-		).Gap(8).Stretch()).Pad(8).Radius(8).Fill(theme.Secondary))
+		return []ggui.Widget{c.opens(popoutActivity(c.m, p.Activities, c.look))}
 	}
-	return parts
+	doing, what := popoutDoing(c.m, c.st)
+	if what == "" {
+		return nil
+	}
+	return []ggui.Widget{widget.Box(widget.Column(
+		widget.Text(doing).Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap(),
+		widget.Text(what).Size(14).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+	).Gap(8).Stretch()).Pad(8).Radius(8).Fill(theme.Secondary)}
 }
 
 // framed is the small card itself around its rows.
@@ -195,29 +221,139 @@ func (l profileLook) framed(rows []ggui.Widget) ggui.Widget {
 
 // popoutButtons are the round buttons over a card's banner: to ask the
 // account to be a friend, and the menu of what else can be done with it.
-func popoutButtons(m *Model, p backend.Profile, shut ggui.Action, open *ggui.StateValue[bool]) ggui.Widget {
+func popoutButtons(m *Model, p backend.Profile, menus profileMenus) ggui.Widget {
 	if p.User.ID == m.self {
 		return ggui.Empty()
 	}
-	var out []ggui.Widget
-	if !p.User.Bot {
-		out = append(out, ggui.View(m.Contacts, func(cs []backend.Contact) ggui.Widget {
-			if relationIn(cs, p.User.ID) != backend.RelationNone {
-				return ggui.Empty()
+	who := p.User
+	// The menus open to the left of their buttons.
+	menu := func(glyph ggui.Widget, name string, open *ggui.StateValue[bool], entries ...ui.MenuEntry) ggui.Widget {
+		menu := ui.MenuWith(glyph, entries...).Name(name)
+		menu.Trigger().Variant(bannerButton).Pad(0).Radius(16)
+		menu.Popup().BindOpen(open).Side(widget.PopupLeft).Gap(8)
+		return ui.Tooltip(widget.Box(menu).Size(32, 32), name)
+	}
+	more := lucide.Ellipsis.Icon().Size(16)
+	if who.System {
+		return menu(more, "More", menus.more, m.channelEntries(m.directWith(who))...)
+	}
+	return ggui.View(ggui.Map(m.Contacts, func(cs []backend.Contact) backend.Relation { return relationIn(cs, who.ID) }), func(r backend.Relation) ggui.Widget {
+		button := func(glyph *icons.Widget, name string, to backend.Relation) ggui.Widget {
+			return ui.Tooltip(widget.Box(ui.ButtonWith(glyph.Size(16), func(u ggui.UI) { m.SetRelation(u, who.ID, to) }).
+				Variant(bannerButton).Pad(0).Radius(16).Name(name)).Size(32, 32), name)
+		}
+		var out []ggui.Widget
+		switch {
+		case who.Bot:
+		case r == backend.RelationNone:
+			out = append(out, button(lucide.UserPlus.Icon(), "Add Friend", backend.RelationFriend))
+		case r == backend.RelationFriend:
+			out = append(out, menu(lucide.UserCheck.Icon().Size(16), "Friend", menus.friend, ui.MenuItem("Remove Friend", func(ggui.UI) {
+				m.port.Post(func(u ggui.UI) { m.confirmUnfriend(u, who) })
+			})))
+		case r == backend.RelationIncoming:
+			out = append(out, button(lucide.UserCheck.Icon(), "Accept Friend Request", backend.RelationFriend))
+		case r == backend.RelationOutgoing:
+			out = append(out, button(lucide.UserX.Icon(), "Cancel Friend Request", backend.RelationNone))
+		}
+		block := ui.MenuItem("Block", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.confirmBlock(u, who) }) }).Destructive()
+		if r == backend.RelationBlocked {
+			block = ui.MenuItem("Unblock", func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationNone) })
+		}
+		out = append(out, menu(more, "More", menus.more, block, ui.MenuSeparator(), ui.Submenu("Copy User Info", copyEntries(who, p.Banner)...)))
+		return widget.Row(out...).Gap(8)
+	})
+}
+
+// directWith is the direct message with an account, as far as the list has
+// one.
+func (m *Model) directWith(who backend.User) (found backend.Channel) {
+	ggui.RunAction(func(u ggui.UI) {
+		for _, c := range u.Peek(m.Channels) {
+			if c.Kind == backend.KindDM && c.Peer.ID == who.ID {
+				found = c
 			}
-			return ui.Tooltip(ui.ButtonWith(lucide.UserPlus.Icon().Size(16), func(u ggui.UI) {
-				m.SetRelation(u, p.User.ID, backend.RelationFriend)
-			}).Variant(bannerButton).Pad(0).Radius(16).Name("Add Friend"), "Add Friend")
-		}))
+		}
+	})
+	return found
+}
+
+// profileSide is the profile beside a direct message: the small card with
+// more of it, as tall as there is room, and at its foot the way to the
+// whole.
+func profileSide(m *Model, who backend.User) ggui.Widget {
+	state, menus, hover := newProfileState(who), newProfileMenus(), ggui.State(false)
+	if s := m.session; s != nil {
+		m.port.Post(func(u ggui.UI) { m.loadProfile(s, backend.Home, who, state, ggui.State(""), false) })
 	}
-	menu := ui.MenuWith(lucide.Ellipsis.Icon().Size(16), m.userEntries(p.User)...).Name("More")
-	menu.Trigger().Variant(bannerButton).Pad(0).Radius(16)
-	menu.Popup().BindOpen(open)
-	out = append(out, widget.Box(menu).Size(32, 32))
-	for i, w := range out[:len(out)-1] {
-		out[i] = widget.Box(w).Size(32, 32)
+	whole := func(u ggui.UI) { m.ShowProfile(u, who) }
+	opens := func(w ggui.Widget) ggui.Widget {
+		if who.System {
+			return w // of which there is no more
+		}
+		return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(whole)
 	}
-	return widget.Row(out...).Gap(8)
+	return ggui.View(state, func(st profileState) ggui.Widget {
+		p := st.profile
+		look := m.profileLook(p)
+		card := smallCard{m: m, st: st, look: look, opens: opens}
+		if !who.System {
+			card.note = editNote(hover, p, whole)
+		}
+		heads := []ggui.Widget{card.names()}
+		if shared := popoutShared(p, false, 14); shared != nil {
+			heads = append(heads, opens(shared))
+		}
+		parts := []ggui.Widget{widget.Column(heads...).Gap(8).Stretch()}
+		if p.Private {
+			parts = append(parts, privateNote(p, look))
+		}
+		parts = append(parts, card.bio()...)
+		came := "Member Since"
+		if who.Bot || who.System {
+			came = "Created On"
+		}
+		parts = append(parts, widget.Column(
+			widget.Text(came).Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).Color(strongColor),
+			widget.Text(who.ID.Time().Local().Format("Jan 2, 2006")).Size(14).LineHeight(18.0/14),
+		).Gap(8).Stretch())
+		if last := slices.Concat(card.does(), card.games(14)); len(last) > 0 {
+			parts = append(parts, widget.Column(last...).Gap(8).Stretch())
+		}
+		rows := []ggui.Widget{
+			widget.Expanded(widget.Scroll(widget.Column(
+				card.head(menus, 57),
+				widget.Padding(widget.Column(parts...).Gap(20).Stretch(), 12, 16, 16, 16),
+			).Stretch())),
+		}
+		if !who.System {
+			rows = append(rows, widget.Padding(widget.Box(widget.Row(widget.Expanded(ui.ButtonWith(widget.Text("View Full Profile").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap(), whole).Name("View Full Profile").Secondary().Radius(8))).Stretch()).Height(40), 16))
+		}
+		hovered := func(w ggui.Widget) ggui.Widget {
+			return widget.Within(w).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
+		}
+		if look.themed {
+			return hovered(look.framed(rows))
+		}
+		inner := widget.Box(widget.Padding(widget.Box(widget.Column(rows...).Stretch()).Radius(6).Clip(), 2)).Radius(8).Fill(theme.Card)
+		return hovered(widget.Box(inner).Width(popoutWidth + 4))
+	})
+}
+
+// editNote leads to what the account noted of another, and tells it. It is
+// there while the pointer is over the card.
+func editNote(hover ggui.Source[bool], p backend.Profile, whole ggui.Action) ggui.Widget {
+	return ggui.If(hover, func() ggui.Widget {
+		return ui.Tooltip(widget.Box(ui.ButtonWith(glyph("note", 16).Color(subtleColor), whole).Ghost().Pad(0).Radius(4).
+			Name("Edit Note")).Size(24, 24), cmpOr(p.Note, "Edit Note"))
+	})
+}
+
+// privateNote says that a profile is shown to friends alone.
+func privateNote(p backend.Profile, look profileLook) ggui.Widget {
+	return widget.Box(
+		widget.Text(p.User.Name+"'s profile is private, so some info is hidden. Add them as a friend to see more.").Size(14).LineHeight(18.0/14),
+	).Pad(12).Radius(8).Fill(look.glass()).Border(1, look.edge())
 }
 
 // doingKinds are how Discord begins the line of what an account does,
@@ -330,7 +466,7 @@ func popoutTag(m *Model, u backend.User) ggui.Widget {
 
 // popoutShared is the line of what the account shares with this one: the
 // friends and the servers, with the servers' pictures.
-func popoutShared(p backend.Profile, self bool) ggui.Widget {
+func popoutShared(p backend.Profile, self bool, size float64) ggui.Widget {
 	if self || len(p.Mutual)+p.MutualFriends == 0 {
 		return nil
 	}
@@ -341,7 +477,7 @@ func popoutShared(p backend.Profile, self bool) ggui.Widget {
 		return fmt.Sprintf("%d %ss", n, one)
 	}
 	words := func(text string) ggui.Widget {
-		return widget.Text(text).Size(12).LineHeight(16.0 / 12).Color(subtleColor).NoWrap()
+		return widget.Text(text).Size(size).LineHeight((size + 4) / size).Color(subtleColor).NoWrap()
 	}
 	// The pictures are of the friends, or without one of the servers.
 	var parts, faces []ggui.Widget

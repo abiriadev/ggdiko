@@ -542,6 +542,14 @@ func beginningMark(fill color.Color, size float64, icon ggui.Widget) ggui.Widget
 // dmBeginning is how a direct message begins, as Discord's does: the
 // other's face and names, large, and what can be done about them.
 func dmBeginning(m *Model, who backend.User) ggui.Widget {
+	if who.System {
+		return widget.Padding(widget.Column(
+			picture(who.AvatarURL, who.Name, 80, 40),
+			widget.Padding(startTitle(widget.Text(who.Name)), 8, 0),
+			widget.Text("This is an official message from Team Discord. Please be advised that Discord will never ask you for your password or account token.").
+				Size(16).LineHeight(1.25),
+		), 32, 32, 8, 16)
+	}
 	set := func(to backend.Relation) ggui.Action { return func(u ggui.UI) { m.SetRelation(u, who.ID, to) } }
 	buttons := ggui.View(ggui.Map(m.Contacts, func(cs []backend.Contact) backend.Relation { return relationIn(cs, who.ID) }),
 		func(r backend.Relation) ggui.Widget {
@@ -1035,24 +1043,38 @@ func tagChip(m *Model, tag, badge string, guild backend.ID) ggui.Widget {
 // authorTag marks a bot's messages, and shows the server tag of anyone
 // else who wears one.
 func authorTag(m *Model, u backend.User) ggui.Widget {
-	if !u.Bot {
+	return tagSized(m, u, 12.8)
+}
+
+// listTag is that tag in lists and on profiles, a little smaller.
+func listTag(m *Model, u backend.User) ggui.Widget { return tagSized(m, u, 12) }
+
+func tagSized(m *Model, u backend.User, size float64) ggui.Widget {
+	switch {
+	case u.System:
+		return ui.Tooltip(solidTag("OFFICIAL", size, blurple, badgeText, true), "Official Discord Message")
+	case !u.Bot:
 		return serverTag(m, u)
 	}
 	// Discord calls a bot an app.
-	return solidTag("APP", blurple, badgeText, u.VerifiedBot)
+	return solidTag("APP", size, blurple, badgeText, u.VerifiedBot)
 }
 
 // solidTag is a word on a ground of its own after an author's name, with
 // a check before it for an app that Discord verified.
-func solidTag(word string, fill, ink color.Color, verified bool) ggui.Widget {
-	text := widget.Text(word).Size(12.8).LineHeight(15 / 12.8).Weight(ggui.WeightSemibold).Color(ink).NoWrap()
-	left := 4.4
+func solidTag(word string, size float64, fill, ink color.Color, verified bool) ggui.Widget {
+	tall, side := 15.0, 4.4
+	if size == 12 {
+		tall, side = 16, 4
+	}
+	text := widget.Text(word).Size(size).LineHeight(tall / size).Weight(ggui.WeightSemibold).Color(ink).NoWrap()
+	left := side
 	var in ggui.Widget = text
 	if verified {
-		left = 3
-		in = widget.Row(lucide.Check.Icon().Size(11).Color(ink), text).Gap(2).Align(widget.AlignCenter)
+		left = side/2 - 1
+		in = widget.Row(widget.Box(widget.Center(lucide.Check.Icon().Size(14).Color(ink))).Size(16, tall), text).Align(widget.AlignCenter)
 	}
-	return widget.Box(in).Pad(0, 4.4, 0, left).Radius(4).Fill(fill)
+	return widget.Box(in).Pad(0, side, 0, left).Radius(4).Fill(fill)
 }
 
 // nameInk is the color of an author's name: that of their highest role
@@ -1093,7 +1115,7 @@ func opTag(shape rowShape) ggui.Widget {
 	if !shape.op {
 		return ggui.Empty()
 	}
-	return solidTag("OP", rgb(0xc7d2ff), rgb(0x4654c0), false)
+	return solidTag("OP", 12.8, rgb(0xc7d2ff), rgb(0x4654c0), false)
 }
 
 // stamp is how a message's time reads beside its author.

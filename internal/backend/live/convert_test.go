@@ -195,10 +195,13 @@ func TestSafetyNoticeEmbed(t *testing.T) {
 			{Name: "header", Value: "We removed a violation from your account"},
 			{Name: "theme", Value: "default"},
 			{Name: "learn_more_link", Value: "https://support.discord.com/x"},
+			{Name: "ctas", Value: "learn_more_link"},
+			{Name: "timestamp", Value: "1798340942.436188"},
 		},
 	})
 	if got.Title != "We removed a violation from your account" || got.Description != "We removed this violation." ||
-		got.URL != "https://support.discord.com/x" || len(got.Fields) != 0 {
+		got.URL != "https://support.discord.com/x" || len(got.Fields) != 0 ||
+		got.Notice != (backend.AccountNotice{Kind: backend.SystemNotice, Link: true}) || got.Time.Unix() != 1798340942 {
 		t.Errorf("embed = %+v", got)
 	}
 }

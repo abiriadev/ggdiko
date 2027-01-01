@@ -267,7 +267,7 @@ func gameCover(g backend.Game) ggui.Widget {
 
 // gameCollection is the row of a small card that stands for a board: the
 // icons of its games, each once. It opens the whole profile.
-func gameCollection(m *Model, widgets []backend.Widget, light bool) ggui.Widget {
+func gameCollection(m *Model, widgets []backend.Widget, light bool, size float64) ggui.Widget {
 	const shown = 4
 	return withGames(m, widgets, func(games map[backend.ID]backend.Game) ggui.Widget {
 		var ids []backend.ID
@@ -289,7 +289,7 @@ func gameCollection(m *Model, widgets []backend.Widget, light bool) ggui.Widget 
 			icons = append(icons, icon)
 		}
 		return widget.Box(widget.Row(
-			widget.Expanded(widget.Text("Game Collection").Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
+			widget.Expanded(widget.Text("Game Collection").Size(size).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()),
 			widget.Row(icons...).Gap(4),
 		).Align(widget.AlignCenter)).Height(40).Pad(0, 8).Radius(8).Fill(boardGround(light)).Border(1, boardEdge(light))
 	})

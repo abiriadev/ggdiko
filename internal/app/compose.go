@@ -78,6 +78,26 @@ func readOnlyBar(m *Model, c backend.Channel) ggui.Widget {
 	)).Align(widget.AlignCenter)).Height(58).Pad(0, 16).Radius(8).Fill(theme.Muted).Border(1, theme.Border), 0, 8, 8, 8)
 }
 
+// officialBar stands in place of the composer under what Discord itself
+// wrote to the account.
+func officialBar() ggui.Widget {
+	mark := widget.Stack(widget.Box(widget.Center(glyph("shield", 36).Color(theme.MutedFg))).Size(40, 40)).
+		Over(widget.Box(widget.Center(glyph("tools", 16).Color(color.White))).Size(40, 38)).
+		Over(widget.Align(widget.Box(widget.Center(lucide.Check.Icon().Size(9).Color(color.White))).Size(13, 13).Radius(7).Fill(blurple)).Right().Bottom())
+	return widget.Padding(widget.Box(widget.Row(
+		mark,
+		widget.Padding(widget.EmptyBox(), 0, 8, 0, 0),
+		widget.Expanded(widget.Column(
+			widget.Text("This chat is reserved for official Discord notifications.").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+			widget.Text("Discord will never ask you for your password or account token.").Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap().Ellipsis(),
+		).Stretch()),
+		widget.Box(ui.Button("Learn More", func(ggui.UI) { _ = platform.OpenURL(helpOfficial) }).Secondary()).Height(32),
+	).Gap(4).Align(widget.AlignCenter)).Height(58).Pad(0, 12, 0, 8).Radius(8).Fill(panelFill).Border(1, theme.Border), 0, 8, 8, 8)
+}
+
+// helpOfficial is what Discord says of the messages of its own.
+const helpOfficial = "https://support.discord.com/hc/en-us/articles/360036118732"
+
 func composer(m *Model) ggui.Widget {
 	return ggui.Component(func(b ggui.Build) ggui.Widget {
 		// Typing in the composer is told to the channel.
