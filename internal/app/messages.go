@@ -21,9 +21,6 @@ import (
 
 const (
 	avatarSize = 40
-	// messageInset is where a message's text starts: the avatar and the
-	// gap after it.
-	messageInset = avatarSize + 16
 	// groupWindow is how long after a message the same author's next one
 	// still joins it under one header.
 	groupWindow = 7 * time.Minute
