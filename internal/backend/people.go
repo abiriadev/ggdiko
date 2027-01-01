@@ -92,6 +92,8 @@ type Profile struct {
 	Activities []Activity
 	// Nick is its nickname in the server it is seen from, if any.
 	Nick string
+	// Main is its name where no server gives it another.
+	Main string
 	// Joined is when it joined the server it is seen from, or zero.
 	Joined time.Time
 	// Roles are its roles there, the highest first.

@@ -196,7 +196,7 @@ func grantList(m *Model, all []backend.Grant, again ggui.Action) ggui.Widget {
 func grantCard(m *Model, g backend.Grant, again ggui.Action) ggui.Widget {
 	var entries []ui.MenuEntry
 	if g.Bot.Valid() {
-		entries = append(entries, ui.MenuItem("Block", func(u ggui.UI) { m.SetRelation(u, g.Bot, backend.RelationBlocked) }).Destructive())
+		entries = append(entries, ui.MenuItem("Block", func(ggui.UI) { m.setBlocked(backend.User{ID: g.Bot, Name: g.Name}, true) }).Destructive())
 	}
 	entries = m.withID(entries, "Copy App ID", g.App)
 	head := []ggui.Widget{

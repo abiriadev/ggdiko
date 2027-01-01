@@ -44,6 +44,11 @@ func TestPrivacyChange(t *testing.T) {
 	if part, _ = privacyChange(got, now)[partPrivacy](part); protoPart(part, hiddenGuilds) != nil {
 		t.Error("left a list of servers")
 	}
+	// Ignored accounts' profiles without asking.
+	now.ShowIgnored = true
+	if part, _ = privacyChange(got, now)[partSafety](nil); !privacyOf(dataField(partSafety, part)).ShowIgnored {
+		t.Error("lost whether to ask")
+	}
 	if privacyChange(now, now) == nil || len(privacyChange(now, now)) != 0 {
 		t.Error("changes what is the same")
 	}

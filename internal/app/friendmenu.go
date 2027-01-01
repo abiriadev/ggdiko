@@ -42,7 +42,9 @@ func (m *Model) knowEntries(who backend.User, writes bool) []ui.MenuEntry {
 	if writes {
 		entries = append(entries, ui.MenuItem("Message", func(u ggui.UI) { m.MessageUser(u, who.ID) }))
 	}
-	if !who.Bot {
+	// In a menu that leads to the direct messages only friends are called.
+	_, friend := m.friend(who.ID)
+	if !who.Bot && (friend || !writes) {
 		entries = append(entries, ui.MenuItem("Start a Call", func(u ggui.UI) { m.callUser(who.ID) }))
 	}
 	entries = append(entries, m.noteEntry(who))
@@ -60,7 +62,7 @@ func (m *Model) knowEntries(who backend.User, writes bool) []ui.MenuEntry {
 // stands with this one.
 func (m *Model) standingEntries(who backend.User, but backend.ID) []ui.MenuEntry {
 	var entries []ui.MenuEntry
-	if to := m.inviteOver(who, but); to != nil {
+	if to := m.inviteOver(who, but); to != nil && m.relationWith(who.ID) != backend.RelationBlocked {
 		entries = append(entries, to)
 	}
 	return append(entries, m.relationEntries(who)...)

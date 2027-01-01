@@ -948,7 +948,7 @@ func (m *Model) messagingPage() []ggui.Widget {
 				widget.Span("You\u2019re in control. To compare your options for reducing unwanted interactions, "),
 				widget.Span("explore our feature guide").Color(linkColor).Name("explore our feature guide").OnTap(func() { _ = platform.OpenURL(awayGuide) }),
 			).Size(14).LineHeight(18.0/14).Color(subtleColor),
-			awayList(m, blocked, "Blocked accounts", "Unblock", func(u ggui.UI, who backend.User) { m.SetRelation(u, who.ID, backend.RelationNone) }),
+			awayList(m, blocked, "Blocked accounts", "Unblock", func(_ ggui.UI, who backend.User) { m.setBlocked(who, false) }),
 			awayList(m, ignored, "Ignored accounts", "Unignore", func(_ ggui.UI, who backend.User) { m.setIgnored(who, false) }),
 		))
 	}

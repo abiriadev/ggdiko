@@ -51,6 +51,8 @@ type modal struct {
 	flush bool
 	// foot stands under the line in place of the buttons.
 	foot ggui.Widget
+	// tall has the dialog as high as one gets, whatever is in it.
+	tall bool
 }
 
 // show opens the dialog.
@@ -121,7 +123,11 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 	if width == 0 {
 		width = modalWidth
 	}
-	var box ggui.Widget = widget.Box(widget.HugY(widget.Column(parts...).Stretch())).MaxHeight(800).Width(width).Radius(12).Clip().Fill(theme.Card).
+	var inner ggui.Widget = widget.Column(parts...).Stretch()
+	if !d.tall {
+		inner = widget.HugY(inner)
+	}
+	var box ggui.Widget = widget.Box(inner).MaxHeight(800).Width(width).Radius(12).Clip().Fill(theme.Card).
 		Border(1, theme.Border).Shadow(liftShadow...)
 	if !d.quiet {
 		shut := ui.ButtonWith(lucide.X.Icon().Size(20).Color(subtleColor), func(ggui.UI) { shown.Dismiss() }).

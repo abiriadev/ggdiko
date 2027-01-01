@@ -43,3 +43,50 @@ func TestIgnoredMessages(t *testing.T) {
 	h.see("steeping a")
 	h.wait("the line to go", func() bool { return !h.has("Hide") && !h.has("Show") })
 }
+
+// Before the profile of an ignored account is shown the reader is asked,
+// once for each time, or never again.
+func TestAskBeforeProfile(t *testing.T) {
+	h := ready(t, roomy)
+	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, backend.Home); h.m.SelectChannel(u, fake.DemoDMFriend) })
+	h.named("View Full Profile")
+	h.p.Do(func(ggui.UI) { h.m.setIgnored(fake.DemoFriend, true) })
+	h.see("Show Profile?") // in the panel beside the conversation
+	h.gone("View Full Profile")
+	h.p.Settle(time.Second)
+	h.shot("ask-side", roomy)
+
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.see("They will still be ignored")
+	h.p.Settle(time.Second)
+	h.shot("ask-window", roomy)
+	h.p.Key("escape")
+	h.wait("the question to close", func() bool { _, ok := h.p.FindText("They will still be ignored"); return !ok })
+
+	h.p.Tap("Yes, show profile")
+	h.named("Unignore")
+	h.p.Settle(time.Second)
+	h.shot("ask-side-shown", roomy)
+	h.p.Tap("View Full Profile") // is not asked about again
+	h.named("Close profile")
+	h.p.Settle(time.Second)
+	h.shot("ask-window-shown", roomy)
+	if _, ok := h.p.FindText("They will still be ignored"); ok {
+		t.Error("asked twice")
+	}
+	h.p.Key("escape")
+	h.p.Settle(time.Second)
+
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.see("They will still be ignored")
+	h.wait("the settings", func() bool { return h.p.Read(h.m.Privacy).Known })
+	h.p.Tap("Don't show this again")
+	h.wait("that to be kept", func() bool { return h.p.Read(h.m.Privacy).ShowIgnored && h.m.privacySaved.ShowIgnored })
+	h.p.Key("escape")
+	h.p.Settle(time.Second)
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.named("Close profile")
+	if _, ok := h.p.FindText("They will still be ignored"); ok {
+		t.Error("asked though told not to")
+	}
+}

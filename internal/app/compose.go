@@ -326,7 +326,7 @@ func sendButton(m *Model, empty ggui.Source[bool]) ggui.Widget {
 	if !m.shape.SendButton {
 		return ggui.Empty()
 	}
-	return ui.ButtonWith(lucide.SendHorizontal.Icon().Size(18), m.Send).
+	return ui.ButtonWith(glyph("send", 20), m.Send).
 		BindVariant(ggui.Map(empty, func(e bool) *ui.ButtonVariant {
 			if e {
 				return composeTool

@@ -23,6 +23,7 @@ const (
 	partNotify   = 7
 	partPrivacy  = 8
 	partClips    = 19
+	partSafety   = 21
 	textSpam     = 27
 	pushProfile  = 24
 	pushOnline   = 25
@@ -40,6 +41,7 @@ const (
 	profileFor   = 32
 	noAskNotes   = 33
 	clipVoice    = 1
+	showIgnored  = 2
 
 	// In partGuilds, a list of servers by id, and what is kept of each.
 	guildEntry  = 1
@@ -66,7 +68,7 @@ func privacyOf(settings []byte) backend.Privacy {
 		PushStream: protoBool(notify, pushStream, true), PushStatus: protoBool(notify, pushStatus, true),
 		JoinFriends: protoBool(privacy, joinFriends, true), JoinVoice: protoBool(privacy, joinVoice, true),
 		Ads: !protoBool(privacy, noAds, false), PartnerAds: !protoBool(privacy, noPartnerAds, false),
-		AskNotes: !protoBool(privacy, noAskNotes, false),
+		AskNotes: !protoBool(privacy, noAskNotes, false), ShowIgnored: one(protoPart(settings, partSafety), showIgnored, 0) != 0,
 		Profile:  backend.Audience(4 - min(one(privacy, profileFor, 3), 3)),
 		Activity: backend.Audience(min(one(privacy, shownIn, 1), 3)),
 		Clips:    protoBool(clips, clipVoice, true),
@@ -189,6 +191,12 @@ func privacyChange(old, now backend.Privacy) map[int]func([]byte) ([]byte, error
 	flag(partPrivacy, noAds, !old.Ads, !now.Ads)
 	flag(partPrivacy, noPartnerAds, !old.PartnerAds, !now.PartnerAds)
 	flag(partPrivacy, noAskNotes, !old.AskNotes, !now.AskNotes)
+	// This one is a bare yes or no, not in a message of its own.
+	var bare []byte
+	if now.ShowIgnored {
+		bare = numberField(showIgnored, 1)
+	}
+	set(partSafety, showIgnored, old.ShowIgnored != now.ShowIgnored, bare)
 	set(partPrivacy, profileFor, old.Profile != now.Profile, numberField(profileFor, uint64(4-now.Profile)))
 	set(partPrivacy, shownIn, old.Activity != now.Activity, numberField(shownIn, uint64(now.Activity)))
 	was := guildLists(&old)

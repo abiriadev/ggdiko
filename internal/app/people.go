@@ -128,6 +128,16 @@ func (m *Model) SetRelation(_ ggui.UI, id backend.ID, r backend.Relation) {
 	}, nil)
 }
 
+// setBlocked keeps an account away, or lets it write again, and says so.
+func (m *Model) setBlocked(who backend.User, on bool) {
+	to, done := backend.RelationNone, who.Name+" unblocked"
+	if on {
+		to, done = backend.RelationBlocked, who.Name+" blocked"
+	}
+	m.do("That did not work", func(ctx context.Context, s backend.Session) error { return s.SetRelation(ctx, who.ID, to) },
+		func(u ggui.UI) { m.say(u, toastGood, done) })
+}
+
 // FriendAnswer is what came of the last friend request: nothing yet when
 // both are empty.
 type FriendAnswer struct{ sent, failed string }
@@ -593,6 +603,12 @@ type profileState struct {
 	profile backend.Profile
 }
 
+// profileNow is a profile, and whether its account is blocked or ignored.
+type profileNow struct {
+	profileState
+	away bool
+}
+
 // newProfileState is the profile of an account before anything of it is
 // here. The same profile read again changes nothing that is shown.
 func newProfileState(who backend.User) *ggui.StateValue[profileState] {
@@ -621,12 +637,28 @@ const (
 
 // ShowProfile opens the profile of an account, as the shown server knows
 // it.
-func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
+func (m *Model) ShowProfile(u ggui.UI, who backend.User) { m.showProfile(u, who, false) }
+
+// serverView is where a profile is seen from when its main one is shown: the
+// server it can go back to, and the name it has there.
+type serverView struct {
+	guild backend.ID
+	name  string
+}
+
+// showProfile does so at once if asked is true, or after asking whether an
+// account that is blocked or ignored is to be seen.
+func (m *Model) showProfile(u ggui.UI, who backend.User, asked bool) {
+	m.showProfileIn(u, u.Peek(m.Guild), who, asked, serverView{})
+}
+
+// showProfileIn shows the profile as a server has it, or with Home the main
+// one, which from may lead back from.
+func (m *Model) showProfileIn(u ggui.UI, guild backend.ID, who backend.User, asked bool, from serverView) {
 	if m.session == nil {
 		return
 	}
 	m.noteOf = 0
-	guild := u.Peek(m.Guild)
 	state := newProfileState(who)
 	note := ggui.State("")
 	var shown ggui.OverlayHandle
@@ -634,7 +666,9 @@ func (m *Model) ShowProfile(u ggui.UI, who backend.User) {
 	s := m.session
 	// What a change in the profile asks for again is read anew.
 	reload := func() { m.loadProfile(s, guild, who, state, note, true) }
-	view := profileView(m, m.guildNow(guild), state, note, reload, dismiss)
+	view := m.askFirst(who, ggui.State(asked), func(why unheard, yes, never ggui.Action) ggui.Widget {
+		return askInWindow(&profileFrame{}, m.profileLook(backend.Profile{User: who}).light, who, why, yes, never, ggui.Do(dismiss))
+	}, func() ggui.Widget { return profileView(m, m.guildNow(guild), from, state, note, reload, dismiss) })
 	shown = arrive(u, ggui.OverlaySpec{
 		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 		Scrim: windowScrim,
@@ -777,11 +811,15 @@ func profileSection(title string, body ggui.Widget) ggui.Widget {
 // its banner and its picture over it and what it says of itself under
 // them, and beside the card what it is doing and what it has in common
 // with this one. A profile with a theme is drawn in its colors throughout.
-func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], note *ggui.StateValue[string], reload, dismiss func()) ggui.Widget {
+func profileView(m *Model, g backend.Guild, from serverView, state ggui.Source[profileState], note *ggui.StateValue[string], reload, dismiss func()) ggui.Widget {
 	tab, menus, frame := ggui.State(0), newProfileMenus(), &profileFrame{}
 	said := (*emptyWords)(nil)
-	return ggui.View(state, func(st profileState) ggui.Widget {
-		p := st.profile
+	now := ggui.Derived(func(r ggui.Read) profileNow {
+		st := r.Get(state)
+		return profileNow{st, unheardIn(r.Get(m.Contacts), st.profile.User.ID) != heard}
+	}).WithEqual(func(a, b profileNow) bool { return reflect.DeepEqual(a, b) })
+	return ggui.View(now, func(now profileNow) ggui.Widget {
+		st, p := now.profileState, now.profile
 		look := m.profileLook(p)
 		if said == nil {
 			said = someWords(p.User.Name)
@@ -820,6 +858,9 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		case st.err != "":
 			parts = append(parts, notWhole(st.err))
 		}
+		if now.away {
+			parts = append(parts, m.awayNote(p.User, look, 12))
+		}
 		if p.Private {
 			parts = append(parts, privateNote(p, look))
 		}
@@ -834,7 +875,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 						moderate = menu
 					}
 				}
-				return profileActions(m, p.User, relationIn(cs, p.User.ID), p.Banner, dismiss, moderate, menus)
+				return profileActions(m, p, relationIn(cs, p.User.ID), dismiss, moderate, m.otherView(p, g.ID, from, dismiss), menus)
 			}))
 		} else {
 			buttons := []ggui.Widget{ui.ButtonWith(widget.Row(
@@ -1080,7 +1121,7 @@ func copyEntries(who backend.User, banner string) []ui.MenuEntry {
 	}
 	out := []ui.MenuEntry{
 		entry("Copy User ID", who.ID.String()),
-		entry("Copy Profile Link", "https://discord.com/users/"+who.ID.String()),
+		entry("Copy Profile Link", profileLink(who.ID)),
 	}
 	if who.AvatarURL != "" {
 		out = append(out, entry("Copy Avatar Image Link", who.AvatarURL))
@@ -1126,10 +1167,32 @@ func noteField(m *Model, p backend.Profile, note *ggui.StateValue[string]) ggui.
 	return widget.Transform(widget.Pointer(box).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })).Translate(-8, -8)
 }
 
+// otherView leads from the profile a server has of an account to its main
+// one, and back. It is nil where there is no other.
+func (m *Model) otherView(p backend.Profile, guild backend.ID, from serverView, dismiss func()) ui.MenuEntry {
+	show := func(label, name string, guild backend.ID, from serverView) ui.MenuEntry {
+		return ui.MenuItem(label, func(ggui.UI) {
+			dismiss()
+			m.port.Post(func(u ggui.UI) { m.showProfileIn(u, guild, p.User, true, from) })
+		}).Description("AKA " + name)
+	}
+	switch {
+	case from.guild.Valid():
+		return show("View Per-server Profile", from.name, from.guild, serverView{})
+	case guild != backend.Home && !p.Joined.IsZero():
+		return show("View Main Profile", p.Main, backend.Home, serverView{guild, p.User.Name})
+	}
+	return nil
+}
+
 // profileActions are the buttons of a profile, by what the account is to
 // this one: to write to it, what there is to do about being friends, and
 // the rest under a menu, as Discord has them.
-func profileActions(m *Model, who backend.User, r backend.Relation, banner string, dismiss func(), moderate ggui.Widget, menus profileMenus) ggui.Widget {
+func profileActions(m *Model, p backend.Profile, r backend.Relation, dismiss func(), moderate ggui.Widget, view ui.MenuEntry, menus profileMenus) ggui.Widget {
+	who := p.User
+	if r == backend.RelationBlocked {
+		return ggui.Empty() // the line over it has what there is to do
+	}
 	set := func(to backend.Relation) ggui.Action {
 		return func(u ggui.UI) { m.SetRelation(u, who.ID, to) }
 	}
@@ -1176,7 +1239,7 @@ func profileActions(m *Model, who backend.User, r backend.Relation, banner strin
 		buttons = append(buttons, icon("Cancel Friend Request", lucide.UserX.Icon().Size(16), set(backend.RelationNone)))
 	}
 	buttons = append(buttons, ui.Tooltip(menu(lucide.Ellipsis.Icon(), "More about", menus.more,
-		m.awayEntries(who, r, copyEntries(who, banner))...), "More"))
+		m.profileEntries(p, r, view)...), "More"))
 	if moderate != nil {
 		buttons = append(buttons, moderate)
 	}
@@ -1296,7 +1359,7 @@ func (m *Model) userEntries(who backend.User) []ui.MenuEntry {
 	if chat && cur.Kind == backend.KindDM && cur.Peer.ID == who.ID {
 		return m.directEntries(cur, false)
 	}
-	entries := m.knowEntries(who, m.relationWith(who.ID) != backend.RelationBlocked)
+	entries := m.knowEntries(who, true)
 	if chat {
 		entries = slices.Insert(entries, 1, m.mentionEntry(who))
 	}
@@ -1347,7 +1410,10 @@ func (m *Model) relationEntries(who backend.User) []ui.MenuEntry {
 		entries = append(entries, ui.MenuItem("Cancel Friend Request", set(backend.RelationNone)))
 	}
 	if r == backend.RelationBlocked {
-		entries = append(entries, ui.MenuItem("Unblock", set(backend.RelationNone)))
+		if !who.Bot {
+			entries = append(entries, ui.MenuItem("Add Friend", nil).Disabled(true))
+		}
+		entries = append(entries, ui.MenuItem("Unblock", func(ggui.UI) { m.setBlocked(who, false) }))
 	} else {
 		entries = append(entries, m.ignoreEntry(who))
 		entries = append(entries, ui.MenuItem("Block", post(func(u ggui.UI) { m.confirmBlock(u, who) })).

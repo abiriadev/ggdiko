@@ -57,6 +57,8 @@ type Privacy struct {
 	NoAlertBar, NoAlertPush []ID
 	// AskNotes shows what those write who ask to be friends.
 	AskNotes bool
+	// ShowIgnored shows the profile of an ignored account without asking.
+	ShowIgnored bool
 	// JoinFriends and JoinVoice let friends, and those in a voice channel
 	// with the account, join its game without asking.
 	JoinFriends, JoinVoice bool

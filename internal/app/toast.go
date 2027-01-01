@@ -15,6 +15,8 @@ type toastKind int
 const (
 	toastPlain toastKind = iota
 	toastGood
+	// toastSent tells of a message passed on.
+	toastSent
 	toastBad
 )
 
@@ -81,6 +83,8 @@ func (t toast) card() ggui.Widget {
 	var ink, tint, line color.Color = nil, color.Transparent, theme.InputBorder
 	ground := overlayFill
 	switch t.kind {
+	case toastSent:
+		mark, ink = "forward", goodColor
 	case toastGood:
 		mark, ink, tint, line, ground = "circle-check", goodColor, toastGoodFill, toastGoodLine, panelFill
 	case toastBad:

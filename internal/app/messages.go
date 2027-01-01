@@ -1363,10 +1363,21 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 		}
 		// The pointer on the words, and not on the name, makes them strong.
 		over := ggui.State(false)
-		said := widget.Within(ggui.View(over, func(over bool) ggui.Widget {
+		type look struct {
+			over bool
+			away unheard
+		}
+		said := widget.Within(ggui.View(ggui.Combine(over, m.unheardNow(r.Author.ID), func(over bool, away unheard) look { return look{over, away} }), func(now look) ggui.Widget {
 			var ink color.Color = theme.Fg
-			if over {
+			if now.over {
 				ink = strongColor
+			}
+			text, placeholder := text, placeholder
+			switch now.away {
+			case blocked:
+				text, placeholder = "Blocked message", true
+			case ignored:
+				text, placeholder = "Ignored message", true
 			}
 			if placeholder {
 				return widget.Text(text).Size(size).LineHeight(18.0 / size).Color(ink).NoWrap().Ellipsis().Italic()
@@ -1375,7 +1386,13 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 		})).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })
 		var who ggui.Widget = badge
 		if !m.shape.Compact {
-			who = picture(r.Author.AvatarURL, r.Author.Name, 16, 8)
+			// One who is blocked has no face.
+			who = ggui.View(m.unheardNow(r.Author.ID), func(away unheard) ggui.Widget {
+				if away == blocked {
+					return badge
+				}
+				return picture(r.Author.AvatarURL, r.Author.Name, 16, 8)
+			})
 		}
 		parts = []ggui.Widget{
 			who,

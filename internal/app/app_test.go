@@ -1725,9 +1725,13 @@ func TestForward(t *testing.T) {
 	h.see("Select where you want to share this message.")
 	h.p.Tap("Search places")
 	h.p.Text("ran")
-	h.p.Tap("Forward to random")
+	h.p.Tap("Send to random")
+	if q := h.p.Read(h.m.Channel); q == fake.DemoRandom {
+		t.Fatal("picking a place went there")
+	}
 	h.shot("forward", desktop)
-	h.p.Tap("Send forward")
+	h.p.Tap("Send")
+	h.see("Message forwarded!")
 	h.wait("the message to be passed on", func() bool {
 		got, _ := h.s.Messages(context.Background(), fake.DemoRandom, 0, 50)
 		return len(got) > 0 && got[len(got)-1].Forwarded && got[len(got)-1].Content == msg.Content

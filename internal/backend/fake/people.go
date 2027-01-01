@@ -80,8 +80,9 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		return backend.Profile{}, s.SendErr
 	}
 	if p, ok := s.profiles[user]; ok {
+		p.Main = cmp.Or(p.Main, p.User.Name)
 		if guild == backend.Home {
-			p.Joined, p.Roles = time.Time{}, nil
+			p.Joined, p.Roles, p.User.Name, p.Nick = time.Time{}, nil, p.Main, ""
 		}
 		return p, nil
 	}

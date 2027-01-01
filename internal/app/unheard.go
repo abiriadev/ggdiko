@@ -153,16 +153,34 @@ func (m *Model) ignoreEntry(who backend.User) ui.MenuEntry {
 	return m.posted("Ignore", func(u ggui.UI) { m.confirmIgnore(u, who) })
 }
 
-// awayEntries are what the menu of a profile has: to keep an account away,
-// and to copy what there is of it.
-func (m *Model) awayEntries(who backend.User, r backend.Relation, copies []ui.MenuEntry) []ui.MenuEntry {
+// profileEntries are what the menu of a profile has: another view of it, if
+// there is one, to share it, to have the account come to a server, to keep
+// it away, and for who asks for the IDs of things to copy what there is of
+// it.
+func (m *Model) profileEntries(p backend.Profile, r backend.Relation, view ui.MenuEntry) []ui.MenuEntry {
+	who := p.User
 	var out []ui.MenuEntry
+	if view != nil {
+		out = append(out, view)
+	}
+	out = append(out, m.posted("Share Profile", func(u ggui.UI) { m.shareProfile(u, who, p.Status) }))
+	if r != backend.RelationBlocked {
+		var here backend.ID
+		ggui.RunAction(func(u ggui.UI) { here = u.Peek(m.Guild) })
+		if to := m.inviteOver(who, here); to != nil {
+			out = append(out, to)
+		}
+	}
+	out = append(out, ui.MenuSeparator())
 	if r == backend.RelationBlocked {
-		out = append(out, ui.MenuItem("Unblock", func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationNone) }))
+		out = append(out, ui.MenuItem("Unblock", func(ggui.UI) { m.setBlocked(who, false) }))
 	} else {
 		out = append(out, m.ignoreEntry(who), m.posted("Block", func(u ggui.UI) { m.confirmBlock(u, who) }).Destructive())
 	}
-	return append(out, ui.MenuSeparator(), ui.Submenu("Copy User Info", copies...))
+	if !m.shape.opts.Developer {
+		return out
+	}
+	return append(out, ui.MenuSeparator(), ui.Submenu("Copy User Info", copyEntries(who, p.Banner)...))
 }
 
 func (m *Model) setIgnored(who backend.User, on bool) {
@@ -209,7 +227,7 @@ func (m *Model) confirmBlock(u ggui.UI, who backend.User) {
 		},
 		after: "Too much?", other: "Ignore instead", hint: "Get space from them without letting them know",
 		button:  func(act ggui.Action) *ui.ButtonWidget { return ui.Button("Block", act).Destructive() },
-		act:     func(u ggui.UI) { m.SetRelation(u, who.ID, backend.RelationBlocked) },
+		act:     func(ggui.UI) { m.setBlocked(who, true) },
 		instead: func(u ggui.UI) { m.confirmIgnore(u, who) },
 	})
 }
@@ -225,10 +243,8 @@ func (m *Model) askAway(u ggui.UI, who backend.User, a away) {
 	small := func(text string) *widget.TextWidget {
 		return widget.Text(text).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightMedium).Color(theme.MutedFg)
 	}
-	badge := widget.Box(widget.Center(glyph(a.why.mark(), 24).Color(theme.MutedFg))).Size(32, 32).Radius(16).Fill(theme.Card)
-	face := widget.Box(widget.Stack(face(who, 56)).Over(nudged(widget.Align(badge).Right().Bottom(), 8, 8))).Size(56, 56)
 	parts := []ggui.Widget{
-		widget.Center(face),
+		widget.Center(awayFace(who, a.why, theme.Card)),
 		widget.Padding(widget.Center(widget.Text(a.title).Size(24).LineHeight(32.0/24).Weight(ggui.WeightSemibold).Color(strongColor).Align(.5)), 16, 0, 0, 0),
 		widget.Padding(widget.Center(widget.Text(a.under).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Align(.5)), 0, 0, 16, 0),
 	}
@@ -255,12 +271,12 @@ func (m *Model) askAway(u ggui.UI, who backend.User, a away) {
 			func(ggui.UI) { _ = platform.OpenURL(awayGuide) }).
 			Ghost().Pad(0).Name("Explore feature guide")), 8, 0, 0, 0),
 	)
-	sized := func(b *ui.ButtonWidget) ggui.Widget { return widget.Box(b.Size(ui.ButtonLarge)).Size(100, 40) }
+	sized := func(b ggui.Widget) ggui.Widget { return widget.Box(b).Size(100, 40) }
 	box := widget.Box(widget.HugY(widget.Column(
 		widget.Flexible(thinBar(widget.Scroll(widget.Padding(widget.Column(parts...).Stretch(), 28, 24, 20, 24)))),
 		widget.Padding(widget.Align(widget.HugX(widget.Row(
-			sized(ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary()),
-			sized(a.button(then(a.act))),
+			sized(ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary().Size(ui.ButtonLarge)),
+			sized(widget.AutoFocus(a.button(then(a.act)).Size(ui.ButtonLarge))),
 		).Gap(12))).Right(), 16, 24),
 	).Stretch())).Width(444).Radius(12).Clip().Fill(theme.Card).Border(1, theme.Border).Shadow(liftShadow...)
 	shown = arrive(u, ggui.OverlaySpec{

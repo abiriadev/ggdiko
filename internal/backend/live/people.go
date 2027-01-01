@@ -283,6 +283,7 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 		Pronouns:      cmp.Or(ans.MemberProfile.Pronouns, ans.UserProfile.Pronouns),
 		MutualFriends: max(ans.MutualFriends, len(ans.Friends)),
 	}
+	out.Main = out.User.Name
 	if hash := cmp.Or(ans.UserProfile.Banner, ans.User.Banner); hash != "" {
 		out.Banner = "https://cdn.discordapp.com/banners/" + ans.User.ID.String() + "/" + string(hash) + ".png?size=480"
 	}

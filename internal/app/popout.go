@@ -42,6 +42,14 @@ var bannerButton = buttonLook("banner", func(*theme.Theme) ui.ButtonStyle {
 // It is shown at once with what the session already knows, and filled in
 // when Discord's answer is here.
 func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
+	return m.askFirst(who, ggui.State(false), func(why unheard, yes, never ggui.Action) ggui.Widget {
+		ask := widget.Box(askOnCard(who, why, cardGhost, func(w ggui.Widget) ggui.Widget { return widget.AutoFocus(w) }, yes, never)).Height(519)
+		return profileLook{}.framed([]ggui.Widget{ask}, ggui.Empty())
+	}, func() ggui.Widget { return popoutCard(m, who, shut) })
+}
+
+// popoutCard is the card once it is to be seen.
+func popoutCard(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 	state, menus, hover := newProfileState(who), newProfileMenus(), ggui.State(false)
 	note, draft := ggui.State(""), ggui.State("")
 	allRoles := ggui.State(false)
@@ -50,23 +58,28 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 	}
 	whole := func(u ggui.UI) {
 		shut(u)
-		m.port.Post(func(u ggui.UI) { m.ShowProfile(u, who) })
+		m.port.Post(func(u ggui.UI) { m.showProfile(u, who, true) })
 	}
 	opens := func(w ggui.Widget) ggui.Widget {
 		return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(whole)
 	}
-	return ggui.View(state, func(st profileState) ggui.Widget {
+	now := ggui.Combine(state, m.isAway(who.ID), func(st profileState, away bool) profileNow { return profileNow{st, away} })
+	return ggui.View(now, func(now profileNow) ggui.Widget {
+		st, away := now.profileState, now.away
 		p := st.profile
 		look := m.profileLook(p)
 		self := p.User.ID == m.self
 
-		card := smallCard{m: m, st: st, look: look, opens: opens, shut: shut}
+		card := smallCard{m: m, st: st, look: look, opens: opens, shut: shut, whole: whole}
 		if !self {
 			card.note = noteButton(m, hover, p, func(u ggui.UI) { shut(u); m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
 		parts := []ggui.Widget{card.names()}
 		if st.err != "" {
 			parts = []ggui.Widget{notWhole(st.err), parts[0]}
+		}
+		if away {
+			parts = append(parts, m.awayNote(who, look, 16))
 		}
 		if shared := popoutShared(p, look, self, p.MutualFriends == 0); shared != nil {
 			parts = append(parts, opens(shared))
@@ -125,6 +138,8 @@ type smallCard struct {
 	opens func(ggui.Widget) ggui.Widget
 	// shut closes the card before something else is shown.
 	shut ggui.Action
+	// whole opens the whole profile.
+	whole ggui.Action
 	// note, if any, follows the name.
 	note ggui.Widget
 }
@@ -153,7 +168,7 @@ func (c smallCard) head(menus profileMenus, rim cardRim) ggui.Widget {
 		Over(widget.Align(&overhang{BoxWidget: widget.Box(widget.Padding(
 			c.opens(profileFace(c.m, c.st, popoutFace, popoutRing, 16)), rim.face.Y-popoutRing, 0, 0, rim.face.X-popoutRing,
 		))}).Left().Top()).
-		Over(widget.Align(widget.Padding(popoutButtons(c.m, p, menus), rim.top, rim.right, 0, 0)).Right().Top()).
+		Over(widget.Align(widget.Padding(popoutButtons(c.m, p, menus, c.whole), rim.top, rim.right, 0, 0)).Right().Top()).
 		Over(popoutSaying(c.m, c.st, c.look))
 }
 
@@ -257,7 +272,7 @@ func (l profileLook) framed(rows []ggui.Widget, effect ggui.Widget) ggui.Widget 
 
 // popoutButtons are the round buttons over a card's banner: to ask the
 // account to be a friend, and the menu of what else can be done with it.
-func popoutButtons(m *Model, p backend.Profile, menus profileMenus) ggui.Widget {
+func popoutButtons(m *Model, p backend.Profile, menus profileMenus, whole ggui.Action) ggui.Widget {
 	if p.User.ID == m.self {
 		return ggui.Empty()
 	}
@@ -292,7 +307,7 @@ func popoutButtons(m *Model, p backend.Profile, menus profileMenus) ggui.Widget 
 		case r == backend.RelationOutgoing:
 			out = append(out, button(lucide.UserX.Icon().Size(16), "Cancel Friend Request", backend.RelationNone))
 		}
-		out = append(out, menu(more, "More", menus.more, m.awayEntries(who, r, copyEntries(who, p.Banner))...))
+		out = append(out, menu(more, "More", menus.more, m.profileEntries(p, r, ui.MenuItem("View Full Profile", whole))...))
 		return widget.Row(out...).Gap(8)
 	})
 }
@@ -314,21 +329,29 @@ func (m *Model) directWith(who backend.User) (found backend.Channel) {
 // more of it, as tall as there is room, and at its foot the way to the
 // whole.
 func profileSide(m *Model, who backend.User) ggui.Widget {
+	return m.askFirst(who, ggui.State(false), func(why unheard, yes, never ggui.Action) ggui.Widget {
+		inner := widget.Box(askOnCard(who, why, sideGhost, func(w ggui.Widget) ggui.Widget { return w }, yes, never)).Radius(8).Clip().Fill(theme.Card).Outline(1, liftLine)
+		return theme.Override(func(t *theme.Tokens) { t.Card = t.Muted }, widget.Box(inner).Width(popoutWidth+4))
+	}, func() ggui.Widget { return sideCard(m, who) })
+}
+
+func sideCard(m *Model, who backend.User) ggui.Widget {
 	state, menus, hover := newProfileState(who), newProfileMenus(), ggui.State(false)
 	if s := m.session; s != nil {
 		m.port.Post(func(u ggui.UI) { m.loadProfile(s, backend.Home, who, state, ggui.State(""), false) })
 	}
-	whole := func(u ggui.UI) { m.ShowProfile(u, who) }
+	whole := func(u ggui.UI) { m.showProfile(u, who, true) }
 	opens := func(w ggui.Widget) ggui.Widget {
 		if who.System {
 			return w // of which there is no more
 		}
 		return widget.Pointer(w).Cursor(ggui.CursorShapePointer).OnTap(whole)
 	}
-	return ggui.View(state, func(st profileState) ggui.Widget {
-		p := st.profile
+	now := ggui.Combine(state, m.isAway(who.ID), func(st profileState, away bool) profileNow { return profileNow{st, away} })
+	return ggui.View(now, func(now profileNow) ggui.Widget {
+		st, p := now.profileState, now.profile
 		look := m.profileLook(p)
-		card := smallCard{m: m, st: st, look: look, opens: opens, shut: func(ggui.UI) {}}
+		card := smallCard{m: m, st: st, look: look, opens: opens, shut: func(ggui.UI) {}, whole: whole}
 		if !who.System {
 			card.note = noteButton(m, hover, p, func(u ggui.UI) { m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
@@ -339,6 +362,9 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 		parts := []ggui.Widget{widget.Column(heads...).Gap(8).Stretch()}
 		if st.err != "" {
 			parts = []ggui.Widget{notWhole(st.err), parts[0]}
+		}
+		if now.away {
+			parts = append(parts, m.awayNote(who, look, 16))
 		}
 		if p.Private {
 			parts = append(parts, privateNote(p, look))
@@ -735,6 +761,22 @@ func hidden(roles []backend.Role, width, gap, more float64) int {
 	return len(roles) - shown
 }
 
+// emojiInto is the button that opens the picker, which writes the emoji that
+// is picked after what is in draft.
+func emojiInto(m *Model, face ggui.Widget, draft *ggui.StateValue[string]) ggui.Widget {
+	return pickerButton(m, face, "Add Emoji", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
+		text := u.Peek(draft)
+		if text != "" && !strings.HasSuffix(text, " ") {
+			text += " "
+		}
+		if e.ID.Valid() {
+			u.Set(draft, text+":"+e.Name+": ")
+			return
+		}
+		u.Set(draft, text+e.Name+" ")
+	}})
+}
+
 // popoutField is the field at a card's foot that writes to the account,
 // with the emoji to put in it.
 func popoutField(m *Model, p backend.Profile, look profileLook, draft *ggui.StateValue[string], shut ggui.Action) ggui.Widget {
@@ -762,17 +804,7 @@ func popoutField(m *Model, p backend.Profile, look profileLook, draft *ggui.Stat
 	if look.themed {
 		quiet = channelColor
 	}
-	emoji := pickerButton(m, glyph("emoji", 20).Color(quiet), "Add Emoji", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
-		text := u.Peek(draft)
-		if text != "" && !strings.HasSuffix(text, " ") {
-			text += " "
-		}
-		if e.ID.Valid() {
-			u.Set(draft, text+":"+e.Name+": ")
-			return
-		}
-		u.Set(draft, text+e.Name+" ")
-	}})
+	emoji := emojiInto(m, glyph("emoji", 20).Color(quiet), draft)
 	at := new(ggui.FocusRef)
 	box := widget.Box(widget.Row(
 		widget.Expanded(reached(at, widget.Padding(at.Attach(widget.AutoFocus(field)), 11, 0, 11, 15))),

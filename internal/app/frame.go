@@ -67,6 +67,8 @@ var (
 		return ui.ButtonSize{Height: 32, Radius: .5}
 	})
 	tool32Square = ui.NewVariant("tool-32-square", func(*theme.Theme) ui.ButtonSize { return square(32, .5) })
+	tool40       = ui.NewVariant("tool-40", func(*theme.Theme) ui.ButtonSize { return square(40, 8) })
+	tool20       = ui.NewVariant("tool-20", func(*theme.Theme) ui.ButtonSize { return square(20, 4) })
 	tool24       = ui.NewVariant("tool-24", func(*theme.Theme) ui.ButtonSize { return square(24, 6) })
 )
 

@@ -149,7 +149,8 @@ func TestProfileTabs(t *testing.T) {
 	h.shot("profile-friends", desktop)
 	h.p.Tap("More about Marlow")
 	h.see("Block")
-	h.see("Copy User Info")
+	h.see("Share Profile")
+	h.see("View Main Profile")
 	h.shot("profile-more", desktop)
 	h.p.Key("escape")
 	// What there is to do about being friends is under a button of its own.
@@ -434,4 +435,33 @@ func TestTalkCard(t *testing.T) {
 	h.wait("the call", func() bool { return h.s.Call().State == backend.CallOn })
 	h.p.Tap("Profile of Marlow")
 	h.named("Open Voice")
+}
+
+// The profile of an account leads to the one it has outside the server, and
+// to sending its address to others.
+func TestProfileViewsAndSharing(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.p.Tap("More about Marlow")
+	h.p.Tap("View Main Profile")
+	h.p.Settle(time.Second)
+	h.p.Tap("More about Marlow")
+	h.p.Tap("View Per-server Profile")
+	h.p.Settle(time.Second)
+	h.p.Tap("More about Marlow")
+	h.p.Tap("Share Profile")
+	h.see("Select where you want to share this message.")
+	h.p.Tap("Search places")
+	h.p.Text("ran")
+	h.p.Tap("Send to random")
+	h.p.Tap("Optional message")
+	h.p.Text("meet them")
+	h.shot("share-profile", desktop)
+	h.p.Tap("Copy Link")
+	h.see("Link Copied!")
+	h.p.Tap("Send")
+	h.wait("the address to be sent", func() bool {
+		got, _ := h.s.Messages(context.Background(), fake.DemoRandom, 0, 50)
+		return len(got) > 0 && got[len(got)-1].Content == profileLink(fake.DemoFriend.ID)+"\nmeet them"
+	})
 }

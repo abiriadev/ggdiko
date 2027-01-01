@@ -159,7 +159,7 @@ func TestSwitcherReadsOnce(t *testing.T) {
 func TestForwardPlaces(t *testing.T) {
 	h, big := crowded(t)
 	all := readPlaces(h.s)
-	got := forwardPlaces(all, "", big)
+	got := forwardPlaces(all, "", big, 0, nil)
 	if len(got) != forwardListed {
 		t.Fatalf("%d places", len(got))
 	}
@@ -167,7 +167,7 @@ func TestForwardPlaces(t *testing.T) {
 	if i < 1 || got[i].guild.ID != big || got[len(got)-1].guild.ID != big {
 		t.Errorf("the places begin %+v", got[:3])
 	}
-	if got := forwardPlaces(all, "ROOM-9-", big); len(got) != 27 {
+	if got := forwardPlaces(all, "ROOM-9-", big, 0, nil); len(got) != 27 {
 		t.Errorf("found %d channels of a house", len(got))
 	}
 }
