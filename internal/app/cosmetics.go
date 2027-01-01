@@ -86,13 +86,16 @@ func lightGround(env ggui.Env) bool {
 
 // nameLabel is an account's name in the font it chose and the color of
 // its role, or the colors of a gradient one, which move while over. plain
-// leaves those out.
+// leaves those out: the name is then in the ink of the row it is in, where
+// over is what the pointer does there.
 func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, plain bool, over ggui.Source[bool]) ggui.Widget {
-	ink := nameInk(u)
-	if plain {
-		ink = strongColor
+	text := widget.Text(u.Name).Size(size).Weight(weight).NoWrap()
+	switch {
+	case !plain:
+		text = text.Color(nameInk(u))
+	case over == nil:
+		text = text.Color(strongColor)
 	}
-	text := widget.Text(u.Name).Size(size).Weight(weight).Color(ink).NoWrap()
 	if font := nameFont(u.NameFont); font != nil {
 		text = text.Font(font).Tracking(nameTracking[u.NameFont])
 	}

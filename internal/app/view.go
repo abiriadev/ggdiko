@@ -143,7 +143,9 @@ func titleBar(m *Model) ggui.Widget {
 		case p.name == "Discover":
 			mark = glyph("compass", 16).Color(subtleColor)
 		default:
-			mark = picture(p.icon, p.name, 16, 4)
+			if mark = picture(p.icon, p.name, 16, 4); p.icon == "" {
+				mark = lettered(widget.Text(initials(p.name)).Size(initialsSize(16, p.name)).Color(theme.Fg), 16)
+			}
 		}
 		return widget.Row(mark, widget.Text(p.name).Size(14).Weight(ggui.WeightMedium).Color(theme.Fg).NoWrap().Ellipsis()).
 			Gap(8).Align(widget.AlignCenter)
@@ -649,13 +651,13 @@ func memberList(m *Model) ggui.Widget {
 					if row.Section == "Members" && m.inGroup() {
 						dash = "\u2014" // as Discord has it here alone
 					}
-					var head ggui.Widget = widget.Text(row.Section + dash + strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
+					var head ggui.Widget = widget.Text(row.Section + dash + strconv.Itoa(row.Count)).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).
 						Color(channelColor).NoWrap().Ellipsis()
 					if row.SectionIcon != "" {
 						// The role's picture goes before its name, as in Discord.
 						head = widget.Row(roleIcon(backend.User{RoleIcon: row.SectionIcon}), widget.Flexible(head)).Gap(4).Align(widget.AlignCenter)
 					}
-					return widget.Padding(head, m.shape.pad()+4, 4, 4, m.shape.pad()-8)
+					return widget.Padding(head, m.shape.pad()+3, 4, 3, m.shape.pad()-8)
 				})
 			}
 			open := ggui.State(false)
@@ -687,7 +689,7 @@ func memberList(m *Model) ggui.Widget {
 		}
 		return widget.Padding(widget.Box(widget.Row(widget.Expanded(groupInviteButton(m, c).Name("Invite more to the group"))).Stretch()).Height(40), 4, 16, 16, 16)
 	})
-	list := sideScroll(widget.Scroll(widget.Column(widget.Padding(rows, 0, 8, 12, 8), more).Stretch()))
+	list := sideScroll(widget.Scroll(widget.Column(widget.Padding(rows, 1, 8, 12, 8), more).Stretch()))
 	return widget.Row(
 		ui.Divider().Vertical(),
 		widget.Box(list).Width(m.shape.membersWidth()),
