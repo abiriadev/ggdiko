@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -159,4 +160,12 @@ func TestRailDrag(t *testing.T) {
 	h.p.ClickButton(center("Tea"), ggui.MouseButtonRight)
 	h.p.Tap("Close All Folders")
 	h.wait("the folder closed", func() bool { return len(h.p.Read(h.m.OpenFolders)) == 0 })
+}
+
+func TestShakeTurn(t *testing.T) {
+	for at, want := range map[float64]float64{0: 0, .05: 2, .15: -2, .2: 0, .25: 2} {
+		if got := shakeTurn(at); math.Abs(got-want) > .01 {
+			t.Errorf("after %v s: %v degrees, want %v", at, got, want)
+		}
+	}
 }

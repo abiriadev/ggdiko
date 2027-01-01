@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"math"
 	"math/rand/v2"
 	"slices"
+	"time"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/ui"
@@ -251,6 +253,42 @@ func railZone(m *Model, over *ggui.StateValue[railHover], spot railSpot, drag ra
 	out := 4 - (m.shape.railWidth()-size)/2
 	return widget.Stack(zone).Over(mark, ggui.EdgeInsets{Left: out, Right: out})
 }
+
+// shaken is something that shakes a little for as long as it is shown.
+type shaken struct {
+	*widget.BoxWidget
+	began time.Time
+	still bool // less motion is asked for
+}
+
+// shaking has child shake, as what would take a server dropped on it does.
+func shaking(child ggui.Widget) ggui.Widget { return &shaken{BoxWidget: widget.Box(child)} }
+
+func (s *shaken) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
+	s.still = env.ReducedMotion()
+	return s.BoxWidget.Layout(c, env)
+}
+
+func (s *shaken) Paint(dst *ggui.Canvas, r ggui.Rect) {
+	if s.still {
+		dst.Paint(s.BoxWidget, r)
+		return
+	}
+	now, _ := ggui.PacedDecorative(time.Second / 60)
+	if s.began.IsZero() {
+		s.began = now
+	}
+	turn := shakeTurn(now.Sub(s.began).Seconds())
+	about := r.Origin.Add(ggui.Pt(r.Size.W/2, r.Size.H*.3))
+	dst.TransformBounds(r, ggui.Affine{}.Rotate(turn*math.Pi/180).About(about), func(dst *ggui.Canvas) { dst.Paint(s.BoxWidget, r) })
+}
+
+// shakeTurn is how many degrees what shakes is turned by after t seconds.
+func shakeTurn(t float64) float64 {
+	return keyed(phase(t, .2), cssEase, keyframe{0, 0}, keyframe{.25, 2}, keyframe{.75, -2}, keyframe{1, 0})
+}
+
+var cssEase = ggui.CubicBezier(.25, .1, .25, 1)
 
 // folderDialog is Discord's Folder Settings: a folder's name and color.
 func (m *Model) folderDialog(u ggui.UI, f backend.Folder) {

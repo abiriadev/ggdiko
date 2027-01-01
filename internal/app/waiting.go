@@ -74,8 +74,10 @@ func (s *waitScroll) over(list *widget.ScrollWidget, rows ggui.Source[[]waiting]
 		return ggui.If(ggui.Map(at, any), func() ggui.Widget {
 			return ggui.View(ggui.Map(at, func(u unseen) bool { return which(u).mention }), func(mention bool) ggui.Widget {
 				look, high := waitBar, 26.0
+				shade := ggui.ShadowStyle{Offset: ggui.Pt(0, 2), Blur: 6, Color: color.NRGBA{0, 0, 0, 0x3d}}
 				if mention {
 					look, high = waitBarMention, 24
+					shade = ggui.ShadowStyle{Offset: ggui.Pt(0, 4), Blur: 8, Color: color.NRGBA{0, 0, 0, 0x29}}
 				}
 				text := widget.Text(s.words).Size(12).LineHeight(16.0 / 12).Weight(ggui.WeightSemibold).NoWrap()
 				jump := ui.ButtonWith(text, func(u ggui.UI) {
@@ -84,7 +86,7 @@ func (s *waitScroll) over(list *widget.ScrollWidget, rows ggui.Source[[]waiting]
 					s.to.ScrollTo((w.top + w.bottom - u.Peek(s.size).H) / 2)
 				}).Variant(look).Pad(0).Radius(12).Name(name)
 				return widget.Box(widget.Column(widget.Expanded(jump)).Stretch()).Height(high).
-					Radius(12).Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 2), Blur: 6, Color: color.NRGBA{0, 0, 0, 0x3d}})
+					Radius(12).Shadow(shade)
 			})
 		})
 	}

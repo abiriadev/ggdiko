@@ -264,7 +264,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 		// It shows the folder it would become.
 		ggui.View(ggui.Equal(over, railHover{spot, dropInto}), func(on bool) ggui.Widget {
 			if on {
-				return folderFace([]backend.Guild{g}, rowTint, guildIconSize)
+				return shaking(folderFace([]backend.Guild{g}, rowTint, guildIconSize))
 			}
 			return badged
 		}))
