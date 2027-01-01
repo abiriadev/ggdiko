@@ -77,8 +77,8 @@ func (m *Model) userPages() []settingsPage {
 		return func(ggui.Action) ggui.Widget { return sectioned(make()...) }
 	}
 	pages := []settingsPage{
-		{pageAccount, "", lucide.CircleUser.Icon, "user", "account info display name username status custom status online idle do not disturb invisible", "",
-			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage(shut)...) }},
+		{pageAccount, "", lucide.CircleUser.Icon, "user", "account info username password security logged-in devices", "",
+			func(shut ggui.Action) ggui.Widget { return sectioned(m.accountPage()...) }},
 		{pageDevices, "", lucide.CircleUser.Icon, "", "logged-in devices sessions", pageAccount, sections(m.devicesPage)},
 		{pageData, "", lucide.Shield.Icon, "shield", "data privacy personalize sponsored content clips profile share", "", sections(m.dataPage)},
 		{pageMessaging, "", lucide.MessageCircle.Icon, "messaging", "messaging permissions direct messages dm server members friend requests blocked accounts unblock privacy", "",
@@ -1132,9 +1132,9 @@ func (m *Model) timePage() []ggui.Widget {
 	}
 }
 
-// accountPage is the account signed in: who it is, and how it shows to
-// others.
-func (m *Model) accountPage(shut ggui.Action) []ggui.Widget {
+// accountPage is the account signed in: who it is, and where else it is
+// signed in. How it shows to others is set from its card, as in Discord.
+func (m *Model) accountPage() []ggui.Widget {
 	fact := func(name string, value ggui.Widget, more ...ggui.Widget) ggui.Widget {
 		parts := append([]ggui.Widget{
 			widget.Expanded(widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)),
@@ -1145,34 +1145,10 @@ func (m *Model) accountPage(shut ggui.Action) []ggui.Widget {
 	said := func(read func(backend.User) string) ggui.Widget {
 		return widget.TextOf(ggui.Map(m.Me, read)).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()
 	}
-	status := ggui.Bind(
-		func(r ggui.Read) backend.Status { return r.Get(m.Self).Status },
-		func(u ggui.UI, s backend.Status) { m.SetStatus(u, s, 0) },
-	)
-	custom := ggui.Map(m.Self, func(s backend.Self) string {
-		if s.Custom == "" {
-			return "You haven't set a custom status yet."
-		}
-		return s.Custom
-	})
 	return []ggui.Widget{
 		section("Account Info",
-			fact("Display Name", said(func(u backend.User) string { return u.Name }),
-				ui.Button("View Profile", func(u ggui.UI) {
-					shut(u)
-					m.port.Post(func(u ggui.UI) { m.ShowProfile(u, u.Peek(m.Me)) })
-				}).Secondary().Size(ui.ButtonLarge).Name("View my profile")),
 			fact("Username", said(func(u backend.User) string { return u.Username })),
 		),
 		section("Password & Security", m.devicesRow()),
-		section("Status",
-			setting("Online Status", "How you show to others.",
-				radioList("Online Status", status, []backend.Status{backend.StatusOnline, backend.StatusIdle, backend.StatusDND, backend.StatusInvisible}, statusName)),
-			fact("Custom Status", widget.TextOf(custom).Size(16).NoWrap().Ellipsis(),
-				widget.Box(ui.Button("Edit", func(u ggui.UI) {
-					shut(u)
-					m.port.Post(m.customStatusDialog)
-				}).Secondary().Size(ui.ButtonLarge).Name("Edit custom status")).Width(100)),
-		),
 	}
 }
