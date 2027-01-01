@@ -132,3 +132,30 @@ func TestServerMenu(t *testing.T) {
 		return h.p.Read(h.m.Guild) == backend.Home
 	})
 }
+
+// A server with no icon has the letters Discord makes of its name, and the
+// more of them the smaller they are.
+func TestInitials(t *testing.T) {
+	for _, c := range []struct {
+		name, want       string
+		rail, face, tiny float64
+	}{
+		{"Kettle Works", "KW", 18, 14, 8},
+		{"tea", "t", 18, 16, 10},
+		{"Ann's Tea and Cake", "ATaC", 16, 12, 6},
+		{"\ucc28(Green, Black)", "\ucc28(G,B)", 12, 8, 4},
+	} {
+		if got := initials(c.name); got != c.want {
+			t.Errorf("initials(%q) = %q; want %q", c.name, got, c.want)
+		}
+		if got := railInitialsSize(c.name); got != c.rail {
+			t.Errorf("%q on the rail is %v; want %v", c.name, got, c.rail)
+		}
+		if got := initialsSize(40, c.name); got != c.face {
+			t.Errorf("%q at 40 is %v; want %v", c.name, got, c.face)
+		}
+		if got := initialsSize(16, c.name); got != c.tiny {
+			t.Errorf("%q at 16 is %v; want %v", c.name, got, c.tiny)
+		}
+	}
+}

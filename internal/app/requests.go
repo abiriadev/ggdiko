@@ -245,7 +245,7 @@ func requestRow(m *Model, c backend.Channel, first, alone bool, known ggui.Sourc
 		}
 		var faces []ggui.Widget
 		for _, g := range in[:min(len(in), 3)] {
-			faces = append(faces, picture(g.IconURL, g.Name, 20, 6))
+			faces = append(faces, serverFace(g.IconURL, g.Name, 20, 6))
 		}
 		return widget.Padding(widget.Row(widget.Row(faces...).Gap(-4), quiet(plural(len(in), "Mutual Server", "Mutual Servers"))).Gap(4).Align(widget.AlignCenter), 4, 0, 0, 0)
 	})

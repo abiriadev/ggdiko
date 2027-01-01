@@ -28,7 +28,7 @@ type cardLook struct {
 // cardLooks are the ones Discord offers. The first is what a server has
 // that chose none.
 var cardLooks = []cardLook{
-	{"Server Icon Color", 0, 0x575759},
+	{"Server Icon Color", 0, 0},
 	{"Soul, Pink", 0xff1c90, 0xff8fe6},
 	{"Volcano, Red", 0xe81d1e, 0xff876a},
 	{"Marsh, Orange", 0xe86e1d, 0xffc471},
@@ -48,21 +48,22 @@ var cardLooks = []cardLook{
 // shorter side, so it is the one that bends as that ellipse does where the
 // two colors meet, halfway up, and has each at the same height.
 func cardGround(c uint32, wide, high float64) *widget.BoxWidget {
-	look := cardLook{color: c, lit: c}
+	dark, lit := color.Color(rgb(c)), color.Color(rgb(c))
 	for _, l := range cardLooks {
 		if l.color == c {
-			look = l
+			dark, lit = rgb(l.color), rgb(l.lit)
 		}
 	}
 	if c == 0 {
-		look.color = 0x121214
+		// One without a color of its own is gray, as the theme has it.
+		dark, lit = theme.Var("card-ground"), theme.Var("card-lit")
 	}
-	const lit, dark = 1.27 * (1 - .2065), 1.27 * (1 - .8516)
+	const low, top = 1.27 * (1 - .2065), 1.27 * (1 - .8516)
 	across := .53 * 1.054 * wide / high
-	middle := (lit+dark)/2 + across*across/(.53*1.27)
+	middle := (low+top)/2 + across*across/(.53*1.27)
 	return widget.EmptyBox().Gradient(ggui.RadialGradient(
-		ggui.GradientStop{Color: rgb(look.lit), Offset: (middle - lit) / (middle - dark)}, ggui.GradientStop{Color: rgb(look.color), Offset: 1},
-	).Center(.5, middle).Radius(middle - dark)).Height(high)
+		ggui.GradientStop{Color: lit, Offset: (middle - low) / (middle - top)}, ggui.GradientStop{Color: dark, Offset: 1},
+	).Center(.5, middle).Radius(middle - top)).Height(high)
 }
 
 // traitEmoji is the emoji of a word of a server, as emoji are drawn: what
@@ -301,7 +302,11 @@ func serverPreview(g backend.Guild, was backend.Discovered, p backend.GuildProfi
 	if p.NewIcon {
 		url = ""
 	}
-	icon := picture(url, cmp(strings.TrimSpace(p.Name), g.Name), 64, 16)
+	icon := picture(url, g.Name, 64, 16)
+	if url == "" {
+		icon = widget.Box(widget.Center(widget.Text(initials(cmp(strings.TrimSpace(p.Name), g.Name))).Size(14).
+			Weight(ggui.WeightMedium).Color(strongColor).NoWrap())).Size(64, 64).Radius(16).Fill(theme.Sidebar).Clip()
+	}
 	if len(p.Icon) > 0 {
 		if src, err := widget.DecodeImage(p.Icon); err == nil {
 			icon = widget.Box(widget.Image(src).Size(64, 64).Fit(ggui.FitCover)).Radius(16).Clip()
@@ -312,7 +317,7 @@ func serverPreview(g backend.Guild, was backend.Discovered, p backend.GuildProfi
 	}
 	says := []ggui.Widget{
 		widget.Text(p.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
-		widget.Row(count(statusOnline, grouped(was.Online)+" Online"), count(rgb(0x9d9ea5), countOf(was.Members, "Member"))).Gap(8),
+		widget.Row(count(onlineInk, grouped(was.Online)+" Online"), count(memberInk, countOf(was.Members, "Member"))).Gap(8),
 		smallLine("Est. " + g.ID.Time().Local().Format("Jan 2006")),
 	}
 	if text := strings.TrimSpace(p.Description); text != "" {

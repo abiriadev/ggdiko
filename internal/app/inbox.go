@@ -169,8 +169,9 @@ func inboxCard(m *Model, guild, channel backend.ID, body ggui.Widget, tools ...g
 		c = backend.Channel{ID: channel, Name: m.channelName(channel), Kind: backend.KindText}
 	}
 	name := ggui.Widget(widget.Text(c.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())
-	parts := []ggui.Widget{picture(cmp(c.IconURL, g.IconURL), cmp(g.Name, c.Name), 32, 8)}
+	parts := []ggui.Widget{picture(c.IconURL, c.Name, 32, 8)}
 	if guild != backend.Home {
+		parts[0] = serverFace(cmp(c.IconURL, g.IconURL), cmp(g.Name, c.Name), 32, 8)
 		name = widget.Column(
 			widget.Row(markOf(c, 12, subtleColor), widget.Expanded(name)).Gap(4).Align(widget.AlignCenter),
 			widget.Text(where).Size(12).LineHeight(16.0/12).Color(theme.Fg).NoWrap().Ellipsis(),

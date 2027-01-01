@@ -465,7 +465,7 @@ func switchRow(p switchPlace) ggui.Widget {
 	note, end := p.category, p.guild.Name
 	switch {
 	case server:
-		lead = picture(p.guild.IconURL, p.guild.Name, 20, 3)
+		lead = serverFace(p.guild.IconURL, p.guild.Name, 20, 3)
 		unread, note, end = p.guild.Unread, "Server", ""
 	case p.friend.ID.Valid():
 		lead, end = smallStatus(picture(p.friend.AvatarURL, p.friend.Name, 20, 10), p.status), ""

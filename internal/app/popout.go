@@ -497,7 +497,7 @@ func popoutShared(p backend.Profile, self bool, size float64) ggui.Widget {
 			parts = append(parts, widget.EmptyBox().Size(4, 4).Radius(2).Fill(subtleColor))
 		} else {
 			for _, g := range p.Mutual[:min(n, 3)] {
-				faces = append(faces, picture(g.IconURL, g.Name, 16, 5))
+				faces = append(faces, serverFace(g.IconURL, g.Name, 16, 5))
 			}
 			part = append([]ggui.Widget{widget.Row(faces...).Gap(-3)}, part...)
 		}

@@ -407,13 +407,13 @@ func groupMark(k railMark, size float64, ink color.Color) ggui.Widget {
 	}
 	if k.server {
 		if size > 16 {
-			face := picture(k.icon, cmpOr(k.title, k.heading), 32, 8)
+			face := serverFace(k.icon, cmpOr(k.title, k.heading), 32, 8)
 			if k.locked {
 				return lockBadge(face)
 			}
 			return face
 		}
-		return picture(k.icon, cmpOr(k.title, k.heading), size, 3)
+		return serverFace(k.icon, cmpOr(k.title, k.heading), size, 3)
 	}
 	name := map[string]string{
 		frequent: "clock", "People": "emoji", "Nature": "nature", "Food": "food", "Activities": "activity",

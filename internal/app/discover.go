@@ -417,11 +417,11 @@ func discoverCard(m *Model, d backend.Discovered) ggui.Widget {
 		if on {
 			fill, line = theme.Card, thin(0x96969f, 0x70)
 		}
-		icon := widget.Box(picture(d.IconURL, d.Name, 48, 14)).Pad(4).Radius(18).Fill(fill)
+		icon := widget.Box(serverFace(d.IconURL, d.Name, 48, 14)).Pad(4).Radius(18).Fill(fill)
 		// Its name is where the icon ends, whose half is over the banner.
 		return widget.Box(widget.Stack(widget.Column(banner,
 			widget.Box(widget.Column(widget.Expanded(widget.Column(words...).Gap(4).Stretch()),
-				widget.Row(count(statusOnline, d.Online, "Online"), count(rgb(0x9d9ea5), d.Members, "Members")).Gap(16)).Stretch()).Height(174).Pad(28, 16, 16, 16),
+				widget.Row(count(onlineInk, d.Online, "Online"), count(memberInk, d.Members, "Members")).Gap(16)).Stretch()).Height(174).Pad(28, 16, 16, 16),
 		).Stretch()).Over(widget.Align(icon).At(0, 0), ggui.EdgeInsets{Left: 12, Top: 113})).
 			Height(322).Radius(8).Clip().Fill(fill).Border(1, line)
 	})

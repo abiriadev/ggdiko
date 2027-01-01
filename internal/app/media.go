@@ -301,7 +301,7 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 						return lockedLast()
 					}
 					if row.Heading {
-						mark := picture(row.Icon, row.Name, 16, 3)
+						mark := serverFace(row.Icon, row.Name, 16, 3)
 						if row.Key == "nitro" {
 							mark = lucide.Gem.Icon().Size(16).Color(theme.Fg)
 						}
@@ -353,7 +353,7 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 			return rows[partAt(r.Get(scrolled), heights, heads)].Key
 		})
 		rail := pickerRailOf(all, 8, func(sh stickerShelf) string { return sh.guild.String() }, func(sh stickerShelf) ggui.Widget {
-			face := ggui.Widget(picture(sh.icon, sh.name, 32, 8))
+			face := ggui.Widget(serverFace(sh.icon, sh.name, 32, 8))
 			if sh.locked {
 				face = lockBadge(face)
 			}

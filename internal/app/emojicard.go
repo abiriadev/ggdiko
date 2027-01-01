@@ -295,7 +295,7 @@ func expressionHome(it expression, from expressionFrom) ggui.Widget {
 	parts := []ggui.Widget{
 		widget.Text(head).Style(line18).Color(subtleColor).NoWrap(),
 		widget.Row(
-			picture(d.IconURL, d.Name, 32, 8),
+			serverFace(d.IconURL, d.Name, 32, 8),
 			widget.Expanded(widget.Column(
 				widget.Text(d.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
 				widget.Row(line...).Gap(8).Align(widget.AlignCenter),

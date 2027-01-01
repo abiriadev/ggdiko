@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"image/color"
+	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/ui"
@@ -232,9 +235,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 	icon := picture(g.IconURL, g.Name, guildIconSize, guildIconRadius)
 	if g.IconURL == "" {
 		// A server with no icon is its initials.
-		icon = widget.Box(widget.Center(
-			widget.Text(initials(g.Name)).Size(15).Weight(ggui.WeightMedium).NoWrap(),
-		)).Size(guildIconSize, guildIconSize)
+		icon = lettered(widget.Text(initials(g.Name)).Size(railInitialsSize(g.Name)).Weight(ggui.WeightMedium), guildIconSize)
 	}
 	button := ui.ButtonWith(icon, func(u ggui.UI) { m.SelectGuild(u, g.ID) }).
 		BindVariant(ggui.Map(selected, func(on bool) *ui.ButtonVariant {
@@ -317,16 +318,61 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 }
 
 // initials are the first letters of a name's words, as Discord abbreviates
-// a server with no icon.
+// a server with no icon: what is not a Latin word stays as it is.
 func initials(name string) string {
-	var out []rune
-	for _, word := range strings.Fields(name) {
-		out = append(out, []rune(word)[0])
-		if len(out) == 3 {
-			break
+	name = latinWord.ReplaceAllStringFunc(strings.ReplaceAll(name, "'s ", " "), func(word string) string { return word[:1] })
+	return strings.Join(strings.Fields(name), "")
+}
+
+var latinWord = regexp.MustCompile(`[A-Za-z0-9_]+`)
+
+// initialsSize is the size of a server's initials in an icon of size: the
+// more of them, the smaller.
+func initialsSize(size float64, name string) float64 {
+	// The sizes for an icon of 16, 20, 24, 30, 40 and up, by how many
+	// there are.
+	table := []struct {
+		upTo  float64
+		sizes []float64
+	}{
+		{16, []float64{10, 8, 6, 6, 4}},
+		{20, []float64{12, 10, 10, 8, 6, 4}},
+		{24, []float64{13, 11, 11, 9, 7, 5}},
+		{32, []float64{14, 12, 12, 10, 8, 6}},
+		{48, []float64{16, 14, 14, 12, 10, 8}},
+		{56, []float64{18, 16, 16, 14, 12, 10}},
+		{math.Inf(1), []float64{19, 17, 17, 15, 13, 11}},
+	}
+	n := max(utf8.RuneCountInString(initials(name)), 1)
+	for _, t := range table {
+		if size <= t.upTo {
+			return t.sizes[min(n, len(t.sizes))-1]
 		}
 	}
-	return string(out)
+	return 10
+}
+
+// railInitialsSize is that of the initials on the rail, which are larger.
+func railInitialsSize(name string) float64 {
+	sizes := []float64{18, 18, 16, 16, 14, 12, 10}
+	return sizes[min(max(utf8.RuneCountInString(initials(name)), 1), len(sizes))-1]
+}
+
+// serverFace is a server's icon, or while there is none its initials.
+func serverFace(url, name string, size, radius float64) ggui.Widget {
+	if url != "" {
+		return picture(url, name, size, radius)
+	}
+	return widget.Box(lettered(widget.Text(initials(name)).Size(initialsSize(size, name)).Color(theme.Fg), size)).
+		Radius(radius).Fill(theme.Bg).Clip()
+}
+
+// lettered is a server's initials in the middle of an icon of size. Where
+// they are too long it shows their middle.
+func lettered(text *widget.TextWidget, size float64) ggui.Widget {
+	const beyond = 200
+	return widget.Box(widget.Stack(widget.EmptyBox().Size(size, size)).
+		Over(widget.Center(text.NoWrap()), ggui.EdgeInsets{Left: -beyond, Right: -beyond})).Size(size, size).Clip()
 }
 
 // folderSize is how wide and tall a folder is, folderRadius how round.
@@ -357,12 +403,7 @@ func folderFace(guilds []backend.Guild, fill color.Color, size float64) ggui.Wid
 			case 3:
 				corners.BottomRight = round
 			}
-			var face ggui.Widget = picture(g.IconURL, g.Name, mini, 0)
-			if g.IconURL == "" {
-				face = widget.Box(widget.Center(widget.Text(initials(g.Name)).Size(10).LineHeight(2).Color(theme.Fg).NoWrap())).
-					Size(mini, mini).Fill(theme.Bg)
-			}
-			small = append(small, widget.Box(face).Corners(corners).Clip())
+			small = append(small, widget.Box(serverFace(g.IconURL, g.Name, mini, 0)).Corners(corners).Clip())
 		}
 		lines = append(lines, widget.Row(small...).Gap(2))
 	}

@@ -189,6 +189,8 @@ type veils struct {
 	toastGood        color.NRGBA // over the ground of a toast that tells of something done
 	toastBad         color.NRGBA // and of one that tells of what went wrong
 	rule             color.NRGBA // the line between the parts of a page of settings
+	online, members  color.NRGBA // the dots before how many of a server are online, and are in it
+	ground, lit      color.NRGBA // a server's card without a color of its own, and where it is lit
 }
 
 // veiled are what the themes lay over their grounds, read from Discord's
@@ -199,6 +201,7 @@ var veiled = map[ThemeChoice]veils{
 		hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xf7a500, 0x1f), markedHovered: thin(0x5a64f0, 0x33),
 		slideLine: thin(0x97979f, 0x8a), knobLine: thin(0x97979f, 0x66),
 		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x97979f, 0x85),
+		online: thin(0x01783e, 0xff), members: thin(0x5f606a, 0xff), ground: thin(0x70717a, 0xff), lit: thin(0xc3c4ce, 0xff),
 	},
 	ThemeAsh:  ashVeils,
 	ThemeDark: darkVeils,
@@ -207,6 +210,7 @@ var veiled = map[ThemeChoice]veils{
 		hovered: thin(0x9696a0, 0x33), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
 		slideLine: thin(0x97979f, 0x5e), knobLine: thin(0xffffff, 0xff),
 		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
+		online: thin(0x3d9e60, 0xff), members: thin(0x9d9ea5, 0xff), ground: thin(0x000000, 0xff), lit: thin(0x4a4a4a, 0xff),
 	},
 }
 
@@ -215,12 +219,14 @@ var darkVeils = veils{
 	hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
 	slideLine: thin(0x97979f, 0x55), knobLine: thin(0xffffff, 0xff),
 	toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
+	online: thin(0x3d9e60, 0xff), members: thin(0x9d9ea5, 0xff), ground: thin(0x121214, 0xff), lit: thin(0x575759, 0xff),
 }
 
-// ashVeils are those of Dark but for the toasts.
+// ashVeils are those of Dark but for the toasts and a server's card.
 var ashVeils = func() veils {
 	v := darkVeils
 	v.toastGood, v.toastBad = thin(0x008746, 0x33), thin(0xd22d37, 0x33)
+	v.ground, v.lit = thin(0x2c2d32, 0xff), thin(0x76777d, 0xff)
 	return v
 }()
 
@@ -229,7 +235,7 @@ func (v veils) own() map[string]color.NRGBA {
 		"code": v.code, "code-line": v.codeLine, "card-line": v.cardLine, "bar-line": v.barLine, "hovered": v.hovered,
 		"mentioned-hovered": v.mentionedHovered, "marked-hovered": v.markedHovered,
 		"slide-line": v.slideLine, "knob-line": v.knobLine, "toast-good": v.toastGood, "toast-bad": v.toastBad,
-		"rule": v.rule,
+		"rule": v.rule, "online-ink": v.online, "member-ink": v.members, "card-ground": v.ground, "card-lit": v.lit,
 	}
 }
 
@@ -420,6 +426,10 @@ var (
 	// folder that would take it.
 	dropFill = color.RGBA{0x3d, 0x9e, 0x60, 0xff}
 	dropTint = color.NRGBA{0x00, 0x85, 0x44, 0x47}
+	// mutedFill is Discord's faintest gray, under what is quiet, and
+	// dangerTint is under the pointer on what cannot be taken back.
+	mutedFill  = thin(0x999999, 0x14)
+	dangerTint = thin(0xcc3333, 0x14)
 	// slotFill is the place that what is dragged has left.
 	slotFill = color.NRGBA{0x95, 0x95, 0xa2, 0x29}
 	// inputFill is the ground of a field.
@@ -508,6 +518,10 @@ var (
 	// reactedColor is the count of a reaction the account gave.
 	reactedColor = theme.Var("reacted-text")
 )
+
+// onlineInk and memberInk are the dots before how many of a server are
+// online, and how many are in it.
+var onlineInk, memberInk = theme.Var("online-ink"), theme.Var("member-ink")
 
 // Colors that are the same in every theme.
 var (

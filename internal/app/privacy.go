@@ -228,7 +228,7 @@ func (m *Model) shareNothing(u ggui.UI, profile bool) {
 	}
 	var faces []ggui.Widget
 	for _, g := range shown[:min(2, len(shown))] {
-		faces = append(faces, picture(g.IconURL, g.Name, 24, 8))
+		faces = append(faces, serverFace(g.IconURL, g.Name, 24, 8))
 	}
 	if more := len(shown) - 2; more > 0 {
 		faces = append(faces, widget.Box(widget.Center(widget.Text("+"+grouped(more)).Size(12).Weight(ggui.WeightMedium).Color(strongColor).NoWrap())).
@@ -425,7 +425,7 @@ func activityServers(m *Model) ggui.Widget {
 						})
 					})
 				rows[i] = widget.Row(
-					picture(g.icon, g.name, 48, 12),
+					serverFace(g.icon, g.name, 48, 12),
 					widget.Expanded(label(g.name, note)),
 					widget.Padding(toggle("Share activity with "+g.name, on, unknown), 3, 0, 0, 0),
 				).Gap(16).Align(widget.AlignStart)

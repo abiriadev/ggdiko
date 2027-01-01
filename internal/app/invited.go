@@ -208,7 +208,7 @@ func serverCard(m *Model, d backend.Discovered, width, bannerHeight float64, joi
 	parts := []ggui.Widget{
 		widget.Column(
 			widget.Row(name...).Gap(4).Align(widget.AlignCenter),
-			widget.Row(count(statusOnline, grouped(d.Online)+" Online"), count(rgb(0x9d9ea5), grouped(d.Members)+" Members")).Gap(8),
+			widget.Row(count(onlineInk, grouped(d.Online)+" Online"), count(memberInk, grouped(d.Members)+" Members")).Gap(8),
 			smallLine("Est. "+d.ID.Time().Local().Format("Jan 2006")),
 		),
 	}
@@ -233,11 +233,11 @@ func serverCard(m *Model, d backend.Discovered, width, bannerHeight float64, joi
 	}
 	parts = append(parts, widget.Padding(ui.ButtonWith(widget.Center(widget.Text(label).Size(14).Weight(ggui.WeightMedium)), press).
 		Name(label+": "+d.Name).Size(componentSize).Variant(successButton), gap, 0, 0, 0))
-	var banner ggui.Widget = widget.EmptyBox().Gradient(ggui.LinearGradient(math.Pi/2, ggui.Stops(blurple, rgb(0x3c45a5))...))
+	var banner ggui.Widget = widget.Fill(widget.EmptyBox().Gradient(ggui.LinearGradient(math.Pi/2, ggui.Stops(blurple, rgb(0x3c45a5))...)))
 	if d.BannerURL != "" {
 		banner = widget.AsyncImage(d.BannerURL).Loader(loadImage).Size(width, bannerHeight).Fit(ggui.FitCover).Alt("Server banner")
 	}
-	icon := widget.Box(picture(d.IconURL, d.Name, inviteIcon, 16)).Pad(3).Radius(19).Fill(theme.Card)
+	icon := widget.Box(serverFace(d.IconURL, d.Name, inviteIcon, 16)).Pad(3).Radius(19).Fill(theme.Card)
 	const over = 34
 	return widget.Box(widget.Stack(
 		widget.Column(

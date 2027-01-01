@@ -77,8 +77,9 @@ func shapeOf(prev *backend.Message, msg backend.Message) rowShape {
 	}
 	day := !sameDay(prev.Time, msg.Time)
 	if msg.System != "" {
-		// Notices stand close together, whomever they are about.
-		return rowShape{head: day || prev.System == "", day: day}
+		// Notices stand close together, whomever they are about, but for
+		// those of a thread, which have its card under them.
+		return rowShape{head: day || prev.System == "" || msg.Notice == backend.NoticeThread, day: day}
 	}
 	// An answer shows what it answers, and so begins a run of its own.
 	head := day || prev.System != "" || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid() || msg.Used.Command != ""
@@ -506,7 +507,7 @@ func forwardOrigin(m *Model, from backend.Origin) ggui.Widget {
 		if from.GuildID.Valid() && from.GuildID != shown {
 			if there := m.guildNow(from.GuildID); there.ID.Valid() {
 				text = there.Name
-				parts = append(parts, picture(there.IconURL, there.Name, 16, 4))
+				parts = append(parts, serverFace(there.IconURL, there.Name, 16, 4))
 			}
 		}
 		if !from.Time.IsZero() {
@@ -701,7 +702,7 @@ func sharedServers(m *Model, p backend.Profile) ggui.Widget {
 	}
 	faces := make([]ggui.Widget, min(n, 3))
 	for i := range faces {
-		faces[i] = picture(p.Mutual[i].IconURL, p.Mutual[i].Name, 24, 7)
+		faces[i] = serverFace(p.Mutual[i].IconURL, p.Mutual[i].Name, 24, 7)
 	}
 	return widget.Row(
 		ui.ButtonWith(widget.Row(

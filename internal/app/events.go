@@ -683,7 +683,7 @@ func (m *Model) eventInfo(g backend.Guild, e backend.GuildEvent) ggui.Widget {
 		interested = strconv.Itoa(e.Interested) + " people are interested"
 	}
 	rows := []ggui.Widget{
-		line(picture(g.IconURL, g.Name, 20, 6), g.Name),
+		line(serverFace(g.IconURL, g.Name, 20, 6), g.Name),
 		m.eventPlace(e, 8, theme.MutedFg),
 		line(glyph("members", 20).Color(theme.MutedFg), interested),
 	}

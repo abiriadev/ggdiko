@@ -845,7 +845,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 			since = widget.Row(
 				date(widget.SVGFrom(art("discord")).Size(16, 16).Color(subtleColor), p.User.ID.Time()),
 				widget.EmptyBox().Size(4, 4).Radius(2).Fill(subtleColor),
-				date(picture(g.IconURL, g.Name, 16, 4), p.Joined),
+				date(serverFace(g.IconURL, g.Name, 16, 4), p.Joined),
 			).Gap(8).Align(widget.AlignCenter)
 		}
 		came := "Member Since"
@@ -954,7 +954,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 						lines = append(lines, widget.Text(mg.Nick).Size(14).Color(theme.MutedFg).NoWrap().Ellipsis())
 					}
 					rows[i] = ui.ButtonWith(widget.Row(
-						picture(mg.IconURL, mg.Name, 40, 12),
+						serverFace(mg.IconURL, mg.Name, 40, 12),
 						widget.Expanded(widget.Column(lines...).Stretch()),
 					).Gap(12).Align(widget.AlignCenter), func(ggui.UI) {
 						dismiss()

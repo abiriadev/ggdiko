@@ -433,7 +433,7 @@ func (ed *profileEdits) chooser(leave func(ggui.Action) ggui.Action) ggui.Widget
 	list := ggui.If(open, func() ggui.Widget {
 		rows := make([]ggui.Widget, len(guilds))
 		for i, g := range guilds {
-			var icon ggui.Widget = picture(g.IconURL, g.Name, 20, 4)
+			var icon ggui.Widget = serverFace(g.IconURL, g.Name, 20, 4)
 			if !g.ID.Valid() {
 				icon = lucide.CircleUser.Icon().Size(20)
 			}
@@ -781,7 +781,7 @@ func (ed *profileEdits) tagPill() ggui.Widget {
 					continue
 				}
 				rows = append(rows, row("Wear the tag of "+t.Name, t.Guild,
-					picture(t.IconURL, t.Name, 20, 5),
+					serverFace(t.IconURL, t.Name, 20, 5),
 					widget.Expanded(widget.Text(t.Name).Size(16).Weight(ggui.WeightRegular).Color(strongColor).NoWrap().Ellipsis()),
 					widget.Box(widget.Row(tagBadge(t.Badge, 14), widget.Text(t.Text).Size(12).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap()).Gap(2).Align(widget.AlignCenter)).
 						Height(16).Pad(0, 4).Radius(4).Fill(color.NRGBA{0x97, 0x97, 0x9f, 0x3d})))

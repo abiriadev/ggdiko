@@ -127,7 +127,7 @@ func (m *Model) linkedEventCard(guild backend.ID, e backend.GuildEvent) ggui.Wid
 		}, func(ggui.UI) { m.askPlanned(guild) })
 	}).Variant(look).Size(eventButton).Name("Interested in " + e.Name).Selected(e.Going)
 	parts = append(parts, widget.Padding(widget.Row(
-		picture(g.IconURL, g.Name, 50, 15),
+		serverFace(g.IconURL, g.Name, 50, 15),
 		widget.Expanded(widget.Column(
 			widget.Text(g.Name).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
 			widget.Row(place, widget.Flexible(widget.Text(at).Size(12).LineHeight(16.0/12).NoWrap().Ellipsis())).Align(widget.AlignCenter),
