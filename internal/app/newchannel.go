@@ -427,7 +427,7 @@ func (m *Model) confirmDeleteChannel(u ggui.UI, c backend.Channel, after ggui.Ac
 	}
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: "Delete " + what, width: 400,
+		title: "Delete " + what, width: 400, sure: true,
 		under: widget.RichText(
 			widget.Span("Are you sure you want to delete "), widget.Span(name).Weight(ggui.WeightSemibold), widget.Span("? This cannot be undone."),
 		).Size(16).LineHeight(1.25).Color(subtleColor),

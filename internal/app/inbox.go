@@ -368,7 +368,7 @@ func (m *Model) confirmAllRead(u ggui.UI, act ggui.Action) {
 	}
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: "Mark all as read?", near: true,
+		title: "Mark all as read?", near: true, sure: true,
 		body: widget.Text("This will mark all your unmuted channels as read. Are you sure you want to continue?").Size(14).LineHeight(18.0 / 14),
 		buttons: []*ui.ButtonWidget{
 			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),

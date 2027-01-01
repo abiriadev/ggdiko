@@ -38,7 +38,7 @@ func (m *Model) follow(u ggui.UI, address string) {
 	trust := ggui.State(false)
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: "Leaving Discord",
+		title: "Leaving Discord", sure: true,
 		under: widget.Text("This link is taking you to the following website").Size(16).LineHeight(1.25).Color(subtleColor),
 		body: widget.Column(
 			widget.Box(widget.RichText(quiet(before), widget.Span(at.Host).Weight(ggui.WeightSemibold), quiet(after)).Size(16).LineHeight(1.25)).

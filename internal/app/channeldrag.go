@@ -249,7 +249,7 @@ func (m *Model) reorder(u ggui.UI, moved, parent backend.ID, order []backend.Pla
 		name = "#" + name
 	}
 	shown = modal{
-		title: "Sync permissions?", width: 400,
+		title: "Sync permissions?", width: 400, sure: true,
 		under: widget.RichText(
 			widget.Span("Would you like to sync "), widget.Span(name).Weight(ggui.WeightSemibold),
 			widget.Span(" permissions with "), widget.Span(to.Name).Weight(ggui.WeightSemibold), widget.Span("?"),
@@ -342,7 +342,7 @@ func (m *Model) orderDialog(u ggui.UI) {
 		}
 	}
 	shown = modal{
-		title: "Trying to reorder channels?", width: 480,
+		title: "Trying to reorder channels?", width: 480, sure: true,
 		under: widget.RichText(
 			widget.Span("Turn on "), widget.Span("Show All Channels").Weight(ggui.WeightSemibold),
 			widget.Span(" in your server menu. You can reorder channels when this view is enabled."),
@@ -363,7 +363,7 @@ func (m *Model) orderDialog(u ggui.UI) {
 func (m *Model) pinnedDialog(u ggui.UI, c backend.Channel) {
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: "Trying to reorder a pinned channel?", width: 400,
+		title: "Trying to reorder a pinned channel?", width: 400, sure: true,
 		under: widget.Text("Unpin this channel before reordering. Pinning is only for you, but channel order applies to everyone.").
 			Size(16).LineHeight(1.25).Color(subtleColor),
 		buttons: []*ui.ButtonWidget{

@@ -208,7 +208,7 @@ func (m *Model) eventSteps(u ggui.UI, guild backend.ID, was backend.GuildEvent) 
 		).Stretch(), 16, 24, 16, 16))),
 		widget.Padding(foot, 16, 24, 16, 16),
 	).Stretch())).Width(482).Radius(12).Clip().Fill(theme.Card).Border(1, cardLine).Shadow(liftShadow...)
-	shown = present(u, "Create Event", box)
+	shown = presentAs(u, "Create Event", box, false)
 }
 
 // draftEvent is the event a draft comes to.

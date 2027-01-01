@@ -50,3 +50,56 @@ func TestFieldRims(t *testing.T) {
 	try(h, "Username", -12, 30)
 	try(h, "Friend request note", -8)
 }
+
+// TestPickerFocus has the keys in the message field again once a picker is
+// closed, however that was.
+func TestPickerFocus(t *testing.T) {
+	h := ready(t, desktop)
+	focus := func() string {
+		n, _ := h.p.Semantics().Focused()
+		return n.Name
+	}
+	for _, shut := range []struct {
+		how string
+		act func()
+	}{
+		{"Escape", func() { h.p.Key("escape") }},
+		{"its button", func() { h.p.Tap("Add Emoji") }},
+		{"a press elsewhere", func() { h.p.Click(ggui.Pt(3.0, 300.0)) }},
+	} {
+		h.p.Tap("Add Emoji")
+		h.wait("the picker", func() bool { return focus() == "Search emoji" })
+		shut.act()
+		h.wait("the message field, after "+shut.how, func() bool { return focus() == "Message" })
+	}
+}
+
+// TestKeysAlone writes, edits and deletes, and leaves the search, without the
+// pointer but to open the field.
+func TestKeysAlone(t *testing.T) {
+	h := ready(t, desktop)
+	last := func() string {
+		all := h.p.Read(h.m.Messages)
+		return all[len(all)-1].Content
+	}
+	h.p.Text("one line")
+	h.p.Key("enter")
+	h.wait("the message", func() bool { return last() == "one line" })
+	h.p.Key("up")
+	h.named("Edit message")
+	h.p.Key("cmd+a")
+	h.p.Key("backspace")
+	h.p.Key("enter")
+	h.see("Are you sure you want to delete this message?")
+	if h.has("Protip:") {
+		t.Error("the protip is there for an edit that was emptied")
+	}
+	h.p.Settle(300 * time.Millisecond)
+	h.p.Key("enter")
+	h.wait("the message gone", func() bool { return last() != "one line" })
+
+	h.p.Tap("Search")
+	h.see("From a specific user")
+	h.p.Key("escape")
+	h.gone("From a specific user")
+}

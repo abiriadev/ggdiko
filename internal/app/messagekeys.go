@@ -82,7 +82,7 @@ func (m *Model) messageKey(u ggui.UI, ev ggui.KeyEvent) bool {
 		case may.remove && shifted:
 			m.DeleteMessage(u, msg)
 		case may.remove:
-			later(func(u ggui.UI) { m.confirmDelete(u, msg) })
+			later(func(u ggui.UI) { m.confirmDelete(u, msg, true) })
 		}
 	case !plain:
 		return false

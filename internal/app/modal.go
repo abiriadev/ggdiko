@@ -33,6 +33,9 @@ type modal struct {
 	// beside stands at the left of the buttons, which then are no wider
 	// than they need.
 	beside ggui.Widget
+	// sure has the last button take the keys, so that Enter goes ahead: a
+	// question that is answered by its buttons alone.
+	sure bool
 	// quiet leaves out the button that closes.
 	quiet bool
 	// stacked has the buttons one over the other.
@@ -95,21 +98,19 @@ func (d modal) show(u ggui.UI) ggui.OverlayHandle {
 				gap = 24
 			}
 		}
-		buttons := make([]ggui.Widget, len(d.buttons))
+		buttons, wide := make([]ggui.Widget, len(d.buttons)), make([]ggui.Widget, len(d.buttons))
 		for i, b := range d.buttons {
-			buttons[i] = widget.Expanded(b.Size(ui.ButtonLarge))
-		}
-		var foot ggui.Widget = widget.Row(buttons...).Gap(8)
-		if d.beside != nil {
-			for i, b := range d.buttons {
-				buttons[i] = b
+			buttons[i] = b.Size(ui.ButtonLarge)
+			if d.sure && i == len(d.buttons)-1 {
+				buttons[i] = widget.AutoFocus(buttons[i])
 			}
+			wide[i] = widget.Expanded(buttons[i])
+		}
+		var foot ggui.Widget = widget.Row(wide...).Gap(8)
+		if d.beside != nil {
 			foot = widget.Row(widget.Expanded(d.beside), widget.Row(buttons...).Gap(8)).Gap(8).Align(widget.AlignCenter)
 		}
 		if d.stacked {
-			for i, b := range d.buttons {
-				buttons[i] = b
-			}
 			foot = widget.Column(buttons...).Gap(8).Stretch()
 		}
 		parts = append(parts, widget.Padding(foot, gap, 24, 24, 24))
@@ -173,7 +174,7 @@ var liftShadow = []ggui.ShadowStyle{
 func (m *Model) confirm(u ggui.UI, title string, text []widget.TextSpan, button string, act ggui.Action) {
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: title, near: true, body: widget.RichText(text...).Size(16).LineHeight(1.25),
+		title: title, near: true, sure: true, body: widget.RichText(text...).Size(16).LineHeight(1.25),
 		buttons: []*ui.ButtonWidget{
 			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
 			ui.Button(button, func(ggui.UI) {

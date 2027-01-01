@@ -251,7 +251,7 @@ func (m *Model) leaveEntry(g backend.Guild) ui.MenuItemEntry {
 		m.port.Post(func(u ggui.UI) {
 			var shown ggui.OverlayHandle
 			shown = modal{
-				title: "Leave '" + g.Name + "'", width: 400,
+				title: "Leave '" + g.Name + "'", width: 400, sure: true,
 				under: widget.RichText(
 					widget.Span("Are you sure you want to leave "), widget.Span(g.Name).Weight(ggui.WeightSemibold),
 					widget.Span("? You won't be able to rejoin this server unless you are re-invited."),

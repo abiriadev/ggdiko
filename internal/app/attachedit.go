@@ -125,7 +125,7 @@ func withEmbedCross(m *Model, msg backend.Message, view ggui.Widget) ggui.Widget
 		}
 		var shown ggui.OverlayHandle
 		shown = modal{
-			title: "Are you sure?", near: true,
+			title: "Are you sure?", near: true, sure: true,
 			body: widget.Column(
 				widget.Text("This will remove all embeds on this message for everyone.").Size(16).LineHeight(1.25),
 				widget.Text("Hold shift when clearing embeds to skip this modal.").Size(16).LineHeight(1.25).Color(theme.MutedFg),

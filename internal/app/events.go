@@ -98,8 +98,14 @@ func (m *Model) eventsDialog(u ggui.UI, guild backend.ID) {
 
 // present shows a box as a dialog that says what it is called itself.
 func present(u ggui.UI, name string, box ggui.Widget) ggui.OverlayHandle {
+	return presentAs(u, name, box, true)
+}
+
+// presentAs is present for a dialog that may be one to leave by its own
+// buttons alone, as one with much to fill in is.
+func presentAs(u ggui.UI, name string, box ggui.Widget, lightly bool) ggui.OverlayHandle {
 	return arrive(u, ggui.OverlaySpec{
-		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
+		Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: lightly, DismissOnScrim: lightly,
 		Scrim: windowScrim,
 		Build: func(func()) ggui.Widget {
 			return widget.Padding(widget.Center(widget.Semantics(box, ggui.RoleDialog, name)), 56, 24)
@@ -592,7 +598,7 @@ func (m *Model) cancelEvent(u ggui.UI, g backend.Guild, e backend.GuildEvent) {
 func (m *Model) askCancel(u ggui.UI, work func(context.Context, backend.Session) error, guild backend.ID) {
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: "Cancel Event?", width: 400,
+		title: "Cancel Event?", width: 400, sure: true,
 		under: widget.Text("Are you sure you want to cancel this event?").Size(16).LineHeight(1.25).Color(subtleColor),
 		buttons: []*ui.ButtonWidget{
 			ui.Button("Never Mind", func(ggui.UI) { shown.Dismiss() }).Secondary(),

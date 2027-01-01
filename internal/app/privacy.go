@@ -107,7 +107,7 @@ func noteOf(note ...widget.TextSpan) ggui.Widget {
 func (m *Model) sure(u ggui.UI, title, text string, act ggui.Action) {
 	var shown ggui.OverlayHandle
 	shown = modal{
-		title: title, near: true, body: widget.Text(text).Size(16).LineHeight(1.25).Color(subtleColor),
+		title: title, near: true, sure: true, body: widget.Text(text).Size(16).LineHeight(1.25).Color(subtleColor),
 		buttons: []*ui.ButtonWidget{
 			ui.Button("Yes, I'm sure", func(ggui.UI) {
 				shown.Dismiss()
@@ -236,7 +236,7 @@ func (m *Model) shareNothing(u ggui.UI, profile bool) {
 	}
 	var open ggui.OverlayHandle
 	open = modal{
-		title: title, near: true,
+		title: title, near: true, sure: true,
 		body: widget.Column(
 			widget.RichText(text...).Size(16).LineHeight(1.25).Color(subtleColor),
 			widget.Box(widget.Row(

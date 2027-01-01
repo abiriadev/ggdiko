@@ -668,7 +668,8 @@ func (m *Model) searchKey(u ggui.UI, key ggui.KeyboardKey) bool {
 		case u.Peek(m.ShowSearch):
 			m.CloseSearch(u)
 		case u.Peek(m.SearchHints):
-			return false // the list closes itself
+			u.Set(m.SearchHints, false)
+			m.composer.Focus()
 		default:
 			// Nothing is offered any more: the typing goes on below.
 			m.composer.Focus()

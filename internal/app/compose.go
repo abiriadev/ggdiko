@@ -168,14 +168,14 @@ func composerView(m *Model) ggui.Widget {
 		}
 		if !now.talk && now.gifs {
 			all = append(all,
-				toolPicker(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen))
+				toolPicker(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen, &m.composer))
 		}
 		if !now.talk && now.stickers {
 			all = append(all,
-				toolPicker(m, glyph("sticker", 20), "Open sticker picker", m.stickersOpen, tabStickers, chosen))
+				toolPicker(m, glyph("sticker", 20), "Open sticker picker", m.stickersOpen, tabStickers, chosen, &m.composer))
 		}
 		return widget.Row(append(all,
-			toolPicker(m, emojiMark(), "Add Emoji", m.emojiOpen, tabEmoji, chosen),
+			toolPicker(m, emojiMark(), "Add Emoji", m.emojiOpen, tabEmoji, chosen, &m.composer),
 			composeButton("apps", "Apps", func(u ggui.UI) {
 				u.Set(m.Draft, "/")
 				m.focusDraft(u)
@@ -737,12 +737,13 @@ func editBox(m *Model) ggui.Widget {
 		end := len(u.Peek(m.EditDraft))
 		input.Select(end, end)
 	})
-	emoji := toolPicker(m, emojiMark(), "Add Emoji to the edit", nil, tabEmoji, picks{emoji: m.EditOffers.Insert})
+	words := new(ggui.FocusRef)
+	emoji := toolPicker(m, emojiMark(), "Add Emoji to the edit", nil, tabEmoji, picks{emoji: m.EditOffers.Insert}, words)
 	link := func(word string, act ggui.Action) widget.TextSpan {
 		return widget.Span(word).Color(linkColor).Name(word + " the edit").OnTap(func() { ggui.RunAction(act) })
 	}
 	line := &halfTall{drawn: m.EditOffers.note, BoxWidget: widget.Box(widget.Row(
-		widget.Expanded(widget.Padding(withPlaceholder(widget.AutoFocus(input)), 17, 0)),
+		widget.Expanded(reached(words, widget.Padding(withPlaceholder(words.Attach(widget.AutoFocus(input))), 17, 0))),
 		widget.Padding(emoji, 12, 0),
 	).Gap(16).Align(widget.AlignStart)).Pad(0, 12, 0, 15)}
 	return widget.Column(
@@ -756,8 +757,24 @@ func editBox(m *Model) ggui.Widget {
 
 // toolPicker is a button of the message field's that opens the panel of
 // GIFs, stickers and emoji.
-func toolPicker(m *Model, face ggui.Widget, name string, open *ggui.StateValue[bool], first pickerTab, p picks) ggui.Widget {
+func toolPicker(m *Model, face ggui.Widget, name string, open *ggui.StateValue[bool], first pickerTab, p picks, words *ggui.FocusRef) ggui.Widget {
+	if open == nil {
+		open = ggui.State(false)
+	}
 	button := pickerButton(m, face, name, open, first, p)
 	button.Trigger().Variant(composeTool).Size(tool32)
-	return button
+	// However the panel closes, the words are gone on with: once ggui has
+	// given the focus back to the button.
+	was := false
+	return ggui.Component(func(b ggui.Build) ggui.Widget {
+		b.Effect(func(r ggui.Read) ggui.Cleanup {
+			now := r.Get(open)
+			if was && !now {
+				m.port.Post(func(ggui.UI) { m.port.Post(func(ggui.UI) { words.Focus() }) })
+			}
+			was = now
+			return nil
+		})
+		return button
+	})
 }

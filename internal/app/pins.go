@@ -174,7 +174,7 @@ func (m *Model) mayWrite(channel backend.ID) bool {
 // askPin pins a message, or takes the pin off, once that is confirmed.
 func (m *Model) askPin(u ggui.UI, msg backend.Message, pin bool) {
 	var shown ggui.OverlayHandle
-	d := modal{title: "Unpin Message"}
+	d := modal{title: "Unpin Message", sure: true}
 	say, yes := "You sure you want to remove this pinned message?", "Remove it please!"
 	if pin {
 		d.title, yes = "Pin It. Pin It Good.", "Oh yeah. Pin it"

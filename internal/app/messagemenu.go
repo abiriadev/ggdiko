@@ -267,20 +267,23 @@ func shiftedButtons(m *Model, msg backend.Message, picking, listing *ggui.StateV
 	return append(out, moreTool(m, msg, listing))
 }
 
-// confirmDelete asks before a message is taken away, and shows it again.
-func (m *Model) confirmDelete(u ggui.UI, msg backend.Message) {
+// confirmDelete asks before a message is taken away, and shows it again. tip
+// adds how not to be asked.
+func (m *Model) confirmDelete(u ggui.UI, msg backend.Message, tip bool) {
 	var shown ggui.OverlayHandle
-	shown = modal{
-		title: "Delete Message",
-		under: widget.Text("Are you sure you want to delete this message?").Size(16).LineHeight(1.25).Color(subtleColor),
-		body: widget.Column(
-			quotedMessage(m, msg),
+	parts := []ggui.Widget{quotedMessage(m, msg)}
+	if tip {
+		parts = append(parts,
 			widget.Padding(widget.Text("Protip:").Size(14).LineHeight(18.0/14).Weight(ggui.WeightSemibold).Color(goodColor), 20, 0, 0, 0),
 			widget.RichText(
 				widget.Span("You can hold down shift when clicking "), widget.Span("delete message").Weight(ggui.WeightSemibold),
 				widget.Span(" to bypass this confirmation entirely."),
-			).Size(14).LineHeight(16.0/14).Color(subtleColor),
-		).Stretch(),
+			).Size(14).LineHeight(16.0/14).Color(subtleColor))
+	}
+	shown = modal{
+		title: "Delete Message", sure: true,
+		under: widget.Text("Are you sure you want to delete this message?").Size(16).LineHeight(1.25).Color(subtleColor),
+		body:  widget.Column(parts...).Stretch(),
 		buttons: []*ui.ButtonWidget{
 			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
 			ui.Button("Delete", func(ggui.UI) {
@@ -425,7 +428,7 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 				m.DeleteMessage(u, msg)
 				return
 			}
-			m.port.Post(func(u ggui.UI) { m.confirmDelete(u, msg) })
+			m.port.Post(func(u ggui.UI) { m.confirmDelete(u, msg, true) })
 		}).Leading(icon("trash")).Destructive())
 	}
 	out = append(append(out, ui.MenuSeparator()), m.keepEntry(m.pointed)...)

@@ -1484,7 +1484,7 @@ func (m *Model) SaveEdit(u ggui.UI) {
 		u.Set(m.SendErr, "Message is too long.")
 	case content == "" && len(msg.Attachments) == 0:
 		m.CancelEdit(u)
-		m.confirmDelete(u, msg)
+		m.confirmDelete(u, msg, false)
 	default:
 		m.saveEdit(u, msg, content)
 	}

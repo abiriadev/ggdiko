@@ -238,7 +238,7 @@ func (a *autoMod) begin(r backend.AutoRule) ggui.Action {
 func (a *autoMod) sure(u ggui.UI, title, note string, act ggui.Action) {
 	a.m.port.Post(func(u ggui.UI) {
 		var shown ggui.OverlayHandle
-		shown = modal{title: title, width: 400, under: widget.Text(note).Size(16).LineHeight(1.25).Color(subtleColor), buttons: []*ui.ButtonWidget{
+		shown = modal{title: title, width: 400, sure: true, under: widget.Text(note).Size(16).LineHeight(1.25).Color(subtleColor), buttons: []*ui.ButtonWidget{
 			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
 			ui.Button("Confirm", func(u ggui.UI) {
 				shown.Dismiss()
@@ -288,7 +288,7 @@ func (a *autoMod) remove(r backend.AutoRule) ggui.Action {
 		if r.Kind == backend.AutoMentions && a.guild.Community {
 			a.m.port.Post(func(u ggui.UI) {
 				var shown ggui.OverlayHandle
-				shown = modal{title: "Cannot delete rule", width: 400,
+				shown = modal{title: "Cannot delete rule", width: 400, sure: true,
 					under:   widget.Text("The Mention Spam AutoMod rule cannot be deleted from community servers. Please disable the rule instead.").Size(16).LineHeight(1.25).Color(subtleColor),
 					buttons: []*ui.ButtonWidget{ui.Button("Okay", func(ggui.UI) { shown.Dismiss() })},
 				}.show(u)
