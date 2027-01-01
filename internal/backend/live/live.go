@@ -671,12 +671,24 @@ func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limi
 	if err != nil {
 		return nil, err
 	}
-	// Discord answers newest first.
+	return s.oldestFirst(msgs), nil
+}
+
+func (s *Session) MessagesAfter(ctx context.Context, channel, after backend.ID, limit int) ([]backend.Message, error) {
+	msgs, err := s.state.Client.WithContext(ctx).MessagesAfter(discord.ChannelID(channel), discord.MessageID(after), uint(limit))
+	if err != nil {
+		return nil, err
+	}
+	return s.oldestFirst(msgs), nil
+}
+
+// oldestFirst are messages as Discord answers them, newest first, turned.
+func (s *Session) oldestFirst(msgs []discord.Message) []backend.Message {
 	out := make([]backend.Message, len(msgs))
 	for i, msg := range msgs {
 		out[len(msgs)-1-i] = s.message(msg)
 	}
-	return out, nil
+	return out
 }
 
 func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outgoing) (backend.Message, error) {

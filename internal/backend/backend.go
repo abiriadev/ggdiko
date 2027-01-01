@@ -1099,6 +1099,8 @@ type Session interface {
 	// Messages returns up to limit messages of a channel, oldest first:
 	// the latest ones, or with a valid before the ones just before it.
 	Messages(ctx context.Context, channel ID, before ID, limit int) ([]Message, error)
+	// MessagesAfter are those that came just after one, oldest first.
+	MessagesAfter(ctx context.Context, channel, after ID, limit int) ([]Message, error)
 	// Send posts a message to a channel. The message also arrives as a
 	// MessageCreated carrying the nonce.
 	Send(ctx context.Context, channel ID, out Outgoing) (Message, error)

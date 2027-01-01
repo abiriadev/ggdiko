@@ -26,7 +26,7 @@ const (
 	// inboxChannels is how many unread channels the inbox lists, and
 	// inboxMessages how many messages of each.
 	inboxChannels = 10
-	inboxMessages = 5
+	inboxMessages = 25
 )
 
 // inboxButton is the header's button that opens the inbox: what is unread
@@ -188,8 +188,9 @@ func inboxTool(icon ggui.Widget, act ggui.Action) *ui.ButtonWidget {
 }
 
 // inboxCard is a place with something of it: its server's picture, its
-// name with where it is under it, buttons, and what of it there is.
-func inboxCard(m *Model, guild, channel backend.ID, body ggui.Widget, tools ...ggui.Widget) ggui.Widget {
+// name with where it is under it, buttons, and what of it there is. With
+// counted the mentions in it are counted beside the name.
+func inboxCard(m *Model, guild, channel backend.ID, counted bool, body ggui.Widget, tools ...ggui.Widget) ggui.Widget {
 	var g backend.Guild
 	var c backend.Channel
 	where := ""
@@ -221,9 +222,14 @@ func inboxCard(m *Model, guild, channel backend.ID, body ggui.Widget, tools ...g
 	name := ggui.Widget(widget.Text(c.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis())
 	parts := []ggui.Widget{picture(c.IconURL, c.Name, 32, 8)}
 	if guild != backend.Home {
+		count := ggui.Empty()
+		if c.Mentions > 0 && counted {
+			count = widget.Padding(mentionBadge(c.Mentions), 0, 0, 0, 4)
+		}
+		named := widget.Row(markOf(c, 12, subtleColor), widget.Flexible(name), count).Gap(4).Align(widget.AlignCenter)
 		parts[0] = serverFace(cmp(c.IconURL, g.IconURL), cmp(g.Name, c.Name), 32, 8)
 		name = widget.Column(
-			widget.Row(markOf(c, 12, subtleColor), widget.Expanded(name)).Gap(4).Align(widget.AlignCenter),
+			named,
 			widget.Text(where).Size(12).LineHeight(16.0/12).Color(theme.Fg).NoWrap().Ellipsis(),
 		).Stretch()
 		parts = append(parts, lucide.ChevronRight.Icon().Size(12).Color(subtleColor))
@@ -457,7 +463,7 @@ func mentionList(m *Model, which backend.MentionFilter, show func(u ggui.UI, gui
 					guild = backend.Home
 				}
 				open := func(u ggui.UI) { show(u, guild, msg.ChannelID, msg.ID) }
-				rows = append(rows, inboxCard(m, guild, msg.ChannelID,
+				rows = append(rows, inboxCard(m, guild, msg.ChannelID, false,
 					widget.Column(ui.Divider(), widget.Padding(briefMessage(m, msg, open, false), 4, 0)).Stretch(),
 					ui.Tooltip(inboxTool(glyph("jump", 16), open).Name("Jump to message"), "Jump to Message"),
 					ui.Tooltip(inboxTool(lucide.Check.Icon().Size(16), func(u ggui.UI) {
@@ -499,24 +505,18 @@ func unreadCard(m *Model, p unreadPlace, show func(u ggui.UI, guild, channel, me
 			u.Async(p.channel.ID, func(ctx context.Context, id backend.ID) ([]backend.Message, error) {
 				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 				defer cancel()
-				return s.Messages(ctx, id, 0, 25)
+				// Those not read, or the last one if all were.
+				if last := s.LastRead(id); last.Valid() {
+					if msgs, err := s.MessagesAfter(ctx, id, last, inboxMessages); err != nil || len(msgs) > 0 {
+						return msgs, err
+					}
+					return s.Messages(ctx, id, 0, 1)
+				}
+				return s.Messages(ctx, id, 0, inboxMessages)
 			}, func(u ggui.UI, msgs []backend.Message, err error) {
-				next := state{}
+				next := state{msgs: msgs}
 				if err != nil {
 					next.err = "Could not load the messages: " + err.Error()
-				}
-				// Those not read, or the last one if all were.
-				last := s.LastRead(p.channel.ID)
-				for _, msg := range msgs {
-					if msg.ID > last {
-						next.msgs = append(next.msgs, msg)
-					}
-				}
-				if len(next.msgs) == 0 && len(msgs) > 0 {
-					next.msgs = msgs[len(msgs)-1:]
-				}
-				if n := len(next.msgs); n > inboxMessages {
-					next.msgs = next.msgs[n-inboxMessages:]
 				}
 				u.Set(got, next)
 			})
@@ -531,9 +531,7 @@ func unreadCard(m *Model, p unreadPlace, show func(u ggui.UI, guild, channel, me
 			ui.MenuSeparator()), notifyEntries(m, p.guild.ID, p.channel.ID, p.channel.Notify)...)...).Name("Notification Settings of " + name)
 		bell.Trigger().Secondary().Size(tool32)
 		mark := ui.Tooltip(inboxTool(lucide.Check.Icon().Size(16), func(u ggui.UI) {
-			if msgs := u.Peek(got).msgs; s != nil && len(msgs) > 0 {
-				s.MarkRead(p.channel.ID, msgs[len(msgs)-1].ID)
-			}
+			m.MarkAllRead(u, p.channel.ID)
 			gone(u)
 		}).Name("Mark "+name+" as read"), "Mark as Read")
 		fold := ggui.View(folded, func(shut bool) ggui.Widget {
@@ -567,6 +565,6 @@ func unreadCard(m *Model, p unreadPlace, show func(u ggui.UI, guild, channel, me
 			}
 			return widget.Column(ui.Divider(), messages).Stretch()
 		})
-		return inboxCard(m, p.guild.ID, p.channel.ID, body, bell, mark, fold)
+		return inboxCard(m, p.guild.ID, p.channel.ID, true, body, bell, mark, fold)
 	})
 }

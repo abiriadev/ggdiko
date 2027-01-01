@@ -153,7 +153,7 @@ func savedList(m *Model, reminders bool, show func(u ggui.UI, guild, channel, me
 			if msg.Author.ID.Valid() {
 				body = widget.Padding(briefMessage(m, msg, open, false), 4, 0)
 			}
-			rows = append(rows, inboxCard(m, guild, msg.ChannelID, widget.Column(ui.Divider(), body).Stretch(), when,
+			rows = append(rows, inboxCard(m, guild, msg.ChannelID, false, widget.Column(ui.Divider(), body).Stretch(), when,
 				ui.Tooltip(inboxTool(glyph("jump", 16), open).Name("Jump to message"), "Jump to Message"),
 				ui.Tooltip(inboxTool(lucide.X.Icon().Size(16), func(u ggui.UI) { m.UnsaveMessage(u, msg.ChannelID, msg.ID) }).
 					Name(remove+" "+msg.ID.String()), remove)))

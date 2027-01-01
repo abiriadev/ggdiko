@@ -157,7 +157,7 @@ func scheduledList(m *Model, empty ggui.Widget, list func([]ggui.Widget) ggui.Wi
 			}
 			rows := make([]ggui.Widget, len(s.items))
 			for i, it := range s.items {
-				rows[i] = inboxCard(m, it.guild, it.ChannelID,
+				rows[i] = inboxCard(m, it.guild, it.ChannelID, false,
 					widget.Column(ui.Divider(), widget.Padding(widget.Text(it.Content).Size(16).LineHeight(1.375), 12, 16)).Stretch(),
 					widget.Text("Sends "+m.stamp(it.At)).Style(line18).Color(subtleColor).NoWrap(),
 					ui.Tooltip(inboxTool(glyph("trash", 16).Color(theme.Destructive), func(ggui.UI) {

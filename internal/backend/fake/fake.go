@@ -531,6 +531,20 @@ func (s *Session) Messages(ctx context.Context, channel, before backend.ID, limi
 	return slices.Clone(all[max(0, end-limit):end]), nil
 }
 
+func (s *Session) MessagesAfter(ctx context.Context, channel, after backend.ID, limit int) ([]backend.Message, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := s.messages[channel]
+	from := slices.IndexFunc(all, func(m backend.Message) bool { return m.ID > after })
+	if from < 0 {
+		return nil, nil
+	}
+	return slices.Clone(all[from:min(len(all), from+limit)]), nil
+}
+
 func (s *Session) Send(ctx context.Context, channel backend.ID, out backend.Outgoing) (backend.Message, error) {
 	if err := s.wait(ctx); err != nil {
 		return backend.Message{}, err
