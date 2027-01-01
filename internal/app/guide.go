@@ -18,8 +18,9 @@ import (
 
 // The rows over a server's channels that lead to its pages.
 const (
-	guideKey = "guide"
-	rolesKey = "roles"
+	guideKey  = "guide"
+	rolesKey  = "roles"
+	boostsKey = "boosts"
 )
 
 // pageWidth is how wide what a server's page says may get.
@@ -38,6 +39,9 @@ func (m *Model) openPage(u ggui.UI, p Page) {
 // Roles".
 func (m *Model) OpenGuide(u ggui.UI) { m.openPage(u, PageGuide) }
 func (m *Model) OpenRoles(u ggui.UI) { m.openPage(u, PageRoles) }
+
+// OpenBoosts shows what the boosts of the server come to.
+func (m *Model) OpenBoosts(u ggui.UI) { m.openPage(u, PageBoosts) }
 
 // shownGuild is the server whose channels are listed.
 func (m *Model) shownGuild(u ggui.UI) backend.Guild {
@@ -60,16 +64,23 @@ func pageRows(m *Model, g backend.Guild, shownKey ggui.Source[string]) []ggui.Wi
 			widget.Box(widget.Center(icon)).Size(20, m.shape.rowHeight()), widget.Expanded(widget.Text(name).Size(textSize).Weight(ggui.WeightMedium).NoWrap().Ellipsis()),
 		).Gap(8).Align(widget.AlignCenter), act).Pad(0, 8))
 	}
-	if g.ID.Valid() && g.ID != backend.Home {
-		// Events open over the channel, as Discord's do: the row is never
-		// the one shown.
-		row("events", "Events", glyph("events", 20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
+	own := g.ID.Valid() && g.ID != backend.Home
+	if own && g.BoostBar && g.Boosts > 0 {
+		rows = append(rows, boostBar(m, g.Boosts))
 	}
 	if g.Guided {
 		row(guideKey, "Server Guide", glyph("guide", 20), m.OpenGuide)
 	}
+	if own {
+		// Events open over the channel, as Discord's do: the row is never
+		// the one shown.
+		row("events", "Events", glyph("events", 20), func(u ggui.UI) { m.eventsDialog(u, g.ID) })
+	}
 	if g.Community {
 		row(rolesKey, "Channels & Roles", glyph("browse", 20), m.OpenRoles)
+	}
+	if own {
+		row(boostsKey, "Server Boosts", glyph("boost", 20), m.OpenBoosts)
 	}
 	if len(rows) > 0 {
 		rows = append(rows, widget.Padding(ui.Divider(), 9, 8, 0, 8))

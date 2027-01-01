@@ -34,6 +34,8 @@ const (
 	PageFriends
 	PageGuide
 	PageRoles
+	// PageBoosts is what the boosts of a server come to.
+	PageBoosts
 	// PageDiscover is Discord's Discover, which belongs to no server.
 	PageDiscover
 )

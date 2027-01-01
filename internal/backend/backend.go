@@ -195,6 +195,10 @@ type Guild struct {
 	// Folder is the one it is kept in. The servers of a folder follow one
 	// another.
 	Folder Folder
+	// Boosts is how many boosts the server has, BoostLevel what they come
+	// to, and BoostBar whether it shows them over its channels.
+	Boosts, BoostLevel int
+	BoostBar           bool
 	// Muted is true while the account has muted the server, until
 	// MutedUntil when that is not zero.
 	Muted      bool
@@ -299,12 +303,12 @@ type Channel struct {
 	// CanWebhook where it may make webhooks, which following another
 	// server's announcements into the channel takes.
 	ReadOnly, CanWebhook bool
+	// Private is true where not everyone in the server may come.
+	Private bool
 	// Joined is whether the account is in a thread.
 	Joined bool
 	// Post is true for a thread that is a forum's post, and OwnerID is
 	// who began a thread.
-	// Private is true where not everyone in the server may come.
-	Private bool
 	Post    bool
 	OwnerID ID
 	// Locked is true for a thread that only those who manage it may open

@@ -11,6 +11,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/utils/sendpart"
 	"io"
 	"log/slog"
+	"maps"
 	"mime/multipart"
 	"path"
 	"regexp"
@@ -71,6 +72,8 @@ type Session struct {
 	calls   calls
 	// offered are the tags the account's servers have for their members.
 	offered map[discord.GuildID]serverTag
+	// boostBars are the servers that show their boosts over the channels.
+	boostBars map[discord.GuildID]bool
 	// threadSet is what the account chose for the threads it is in.
 	threadSet map[discord.ChannelID]threadSetting
 	// games and effects are those looked up, which do not change.
@@ -147,6 +150,7 @@ func (s *Session) handle(ev any) {
 		}
 		s.mu.Unlock()
 		s.noteThreads(ev.RawEventBody)
+		s.noteBoostBars(ev.RawEventBody)
 		if ev.UserSettings != nil {
 			s.noteSettings(*ev.UserSettings)
 		}
@@ -305,7 +309,7 @@ func (s *Session) Guilds() []backend.Guild {
 		return nil
 	}
 	s.mu.Lock()
-	order, folders := s.order, s.folders
+	order, folders, bars := s.order, s.folders, maps.Clone(s.boostBars)
 	s.mu.Unlock()
 	rank := func(id discord.GuildID) int {
 		if i := slices.Index(order, id); i >= 0 {
@@ -326,6 +330,7 @@ func (s *Session) Guilds() []backend.Guild {
 			Discoverable: slices.Contains(g.Features, "DISCOVERABLE")}
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
 		out[i].MutedUntil = mutedUntil(s.state.MutedState.GuildSettings(g.ID).MuteConfig)
+		out[i].Boosts, out[i].BoostLevel, out[i].BoostBar = int(g.NitroBoosters), int(g.NitroBoost), bars[g.ID]
 		out[i].Notify, out[i].Owned = s.guildNotify(g), g.OwnerID == s.state.Ready().User.ID
 		// A guild is as unread as the channels the client lists.
 		all, _ := s.state.Cabinet.Channels(g.ID)
@@ -439,12 +444,12 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 			UserLimit:  int(c.VoiceUserLimit),
 			CanManage:  may.Has(discord.PermissionManageChannels),
 			CanPermit:  may.Has(discord.PermissionManageRoles),
+			Private:    private(c),
 			CanPin:     may.Has(permissionPin),
 			CanClear:   may.Has(discord.PermissionManageMessages), NoReactions: known && !may.Has(discord.PermissionAddReactions),
 			ReadOnly: known && !may.Has(discord.PermissionSendMessages), CanWebhook: may.Has(discord.PermissionManageWebhooks),
 		}
 		if out[i].Kind.Readable() {
-			Private:    private(c),
 			out[i].Unread, out[i].Mentions = s.unreadIn(c)
 		}
 	}

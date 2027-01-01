@@ -101,7 +101,7 @@ func clientView(m *Model) ggui.Widget {
 		page := widget.Column(ui.Divider(), widget.Expanded(chatPane(m))).Stretch()
 		// Onyx has the same ground on both sides, and a line between them.
 		ruled := ggui.Map(m.ThemeMode, func(t ThemeChoice) bool { return t == ThemeOnyx })
-		client := withShortcuts(m, widget.Within(widget.Column(
+		client := withShortcuts(m, widget.Within(widget.Measured(widget.Column(
 			titleBar(m),
 			widget.Expanded(widget.Row(
 				widget.Stack(side).Over(widget.Align(sideHandle(m)).Right()),
@@ -365,6 +365,8 @@ func chatPane(m *Model) ggui.Widget {
 			return guidePage(m)
 		case PageRoles:
 			return channelsAndRolesPage(m)
+		case PageBoosts:
+			return boostsPage(m)
 		case PageDiscover:
 			return discoverPage(m)
 		}
@@ -432,9 +434,9 @@ func channelPage(m *Model) ggui.Widget {
 	room := ggui.State(ggui.Size{W: 1000})
 	// What is shown gives way to the tools, and is cut where it has no room.
 	about := widget.Box(widget.Row(
-		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind {
+		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
 			if c.Post {
-				return backend.KindForum
+				return backend.Channel{Kind: backend.KindForum}
 			}
 			return backend.Channel{Kind: c.Kind, Private: c.Private}
 		}), func(c backend.Channel) ggui.Widget {

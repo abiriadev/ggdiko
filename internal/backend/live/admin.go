@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -135,6 +137,13 @@ func (s *Session) SetGuildSettings(ctx context.Context, guild backend.ID, was, n
 		if err := s.ask(ctx, nil, "PATCH", guildPath(guild), patch); err != nil {
 			return err
 		}
+		s.mu.Lock()
+		if s.boostBars == nil {
+			s.boostBars = map[discord.GuildID]bool{}
+		}
+		s.boostBars[discord.GuildID(guild)] = now.BoostBar
+		s.mu.Unlock()
+		s.emit(backend.GuildsChanged{})
 	}
 	if was.Widget != now.Widget || was.WidgetChannel != now.WidgetChannel {
 		return s.ask(ctx, nil, "PATCH", guildPath(guild)+"/widget",
@@ -582,4 +591,30 @@ func (s *Session) withTemplate(ctx context.Context, guild backend.ID, method str
 		return err
 	}
 	return s.ask(ctx, nil, method, guildPath(guild)+"/templates/"+url.PathEscape(now.Code), nil)
+}
+
+// noteBoostBars reads which servers show their boosts over their channels,
+// which arikawa leaves out. Discord sends a user the lasting part of a
+// server apart from the rest.
+func (s *Session) noteBoostBars(ready []byte) {
+	type part struct {
+		Bar bool `json:"premium_progress_bar_enabled"`
+	}
+	var in struct {
+		Guilds []struct {
+			ID discord.GuildID `json:"id"`
+			part
+			Properties part `json:"properties"`
+		} `json:"guilds"`
+	}
+	if err := json.Unmarshal(ready, &in); err != nil {
+		slog.Warn("boosts at sign-in", "err", err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.boostBars = map[discord.GuildID]bool{}
+	for _, g := range in.Guilds {
+		s.boostBars[g.ID] = g.Bar || g.Properties.Bar
+	}
 }

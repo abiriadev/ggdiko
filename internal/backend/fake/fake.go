@@ -413,6 +413,10 @@ func (s *Session) Guilds() []backend.Guild {
 	s.reads++
 	guilds := slices.Clone(s.guilds)
 	for i := range guilds {
+		if sv := s.servers[guilds[i].ID]; sv != nil {
+			set := sv.admin.settings
+			guilds[i].Boosts, guilds[i].BoostLevel, guilds[i].BoostBar = set.Boosts, set.BoostLevel, set.BoostBar
+		}
 		for _, c := range s.channels[guilds[i].ID] {
 			unread, mentions := s.unread(c)
 			guilds[i].Unread = guilds[i].Unread || unread && (!guilds[i].Muted || mentions > 0)
@@ -431,13 +435,13 @@ func (s *Session) Channels(guild backend.ID) []backend.Channel {
 	for i := range chs {
 		chs[i].Unread, chs[i].Mentions = s.unread(chs[i])
 		chs[i].CanWebhook = chs[i].CanManage && chs[i].Kind == backend.KindText
+		if sv := s.servers[guild]; sv != nil {
+			chs[i].Private = slices.ContainsFunc(sv.overwrites[chs[i].ID], func(o backend.Overwrite) bool { return o.ID == guild && o.Deny&backend.MayView != 0 })
+		}
 	}
 	chs = backend.PlaceThreads(chs)
 	if guild == backend.Home {
 		// The conversation with the latest message first.
-		if sv := s.servers[guild]; sv != nil {
-			chs[i].Private = slices.ContainsFunc(sv.overwrites[chs[i].ID], func(o backend.Overwrite) bool { return o.ID == guild && o.Deny&backend.MayView != 0 })
-		}
 		last := func(c backend.Channel) backend.ID {
 			if msgs := s.messages[c.ID]; len(msgs) > 0 {
 				return msgs[len(msgs)-1].ID
