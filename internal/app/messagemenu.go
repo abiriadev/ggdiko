@@ -145,7 +145,7 @@ func barTool(name string, icon ggui.Widget, act ggui.Action) ggui.Widget {
 // reactTool is the button on a message's bar that opens the picker, which
 // stands beside the bar.
 func reactTool(m *Model, msg backend.Message, picking *ggui.StateValue[bool]) ggui.Widget {
-	picker := pickerButton(m, glyph("emoji", barIcon), "Add Reaction", picking, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
+	picker := pickerButton(m, glyph("emoji", barIcon), "Add Reaction", picking, tabEmoji, picks{reaction: true, emoji: func(u ggui.UI, e backend.Emoji) {
 		m.ToggleReaction(u, msg, e)
 	}}).Side(widget.PopupLeft).Align(widget.PopupStart).Gap(7)
 	picker.Trigger().Variant(barButton).Size(barButtonSize)

@@ -22,6 +22,7 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/dev/uitest"
 	"github.com/ironpark/ggui/fonts/gofont"
+	"github.com/ironpark/ggui/ui/chat"
 	"github.com/ironpark/keychain"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -493,6 +494,29 @@ func TestScrollingUpLoadsHistory(t *testing.T) {
 		t.Fatalf("messages = %d after one scroll to the start, want %d", n, 2*pageSize)
 	}
 	h.shot("history-loaded", desktop)
+
+	// In the shapes that stand in for older messages, the first loaded one
+	// stays where it is as those come.
+	first := h.p.Read(h.m.Messages)[0].ID
+	h.p.Do(func(ggui.UI) {
+		h.m.transcript.ScrollToMessage(first.String(), chat.ScrollAlignEnd)
+	})
+	h.p.Frame()
+	at := h.m.transcript.Save()
+	if at.MessageID != olderID {
+		t.Fatalf("at the top of the view is %q, not the shapes", at.MessageID)
+	}
+	h.shot("history-shapes", desktop)
+	h.wait("the next page", func() bool { return h.p.Read(h.m.Messages)[0].ID < first })
+	h.p.Frame()
+	h.p.Frame()
+	h.shot("history-followed", desktop)
+	now := h.m.transcript.Save()
+	h.m.transcript.ScrollToMessage(first.String(), chat.ScrollAlignStart)
+	h.p.Advance(time.Second)
+	if now.MessageID == olderID || now.Following {
+		t.Fatalf("after the page came the view is at %+v", now)
+	}
 }
 
 func TestDirectMessages(t *testing.T) {

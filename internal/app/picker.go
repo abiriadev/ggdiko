@@ -50,6 +50,8 @@ type picks struct {
 	emoji   func(ggui.UI, backend.Emoji)
 	// shut closes the panel.
 	shut ggui.Action
+	// reaction is true where the emoji becomes a reaction.
+	reaction bool
 }
 
 // pickerEmoji is an emoji in the picker and what it is called there.
@@ -381,7 +383,11 @@ func groupMark(k railMark, size float64, ink color.Color) ggui.Widget {
 // emojiPicker is the tab emoji are chosen from: a search field over every
 // emoji by group, the groups down a rail beside them, and at the foot the
 // one the pointer is over. pick is told the one chosen.
-func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action) ggui.Widget {
+func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, reaction bool) ggui.Widget {
+	placeholder := "Find the perfect emoji"
+	if reaction {
+		placeholder = "Find the perfect reaction"
+	}
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		query := ggui.State("")
 		folded := ggui.State(map[string]bool(nil)).WithEqual(maps.Equal[map[string]bool])
@@ -522,7 +528,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action) 
 			}).Secondary().Size(ui.ButtonLarge).Name("Add an emoji to the server"))
 		}
 		return widget.Column(
-			pickerSearch(m, query, "Search emoji", "Find the perfect emoji", nil, beside...),
+			pickerSearch(m, query, "Search emoji", placeholder, nil, beside...),
 			widget.Expanded(pickerBody(rail, widget.Stack(widget.Scroll(list).BindOffset(scrolled)).Over(
 				ggui.If(none, func() ggui.Widget {
 					return widget.Center(widget.Text("No emojis match your search").Size(16).Color(theme.MutedFg))
@@ -590,7 +596,7 @@ func expressionPicker(m *Model, first pickerTab, p picks) ggui.Widget {
 		case t == tabStickers && p.sticker != nil:
 			return stickerPicker(m, p.sticker)
 		}
-		return emojiPicker(m, p.emoji, p.shut)
+		return emojiPicker(m, p.emoji, p.shut, p.reaction)
 	})
 	parts := []ggui.Widget{widget.Expanded(body)}
 	if len(heads) > 1 {

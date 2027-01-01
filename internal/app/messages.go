@@ -109,7 +109,7 @@ func messageList(m *Model) ggui.Widget {
 		// The beginning is built again with the list when what it tells of
 		// the channel changes: the list measures only what is new in it.
 		var opened opening
-		var first *tallRow
+		var first, older *tallRow
 		end := tall(widget.EmptyBox().Height(24))
 		// listed are the rows as they stand in the list.
 		var listed []*tallRow
@@ -129,10 +129,17 @@ func messageList(m *Model) ggui.Widget {
 					opened, first = now, tall(beginningRow(m, now))
 				}
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: first})
+			} else if len(msgs) > 0 {
+				if older == nil {
+					older = tall(olderSkeleton(m, msgs[0].ChannelID))
+				}
+				out = append(out, chat.MessageEntry{ID: olderID, Content: older})
 			}
 			listed = listed[:0]
 			if atStart {
 				listed = append(listed, first)
+			} else if len(msgs) > 0 {
+				listed = append(listed, older)
 			}
 			live := make(map[backend.ID]built, len(msgs))
 			clear(order)
@@ -174,7 +181,9 @@ func messageList(m *Model) ggui.Widget {
 		// above is whether what is new begins over what is in view. Once
 		// that was in view, it is known.
 		above, wasAbove, known := ggui.State(false), false, false
-		scroller := chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).StartButton(false).EndButton(false).
+		var scroller *chat.MessageScrollerWidget
+		var oldest backend.ID
+		scroller = chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).StartButton(false).EndButton(false).
 			// As tall as its room, rather than the 320 it is by default.
 			Height(ggui.Unbounded).
 			OnVisibility(func(v chat.TranscriptVisibility) {
@@ -190,13 +199,22 @@ func messageList(m *Model) ggui.Widget {
 						port.Post(func(u ggui.UI) { u.Set(above, now) })
 					}
 				}
-				// Reaching the first loaded message asks for the ones
+				// Getting near the first loaded message asks for the ones
 				// before it. This runs while painting: the request waits
 				// for the frame to end. With no message there yet, only
 				// air, the first page may arrive by then, and a second one
 				// would be asked for that nobody scrolled to.
-				if !v.CanScrollStart && firstSeen(order, v) >= 0 {
-					port.Post(m.LoadOlder)
+				near := scroller.Position() < olderHeight+olderAhead
+				if seen := v.VisibleMessageIDs; len(order) > 0 && len(seen) > 0 && (near || seen[0] == olderID) {
+					from := oldest
+					port.Post(func(u ggui.UI) {
+						// Some may have come by then, which the view has yet
+						// to make room for. After a failure they are asked for
+						// by hand.
+						if msgs := u.Peek(m.Messages); len(msgs) > 0 && msgs[0].ID == from && u.Peek(m.History).Err == "" {
+							m.LoadOlder(u)
+						}
+					})
 				}
 			})
 		m.toPresent = scroller.ScrollToEnd
@@ -209,6 +227,12 @@ func messageList(m *Model) ggui.Widget {
 			if len(msgs) == 0 {
 				return nil
 			}
+			// Older messages take the room of what stood in for them: what
+			// is in view stays in view.
+			if at := scroller.Save(); oldest.Valid() && msgs[0].ID < oldest && at.MessageID == olderID {
+				scroller.Restore(chat.TranscriptPosition{MessageID: oldest.String(), Offset: at.Offset - olderHeight})
+			}
+			oldest = msgs[0].ID
 			newest := msgs[len(msgs)-1]
 			if last.Valid() && newest.ID > last && (atEnd || newest.Author.ID == m.self) {
 				scroller.ScrollToEnd()
@@ -226,7 +250,7 @@ func messageList(m *Model) ggui.Widget {
 			if !channel.Valid() {
 				return ggui.Empty()
 			}
-			return messageSkeleton(m, channel)
+			return messageSkeleton(m, channel, "Loading messages")
 		})
 		return widget.Stack(grounded(scroller, func() []*tallRow { return listed })).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
 			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
@@ -245,7 +269,11 @@ func isFar(order map[string]int, v chat.TranscriptVisibility) bool {
 	if !v.CanScrollEnd || len(v.VisibleMessageIDs) == 0 {
 		return false
 	}
-	i, ok := order[v.VisibleMessageIDs[len(v.VisibleMessageIDs)-1]]
+	last := v.VisibleMessageIDs[len(v.VisibleMessageIDs)-1]
+	i, ok := order[last]
+	if last == olderID {
+		i, ok = 0, true
+	}
 	return ok && len(order)-1-i >= farFrom
 }
 
@@ -538,14 +566,10 @@ func sharedServers(m *Model, p backend.Profile) ggui.Widget {
 	).Gap(8).Align(widget.AlignCenter)
 }
 
-// historyStatus floats over the top of the list while a page of history
-// is on its way, or says why it did not come.
+// historyStatus floats over the top of the list to say why a page of
+// history did not come.
 func historyStatus(m *Model) ggui.Widget {
-	first := firstLoading(m)
-	return ggui.View(ggui.Combine(m.History, first, func(h History, first backend.ID) History {
-		h.Loading = h.Loading && !first.Valid()
-		return h
-	}), func(h History) ggui.Widget {
+	return ggui.View(m.History, func(h History) ggui.Widget {
 		var content ggui.Widget
 		switch {
 		case h.Err != "":
@@ -553,11 +577,6 @@ func historyStatus(m *Model) ggui.Widget {
 				widget.Text(h.Err).Size(13),
 				ui.Button("Retry", m.Retry).Outline(),
 			).Gap(12)
-		case h.Loading:
-			content = widget.Row(
-				ui.Spinner().Size(14).Name("Loading messages"),
-				ui.Caption("Loading messages..."),
-			).Gap(8)
 		default:
 			return ggui.Empty()
 		}
