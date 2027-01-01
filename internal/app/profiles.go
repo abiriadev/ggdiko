@@ -210,8 +210,12 @@ func profileFields(m *Model, guild backend.ID, d dressed, reload, shut ggui.Acti
 		edit  backend.ProfileEdit
 		dirty bool
 	}
+	trying := ggui.State(false)
 	edit := ggui.Derived(func(r ggui.Read) pending {
 		var out pending
+		if r.Get(trying) {
+			return out // what is only tried is not saved
+		}
 		words := func(to **string, value, was string) {
 			if v := strings.TrimSpace(value); v != was {
 				*to, out.dirty = &v, true
@@ -283,7 +287,7 @@ func profileFields(m *Model, guild backend.ID, d dressed, reload, shut ggui.Acti
 	}
 
 	ed := &profileEdits{m: m, guild: guild, d: d, premium: premium, now: now, was: was, change: change,
-		name: name, pronouns: pronouns, bio: bio}
+		name: name, pronouns: pronouns, bio: bio, trying: trying}
 	bar := ggui.If(dirty, func() ggui.Widget {
 		return widget.Align(widget.Padding(ggui.View(warned, func(red bool) ggui.Widget {
 			var ground color.Color = theme.Card
@@ -307,9 +311,15 @@ func profileFields(m *Model, guild backend.ID, d dressed, reload, shut ggui.Acti
 			u.Set(open, shown)
 		}
 	}
-	content := widget.Stack(ed.profile(frame)).Over(bar).Over(editorShut(leave(shut)))
+	content := widget.Stack(ed.profile(frame)).Over(bar).Over(ggui.If(trying, ed.tryBar)).Over(editorShut(leave(shut)))
 	styles := ggui.If(open, func() ggui.Widget {
-		return widget.Row(ed.styles(leave, styled(false)), ui.Divider().Vertical()).Stretch()
+		side := ggui.View(trying, func(on bool) ggui.Widget {
+			if on {
+				return ed.tryStyles()
+			}
+			return ed.styles(leave, styled(false))
+		})
+		return widget.Row(side, ui.Divider().Vertical()).Stretch()
 	})
 	tab := ggui.View(now, func(a attire) ggui.Widget {
 		look := m.profileLook(ed.worn(a))
@@ -343,6 +353,11 @@ type profileEdits struct {
 	change  func(ggui.UI, func(*attire))
 
 	name, pronouns, bio *ggui.StateValue[string]
+
+	// trying is whether the account sees what it could look like with
+	// Nitro, and kept what it goes back to after that.
+	trying *ggui.StateValue[bool]
+	kept   attire
 }
 
 // me is the account as a changed attire has it look.
@@ -370,23 +385,18 @@ func (ed *profileEdits) me(a attire) backend.User {
 // styles is the side of the editor: which profile is changed, and what it
 // wears.
 func (ed *profileEdits) styles(leave func(ggui.Action) ggui.Action, hide ggui.Action) ggui.Widget {
-	group := func(title string, nitro bool, body ggui.Widget) ggui.Widget {
-		head := []ggui.Widget{widget.Text(title).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()}
-		if nitro {
-			head = append(head, nitroMark())
-		}
-		return widget.Column(widget.Row(head...).Gap(4).Align(widget.AlignCenter), body).Gap(8)
-	}
+	group := styleGroup
 	of := func(draw func(a attire) ggui.Widget) ggui.Widget { return ggui.View(ed.now, draw) }
 	pair := func(a, b ggui.Widget) ggui.Widget { return widget.Row(a, b).Gap(8) }
 	server := ed.guild.Valid()
 	groups := []ggui.Widget{
 		group("Nameplate", false, of(ed.plateTile)),
 		group("Avatar & Decoration", false, pair(of(ed.avatarTile), of(ed.decorationTile))),
-		group("Display Name Style", true, of(ed.styleTile)),
-		group("Theme & Banner", true, pair(ed.themeTile(), of(ed.bannerTile))),
 	}
-	if !ed.premium && !server {
+	if ed.premium {
+		groups = append(groups, group("Display Name Style", true, of(ed.styleTile)),
+			group("Theme & Banner", true, pair(ed.themeTile(tileSquare), of(ed.bannerTile))))
+	} else if !server {
 		// Without Nitro the banner is a color.
 		groups = append(groups, group("Banner Color", false, ed.swatch("Change Banner Color", tileBar, 42,
 			func(a attire) uint32 { return a.accent }, func(a *attire, c uint32) { a.accent = c })))
@@ -395,10 +405,14 @@ func (ed *profileEdits) styles(leave func(ggui.Action) ggui.Action, hide ggui.Ac
 		widget.Expanded(widget.Align(ed.chooser(leave)).At(0, 0.5)),
 		ui.Tooltip(ui.ButtonWith(lucide.ChevronsLeft.Icon().Size(16), hide).Ghost().Size(ui.ButtonIcon).Name("Hide Styles"), "Hide Styles"),
 	).Align(widget.AlignCenter)).Height(48).Pad(4, 8)
+	parts := []ggui.Widget{widget.Padding(widget.Column(groups...).Gap(24), 16)}
+	if !ed.premium {
+		parts = append(parts, ed.lockedStyles())
+	}
 	return widget.Box(widget.Column(
 		header, ui.Divider(),
-		widget.Expanded(widget.Scroll(widget.Padding(widget.Column(groups...).Gap(24), 16))),
-	).Stretch()).Width(stylesWidth - 1).Fill(theme.Sidebar)
+		widget.Expanded(widget.Scroll(widget.Column(parts...).Stretch())),
+	).Stretch()).Width(stylesWidth - 1).Fill(theme.Card)
 }
 
 // chooser chooses which profile is changed: the one everywhere, or a
@@ -519,15 +533,19 @@ func (ed *profileEdits) decorationTile(a attire) ggui.Widget {
 	}, false)
 }
 
-func (ed *profileEdits) bannerTile(a attire) ggui.Widget {
+func (ed *profileEdits) bannerTile(a attire) ggui.Widget { return ed.bannerOf(a, tileSquare) }
+
+func (ed *profileEdits) wideBanner(a attire) ggui.Widget { return ed.bannerOf(a, tileBar) }
+
+func (ed *profileEdits) bannerOf(a attire, wide float64) ggui.Widget {
 	var off ggui.Action
 	var inside ggui.Widget = widget.EmptyBox()
 	if a.banner != "" {
-		inside = widget.Stack(widget.AsyncImage(a.banner).Loader(loadImage).Size(tileSquare, tileSquare).Fit(ggui.FitCover).Alt("Profile banner")).
+		inside = widget.Stack(widget.AsyncImage(a.banner).Loader(loadImage).Size(wide, tileSquare).Fit(ggui.FitCover).Alt("Profile banner")).
 			Over(widget.EmptyBox().Fill(color.NRGBA{A: 0x66}))
 		off = func(u ggui.UI) { ed.change(u, func(a *attire) { a.banner = "" }) }
 	}
-	return tile(tileSquare, tileSquare, "Banner", inside, a.banner == "", ed.chooseBanner, off, !ed.premium)
+	return tile(wide, tileSquare, "Banner", inside, a.banner == "", ed.chooseBanner, off, !ed.premium)
 }
 
 func (ed *profileEdits) chooseBanner(u ggui.UI) {
@@ -547,9 +565,9 @@ func (ed *profileEdits) styleTile(a attire) ggui.Widget {
 
 // themeTile is the two colors of the profile, one over the other, each to
 // tap for another.
-func (ed *profileEdits) themeTile() ggui.Widget {
+func (ed *profileEdits) themeTile(wide float64) ggui.Widget {
 	ground := ggui.View(ed.now, func(a attire) ggui.Widget {
-		box := widget.EmptyBox().Size(tileSquare, tileSquare).Radius(8)
+		box := widget.EmptyBox().Size(wide, tileSquare).Radius(8)
 		if a.theme[0] == 0 {
 			return box.Fill(tileGround).Border(1, theme.Border)
 		}
@@ -573,6 +591,12 @@ func (ed *profileEdits) themeTile() ggui.Widget {
 func (ed *profileEdits) swatch(name string, width, height float64, get func(attire) uint32, set func(*attire, uint32)) ggui.Widget {
 	open := ggui.State(false)
 	shown := ggui.View(ggui.Map(ed.now, get), func(c uint32) ggui.Widget {
+		if wide := height != 24; wide {
+			// The banner as it is, which with no color has its picture's.
+			p := ed.worn(ed.was)
+			p.Accent = c
+			return widget.Box(profileBanner(p, height)).Size(width, height).Radius(8).Clip()
+		}
 		box := widget.EmptyBox().Size(width, height).Radius(8).Border(2, rgb(0xffffff))
 		if c != 0 {
 			box = box.Fill(rgb(c & 0xffffff))

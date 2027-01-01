@@ -78,7 +78,21 @@ func TestProfileEditor(t *testing.T) {
 	h.p.Tap("Apply")
 	h.p.Settle(300 * time.Millisecond)
 
-	// Without Nitro the banner is a color; with it, there is a theme and a
+	// Without Nitro the rest is locked, and can be looked at.
+	h.named("Preview Nitro")
+	h.shot("profiles-locked", ggui.Size{W: 1280, H: 760})
+	h.p.Tap("Preview Nitro")
+	h.named("Surprise Me!")
+	h.shot("profiles-try", ggui.Size{W: 1280, H: 760})
+	if h.has("Save Changes") {
+		t.Error("what is only tried can be saved")
+	}
+	h.p.Tap("Surprise Me!")
+	h.p.Tap("Exit Preview")
+	h.named("Change Nameplate")
+	h.named("Save Changes")
+
+	// The banner is a color without it; with it, there is a theme and a
 	// style of the name.
 	h.p.Tap("Change Banner Color")
 	h.typed("Hex color code", "3ba55d")
