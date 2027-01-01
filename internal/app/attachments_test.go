@@ -42,7 +42,10 @@ func TestShowsText(t *testing.T) {
 	}{
 		{backend.Attachment{Name: "notes.txt", ContentType: "text/plain; charset=utf-8", Size: 40}, true},
 		{backend.Attachment{Name: "main.go", Size: 40}, true},
-		{backend.Attachment{Name: "long.txt", ContentType: "text/plain", Size: maxTextBytes + 1}, false},
+		// Discord shows the beginning of one that is long.
+		{backend.Attachment{Name: "long.txt", ContentType: "text/plain", Size: 9 << 20}, true},
+		// It goes by the name, and not by what the file is sent as.
+		{backend.Attachment{Name: "notes.unheard", ContentType: "text/plain", Size: 40}, false},
 		{backend.Attachment{Name: "bundle.zip", ContentType: "application/zip", Size: 40}, false},
 	} {
 		if got := showsText(tc.file); got != tc.want {

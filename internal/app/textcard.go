@@ -152,7 +152,7 @@ func (l textLook) view(m *Model, text, notice string, pad ggui.EdgeInsets) ggui.
 
 func textCardOf(m *Model, a backend.Attachment, file fileText) ggui.Widget {
 	open := ggui.State(false)
-	look := textLook{ggui.State(strings.ToLower(a.Name[strings.LastIndex(a.Name, ".")+1:])), ggui.State(true), ggui.State(true)}
+	look := textLook{ggui.State(strings.ToLower(fileEnding(a.Name))), ggui.State(true), ggui.State(true)}
 	all := strings.Split(file.text, "\n")
 	paper := ggui.View(open, func(full bool) ggui.Widget {
 		most := foldedLines
