@@ -199,7 +199,7 @@ func textCardOf(m *Model, a backend.Attachment, file fileText) ggui.Widget {
 	card := widget.Box(widget.Column(
 		widget.Box(paper).Fill(theme.Bg),
 		widget.EmptyBox().Height(1).Fill(cardLine),
-		widget.Box(widget.Row(foot...).Align(widget.AlignCenter)).Height(64).Pad(0, 12).Fill(theme.Card),
+		widget.Box(widget.Row(foot...).Align(widget.AlignCenter)).Pad(12).Fill(theme.Card),
 	).Stretch()).MinWidth(textCardWidth).Radius(8).Clip().Border(1, cardLine)
 	most := 640.0
 	if m != nil && m.width > 0 {
@@ -221,8 +221,9 @@ func textFileName(a backend.Attachment) ggui.Widget {
 	), a.Name+" ("+wholeKB(a.Size)+")")
 }
 
-// wholeKB is a size in KB or MB, rounded up as Discord does by these cards.
-func wholeKB(n int64) string { return strconv.FormatInt((n+1023)/1024, 10) + " KB" }
+// wholeKB is a size in thousands of bytes, rounded up, as Discord has it on
+// these cards alone.
+func wholeKB(n int64) string { return strconv.FormatInt((n+999)/1000, 10) + " KB" }
 
 // more is the button with what else can be done with the text.
 func (l textLook) more(a backend.Attachment) ggui.Widget {
