@@ -311,8 +311,15 @@ func filmBar(f *film, look filmLook, size ggui.Readable[ggui.Size]) ggui.Widget 
 	up := filmShown(f)
 	share := ease(up, 150*time.Millisecond)
 	shade := ggui.Custom(func(*ggui.Mount) *filmShadeNode { return &filmShadeNode{look.scrim} })
-	wide := ggui.Map(size, func(s ggui.Size) [2]bool { return [2]bool{s.W < filmMinWidth, s.W < filmFloats && !look.whole} })
-	buttons := ggui.View(wide, func(narrow [2]bool) ggui.Widget { return filmButtons(f, look, narrow[0], narrow[1]) })
+	// The whole time takes room that seven buttons leave only from here on.
+	full := float64(filmMinWidth)
+	if look.skips && look.speed && look.larger != nil {
+		full += 30
+	}
+	wide := ggui.Map(size, func(s ggui.Size) [3]bool {
+		return [3]bool{s.W < filmMinWidth, s.W < filmFloats && !look.whole, s.W < full}
+	})
+	buttons := ggui.View(wide, func(narrow [3]bool) ggui.Widget { return filmButtons(f, look, narrow[0], narrow[1], narrow[2]) })
 	row := widget.Align(widget.Padding(
 		widget.Box(widget.Transform(buttons).BindOffset(ggui.Map(share, func(v float64) ggui.Point { return ggui.Pt(0, 8*(1-v)) }))).Height(look.button),
 		0, look.side, look.foot-look.button/2, look.side)).Bottom()
@@ -438,7 +445,7 @@ func filmClock(f *film, look filmLook, short bool) ggui.Widget {
 
 // filmButtons is the row of the buttons of a video. In a narrow one some are
 // left out, and the slider of the volume is over its button.
-func filmButtons(f *film, look filmLook, narrow, floats bool) ggui.Widget {
+func filmButtons(f *film, look filmLook, narrow, floats, short bool) ggui.Widget {
 	floats = floats || look.floats
 	tool := func(icon ggui.Widget, name, key string, do ggui.Action) ggui.Widget {
 		b := ui.ButtonWith(widget.Box(widget.Center(icon)).Size(look.button, look.button), func(u ggui.UI) {
@@ -470,7 +477,7 @@ func filmButtons(f *film, look filmLook, narrow, floats bool) ggui.Widget {
 			tool(ten(lucide.RotateCcw.Icon().Size(look.icon).Color(color.White)), "Rewind 10 seconds", "J", f.skip(-filmStep)),
 			tool(ten(lucide.RotateCw.Icon().Size(look.icon).Color(color.White)), "Skip ahead 10 seconds", "L", f.skip(filmStep)))
 	}
-	left = append(left, icon(filmVolume(f, look, floats, tool)), filmClock(f, look, narrow))
+	left = append(left, icon(filmVolume(f, look, floats, tool)), filmClock(f, look, short))
 	var right []ggui.Widget
 	if look.speed && !narrow {
 		right = append(right, filmSpeed(f, look))
