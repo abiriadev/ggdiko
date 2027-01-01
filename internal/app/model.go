@@ -331,6 +331,8 @@ type Model struct {
 	// Fresh is the message the shown channel was read up to when it was
 	// opened, if it held more: those after it are new. 0 is for none.
 	Fresh *ggui.StateValue[backend.ID]
+	// FreshDone is whether what is new there was marked as read.
+	FreshDone *ggui.StateValue[bool]
 	// Current is the shown channel, or the zero Channel.
 	Current *ggui.DerivedValue[backend.Channel]
 
@@ -411,6 +413,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	}
 	m.window = ggui.State(ggui.Sz(1280, 720))
 	m.Fresh = ggui.State(backend.ID(0))
+	m.FreshDone = ggui.State(false)
 	m.Current = ggui.Derived(func(r ggui.Read) backend.Channel {
 		id := r.Get(m.Channel)
 		for _, c := range r.Get(m.Channels) {
@@ -1113,6 +1116,7 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 		fresh = m.session.LastRead(id)
 	}
 	u.Set(m.Fresh, fresh)
+	u.Set(m.FreshDone, false)
 	log := m.log(id)
 	u.Set(m.Messages, log.msgs)
 	u.Set(m.History, log.hist)

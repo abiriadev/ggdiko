@@ -336,7 +336,10 @@ func TestEscapeReads(t *testing.T) {
 			h.wait("the bar", func() bool { return h.has("Mark As Read") })
 		}
 		by.do()
-		h.wait("the channel read by "+by.name, func() bool { return !unread() && !h.p.Read(h.m.Fresh).Valid() })
+		// The button leaves the line over what was new.
+		line := by.name == "the button"
+		h.wait("the channel read by "+by.name, func() bool { return !unread() && h.p.Read(h.m.Fresh).Valid() == line })
+		h.gone("Mark As Read")
 	}
 }
 

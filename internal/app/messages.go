@@ -351,6 +351,9 @@ func freshBar(m *Model, above ggui.Source[bool]) ggui.Widget {
 	}
 	src := ggui.Derived(func(r ggui.Read) news {
 		read := r.Get(m.Fresh)
+		if r.Get(m.FreshDone) {
+			return news{}
+		}
 		// Of a channel marked unread by hand it tells in any case.
 		if over := r.Get(above); !read.Valid() || !over && m.heldUnread != r.Get(m.Channel) {
 			return news{}
@@ -379,7 +382,7 @@ func freshBar(m *Model, above ggui.Source[bool]) ggui.Widget {
 				func(u ggui.UI) { m.JumpTo(u, n.first) }).Variant(freshButton).Start().Pad(8, 12, 8, 4).Name("Go to the new messages")),
 			ui.ButtonWith(widget.Row(
 				said("Mark As Read", ggui.WeightSemibold),
-				lucide.MessageCircleCheck.Icon().Size(16).Color(color.White),
+				widget.SVGFrom(art("read")).Size(16, 16).Color(color.White),
 			).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
 				// Also of one that was marked unread by hand.
 				m.MarkAllRead(u, u.Peek(m.Channel))
@@ -1316,6 +1319,7 @@ func (m *Model) MarkUnread(_ ggui.UI, msg backend.Message) {
 	}, func(u ggui.UI) {
 		if m.session != nil && u.Peek(m.Channel) == msg.ChannelID {
 			u.Set(m.Fresh, m.session.LastRead(msg.ChannelID))
+			u.Set(m.FreshDone, false)
 		}
 	})
 }

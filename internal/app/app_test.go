@@ -1520,7 +1520,12 @@ func TestNewMessagesBar(t *testing.T) {
 	h.see("NEW")
 	h.shot("new-bar", desktop)
 	h.p.Tap("Mark As Read")
-	h.wait("the bar to go", func() bool { return !h.has("Mark As Read") && !h.has("NEW") })
+	h.wait("the bar to go", func() bool { return !h.has("Mark As Read") })
+	// The line over what was new stays, until Escape.
+	h.see("NEW")
+	h.p.Do(func(u ggui.UI) { h.m.focusDraft(u) })
+	h.p.Key("escape")
+	h.gone("NEW")
 }
 
 func TestMessageMenu(t *testing.T) {

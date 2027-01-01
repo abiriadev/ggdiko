@@ -735,7 +735,8 @@ func (m *Model) MarkAllRead(u ggui.UI, channels ...backend.ID) {
 	}
 	m.session.MarkAllRead(channels)
 	if slices.Contains(channels, u.Peek(m.Channel)) {
-		u.Set(m.Fresh, 0)
+		// The line over what was new stays, as in Discord.
+		u.Set(m.FreshDone, true)
 	}
 }
 
