@@ -36,6 +36,14 @@ type GuildSettings struct {
 	Community              bool
 	Rules, Updates, Safety ID
 	Language               string
+	// Alerts tells the channel of Safety, or that of Updates, when many
+	// come or write at once.
+	Alerts bool
+	// TwoFactor asks those who moderate for a second factor, which only an
+	// owner who has one can change: OwnFactor is whether this account has.
+	TwoFactor, OwnFactor bool
+	// PruneAdmins leaves the pruning of members to administrators.
+	PruneAdmins bool
 	// Widget is whether the server can be embedded in a page, and
 	// WidgetChannel where its invite leads.
 	Widget        bool
@@ -52,7 +60,7 @@ type CommunityStart struct {
 
 // RiskyPermissions are what everyone in a community may not do.
 const RiskyPermissions = MayAdminister | MayManageServer | MayManageChannels | MayManageRoles | MayKick | MayBan |
-	MayMentionEveryone | MayManageEmoji | MayManageEvents | 1<<13 | 1<<29 | 1<<43 | 1<<44 // messages, webhooks, making emoji and events
+	MayMentionEveryone | MayManageEmoji | MayManageEvents | MayTimeOut | 1<<13 | 1<<43 | 1<<44 // messages, making emoji and events
 
 // Pauses are until when a server lets nobody in by invites, and until when
 // its members cannot write to one another that are no friends. Zero is for
@@ -104,6 +112,8 @@ const (
 	AutoSpam     AutoKind = 3
 	AutoFlagged  AutoKind = 4
 	AutoMentions AutoKind = 5
+	// AutoNames looks at what the members call themselves.
+	AutoNames AutoKind = 6
 )
 
 // AutoRule is a rule of AutoMod.
@@ -112,18 +122,24 @@ type AutoRule struct {
 	Name    string
 	Kind    AutoKind
 	Enabled bool
-	// Words are looked for by an AutoWords rule, and Allow let through by
-	// that and by an AutoFlagged one.
-	Words, Allow []string
+	// Words and Patterns are looked for by rules of words and of names, and
+	// Allow let through by those and by an AutoFlagged one.
+	Words, Patterns, Allow []string
 	// Profanity, Sexual and Slurs are what an AutoFlagged rule flags.
 	Profanity, Sexual, Slurs bool
 	// Mentions is how many an AutoMentions rule lets a message have.
 	Mentions int
-	// Block stops the message, Alert tells a channel of it, and Timeout
-	// silences its author for so long.
+	// Raids has it look for raids of mentions too.
+	Raids bool
+	// Block stops the message, or with AutoNames all the member would do,
+	// Alert tells a channel of it, and Timeout silences its author for so
+	// long. Message is what the author of a blocked one is told.
 	Block   bool
+	Message string
 	Alert   ID
 	Timeout time.Duration
+	// PassRoles and PassChannels are what the rule passes over.
+	PassRoles, PassChannels []ID
 }
 
 // TemplateLink is the template made of a server, by whose code others

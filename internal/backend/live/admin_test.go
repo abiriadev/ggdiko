@@ -33,7 +33,8 @@ func TestAutoRule(t *testing.T) {
 	rules := []backend.AutoRule{
 		{Name: "words", Kind: backend.AutoWords, Enabled: true, Words: []string{"a*"}, Allow: []string{"ab"}, Block: true, Alert: 9, Timeout: time.Minute},
 		{Name: "flagged", Kind: backend.AutoFlagged, Profanity: true, Slurs: true, Block: true},
-		{Name: "mentions", Kind: backend.AutoMentions, Enabled: true, Mentions: 20, Block: true, Timeout: time.Hour},
+		{Name: "mentions", Kind: backend.AutoMentions, Enabled: true, Mentions: 20, Raids: true, Block: true, Message: "no", Timeout: time.Hour, PassRoles: []backend.ID{7}},
+		{Name: "names", Kind: backend.AutoNames, Enabled: true, Patterns: []string{"^a"}, Block: true, PassChannels: []backend.ID{8}},
 	}
 	for _, r := range rules {
 		// What is sent reads back as the rule it was made from.

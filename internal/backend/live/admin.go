@@ -42,6 +42,7 @@ type guildAnswer struct {
 	NewsChannel   discord.ChannelID `json:"public_updates_channel_id"`
 	SafetyChannel discord.ChannelID `json:"safety_alerts_channel_id"`
 	Language      string            `json:"preferred_locale"`
+	TwoFactor     int               `json:"mfa_level"`
 }
 
 // What Discord does not write in the system channel, by the bits of its
@@ -58,6 +59,23 @@ const (
 	feedOn  = "ACTIVITY_FEED_ENABLED_BY_USER"
 	feedOff = "ACTIVITY_FEED_DISABLED_BY_USER"
 )
+
+// What else the features of a guild say of its settings. A community has
+// its alerts unless it says otherwise, and any other only if it says so.
+const (
+	pruneAdmins = "PRUNE_REQUIRES_ADMIN"
+	alertsOff   = "RAID_ALERTS_DISABLED"
+	alertsOn    = "NON_COMMUNITY_RAID_ALERTS"
+)
+
+// turned is the features with one of them there or not.
+func turned(features []string, name string, on bool) []string {
+	features = slices.DeleteFunc(features, func(f string) bool { return f == name })
+	if on {
+		features = append(features, name)
+	}
+	return features
+}
 
 func guildPath(guild backend.ID) string { return api.EndpointGuilds + guild.String() }
 
@@ -82,6 +100,15 @@ func (s *Session) GuildSettings(ctx context.Context, guild backend.ID) (backend.
 		Verification: g.Verification, Filter: g.Filter, BoostBar: g.BoostBar, Boosts: g.Boosts, BoostLevel: g.BoostLevel,
 		Community: slices.Contains(g.Features, "COMMUNITY"), NoFeed: slices.Contains(g.Features, feedOff),
 		Rules: idOf(g.RulesChannel), Updates: idOf(g.NewsChannel), Safety: idOf(g.SafetyChannel), Language: g.Language,
+		TwoFactor: g.TwoFactor == 1, PruneAdmins: slices.Contains(g.Features, pruneAdmins),
+	}
+	if out.Community {
+		out.Alerts = !slices.Contains(g.Features, alertsOff)
+	} else {
+		out.Alerts = slices.Contains(g.Features, alertsOn)
+	}
+	if me, err := s.state.Cabinet.Me(); err == nil {
+		out.OwnFactor = me.MFA
 	}
 	// The widget is the server's managers' to read: without it the rest
 	// still stands.
@@ -150,9 +177,27 @@ func settingsPatch(was, now backend.GuildSettings) map[string]any {
 	return patch
 }
 
+// changedFeatures are a guild's features with what now has other than was.
+func changedFeatures(features []string, was, now backend.GuildSettings) []string {
+	if was.NoFeed != now.NoFeed {
+		features = turned(turned(features, feedOn, !now.NoFeed), feedOff, now.NoFeed)
+	}
+	if was.PruneAdmins != now.PruneAdmins {
+		features = turned(features, pruneAdmins, now.PruneAdmins)
+	}
+	if was.Alerts != now.Alerts {
+		if now.Community {
+			features = turned(features, alertsOff, !now.Alerts)
+		} else {
+			features = turned(features, alertsOn, now.Alerts)
+		}
+	}
+	return features
+}
+
 func (s *Session) SetGuildSettings(ctx context.Context, guild backend.ID, was, now backend.GuildSettings) error {
 	patch := settingsPatch(was, now)
-	if was.NoFeed != now.NoFeed {
+	if was.NoFeed != now.NoFeed || was.Alerts != now.Alerts || was.PruneAdmins != now.PruneAdmins {
 		// The features are sent all together: what is left out is lost.
 		var g guildAnswer
 		if err := s.ask(ctx, &g, "GET", guildPath(guild), nil); err != nil {
@@ -161,8 +206,7 @@ func (s *Session) SetGuildSettings(ctx context.Context, guild backend.ID, was, n
 		if patch == nil {
 			patch = map[string]any{}
 		}
-		patch["features"] = append(slices.DeleteFunc(g.Features, func(f string) bool { return f == feedOn || f == feedOff }),
-			map[bool]string{false: feedOn, true: feedOff}[now.NoFeed])
+		patch["features"] = changedFeatures(g.Features, was, now)
 	}
 	if patch != nil {
 		if err := s.ask(ctx, nil, "PATCH", guildPath(guild), patch); err != nil {
@@ -175,6 +219,11 @@ func (s *Session) SetGuildSettings(ctx context.Context, guild backend.ID, was, n
 		s.boostBars[discord.GuildID(guild)] = now.BoostBar
 		s.mu.Unlock()
 		s.emit(backend.GuildsChanged{})
+	}
+	if was.TwoFactor != now.TwoFactor {
+		if err := s.ask(ctx, nil, "POST", guildPath(guild)+"/mfa", map[string]any{"level": map[bool]int{true: 1}[now.TwoFactor]}); err != nil {
+			return err
+		}
 	}
 	if was.Widget != now.Widget || was.WidgetChannel != now.WidgetChannel {
 		return s.ask(ctx, nil, "PATCH", guildPath(guild)+"/widget",
@@ -482,16 +531,18 @@ type autoRule struct {
 	Trigger int               `json:"trigger_type"`
 	Meta    autoMeta          `json:"trigger_metadata"`
 	Actions []autoAction      `json:"actions"`
-	// Whom the rule passes over: kept as they are.
+	// Whom the rule passes over.
 	ExemptRoles    []string `json:"exempt_roles"`
 	ExemptChannels []string `json:"exempt_channels"`
 }
 
 type autoMeta struct {
 	Words    []string `json:"keyword_filter,omitempty"`
+	Patterns []string `json:"regex_patterns,omitempty"`
 	Allow    []string `json:"allow_list,omitempty"`
 	Presets  []int    `json:"presets,omitempty"`
 	Mentions int      `json:"mention_total_limit,omitempty"`
+	Raids    *bool    `json:"mention_raid_protection_enabled,omitempty"`
 }
 
 type autoAction struct {
@@ -499,6 +550,7 @@ type autoAction struct {
 	Meta struct {
 		Channel discord.ChannelID `json:"channel_id,omitempty"`
 		Seconds int               `json:"duration_seconds,omitempty"`
+		Message string            `json:"custom_message,omitempty"`
 	} `json:"metadata"`
 }
 
@@ -506,19 +558,42 @@ type autoAction struct {
 // numbers.
 const (
 	autoBlock, autoAlert, autoTimeout   = 1, 2, 3
+	autoSilence                         = 4 // all that a member would do
 	autoProfanity, autoSexual, autoSlur = 1, 2, 3
 )
+
+func idsOfText(list []string) []backend.ID {
+	var out []backend.ID
+	for _, text := range list {
+		if id, err := discord.ParseSnowflake(text); err == nil {
+			out = append(out, backend.ID(id))
+		}
+	}
+	return out
+}
+
+func textOfIDs(list []backend.ID) []string {
+	out := make([]string, len(list))
+	for i, id := range list {
+		out[i] = id.String()
+	}
+	return out
+}
 
 func (r autoRule) rule() backend.AutoRule {
 	out := backend.AutoRule{
 		ID: backend.ID(r.ID), Name: r.Name, Kind: backend.AutoKind(r.Trigger), Enabled: r.Enabled,
-		Words: r.Meta.Words, Allow: r.Meta.Allow, Mentions: r.Meta.Mentions,
+		Words: r.Meta.Words, Patterns: r.Meta.Patterns, Allow: r.Meta.Allow, Mentions: r.Meta.Mentions,
+		Raids:     r.Meta.Raids != nil && *r.Meta.Raids,
+		PassRoles: idsOfText(r.ExemptRoles), PassChannels: idsOfText(r.ExemptChannels),
 		Profanity: slices.Contains(r.Meta.Presets, autoProfanity), Sexual: slices.Contains(r.Meta.Presets, autoSexual),
 		Slurs: slices.Contains(r.Meta.Presets, autoSlur),
 	}
 	for _, a := range r.Actions {
 		switch a.Type {
 		case autoBlock:
+			out.Block, out.Message = true, a.Meta.Message
+		case autoSilence:
 			out.Block = true
 		case autoAlert:
 			out.Alert = idOf(a.Meta.Channel)
@@ -533,11 +608,11 @@ func (r autoRule) rule() backend.AutoRule {
 func autoRuleOf(r backend.AutoRule) autoRule {
 	out := autoRule{
 		Name: r.Name, Enabled: r.Enabled, Event: 1, Trigger: int(r.Kind),
-		ExemptRoles: []string{}, ExemptChannels: []string{},
+		ExemptRoles: textOfIDs(r.PassRoles), ExemptChannels: textOfIDs(r.PassChannels),
 	}
 	switch r.Kind {
-	case backend.AutoWords:
-		out.Meta.Words, out.Meta.Allow = r.Words, r.Allow
+	case backend.AutoWords, backend.AutoNames:
+		out.Meta.Words, out.Meta.Patterns, out.Meta.Allow = r.Words, r.Patterns, r.Allow
 	case backend.AutoFlagged:
 		out.Meta.Allow = r.Allow
 		for preset, on := range map[int]bool{autoProfanity: r.Profanity, autoSexual: r.Sexual, autoSlur: r.Slurs} {
@@ -547,10 +622,16 @@ func autoRuleOf(r backend.AutoRule) autoRule {
 		}
 		slices.Sort(out.Meta.Presets)
 	case backend.AutoMentions:
-		out.Meta.Mentions = r.Mentions
+		out.Meta.Mentions, out.Meta.Raids = r.Mentions, &r.Raids
 	}
-	if r.Block {
-		out.Actions = append(out.Actions, autoAction{Type: autoBlock})
+	switch {
+	case r.Kind == backend.AutoNames:
+		out.Event = 2 // as a member joins or changes
+		out.Actions = append(out.Actions, autoAction{Type: autoSilence})
+	case r.Block:
+		a := autoAction{Type: autoBlock}
+		a.Meta.Message = r.Message
+		out.Actions = append(out.Actions, a)
 	}
 	if r.Alert.Valid() {
 		a := autoAction{Type: autoAlert}
@@ -584,8 +665,8 @@ func (s *Session) SaveAutoRule(ctx context.Context, guild backend.ID, r backend.
 	if !r.ID.Valid() {
 		return s.ask(ctx, nil, "POST", path, body)
 	}
-	// Whom a rule passes over is not this client's to change: leave it out.
-	patch := map[string]any{"name": body.Name, "enabled": body.Enabled, "trigger_metadata": body.Meta, "actions": body.Actions}
+	patch := map[string]any{"name": body.Name, "enabled": body.Enabled, "trigger_metadata": body.Meta, "actions": body.Actions,
+		"exempt_roles": body.ExemptRoles, "exempt_channels": body.ExemptChannels}
 	return s.ask(ctx, nil, "PATCH", path+"/"+r.ID.String(), patch)
 }
 
