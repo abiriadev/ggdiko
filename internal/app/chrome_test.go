@@ -175,6 +175,7 @@ func TestOutOfView(t *testing.T) {
 // and goes there with it.
 func TestWaitingBars(t *testing.T) {
 	h := ready(t, ggui.Sz(1000, 360))
+	h.p.Scroll(ggui.Pt(200, 200), ggui.Pt(0, 300)) // from the shown channel to the top
 	h.shot("waiting", ggui.Sz(1000, 360))
 	h.p.Tap("Unread below")
 	h.wait("the row to come into view", func() bool { return !h.has("Unread below") })

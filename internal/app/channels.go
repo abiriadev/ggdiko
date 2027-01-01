@@ -124,8 +124,8 @@ func channelPane(m *Model) ggui.Widget {
 		})
 	}
 	// offset is how far the channels are scrolled, and offsetOf the server
-	// it is of: another server's begin at their top.
-	offset := ggui.State(0.0)
+	// it is of. left is how far each was scrolled as another was shown.
+	offset, left := ggui.State(0.0), map[backend.ID]float64{}
 	var offsetOf backend.ID
 	// What the rows over the channels are made of. The channels are not
 	// in it: only the rows that changed are made again.
@@ -144,9 +144,15 @@ func channelPane(m *Model) ggui.Widget {
 		return place{id: id}
 	})
 	list := ggui.View(shownPlace, func(s place) ggui.Widget {
+		kept := false
 		if s.id != offsetOf {
+			ggui.RunAction(func(u ggui.UI) {
+				left[offsetOf] = u.Peek(offset)
+				delete(left, backend.Home) // which begins at the top again
+				u.Set(offset, left[s.id])
+			})
 			offsetOf = s.id
-			ggui.RunAction(ggui.SetTo(offset, 0))
+			_, kept = left[s.id]
 		}
 		// lead is how tall what is over the channels is, and view how
 		// much of the list is in sight.
@@ -167,7 +173,7 @@ func channelPane(m *Model) ggui.Widget {
 			view := ggui.State(ggui.Size{})
 			body := widget.Column(widget.Measured(widget.Padding(widget.Column(top...).Gap(2).Stretch(), 9, 8, 2, 8), lead),
 				widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(view).H }), 0, 8, 17, 8)).Stretch()
-			return widget.Measured(sideScroll(widget.Scroll(body).BindOffset(offset)), view)
+			return followShown(widget.Measured(sideScroll(widget.Scroll(body).BindOffset(offset)), view), rows, heights, shownKey, lead, view, offset, 0, false, true)
 		}
 		// A server's banner is over its channels, as in Discord.
 		banner := ggui.View(ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) string {
@@ -194,7 +200,8 @@ func channelPane(m *Model) ggui.Widget {
 		}
 		body := widget.Column(widget.Measured(over, lead),
 			widget.Padding(listed(func(r ggui.Read) (float64, float64) { return r.Get(offset) - r.Get(lead).H, r.Get(waits.size).H }), 0, 8, 17, 8)).Stretch()
-		return ui.ContextMenuFunc(dragEdges(waits, waits.over(widget.Scroll(body), waitingRows(rows, heights, lead))),
+		list := followShown(waits.over(widget.Scroll(body), waitingRows(rows, heights, lead)), rows, heights, shownKey, lead, waits.size, offset, waits.cover, kept, false)
+		return ui.ContextMenuFunc(dragEdges(waits, list),
 			func() []ui.MenuEntry { return m.listEntries(s.id) })
 	})
 

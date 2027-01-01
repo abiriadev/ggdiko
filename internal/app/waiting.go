@@ -3,6 +3,8 @@ package app
 import (
 	"image/color"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/ui"
@@ -158,4 +160,61 @@ func (m *Model) waitingGuilds() ggui.Source[[]waiting] {
 		}
 		return out
 	}).WithEqual(slices.Equal)
+}
+
+// shownRow is where the shown row of a list is, once both are there.
+type shownRow struct {
+	key         string
+	top, bottom float64
+	height      float64
+}
+
+// followShown keeps the shown row of a list in view: as another is shown,
+// the list is scrolled no more than that takes, and to its top where the
+// shown page has no row in it. A list that is come back to, kept, stays as
+// it was left. cover is how much of its top is under a header.
+func followShown(list ggui.Widget, rows ggui.Source[[]sideRow], h rowHeights[sideRow], shown ggui.Source[string],
+	lead, view ggui.Source[ggui.Size], offset *ggui.StateValue[float64], cover float64, kept, home bool) ggui.Widget {
+	const pad = 8
+	at := ggui.Derived(func(r ggui.Read) shownRow {
+		key, over, height := r.Get(shown), r.Get(lead).H, r.Get(view).H
+		if over == 0 || height == 0 {
+			return shownRow{}
+		}
+		items := r.Get(rows)
+		i := slices.IndexFunc(items, func(row sideRow) bool { return row.key() == key })
+		if i < 0 {
+			if home && !strings.ContainsFunc(key, unicode.IsLetter) {
+				return shownRow{} // a conversation that is not listed yet
+			}
+			return shownRow{key: key}
+		}
+		top := over + h.tops(items)[i]
+		return shownRow{key, top, top + h.of(items[i]), height}
+	}).WithEqual(func(a, b shownRow) bool { return a.key == b.key && (a.height == 0) == (b.height == 0) })
+	last := ""
+	return ggui.Component(func(b ggui.Build) ggui.Widget {
+		b.Watch(at, func(u ggui.UI, s shownRow) ggui.Cleanup {
+			if s.key == "" || s.key == last {
+				return nil
+			}
+			last = s.key
+			if kept {
+				kept = false
+				return nil
+			}
+			now := u.Peek(offset)
+			switch {
+			case s.height == 0 && home:
+				u.Set(offset, 0)
+			case s.height == 0:
+			case s.top-pad-cover < now:
+				u.Set(offset, max(0, s.top-pad-cover))
+			case s.bottom+pad > now+s.height:
+				u.Set(offset, s.bottom+pad-s.height)
+			}
+			return nil
+		})
+		return list
+	})
 }
