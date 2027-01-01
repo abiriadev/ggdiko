@@ -585,7 +585,8 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 					return "Active invite links"
 				}
 				return "No active invite links"
-			})).Style(line18).Color(theme.MutedFg)), create).Align(widget.AlignCenter),
+			})).Style(line18).Color(theme.MutedFg)), ggui.If(ggui.Const(!channel.Valid()), func() ggui.Widget { return pauseButton(m, guild) }), create).
+				Gap(8).Align(widget.AlignCenter),
 			ggui.If(any, func() ggui.Widget {
 				return widget.Padding(widget.Row(widget.Expanded(head("Inviter")), widget.Box(head("Invite Code")).Width(code),
 					widget.Box(head("Uses")).Width(uses), widget.Box(head("Expires")).Width(expires), widget.EmptyBox().Width(roles)), 24, 0, 0, 0)

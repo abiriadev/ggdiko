@@ -139,7 +139,7 @@ func TestRoleRequests(t *testing.T) {
 
 func TestMemberRequests(t *testing.T) {
 	m, s := connectTweaked(t, asOwner)
-	asked := recorded(t, m, map[string]any{}, "PATCH /guilds/1000/members/{who}", "DELETE /guilds/1000/members/{who}", "PUT /guilds/1000/bans/{who}", "DELETE /guilds/1000/bans/{who}", "DELETE /invites/{code}")
+	asked := recorded(t, m, map[string]any{}, "PUT /guilds/1000/incident-actions", "PATCH /guilds/1000/members/{who}", "DELETE /guilds/1000/members/{who}", "PUT /guilds/1000/bans/{who}", "DELETE /guilds/1000/bans/{who}", "DELETE /invites/{code}")
 	ctx := context.Background()
 	for _, tt := range []struct {
 		do   func() error
@@ -152,6 +152,7 @@ func TestMemberRequests(t *testing.T) {
 		{func() error { return s.Ban(ctx, 1000, 101, "", time.Hour) }, `PUT /guilds/1000/bans/101 {"delete_message_seconds":3600}`},
 		{func() error { return s.Unban(ctx, 1000, 101) }, `DELETE /guilds/1000/bans/101`},
 		{func() error { return s.RevokeInvite(ctx, "abc") }, `DELETE /invites/abc`},
+		{func() error { return s.SetPauses(ctx, 1000, backend.Pauses{Invites: time.Unix(3600, 0)}) }, `PUT /guilds/1000/incident-actions {"dms_disabled_until":null,"invites_disabled_until":"1970-01-01T01:00:00Z"}`},
 	} {
 		if err := tt.do(); err != nil {
 			t.Error(err)

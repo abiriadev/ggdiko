@@ -646,3 +646,25 @@ func (s *Session) noteBoostBars(ready []byte) {
 		s.sizes[g.ID] = guildSize{g.Members, g.Joined}
 	}
 }
+
+func (s *Session) Pauses(ctx context.Context, guild backend.ID) (backend.Pauses, error) {
+	var g struct {
+		Paused struct {
+			Invites  time.Time `json:"invites_disabled_until"`
+			Messages time.Time `json:"dms_disabled_until"`
+		} `json:"incidents_data"`
+	}
+	err := s.ask(ctx, &g, "GET", guildPath(guild), nil)
+	return backend.Pauses(g.Paused), err
+}
+
+func (s *Session) SetPauses(ctx context.Context, guild backend.ID, p backend.Pauses) error {
+	until := func(t time.Time) any {
+		if t.IsZero() {
+			return nil
+		}
+		return t.UTC().Format(time.RFC3339)
+	}
+	return s.ask(ctx, nil, "PUT", guildPath(guild)+"/incident-actions",
+		map[string]any{"invites_disabled_until": until(p.Invites), "dms_disabled_until": until(p.Messages)})
+}

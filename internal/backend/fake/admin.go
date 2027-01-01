@@ -22,6 +22,7 @@ type admin struct {
 	template backend.TemplateLink
 	records  []backend.MemberRecord
 	profile  *backend.GuildProfile // once it was set
+	pauses   backend.Pauses
 }
 
 // SetAdmin fills what a guild's settings show: its sounds, webhooks, apps,
@@ -359,4 +360,15 @@ func (s *Session) demoAdmin(at time.Time) {
 			{User: backend.User{ID: 105, Name: "Hazel", Username: "hazel"}, Joined: at.Add(-1 * day), Created: at.Add(-30 * day), Invite: "maple"},
 		},
 	)
+}
+
+func (s *Session) Pauses(ctx context.Context, guild backend.ID) (backend.Pauses, error) {
+	return look(ctx, s, guild, func(a *admin) backend.Pauses { return a.pauses })
+}
+
+func (s *Session) SetPauses(ctx context.Context, guild backend.ID, p backend.Pauses) error {
+	return s.manage(ctx, func() error {
+		s.server(guild).admin.pauses = p
+		return nil
+	})
 }

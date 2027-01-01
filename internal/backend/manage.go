@@ -205,6 +205,10 @@ type Manager interface {
 	// Invites are the invites to a guild that are still good.
 	Invites(ctx context.Context, guild ID) ([]Invite, error)
 	RevokeInvite(ctx context.Context, code string) error
+	// Pauses tells what a server has paused, and SetPauses pauses it, for a
+	// day at most.
+	Pauses(ctx context.Context, guild ID) (Pauses, error)
+	SetPauses(ctx context.Context, guild ID, p Pauses) error
 
 	// Nickname is the account's own in a guild, or "".
 	Nickname(guild ID) string

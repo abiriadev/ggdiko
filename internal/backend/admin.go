@@ -37,6 +37,11 @@ type GuildSettings struct {
 	WidgetChannel ID
 }
 
+// Pauses are until when a server lets nobody in by invites, and until when
+// its members cannot write to one another that are no friends. Zero is for
+// what is not paused.
+type Pauses struct{ Invites, Messages time.Time }
+
 // Sound is a sound of a server's soundboard.
 type Sound struct {
 	ID    ID
