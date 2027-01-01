@@ -156,10 +156,10 @@ type Conn struct {
 	speaking bool
 	sequence uint16
 	last     uint32 // the timestamp of the last frame sent
-	// asks are when the last packets that keep the path open went, by
-	// their number, and pings how long the answers took.
-	asks  [pingsAsked]time.Time
-	pings []Ping
+	// beaten is when the last heartbeat went that has no answer yet, and
+	// pings how long the answers took.
+	beaten time.Time
+	pings  []Ping
 
 	// Of video. The streams are those the server gave the account to
 	// send with: one for pictures, one for packets sent again.
@@ -180,10 +180,11 @@ type Ping struct {
 }
 
 const (
-	// pingsKept is how many are kept, of the last ten minutes, and
-	// pingsAsked how many may be on their way at once.
-	pingsKept  = 120
-	pingsAsked = 16
+	// pingsKept is how many are kept.
+	pingsKept = 120
+	// firstBeat is how soon the first heartbeat goes, for a ping to show
+	// long before the server wants to hear from the client.
+	firstBeat = 2 * time.Second
 )
 
 // stream is one stream of packets the account sends.
@@ -604,9 +605,12 @@ func (c *Conn) message(ws *websocket.Conn, op int, data json.RawMessage) error {
 			}
 		}
 	case opHeartbeatAck:
-		c.mu.Lock()
-		c.acked = time.Now()
-		c.mu.Unlock()
+		now := time.Now()
+		var d struct {
+			T int64 `json:"t"`
+		}
+		json.Unmarshal(data, &d) // an answer without a time is one still
+		c.answered(d.T, now)
 	case opHeartbeat:
 		return c.sendHeartbeat()
 	case opDavePrepareTransition:
@@ -687,22 +691,24 @@ func (s daveSender) SendInvalidCommitWelcome(transition uint16) error {
 
 func (c *Conn) sendHeartbeat() error {
 	c.mu.Lock()
-	seq := c.seq
+	seq, now := c.seq, time.Now()
+	c.beaten = now
 	c.mu.Unlock()
-	return c.send(opHeartbeat, map[string]any{"t": time.Now().UnixMilli(), "seq_ack": seq})
+	return c.send(opHeartbeat, map[string]any{"t": now.UnixMilli(), "seq_ack": seq})
 }
 
 // heartbeat tells the server every so often that the client is there, and
 // drops a websocket on which the server no longer answers.
 func (c *Conn) heartbeat(ctx context.Context, ws *websocket.Conn, every time.Duration) {
-	tick := time.NewTicker(every)
-	defer tick.Stop()
+	next := time.NewTimer(min(every, firstBeat))
+	defer next.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-next.C:
 		}
+		next.Reset(every)
 		c.mu.Lock()
 		silent := time.Since(c.acked) > 2*every+time.Second
 		c.mu.Unlock()
@@ -781,9 +787,6 @@ func (c *Conn) keepAlive(udp *net.UDPConn) {
 	var packet [8]byte
 	for n := uint32(0); ; n++ {
 		binary.LittleEndian.PutUint32(packet[:], n)
-		c.mu.Lock()
-		c.asks[n%pingsAsked] = time.Now()
-		c.mu.Unlock()
 		if _, err := udp.Write(packet[:]); err != nil {
 			return
 		}
@@ -795,18 +798,18 @@ func (c *Conn) keepAlive(udp *net.UDPConn) {
 	}
 }
 
-// answered takes the server's answer to a packet of keepAlive, which it
-// sends back as it was.
-func (c *Conn) answered(number uint32, at time.Time) {
+// answered takes the server's answer to a heartbeat, which gives back the
+// time it was sent with.
+func (c *Conn) answered(t int64, at time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	asked := &c.asks[number%pingsAsked]
-	if asked.IsZero() {
+	c.acked = at
+	if c.beaten.IsZero() || c.beaten.UnixMilli() != t {
 		return
 	}
-	c.pings = append(c.pings, Ping{At: at, Took: at.Sub(*asked)})
+	c.pings = append(c.pings, Ping{At: at, Took: at.Sub(c.beaten)})
 	c.pings = c.pings[max(0, len(c.pings)-pingsKept):]
-	*asked = time.Time{}
+	c.beaten = time.Time{}
 }
 
 // Pings are the last answers of the voice server, the oldest first.
@@ -829,10 +832,6 @@ func (c *Conn) receive(udp *net.UDPConn) {
 		}
 		arrived := time.Now()
 		packet := buf[:n]
-		if n == 8 {
-			c.answered(binary.LittleEndian.Uint32(packet), arrived)
-			continue
-		}
 		c.mu.Lock()
 		sealer, version := c.sealer, c.version
 		c.mu.Unlock()
@@ -847,7 +846,7 @@ func (c *Conn) receive(udp *net.UDPConn) {
 		}
 		got, err := sealer.open(packet)
 		if err != nil || len(got.payload) == 0 {
-			continue
+			continue // the answers to keepAlive, if any, come this way too
 		}
 		c.mu.Lock()
 		user, known := c.users[got.ssrc]

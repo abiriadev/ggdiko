@@ -250,8 +250,7 @@ func (s *server) sound() {
 			copy(answer[8:], "198.51.100.7")
 			binary.BigEndian.PutUint16(answer[72:], 4321)
 			s.udp.WriteToUDP(answer, from)
-		case n == 8:
-			s.udp.WriteToUDP(packet, from)
+		case n == 8: // what keeps the path open has no answer
 		case isRTCP(packet):
 			if plain, err := sealer.openRTCP(packet); err == nil && readRTCP(plain).key {
 				s.mu.Lock()
@@ -376,7 +375,7 @@ func TestCall(t *testing.T) {
 		}
 		return false
 	})
-	// What keeps the path open comes back, and tells how long it takes.
+	// The answers to heartbeats tell how long the way is.
 	waitFor(t, "a ping", func() bool { p := c.Pings(); return len(p) > 0 && p[0].Took > 0 && p[0].Took < 5*time.Second })
 	if c.Code() != "" {
 		t.Error("a call without DAVE has a code to compare")
