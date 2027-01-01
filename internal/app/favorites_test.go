@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -59,4 +60,22 @@ func TestFavoriteFromMessage(t *testing.T) {
 	h.named("Remove from Favorites")
 	h.shot("gif-message", desktop)
 	h.wait("it to be kept", func() bool { got, _ := h.s.FavoriteGIFs(context.Background()); return len(got) == 1 })
+}
+
+// A star that is clicked while the favorites are still being read stays.
+func TestFavoriteKeptWhileRead(t *testing.T) {
+	h := ready(t, desktop)
+	for i := range 40 {
+		g := backend.GIF{URL: "https://example.com/" + strconv.Itoa(i)}
+		h.p.Do(func(u ggui.UI) {
+			h.m.loadFavorites(u)
+			h.m.KeepGIF(u, g, true)
+		})
+		h.p.Settle(10 * time.Millisecond)
+		h.wait("the favorite", func() bool { return h.p.Read(h.m.Favorites).has(g) })
+	}
+	h.p.Settle(100 * time.Millisecond)
+	if n := len(h.p.Read(h.m.Favorites).list); n != 40 {
+		t.Errorf("%d of 40 are kept", n)
+	}
 }

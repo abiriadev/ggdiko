@@ -112,6 +112,10 @@ type Model struct {
 	Privacy *ggui.StateValue[backend.Privacy]
 	// Favorites are the GIFs the account keeps, once they were read.
 	Favorites *ggui.StateValue[favoriteGIFs]
+	// keeping counts the changes to them that are on their way, and keeps
+	// those that are done. readAgain is whether to read them anew after that.
+	keeping, keeps int
+	readAgain      bool
 	// Options are the choices Discord keeps for the account.
 	Options *ggui.StateValue[backend.Options]
 	// Focused is whether the window has the keyboard focus.
