@@ -50,8 +50,45 @@ type unreadPlace struct {
 	channel backend.Channel
 }
 
-// unreadPlaces are the channels with something unread, the direct
-// messages first.
+// rank is how soon a channel with something unread is listed: direct
+// messages first, then where the account is mentioned, then by what it is
+// told of there and how old that is.
+func (p unreadPlace) rank(m *Model) int {
+	c := p.channel
+	old := 24 * time.Hour
+	switch last := m.Now().Sub(m.session.LastActivity(c.ID)); {
+	case p.guild.ID == backend.Home:
+		return 1
+	case c.Mentions > 0:
+		return 2
+	case last > 10*old:
+		return rankOld
+	case last > 2*old:
+		return 6
+	}
+	told := backend.Notify(0)
+	if c.Kind == backend.KindThread {
+		told = m.threadTold(c)
+	} else {
+		told = m.toldOf(c)
+	}
+	switch told {
+	case backend.NotifyAll:
+		return 4
+	case backend.NotifyNothing:
+		return rankQuiet
+	}
+	return 5
+}
+
+// The ranks that have a line with words over them.
+const (
+	rankQuiet = 7
+	rankOld   = 8
+)
+
+// unreadPlaces are the channels with something unread, those first that
+// matter most.
 func (m *Model) unreadPlaces() []unreadPlace {
 	if m.session == nil {
 		return nil
@@ -59,7 +96,7 @@ func (m *Model) unreadPlaces() []unreadPlace {
 	var out []unreadPlace
 	add := func(g backend.Guild) {
 		for _, c := range m.session.Channels(g.ID) {
-			if c.Unread && c.Kind.Readable() && len(out) < inboxChannels {
+			if c.Unread && c.Kind.Readable() {
 				out = append(out, unreadPlace{g, c})
 			}
 		}
@@ -67,11 +104,16 @@ func (m *Model) unreadPlaces() []unreadPlace {
 	add(backend.Guild{ID: backend.Home, Name: "Direct Messages"})
 	for _, g := range m.guilds {
 		// Only a server with something unread is asked for its channels.
-		if (g.Unread || g.Mentions > 0) && len(out) < inboxChannels {
+		if g.Unread || g.Mentions > 0 {
 			add(g)
 		}
 	}
-	return out
+	ranks := map[backend.ID]int{}
+	for _, p := range out {
+		ranks[p.channel.ID] = p.rank(m)
+	}
+	slices.SortStableFunc(out, func(a, b unreadPlace) int { return ranks[a.channel.ID] - ranks[b.channel.ID] })
+	return out[:min(len(out), inboxChannels)]
 }
 
 // The tabs of the inbox.
@@ -91,12 +133,20 @@ func inboxTabs(at *ggui.StateValue[int]) ggui.Widget {
 		for i, name := range []string{"Unreads", "Mentions", "Bookmarks", "Reminders", "Scheduled"} {
 			look, bar := inboxTabLook, widget.EmptyBox().Height(2)
 			if i == now {
-				look, bar = inboxTabShown, bar.Fill(brandColor).Radius(1)
+				look = inboxTabShown
 			}
-			tabs = append(tabs, widget.Expanded(widget.Column(
+			// The bar is there under the pointer too.
+			over := ggui.State(false)
+			bar.BindFill(ggui.Map(over, func(over bool) color.Color {
+				if over || i == now {
+					return textBrand
+				}
+				return color.Transparent
+			})).Radius(1)
+			tabs = append(tabs, widget.Expanded(widget.Within(widget.Column(
 				widget.Box(ui.ButtonWith(widget.Padding(widget.Center(widget.Text(name).LineHeight(20.0/14).Weight(ggui.WeightSemibold).NoWrap()), 0, 0, 14, 0), ggui.SetTo(at, i)).Name(name).Variant(look).Size(inboxTabSize).Selected(i == now)).Height(34),
 				bar,
-			).Stretch()))
+			).Stretch()).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })))
 		}
 		return widget.Row(tabs...).Gap(24)
 	})
@@ -107,7 +157,7 @@ var (
 		return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
 	})
 	inboxTabShown = buttonLook("inbox-tab-shown", func(*theme.Theme) ui.ButtonStyle {
-		return ui.ButtonStyle{Label: strongColor, HoverLabel: brandColor}
+		return ui.ButtonStyle{Label: textBrand, HoverLabel: strongColor}
 	})
 	inboxTabSize = ui.NewVariant("inbox-tab", func(*theme.Theme) ui.ButtonSize {
 		return ui.ButtonSize{Height: 34, Radius: 4, TextSize: 14, LineHeight: 18.0 / 14}
@@ -278,8 +328,17 @@ func inboxPanel(m *Model, shut ggui.Action, show func(u ggui.UI, guild, channel,
 			}
 			return ggui.View(read, func(hidden map[backend.ID]bool) ggui.Widget {
 				var rows []ggui.Widget
+				over := 0
 				for _, p := range places {
 					if !hidden[p.channel.ID] {
+						if rank := p.rank(m); rank != over {
+							switch over = rank; rank {
+							case rankOld:
+								rows = append(rows, widget.Padding(wordRule("Messages older than 10 days", theme.Card), 32, 0, 16, 0))
+							case rankQuiet:
+								rows = append(rows, widget.Padding(wordRule("Notifications disabled", theme.Card), 32, 0, 16, 0))
+							}
+						}
 						rows = append(rows, unreadCard(m, p, show, func(u ggui.UI) { leave(u, p.channel.ID) }))
 					}
 				}

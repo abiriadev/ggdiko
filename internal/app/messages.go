@@ -962,10 +962,14 @@ func newFlag() ggui.Widget {
 
 // dayRule is the line between the messages of one day and the next.
 func dayRule(at time.Time) ggui.Widget {
+	return wordRule(at.Local().Format("January 2, 2006"), theme.Bg)
+}
+
+// wordRule is a line with words in its middle, on ground.
+func wordRule(words string, ground color.Color) ggui.Widget {
 	rule := func() ggui.Widget { return widget.Expanded(widget.EmptyBox().Height(1).Fill(dayLine)) }
-	// The date is on the ground of a channel, also where the list is not.
-	date := widget.Box(widget.Text(at.Local().Format("January 2, 2006")).Size(12).LineHeight(13.0/12).
-		Weight(ggui.WeightSemibold).Color(dayInk).NoWrap()).Pad(2, 4).Radius(8).Fill(theme.Bg)
+	date := widget.Box(widget.Text(words).Size(12).LineHeight(13.0/12).
+		Weight(ggui.WeightSemibold).Color(dayInk).NoWrap()).Pad(2, 4).Radius(8).Fill(ground)
 	return widget.Box(widget.Row(rule(), date, rule()).Align(widget.AlignCenter)).Height(17)
 }
 

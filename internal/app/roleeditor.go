@@ -148,7 +148,7 @@ func roleForm(m *Model, g backend.Guild, id backend.ID, tab *ggui.StateValue[rol
 				}
 				ink := ggui.Map(on, func(on bool) color.Color {
 					if on {
-						return brandInk
+						return textBrand
 					}
 					return subtleColor
 				})
@@ -156,7 +156,7 @@ func roleForm(m *Model, g backend.Guild, id backend.ID, tab *ggui.StateValue[rol
 					widget.Padding(widget.TextOf(word).Size(14).LineHeight(1).Weight(ggui.WeightSemibold).BindColor(ink).NoWrap(), 0, 0, 16, 0),
 				).Over(widget.Align(ggui.View(on, func(on bool) ggui.Widget {
 					if on {
-						return widget.Row(widget.Expanded(widget.EmptyBox().Height(2).Radius(1).Fill(brandInk)))
+						return widget.Row(widget.Expanded(widget.EmptyBox().Height(2).Radius(1).Fill(textBrand)))
 					}
 					return widget.EmptyBox()
 				})).At(0, 1), ggui.EdgeInsets{}), ggui.SetTo(tab, t.at)).Variant(bareLook).Pad(0).Radius(0).Name(t.name).BindSelected(on).Disabled(everyone && t.at != rolePermits))

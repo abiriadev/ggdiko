@@ -636,7 +636,7 @@ func (m *Model) eventDialog(u ggui.UI, guild, event backend.ID, out func()) {
 		return ui.ButtonWith(widget.Stack(
 			widget.Padding(widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).BindColor(ink).NoWrap(), 0, 0, 16, 0),
 		).Over(widget.Align(ggui.If(lit, func() ggui.Widget {
-			return widget.Row(widget.Expanded(widget.EmptyBox().Height(2).Radius(1).Fill(brandInk)))
+			return widget.Row(widget.Expanded(widget.EmptyBox().Height(2).Radius(1).Fill(textBrand)))
 		})).At(0, 1), ggui.EdgeInsets{}), ggui.SetTo(people, on)).Variant(bareLook).Pad(0).Radius(0).Name(name).BindSelected(lit)
 	}
 	var shown ggui.OverlayHandle
