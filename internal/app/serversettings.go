@@ -649,8 +649,8 @@ func (m *Model) pruneDialog(u ggui.UI, g backend.Guild, after ggui.Action) {
 		title: "Prune Members", button: "Prune", danger: true, width: 440,
 		held: func(ggui.Read) bool { return false },
 		body: widget.Column(
-			ui.Field("Last seen", ui.Select(days).Options([]int{1, 7, 30}).Name("Last seen").OnChange(tell).
-				Format(func(n int) string { return "more than " + countOf(n, "day") + " ago" })),
+			widget.Column(fieldLabel("Last seen"), tallSelect(ui.Select(days).Options([]int{1, 7, 30}).Name("Last seen").OnChange(tell).
+				Format(func(n int) string { return "more than " + countOf(n, "day") + " ago" }))).Gap(8).Stretch(),
 			widget.TextOf(count).Size(14).Color(theme.MutedFg),
 		).Gap(12).Stretch(),
 		submit: func(u ggui.UI) func(context.Context, backend.Session) error {
@@ -1397,8 +1397,8 @@ func templatePage(m *Model, guild backend.ID) ggui.Widget {
 						return strings.TrimSpace(n) != "" && (strings.TrimSpace(n) != t.Name || strings.TrimSpace(d) != t.Description)
 					})
 					buttons = append(buttons, ggui.If(changed, func() ggui.Widget { return ui.Button(button, save).Size(ui.ButtonLarge).Name(button) }),
-						ui.Button("Preview Template", func(ggui.UI) { _ = platform.OpenURL(t.URL()) }).Size(ui.ButtonLarge).Name("Preview Template"))
-					parts = append(parts, setting("Template Link", "", link), widget.Padding(widget.Row(buttons...).Gap(20), 20, 0, 0, 0))
+						ui.Button("Preview Template", func(ggui.UI) { _ = platform.OpenURL(t.URL()) }).Secondary().Size(ui.ButtonLarge).Name("Preview Template"))
+					parts = append(parts, setting("Template Link", "", link), widget.Padding(widget.Row(buttons...).Gap(16), 20, 0, 0, 0))
 				}
 				return widget.Column(parts...).Gap(20).Stretch()
 			})

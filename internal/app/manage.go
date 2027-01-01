@@ -183,9 +183,21 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 func (m *Model) leaveEntry(g backend.Guild) ui.MenuItemEntry {
 	return ui.MenuItem("Leave Server", func(ggui.UI) {
 		m.port.Post(func(u ggui.UI) {
-			u.Present(ui.AlertDialog("Leave '"+g.Name+"'",
-				"Are you sure you want to leave "+g.Name+"? You won't be able to rejoin this server unless you are re-invited.").
-				Confirm("Leave Server", func(u ggui.UI) { m.LeaveGuild(u, g.ID) }).Destructive())
+			var shown ggui.OverlayHandle
+			shown = modal{
+				title: "Leave '" + g.Name + "'", width: 400,
+				under: widget.RichText(
+					widget.Span("Are you sure you want to leave "), widget.Span(g.Name).Weight(ggui.WeightSemibold),
+					widget.Span("? You won't be able to rejoin this server unless you are re-invited."),
+				).Size(16).LineHeight(1.25).Color(subtleColor),
+				buttons: []*ui.ButtonWidget{
+					ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
+					ui.Button("Leave Server", func(ggui.UI) {
+						shown.Dismiss()
+						m.port.Post(func(u ggui.UI) { m.LeaveGuild(u, g.ID) })
+					}).Destructive(),
+				},
+			}.show(u)
 		})
 	}).Destructive()
 }

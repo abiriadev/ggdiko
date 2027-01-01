@@ -502,6 +502,10 @@ func toggleRow(title, note string, control ggui.Widget) ggui.Widget {
 // toggle is a switch in Discord's shape: longer than ggui's, which lies
 // over it unseen but for the ring of the keyboard and takes the presses.
 func toggle(name string, on ggui.Binding[bool], off ggui.Readable[bool]) ggui.Widget {
+	return ggui.Component(func(ggui.Build) ggui.Widget { return toggleDrawn(name, on, off) })
+}
+
+func toggleDrawn(name string, on ggui.Binding[bool], off ggui.Readable[bool]) ggui.Widget {
 	const wide, high, thumb = 48, 24, 16
 	slide := ggui.TweenOf(ggui.Map(on, func(on bool) float64 {
 		if on {

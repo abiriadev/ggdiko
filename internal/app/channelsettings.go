@@ -375,7 +375,7 @@ func permissionsPage(m *Model, g backend.Guild, c backend.Channel) ggui.Widget {
 					}
 				})
 				top := widget.Padding(widget.Column(
-					widget.Row(lucide.Lock.Icon().Size(20), widget.Expanded(widget.Text(private).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold)),
+					widget.Row(glyph("lock", 20), widget.Expanded(widget.Text(private).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold)),
 						toggle(private, shut, nil)).Gap(10).Align(widget.AlignCenter),
 					widget.Padding(widget.Text(says).Size(12).LineHeight(16.0/12), 0, 0, 0, 4),
 				).Gap(8).Stretch(), 16)

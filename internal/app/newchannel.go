@@ -23,11 +23,10 @@ func litField(height float64, inner ggui.Widget) ggui.Widget {
 	// The frame is under the field, which is not to be made anew, and lose
 	// the focus, as its line changes.
 	frame := ggui.View(writing, func(on bool) ggui.Widget {
-		var line color.Color = theme.InputBorder
 		if on {
-			line = blurple
+			return widget.EmptyBox().Height(height).Radius(8).Fill(inputFill).Border(2, blurple)
 		}
-		return widget.EmptyBox().Height(height).Radius(8).Fill(inputFill).Border(1, line)
+		return widget.EmptyBox().Height(height).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
 	})
 	return widget.Stack(widget.Column(frame).Stretch()).Over(
 		widget.Within(widget.Box(inner).Height(height)).
@@ -133,7 +132,14 @@ func (m *Model) nameChannel(u ggui.UI, n newChannel) {
 		ggui.RunAction(func(u ggui.UI) { kind = u.Peek(n.kind) })
 		return channelName(kind, s)
 	})
-	line := []ggui.Widget{widget.EmptyBox().Width(12), widget.Expanded(widget.AutoFocus(hinted(hintColor, input))), widget.EmptyBox().Width(12)}
+	pick := pickerButton(m, glyph("emoji", 18).Color(subtleColor), "Add Emoji", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
+		if !e.ID.Valid() {
+			u.Set(n.name, cutTo(u.Peek(n.name)+e.Name, 100))
+		}
+	}})
+	pick.Trigger().Variant(bareLook).Size(tool24)
+	line := []ggui.Widget{widget.EmptyBox().Width(12), widget.Expanded(widget.AutoFocus(hinted(hintColor, input))), widget.Padding(pick, 0, 15, 0, 4)}
+	input.Placeholder("New Category")
 	if !category {
 		input.Placeholder("new-channel")
 		line = append([]ggui.Widget{widget.EmptyBox().Width(12), ggui.View(n.kind, func(k backend.ChannelKind) ggui.Widget { return inked(k, 16, subtleColor) })}, line...)
@@ -143,10 +149,10 @@ func (m *Model) nameChannel(u ggui.UI, n newChannel) {
 		widget.Column(fieldLabel(what+" Name"), litField(40, widget.Row(line...).Align(widget.AlignCenter))).Gap(8).Stretch(),
 		widget.Row(
 			widget.Expanded(widget.Column(
-				widget.Row(lucide.Lock.Icon().Size(16).Color(subtleColor), fieldLabel(private)).Gap(4).Align(widget.AlignCenter),
+				widget.Row(glyph("lock", 16).Color(strongColor), fieldLabel(private)).Gap(4).Align(widget.AlignCenter),
 				widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor),
 			).Gap(4).Stretch()),
-			ui.Switch(n.private, "").Name(private),
+			toggle(private, n.private, nil),
 		).Gap(24).Align(widget.AlignStart),
 		said(failed),
 	)
@@ -215,7 +221,7 @@ func (m *Model) askWhoSees(u ggui.UI, n newChannel) {
 	kind := u.Peek(n.kind)
 	mark := inked(kind, 18, subtleColor)
 	if kind == backend.KindCategory {
-		mark = lucide.Lock.Icon().Size(18).Color(subtleColor)
+		mark = glyph("lock", 18).Color(subtleColor)
 	}
 	rows := ggui.View(query, func(q string) ggui.Widget {
 		out := []ggui.Widget{widget.Box(widget.Align(widget.Text("Roles").Size(14).LineHeight(18.0/14).Weight(ggui.WeightSemibold)).At(0, 0)).Height(24)}

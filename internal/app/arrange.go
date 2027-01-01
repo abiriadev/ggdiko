@@ -6,7 +6,6 @@ import (
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
-	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -35,8 +34,8 @@ func (m *Model) reorderRolesDialog(u ggui.UI, guild backend.ID) {
 	}
 	m.ask(u, question{
 		title: "Reorder Roles", width: 480, button: "Save Order",
+		note: "Drag a role up to have it outrank those under it. Roles above yours are not here.",
 		body: widget.Column(
-			ui.Caption("Drag a role up to have it outrank those under it. Roles above yours are not here."),
 			widget.Reorderable(list, func(r backend.Role) backend.ID { return r.ID }, func(it widget.EachItem[backend.Role]) ggui.Widget {
 				return ggui.View(it.Value, func(r backend.Role) ggui.Widget {
 					return widget.Row(grip(r.Name), roleDot(r.Color), widget.Expanded(widget.Text(r.Name).NoWrap().Ellipsis())).

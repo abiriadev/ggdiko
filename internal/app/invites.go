@@ -330,7 +330,7 @@ func (m *Model) inviteSettings(u ggui.UI, to backend.Channel, was backend.Invite
 		name, note = "Invite a Guest", "Guests are automatically kicked when they leave the voice channel. They cannot see other channels in the server."
 		lent = of(now, func(o backend.InviteOptions) bool { return o.Guest }, func(o *backend.InviteOptions, v bool) { o.Guest = v })
 	}
-	parts = append(parts, widget.Row(widget.Expanded(label(name, note)), ui.Switch(lent, "").Name(name)).Gap(24).Align(widget.AlignStart))
+	parts = append(parts, widget.Row(widget.Expanded(label(name, note)), toggle(name, lent, nil)).Gap(24).Align(widget.AlignStart))
 	var shown ggui.OverlayHandle
 	shown = modal{
 		title: "Server invite link settings", body: widget.Column(parts...).Gap(20).Stretch(),

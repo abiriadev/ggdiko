@@ -272,11 +272,11 @@ func (m *Model) editThreadDialog(u ggui.UI, c backend.Channel) {
 			}
 			return s.EditChannel(ctx, c.ID, now, next)
 		},
-		extra: func(dismiss func()) []ggui.Widget {
+		extra: func(dismiss func()) []*ui.ButtonWidget {
 			if !c.CanManage {
 				return nil
 			}
-			return []ggui.Widget{ui.Button("Delete "+threadWhat(c), func(u ggui.UI) { m.confirmDeleteChannel(u, c, ggui.Do(dismiss)) }).Destructive()}
+			return []*ui.ButtonWidget{ui.Button("Delete "+threadWhat(c), func(u ggui.UI) { m.confirmDeleteChannel(u, c, ggui.Do(dismiss)) }).Destructive()}
 		},
 	})
 }

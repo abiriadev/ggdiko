@@ -20,9 +20,6 @@ import (
 // complete it.
 const completeDelay = 300 * time.Millisecond
 
-// sheetHeight is how tall the fields of a sheet get before they scroll.
-const sheetHeight = 460
-
 // attempt runs work apart from the UI and tells after how it went, unless
 // the session has changed meanwhile.
 func (m *Model) attempt(work func(context.Context, backend.Session) error, after func(ggui.UI, error)) {
@@ -61,7 +58,7 @@ type sheet struct {
 	complete func(context.Context, backend.Session, backend.Answers, string) ([]backend.Choice, error)
 	// after and extra are as a question's.
 	after  ggui.Action
-	extra  func(dismiss func()) []ggui.Widget
+	extra  func(dismiss func()) []*ui.ButtonWidget
 	danger bool
 }
 
@@ -96,9 +93,6 @@ func (f *filling) answers(get func(*ggui.StateValue[[]string]) []string) backend
 func (m *Model) present(u ggui.UI, sh sheet) {
 	f := &filling{m: m, sheet: sh, values: map[string]*ggui.StateValue[[]string]{}, picked: map[string]map[string]string{}}
 	var parts []ggui.Widget
-	if sh.note != "" {
-		parts = append(parts, ui.Caption(sh.note))
-	}
 	// A file can only be asked for in vain: one that may be left out is.
 	sh.fields = slices.DeleteFunc(slices.Clone(sh.fields), func(field backend.Field) bool {
 		return field.Kind == backend.FieldFile && !field.Required
@@ -112,7 +106,7 @@ func (m *Model) present(u ggui.UI, sh sheet) {
 		parts = append(parts, f.field(u, field))
 	}
 	m.ask(u, question{
-		title: sh.title, body: widget.Column(parts...).Gap(14).Stretch(), button: sh.button, after: sh.after, extra: sh.extra, danger: sh.danger,
+		title: sh.title, note: sh.note, body: widget.Column(parts...).Gap(20).Stretch(), button: sh.button, after: sh.after, extra: sh.extra, danger: sh.danger,
 		held: func(r ggui.Read) bool {
 			answers := f.answers(func(s *ggui.StateValue[[]string]) []string { return r.Get(s) })
 			_, missing := backend.Missing(sh.fields, answers)
@@ -128,7 +122,7 @@ func (m *Model) present(u ggui.UI, sh sheet) {
 // question is a dialog with something to fill in and a button that sends
 // it off.
 type question struct {
-	title string
+	title, note string
 	// body scrolls when it is taller than there is room.
 	body   ggui.Widget
 	width  float64
@@ -140,7 +134,7 @@ type question struct {
 	// after, if set, runs once it went well.
 	after ggui.Action
 	// extra, if set, are more buttons, given a way to close the dialog.
-	extra func(dismiss func()) []ggui.Widget
+	extra func(dismiss func()) []*ui.ButtonWidget
 	// danger colors the button as one to think twice about.
 	danger bool
 }
@@ -153,18 +147,12 @@ func (m *Model) ask(u ggui.UI, q question) {
 		if text == "" {
 			return ggui.Empty()
 		}
-		return widget.Text(text).Size(13).Color(theme.Destructive)
+		return widget.Padding(widget.Text(text).Style(plain18).Color(theme.Destructive), 8, 0, 0, 0)
 	})
-	// Padded, or the scroll would cut off the ring of a field in focus. A
-	// wide one is long, and leaves room for the scroll bar.
-	right := 3.0
-	if q.width > 0 {
-		right = 14
+	d := modal{title: q.title, width: max(q.width, 480), body: widget.Column(q.body, problem).Stretch()}
+	if q.note != "" {
+		d.under = widget.Text(q.note).Size(16).LineHeight(1.25).Color(subtleColor)
 	}
-	body := widget.Column(
-		widget.Box(widget.Scroll(widget.Padding(q.body, 3, right, 3, 3))).MaxHeight(sheetHeight),
-		problem,
-	).Gap(8).Stretch()
 	held := ggui.Derived(func(r ggui.Read) bool { return r.Get(busy) || q.held(r) })
 	var dialog ggui.OverlayHandle
 	send := func(u ggui.UI) {
@@ -183,15 +171,16 @@ func (m *Model) ask(u ggui.UI, q question) {
 			}
 		})
 	}
-	var footer []ggui.Widget
+	d.buttons = []*ui.ButtonWidget{ui.Button("Cancel", func(ggui.UI) { dialog.Dismiss() }).Secondary()}
 	if q.extra != nil {
-		footer = q.extra(func() { dialog.Dismiss() })
+		d.buttons = append(d.buttons, q.extra(func() { dialog.Dismiss() })...)
 	}
 	button := ui.Button(q.button, send).BindDisabled(held)
 	if q.danger {
 		button = button.Destructive()
 	}
-	dialog = u.Present(ui.Dialog(q.title, body).Width(max(q.width, 480)).Footer(append(footer, button)...))
+	d.buttons = append(d.buttons, button)
+	dialog = d.show(u)
 }
 
 // enough reports whether each field that was answered with several values
@@ -219,18 +208,24 @@ func (f *filling) field(u ggui.UI, field backend.Field) ggui.Widget {
 	if field.Complete && f.sheet.complete != nil {
 		offers = f.offers(field)
 	}
-	label := field.Label
-	if !field.Required {
-		label += " (optional)"
+	head := ggui.Widget(fieldLabel(field.Label))
+	if field.Required {
+		head = needed(field.Label)
 	}
-	out := ui.Field(label, input)
+	parts := []ggui.Widget{head}
 	if field.Description != "" {
-		out = out.Help(field.Description)
+		parts = []ggui.Widget{widget.Column(head, widget.Text(field.Description).Style(plain18).Color(subtleColor)).Gap(4).Stretch()}
 	}
+	if field.Lines {
+		input = bodyText(input)
+	} else {
+		input = tallSelect(input)
+	}
+	parts = append(parts, input)
 	if offers != nil {
-		return widget.Column(out, offers).Gap(6).Stretch()
+		parts = append(parts, offers)
 	}
-	return out
+	return widget.Column(parts...).Gap(8).Stretch()
 }
 
 // one is the first of several values, as a single one.
