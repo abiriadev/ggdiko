@@ -47,6 +47,9 @@ type Prefs struct {
 	EmojiUses map[string]int `json:"emoji_uses,omitempty"`
 	// Trusted are the sites whose links are followed without asking.
 	Trusted []string `json:"trusted,omitempty"`
+	// WebTold are the channels where the word that they show on the web was
+	// put away.
+	WebTold []uint64 `json:"web_told,omitempty"`
 	// NoNotifications turns notifications off, and QuietNotifications
 	// their sound.
 	NoNotifications    bool `json:"no_notifications,omitempty"`
@@ -112,7 +115,7 @@ func (p *Prefs) setShape(s Shape) {
 func (p Prefs) equal(o Prefs) bool {
 	return p.Theme == o.Theme && p.TextScale == o.TextScale && p.shape() == o.shape() && p.HideMembers == o.HideMembers && p.SideWidth == o.SideWidth && p.ChatWidth == o.ChatWidth &&
 		p.NoNotifications == o.NoNotifications && p.QuietNotifications == o.QuietNotifications && p.ShareSound == o.ShareSound && p.NoBadge == o.NoBadge && p.Sound == o.Sound && slices.Equal(p.OpenFolders, o.OpenFolders) && slices.Equal(p.HideMuted, o.HideMuted) && slices.Equal(p.Folded, o.Folded) &&
-		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses) && slices.Equal(p.Trusted, o.Trusted) &&
+		p.SkinTone == o.SkinTone && maps.Equal(p.EmojiUses, o.EmojiUses) && slices.Equal(p.Trusted, o.Trusted) && slices.Equal(p.WebTold, o.WebTold) &&
 		maps.Equal(p.Heard, o.Heard) && slices.Equal(p.NoNews, o.NoNews)
 }
 

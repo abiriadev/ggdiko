@@ -103,6 +103,7 @@ func TestMoreMenuPlace(t *testing.T) {
 // in view, and opens again where it was left.
 func TestOpensAtWhatIsNew(t *testing.T) {
 	h := ready(t, desktop)
+	h.p.Tap("Dismiss") // the bar over the messages takes of their room
 	h.p.Tap("ggui")
 	h.wait("another channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDev })
 	for i := range 30 {

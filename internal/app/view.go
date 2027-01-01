@@ -409,13 +409,11 @@ func channelPage(m *Model) ggui.Widget {
 		// found is whether what is said in it may be shown on the web.
 		found bool
 	}
+	webbed := m.webUntold()
 	topic := ggui.Derived(func(r ggui.Read) topical {
 		c := r.Get(m.Current)
 		var t topical
-		if c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement || c.Kind == backend.KindThread {
-			guild := r.Get(m.Guild)
-			t.found = slices.ContainsFunc(r.Get(m.Guilds), func(g backend.Guild) bool { return g.ID == guild && g.Discoverable })
-		}
+		t.found = m.onTheWeb(r)
 		// A thread has no topic, and a forum's is its guidelines, which
 		// are not for one line.
 		if c.Kind != backend.KindThread && c.Kind != backend.KindForum && strings.TrimSpace(c.Topic) != "" {
@@ -490,8 +488,9 @@ func channelPage(m *Model) ggui.Widget {
 				// server that can be found.
 				parts = append(parts,
 					widget.Padding(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Border), 0, 4, 0, 0),
-					ui.Tooltip(widget.Text("Discoverable").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap(),
-						"Messages in this channel may be shown on web pages."))
+					widget.Stack(widget.Box(widget.Center(ui.Tooltip(widget.Text("Discoverable").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg).NoWrap(),
+						"Messages in this channel may be shown on web pages."))).Height(headerHeight)).
+						Over(ggui.If(webbed, webNotch), ggui.EdgeInsets{}))
 			}
 			if t.channel.ID.Valid() {
 				// A line sets the topic off: one line of it, which opens
@@ -614,7 +613,7 @@ func channelPage(m *Model) ggui.Widget {
 			widget.Measured(header, room),
 			ui.Divider(),
 			widget.Expanded(widget.Row(
-				widget.Expanded(body),
+				widget.Expanded(widget.Column(ggui.If(webbed, func() ggui.Widget { return webBar(m) }), widget.Expanded(body)).Stretch()),
 				ggui.If(searching, func() ggui.Widget { return searchPane(m) }),
 				ggui.If(showMembers, func() ggui.Widget { return membersPane(m) }),
 			).Stretch()),

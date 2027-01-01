@@ -195,6 +195,7 @@ func TestColorsRoundTrip(t *testing.T) {
 // account's bar its own card.
 func TestTagAndAccountCards(t *testing.T) {
 	h := ready(t, desktop)
+	h.p.Tap("Dismiss") // the bar over the messages covers one
 	h.named("Server tag TEA")
 	// That of a message: the first is of one in the voice channel, far down
 	// the list of channels.

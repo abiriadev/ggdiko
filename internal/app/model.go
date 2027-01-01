@@ -275,6 +275,8 @@ type Model struct {
 	EmojiUses *ggui.StateValue[map[string]int]
 	// Trusted are the sites whose links are followed without asking.
 	Trusted *ggui.StateValue[[]string]
+	// WebTold are the channels where the word on the web was put away.
+	WebTold *ggui.StateValue[[]uint64]
 	// Folded are the categories whose channels are put away.
 	Folded *ggui.StateValue[map[backend.ID]bool]
 	// SearchHints is whether what the search field offers is open.
@@ -489,6 +491,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.ThreadsOpen = ggui.State(false)
 	m.SkinTone = ggui.State(0)
 	m.Trusted = ggui.State([]string(nil)).WithEqual(slices.Equal[[]string])
+	m.WebTold = ggui.State([]uint64(nil)).WithEqual(slices.Equal[[]uint64])
 	m.EmojiUses = ggui.State(map[string]int(nil)).WithEqual(maps.Equal[map[string]int])
 	m.HideMuted = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
 	m.Folded = ggui.State(map[backend.ID]bool(nil)).WithEqual(maps.Equal[map[backend.ID]bool])
@@ -510,10 +513,10 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Sound = ggui.State(SoundPrefs{})
 	m.Options = ggui.State(backend.DefaultOptions())
 	m.Favorites = ggui.State(favoriteGIFs{}).WithEqual(never[favoriteGIFs])
+	m.Kept = ggui.State(keptExpressions{}).WithEqual(never[keptExpressions])
 	m.Privacy = ggui.State(backend.Privacy{}).WithEqual(backend.Privacy.Equal)
 	m.Focused = ggui.State(true)
 	m.Self = ggui.State(backend.Self{})
-	m.Kept = ggui.State(keptExpressions{}).WithEqual(never[keptExpressions])
 	m.Accounts = ggui.State([]Account(nil))
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
@@ -710,10 +713,10 @@ func (m *Model) detach(u ggui.UI) {
 	u.Set(m.Page, PageChat)
 	u.Set(m.Contacts, nil)
 	u.Set(m.Favorites, favoriteGIFs{})
+	u.Set(m.Kept, keptExpressions{})
 	clear(m.invited)
 	clear(m.plans)
 	clear(m.threadNews)
-	u.Set(m.Kept, keptExpressions{})
 	u.Set(m.FriendDraft, "")
 	u.Set(m.FriendsTab, 0)
 	u.Set(m.FriendNote, "")
