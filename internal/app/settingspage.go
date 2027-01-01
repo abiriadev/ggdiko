@@ -1147,7 +1147,7 @@ func (m *Model) accountPage(shut ggui.Action) []ggui.Widget {
 	}
 	status := ggui.Bind(
 		func(r ggui.Read) backend.Status { return r.Get(m.Self).Status },
-		func(u ggui.UI, s backend.Status) { m.SetStatus(u, s) },
+		func(u ggui.UI, s backend.Status) { m.SetStatus(u, s, 0) },
 	)
 	statusName := func(s backend.Status) string {
 		switch s {

@@ -128,7 +128,7 @@ func (s *Session) Self() backend.Self {
 	return s.self
 }
 
-func (s *Session) SetStatus(ctx context.Context, status backend.Status) error {
+func (s *Session) SetStatus(ctx context.Context, status backend.Status, _ time.Duration) error {
 	return s.setSelf(ctx, func(self *backend.Self) { self.Status = status })
 }
 

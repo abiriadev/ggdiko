@@ -2,8 +2,10 @@ package live
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -293,14 +295,62 @@ var statusNames = map[backend.Status]discord.Status{
 	backend.StatusDND: discord.DoNotDisturbStatus, backend.StatusInvisible: discord.InvisibleStatus,
 }
 
-func (s *Session) SetStatus(ctx context.Context, status backend.Status) error {
+// The part of the settings about the status, and its fields.
+const (
+	protoStatusPart    = 11
+	protoStatus        = 1
+	protoStatusExpires = 4
+	protoStatusCreated = 5
+)
+
+// statusPart is what the settings say of the status with another one in
+// it, set now and over at ends, or never if that is zero.
+func statusPart(part []byte, status string, now, ends time.Time) ([]byte, error) {
+	part, err := withField(part, protoStatus, dataField(protoStatus, dataField(1, []byte(status))))
+	if err != nil {
+		return nil, err
+	}
+	var until []byte
+	if !ends.IsZero() {
+		until = binary.LittleEndian.AppendUint64(binary.AppendUvarint(nil, protoStatusExpires<<3|1), uint64(ends.UnixMilli()))
+	}
+	if part, err = withField(part, protoStatusExpires, until); err != nil {
+		return nil, err
+	}
+	return withField(part, protoStatusCreated, dataField(protoStatusCreated, numberField(1, uint64(now.UnixMilli()))))
+}
+
+func (s *Session) SetStatus(ctx context.Context, status backend.Status, lasts time.Duration) error {
 	name, ok := statusNames[status]
 	if !ok {
 		return errors.New("not a status to choose")
 	}
-	if err := s.changeSettings(ctx, map[string]any{"status": name}); err != nil {
+	now, ends := time.Now(), time.Time{}
+	if lasts > 0 {
+		ends = now.Add(lasts)
+	}
+	err := s.changeProto(ctx, protoPreloaded, map[int]func([]byte) ([]byte, error){
+		protoStatusPart: func(part []byte) ([]byte, error) { return statusPart(part, string(name), now, ends) },
+	})
+	if err != nil {
 		return err
 	}
+	// It is for the clients to end it, which Discord's do as well.
+	s.mu.Lock()
+	if s.statusEnd != nil {
+		s.statusEnd.Stop()
+		s.statusEnd = nil
+	}
+	if lasts > 0 {
+		s.statusEnd = time.AfterFunc(lasts, func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := s.SetStatus(ctx, backend.StatusOnline, 0); err != nil {
+				slog.Warn("the status did not end", "err", err)
+			}
+		})
+	}
+	s.mu.Unlock()
 	s.noteSelf(func(self *backend.Self) { self.Status = status })
 	return s.tellPresence(ctx)
 }

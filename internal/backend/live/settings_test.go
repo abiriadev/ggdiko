@@ -114,14 +114,26 @@ func TestOwnStatus(t *testing.T) {
 		body = strings.TrimSpace(string(data))
 		writeJSON(w, map[string]any{})
 	})
+	var kept []byte
+	m.handle("GET /api/v9/users/@me/settings-proto/1", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]any{"settings": ""})
+	})
+	m.handle("PATCH /api/v9/users/@me/settings-proto/1", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Settings []byte }
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			t.Error(err)
+		}
+		kept = in.Settings
+		writeJSON(w, map[string]any{})
+	})
 	ctx := context.Background()
 	heard[backend.SelfChanged](t, s, func() {
-		if err := s.SetStatus(ctx, backend.StatusInvisible); err != nil {
+		if err := s.SetStatus(ctx, backend.StatusInvisible, 0); err != nil {
 			t.Error(err)
 		}
 	})
-	if body != `{"status":"invisible"}` {
-		t.Errorf("asked for %s", body)
+	if got := string(protoPart(protoPart(protoPart(kept, protoStatusPart), protoStatus), 1)); got != "invisible" {
+		t.Errorf("asked for %q", got)
 	}
 	if err := s.SetCustomStatus(ctx, ""); err != nil || body != `{"custom_status":null}` {
 		t.Errorf("asked for %s, %v", body, err)

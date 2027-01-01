@@ -1062,9 +1062,11 @@ type Session interface {
 	Me() User
 	// Self is how the account shows itself to others.
 	Self() Self
-	// SetStatus changes how the account shows, and SetCustomStatus the
-	// line it says about itself. Either arrives as a SelfChanged.
-	SetStatus(ctx context.Context, status Status) error
+	// SetStatus changes how the account shows, for as long as lasts says
+	// or, with 0, for good; then it is online again. SetCustomStatus
+	// changes the line it says about itself. Either arrives as a
+	// SelfChanged.
+	SetStatus(ctx context.Context, status Status, lasts time.Duration) error
 	SetCustomStatus(ctx context.Context, text string) error
 	// Options are the choices Discord keeps for the account, and
 	// SetOptions changes those that differ. A change arrives as an

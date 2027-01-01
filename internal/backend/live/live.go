@@ -54,6 +54,8 @@ type Session struct {
 
 	mu   sync.Mutex
 	self backend.Self
+	// statusEnd ends a status that lasts for a while, or is nil.
+	statusEnd *time.Timer
 	// options are the account's choices, once Discord told them.
 	options backend.Options
 	order   []discord.GuildID // the user's own order of servers, if known
@@ -1265,6 +1267,9 @@ func (s *Session) Close() error {
 	s.LeaveCall(context.Background())
 	s.mu.Lock()
 	s.unsent = nil
+	if s.statusEnd != nil {
+		s.statusEnd.Stop()
+	}
 	s.subs = map[int]func(backend.Event){}
 	s.mu.Unlock()
 	return s.state.Close()

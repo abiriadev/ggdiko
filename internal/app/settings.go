@@ -174,9 +174,19 @@ func (m *Model) SetOptions(u ggui.UI, change func(*backend.Options)) {
 	}, nil)
 }
 
-// SetStatus changes how the account shows to others.
-func (m *Model) SetStatus(_ ggui.UI, status backend.Status) {
-	m.do("Your status was not changed", func(ctx context.Context, s backend.Session) error { return s.SetStatus(ctx, status) }, nil)
+// ownStatusName is what the account itself is told of how it shows: to the
+// others one that hides is offline.
+func ownStatusName(s backend.Status) string {
+	if s == backend.StatusInvisible {
+		return "Invisible"
+	}
+	return statusName(s)
+}
+
+// SetStatus changes how the account shows to others, for a while or, with
+// 0, for good.
+func (m *Model) SetStatus(_ ggui.UI, status backend.Status, lasts time.Duration) {
+	m.do("Your status was not changed", func(ctx context.Context, s backend.Session) error { return s.SetStatus(ctx, status, lasts) }, nil)
 }
 
 // SetCustomStatus changes the line under the account's name, or with ""
@@ -243,7 +253,7 @@ func accountBar(m *Model) ggui.Widget {
 		case s.Custom != "":
 			return s.Custom
 		default:
-			return statusName(s.Status)
+			return ownStatusName(s.Status)
 		}
 	})
 	avatar := func() ggui.Widget {
@@ -270,7 +280,7 @@ func accountBar(m *Model) ggui.Widget {
 			}).Slide(0, 8).Duration(220*time.Millisecond),
 		).Gap(2).Stretch(), 0, 0, 1, 0)),
 	).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).Variant(nameLook).Start().Pad(4).Radius(4).Name("Account"), card).
-		BindOpen(open).Side(widget.PopupTop).Gap(12)
+		BindOpen(open).Side(widget.PopupTop).AlignOffset(-m.shape.room() - 1).Gap(13)
 	return widget.Box(widget.Row(
 		widget.Expanded(widget.Within(menu).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) })),
 		soundToggles(m),
@@ -346,21 +356,36 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 		}
 		return widget.Row(parts...).Gap(8).Align(widget.AlignCenter)
 	}
-	status := func(label string, s backend.Status) ui.MenuEntry {
-		return ui.MenuItem(label, func(u ggui.UI) { m.SetStatus(u, s) }).
-			Leading(widget.Center(statusMark(s, 10, 0, theme.Popover)))
+	// One is for a while, but for the first, which is what comes after.
+	status := func(s backend.Status, note string) ui.MenuEntry {
+		var whiles []ui.MenuEntry
+		for _, w := range []struct {
+			name string
+			long time.Duration
+		}{
+			{"For 15 Minutes", 15 * time.Minute}, {"For 1 Hour", time.Hour}, {"For 8 Hours", 8 * time.Hour},
+			{"For 24 Hours", 24 * time.Hour}, {"For 3 Days", 72 * time.Hour}, {"Forever", 0},
+		} {
+			whiles = append(whiles, ui.MenuItem(w.name, func(u ggui.UI) { m.SetStatus(u, s, w.long) }))
+		}
+		e := ui.Submenu(ownStatusName(s), whiles...).Leading(widget.Center(statusMark(s, 10, 0, theme.Popover)))
+		if note != "" {
+			e = told(e, note)
+		}
+		return e
 	}
 	// What opens menus is made once: the card is drawn again as the
 	// profile arrives, and a menu drawn again closes.
 	how := ggui.View(m.Self, func(self backend.Self) ggui.Widget {
-		menu := ui.MenuWith(line(statusMark(self.Status, 10, 0, panelFill), statusName(self.Status), true),
-			status("Online", backend.StatusOnline),
-			status("Idle", backend.StatusIdle),
-			status("Do Not Disturb", backend.StatusDND),
-			status("Invisible", backend.StatusInvisible),
+		menu := ui.MenuWith(line(statusMark(self.Status, 12, 0, panelFill), ownStatusName(self.Status), true),
+			ui.MenuItem("Online", func(u ggui.UI) { m.SetStatus(u, backend.StatusOnline, 0) }).
+				Leading(widget.Center(statusMark(backend.StatusOnline, 10, 0, theme.Popover))),
 			ui.MenuSeparator(),
-			ui.MenuItem("Set Custom Status", then(m.customStatusDialog)).Leading(lucide.Pencil.Icon().Size(16)),
-		).Name("Status").Width(220)
+			status(backend.StatusIdle, ""),
+			status(backend.StatusDND, "You will not receive desktop notifications"),
+			status(backend.StatusInvisible, "You will appear offline"),
+		).Name("Status").Width(300)
+		menu.Popup().Side(widget.PopupRight).Align(widget.PopupStart).Gap(4)
 		menu.Trigger().Variant(rowQuiet).Start().Pad(8, 8).Radius(8)
 		return menu
 	})
@@ -387,7 +412,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 	row := func(icon ggui.Widget, label string, do ggui.Action) ggui.Widget {
 		return ui.ButtonWith(line(icon, label, false), do).Variant(rowQuiet).Start().Pad(8, 8).Radius(8).Name(label)
 	}
-	edit := row(lucide.Pencil.Icon().Size(16), "Edit Profile", then(m.openProfiles))
+	edit := row(glyph("pencil", 16), "Edit Profile", then(m.openProfiles))
 	copyID := row(lucide.IdCard.Icon().Size(16), "Copy User ID", func(u ggui.UI) {
 		ggui.CurrentClipboard().Write(m.self.String())
 		shut(u)
@@ -406,7 +431,15 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			mine := st
 			mine.profile.Status, mine.loading, mine.err = self.Status, false, ""
 			mine.profile.Doing = backend.Doing{Says: self.Custom}
-			return widget.Stack(popoutSaying(m, mine, look)).
+			saying := popoutSaying(m, mine, look)
+			if self.Custom == "" {
+				saying = bubble(look, ggui.Sz(popoutWidth, popoutHeader), 187, ggui.Pt(105, 98), popoutDots[:],
+					ui.ButtonWith(widget.Row(
+						glyph("plus-circle", 16).Color(theme.Fg),
+						widget.Text("What's on your mind?").Size(14).LineHeight(18.0/14).Italic().Color(theme.MutedFg).NoWrap(),
+					).Gap(4).Align(widget.AlignCenter), then(m.customStatusDialog)).Variant(bareLook).Pad(0).Name("Set a status"))
+			}
+			return widget.Stack(saying).
 				Over(widget.Align(&overhang{BoxWidget: widget.Box(widget.Padding(opens(profileFace(m, mine, popoutFace, popoutRing, 16)), 61-popoutRing, 0, 0, 16-popoutRing))}).Left().Top())
 		}))
 		box := func(rows ...ggui.Widget) ggui.Widget {

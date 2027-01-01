@@ -420,23 +420,32 @@ func sayingBubble(m *Model, st profileState, look profileLook, size ggui.Size, w
 		if line != "" {
 			words = append(words, widget.Flexible(widget.Text(line).Size(14).LineHeight(18.0/14).MaxLines(2).Ellipsis()))
 		}
-		out := widget.Stack(widget.EmptyBox().Size(size.W, size.H))
-		put := func(w ggui.Widget, x, y float64) {
-			out = out.Over(widget.Align(widget.Padding(w, y, 0, 0, x)).Left().Top())
-		}
-		for _, d := range dots {
-			put(widget.EmptyBox().Size(d.Size.W, d.Size.H).Radius(d.Size.W/2).Fill(look.raised()).Border(1, theme.Border), d.Origin.X, d.Origin.Y)
-		}
-		put(widget.Box(widget.Hug(widget.Row(words...).Gap(4))).Pad(8, 12).Radius(16).Fill(look.raised()).Border(1, theme.Border).MaxWidth(wide), at.X, at.Y)
-		return out
+		return bubble(look, size, wide, at, dots, widget.Row(words...).Gap(4))
 	})
 }
+
+// bubble is the bubble itself, with words in it, as it comes out of a
+// picture over a card's head.
+func bubble(look profileLook, size ggui.Size, wide float64, at ggui.Point, dots []ggui.Rect, words ggui.Widget) ggui.Widget {
+	out := widget.Stack(widget.EmptyBox().Size(size.W, size.H))
+	put := func(w ggui.Widget, x, y float64) {
+		out = out.Over(widget.Align(widget.Padding(w, y, 0, 0, x)).Left().Top())
+	}
+	for _, d := range dots {
+		put(widget.EmptyBox().Size(d.Size.W, d.Size.H).Radius(d.Size.W/2).Fill(look.raised()).Border(1, theme.Border), d.Origin.X, d.Origin.Y)
+	}
+	put(widget.Box(widget.Hug(words)).Pad(8, 12).Radius(16).Fill(look.raised()).Border(1, theme.Border).MaxWidth(wide), at.X, at.Y)
+	return out
+}
+
+// popoutDots are the two dots between the picture of a small card and its
+// bubble.
+var popoutDots = [2]ggui.Rect{ggui.Rct(ggui.Pt(102, 83), ggui.Sz(10, 10)), ggui.Rct(ggui.Pt(115, 90), ggui.Sz(18, 18))}
 
 // popoutSaying is the bubble beside a card's picture with the words the
 // account has set for itself.
 func popoutSaying(m *Model, st profileState, look profileLook) ggui.Widget {
-	return sayingBubble(m, st, look, ggui.Sz(popoutWidth, popoutHeader), 179, ggui.Pt(105, 98),
-		ggui.Rct(ggui.Pt(102, 83), ggui.Sz(10, 10)), ggui.Rct(ggui.Pt(115, 90), ggui.Sz(18, 18)))
+	return sayingBubble(m, st, look, ggui.Sz(popoutWidth, popoutHeader), 179, ggui.Pt(105, 98), popoutDots[:]...)
 }
 
 // profileSaying is the same bubble on the whole profile, where the card

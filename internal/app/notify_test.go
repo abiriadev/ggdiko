@@ -80,7 +80,7 @@ func TestReadElsewhereWithdraws(t *testing.T) {
 func TestQuiet(t *testing.T) {
 	for name, quiet := range map[string]func(u ggui.UI, h *harness){
 		"turned off":     func(u ggui.UI, h *harness) { u.Set(h.m.Notify, false) },
-		"do not disturb": func(u ggui.UI, h *harness) { h.m.SetStatus(u, backend.StatusDND) },
+		"do not disturb": func(u ggui.UI, h *harness) { h.m.SetStatus(u, backend.StatusDND, 0) },
 		"muted":          func(u ggui.UI, h *harness) { h.m.SetMuted(u, fake.DemoGuild, fake.DemoRandom, backend.Mute{On: true}) },
 	} {
 		t.Run(name, func(t *testing.T) {
