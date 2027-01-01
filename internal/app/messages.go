@@ -177,9 +177,12 @@ func messageList(m *Model) ggui.Widget {
 		})
 
 		// atEnd is whether the end was in view at the last paint, and far
-		// whether a page of messages or more was below it.
+		// whether it was of older messages.
 		atEnd := true
 		far, wasFar := ggui.State(false), false
+		// back is the message that told of the one jumped to, and jumped
+		// whether the last jump went to what was not loaded yet.
+		back, jumped := ggui.State(backend.ID(0)), false
 		// above is whether what is new begins over what is in view. Once
 		// that was in view, it is known.
 		above, wasAbove, known := ggui.State(false), false, false
@@ -190,9 +193,17 @@ func messageList(m *Model) ggui.Widget {
 			Height(ggui.Unbounded).
 			OnVisibility(func(v chat.TranscriptVisibility) {
 				atEnd = !v.CanScrollEnd
-				if now := isFar(order, v); now != wasFar {
+				if now := isFar(order, v, wasFar, jumped); now != wasFar {
 					wasFar = now
-					port.Post(func(u ggui.UI) { u.Set(far, now) })
+					if !now {
+						jumped = false
+					}
+					port.Post(func(u ggui.UI) {
+						u.Set(far, now)
+						if !now {
+							u.Set(back, 0)
+						}
+					})
 				}
 				if at := firstSeen(order, v); firstNew >= 0 && at >= 0 && !known {
 					known = at <= firstNew
@@ -245,8 +256,12 @@ func messageList(m *Model) ggui.Widget {
 			last = newest.ID
 			return nil
 		})
-		b.Watch(m.Jumped, func(_ ggui.UI, to jump) ggui.Cleanup {
+		b.Watch(m.Jumped, func(u ggui.UI, to jump) ggui.Cleanup {
 			if to.ID.Valid() {
+				jumped = jumped || to.Back
+				if u.Set(back, 0); to.Back {
+					u.Set(back, to.From)
+				}
 				scroller.ScrollToMessage(to.ID.String(), chat.ScrollAlignCenter)
 			}
 			return nil
@@ -261,18 +276,24 @@ func messageList(m *Model) ggui.Widget {
 		return widget.Stack(wideBar(grounded(widget.SelectionArea(scroller), func() []*tallRow { return listed }))).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
 			Over(widget.Align(messageKeys(m)).Bottom().Left()).
 			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
-			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
+			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(m, back, scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
 			Over(widget.Align(suggestionsView(m)).Bottom(), ggui.EdgeInsets{Top: 8, Left: 8, Right: 8, Bottom: 8})
 	})
 }
 
-// farFrom is how many messages below the view make it one of older
-// messages: a page, which Discord no longer keeps loaded by then.
-const farFrom = 50
+// How many messages below the view make it one of older messages: what
+// Discord no longer keeps loaded when it is scrolled there, what it loads at
+// once on the way back, and what it has loaded below one jumped to.
+const (
+	farFrom   = 100
+	farUntil  = 50
+	farJumped = 15
+)
 
 // isFar reports whether v is a view of older messages, given the place of
-// each message in the list.
-func isFar(order map[string]int, v chat.TranscriptVisibility) bool {
+// each message in the list, whether it was one before, and whether what is in
+// view was jumped to.
+func isFar(order map[string]int, v chat.TranscriptVisibility, was, jumped bool) bool {
 	if !v.CanScrollEnd || len(v.VisibleMessageIDs) == 0 {
 		return false
 	}
@@ -281,7 +302,14 @@ func isFar(order map[string]int, v chat.TranscriptVisibility) bool {
 	if last == olderID {
 		i, ok = 0, true
 	}
-	return ok && len(order)-1-i >= farFrom
+	least := farFrom
+	switch {
+	case jumped:
+		least = farJumped
+	case was:
+		least = farUntil
+	}
+	return ok && len(order)-1-i >= least
 }
 
 // firstSeen is the place of the first message in view, or -1.
@@ -294,13 +322,21 @@ func firstSeen(order map[string]int, v chat.TranscriptVisibility) int {
 	return -1
 }
 
-// olderBar floats over old messages and goes to the latest.
-func olderBar(present func()) ggui.Widget {
-	return widget.Box(widget.Row(
-		widget.Text("You're Viewing Older Messages").Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap(),
-		ui.Button("Jump To Present", func(ggui.UI) { present() }).Radius(8).Name("Jump To Present"),
-	).Gap(12).Align(widget.AlignCenter)).Pad(7, 11).Radius(16).Fill(overlayFill).Border(1, codeLine).
-		Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 4), Blur: 8, Color: color.NRGBA{0, 0, 0, 0x29}})
+// olderBar floats over old messages and goes to the latest, or to the
+// message back that told of the one in view.
+func olderBar(m *Model, back ggui.Source[backend.ID], present func()) ggui.Widget {
+	return ggui.View(back, func(from backend.ID) ggui.Widget {
+		text, label, leave := "You're Viewing Older Messages", "Jump To Present", func(ggui.UI) { present() }
+		if from.Valid() {
+			text, label, leave = "You Are Viewing a Reply.", "Jump To Original Message", func(u ggui.UI) { m.JumpTo(u, from) }
+		}
+		bar := widget.Box(widget.Row(
+			widget.Text(text).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).NoWrap(),
+			ui.Button(label, leave).Radius(8).Name(label),
+		).Gap(12).Align(widget.AlignCenter)).Pad(8, 12, 8, 16).Radius(16).Fill(overlayFill).Border(1, codeLine).
+			Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 4), Blur: 8, Color: color.NRGBA{0, 0, 0, 0x29}})
+		return widget.Pointer(bar).Cursor(ggui.CursorShapePointer).OnTap(leave)
+	})
 }
 
 // freshBar says how much of the shown channel is new, over its messages,
@@ -681,7 +717,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		}
 		row = widget.Padding(body, over, 24, 2, left+compactInset)
 		if msg.Reply.ID.Valid() {
-			row = widget.Column(replyPreview(m, msg.Reply, left), row).Stretch()
+			row = widget.Column(replyPreview(m, msg.ID, msg.Reply, left), row).Stretch()
 		} else if msg.Used.Command != "" {
 			row = widget.Column(usedLine(m, msg, left), row).Stretch()
 		}
@@ -712,7 +748,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			widget.Expanded(widget.Column(named, body).Stretch()),
 		).Gap(inset-avatarSize).Align(widget.AlignStart), 2, 24, 2, left)
 		if msg.Reply.ID.Valid() {
-			row = widget.Column(replyPreview(m, msg.Reply, left), row).Stretch()
+			row = widget.Column(replyPreview(m, msg.ID, msg.Reply, left), row).Stretch()
 		} else if msg.Used.Command != "" {
 			row = widget.Column(usedLine(m, msg, left), row).Stretch()
 		}
@@ -1145,7 +1181,7 @@ func replySpineAt(m *Model, left float64) ggui.Widget {
 // author's picture below and turns to the answered author's small
 // picture, their name, and the first line of what they said. A message of
 // no words says what it has in its place.
-func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
+func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui.Widget {
 	const size = 14
 	// The spine is 33 by 13, a pixel left of the picture's middle, and ends
 	// 4 above the picture.
@@ -1207,7 +1243,7 @@ func replyPreview(m *Model, r backend.Reply, left float64) ggui.Widget {
 	}
 	var line ggui.Widget = widget.Box(widget.Row(parts...).Align(widget.AlignCenter)).Height(height)
 	if !r.Gone {
-		line = widget.Pointer(line).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.JumpTo(u, r.ID) })
+		line = widget.Pointer(line).Cursor(ggui.CursorShapePointer).OnTap(func(u ggui.UI) { m.jumpFrom(u, r.ID, from) })
 	}
 	return widget.Row(spine, widget.Expanded(widget.Padding(line, 2, 24, m.replyRoom(), 0))).Align(widget.AlignStart)
 }

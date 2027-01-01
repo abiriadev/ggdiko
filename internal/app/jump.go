@@ -20,23 +20,29 @@ const (
 )
 
 // jump is a request to bring a message into view. N tells apart two jumps
-// to the same message.
+// to the same message. From is the message it was told of in, if any, and
+// Back whether history was loaded back to it.
 type jump struct {
-	ID backend.ID
-	N  int
+	ID, From backend.ID
+	N        int
+	Back     bool
 }
 
 // JumpTo brings a message of the shown channel into view and marks it for
 // a moment. History is loaded back to it if need be, so that the list has
 // no gap between it and the latest message.
-func (m *Model) JumpTo(u ggui.UI, id backend.ID) {
+func (m *Model) JumpTo(u ggui.UI, id backend.ID) { m.jumpFrom(u, id, 0) }
+
+// jumpFrom is JumpTo for what the message from tells of, which there is a
+// way back to if the other is far.
+func (m *Model) jumpFrom(u ggui.UI, id, from backend.ID) {
 	channel := u.Peek(m.Channel)
 	if m.session == nil || !channel.Valid() || !id.Valid() {
 		return
 	}
 	log := m.log(channel)
 	u.Set(m.SendErr, "")
-	log.want, log.wantPages = id, maxJumpPages
+	log.want, log.wantFrom, log.wantPages = id, from, maxJumpPages
 	m.seek(u, channel, log)
 }
 
@@ -78,7 +84,7 @@ func (m *Model) seek(u ggui.UI, channel backend.ID, log *channelLog) {
 	found := slices.ContainsFunc(log.msgs, func(msg backend.Message) bool { return msg.ID == log.want })
 	switch {
 	case found:
-		m.reveal(u, log.want)
+		m.revealFrom(u, log.want, log.wantFrom, log.wantPages < maxJumpPages)
 		log.want = 0
 	case log.hist.Loading:
 		// It goes on when the page arrives.
@@ -96,8 +102,10 @@ func (m *Model) seek(u ggui.UI, channel backend.ID, log *channelLog) {
 }
 
 // reveal scrolls to a loaded message and marks it for a moment.
-func (m *Model) reveal(u ggui.UI, id backend.ID) {
-	next := jump{ID: id, N: u.Peek(m.Jumped).N + 1}
+func (m *Model) reveal(u ggui.UI, id backend.ID) { m.revealFrom(u, id, 0, false) }
+
+func (m *Model) revealFrom(u ggui.UI, id, from backend.ID, back bool) {
+	next := jump{ID: id, From: from, N: u.Peek(m.Jumped).N + 1, Back: back}
 	u.Set(m.Jumped, next)
 	u.Set(m.Marked, id)
 	if m.flash != nil {

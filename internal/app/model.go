@@ -67,10 +67,11 @@ type channelLog struct {
 	hist History
 	// loaded is true once the latest page has arrived.
 	loaded bool
-	// want is the message a jump is loading history for, if any, and
-	// wantPages how many more pages it may ask for.
-	want      backend.ID
-	wantPages int
+	// want is the message a jump is loading history for, if any, wantFrom
+	// the one that told of it, and wantPages how many more pages it may ask
+	// for.
+	want, wantFrom backend.ID
+	wantPages      int
 }
 
 // Model is the state of the window. Everything in it belongs to the UI

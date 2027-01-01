@@ -39,7 +39,7 @@ var art = func() func(name string) *widget.SVGSource {
 // to the poll.
 func pollResultRow(m *Model, msg backend.Message) ggui.Widget {
 	r := msg.PollResult
-	see := func(u ggui.UI) { m.JumpTo(u, r.Poll) }
+	see := func(u ggui.UI) { m.jumpFrom(u, r.Poll, msg.ID) }
 	mark := widget.Box(widget.Center(widget.SVGFrom(art("poll")).Size(16, 16).Color(theme.MutedFg))).Width(avatarSize).Height(22)
 	size := m.shape.FontSize
 	line := widget.RichText(

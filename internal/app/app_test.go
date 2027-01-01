@@ -411,6 +411,8 @@ func TestJumpToPresent(t *testing.T) {
 	}
 	h.p.Do(h.m.LoadOlder)
 	h.wait("the second page", func() bool { return len(h.p.Read(h.m.Messages)) >= 2*pageSize })
+	h.p.Do(h.m.LoadOlder)
+	h.wait("the third page", func() bool { return len(h.p.Read(h.m.Messages)) > 2*pageSize+pageSize/2 })
 	h.p.Do(func(u ggui.UI) { h.m.JumpTo(u, u.Peek(h.m.Messages)[0].ID) })
 	h.named("Jump To Present")
 	h.shot("older", desktop)
@@ -1452,6 +1454,28 @@ func TestJumpFromAPin(t *testing.T) {
 	if _, open := h.p.Find("Jump to message"); open {
 		t.Error("the panel stays open after a jump")
 	}
+}
+
+// From what was answered long ago there is a way back to the answer.
+func TestJumpBackToReply(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("\ud55c\uae00 \uc11c\ubc84")
+	h.wait("the long channel", func() bool {
+		return h.p.Read(h.m.Channel) == fake.DemoLongLounge && len(h.p.Read(h.m.Messages)) == pageSize
+	})
+	all, err := h.s.Messages(context.Background(), fake.DemoLongLounge, 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, answer := all[20].ID, all[len(all)-1].ID
+	h.p.Do(func(u ggui.UI) { h.m.jumpFrom(u, old, answer) })
+	h.see("You Are Viewing a Reply.")
+	h.p.Settle(time.Second)
+	h.shot("viewing-reply", desktop)
+	h.p.Tap("Jump To Original Message")
+	h.wait("the jump back", func() bool { return h.p.Read(h.m.Jumped).ID == answer })
+	h.gone("Jump To Original Message")
+	h.gone("Jump To Present")
 }
 
 func TestReplyPreviewJumps(t *testing.T) {
