@@ -40,6 +40,7 @@ const (
 // The sizes of the settings, as Discord's own window of them is measured.
 const (
 	settingsMargin  = 40
+	settingsWidth   = 1400 // at most
 	settingsRadius  = 12
 	settingsSidebar = 252
 	settingsColumn  = 696
@@ -303,13 +304,43 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 		widget.EmptyBox().Width(1).Fill(barLine),
 		widget.Expanded(widget.Box(widget.Column(header, widget.EmptyBox().Height(1).Fill(barLine), widget.Expanded(wideBar(body))).Stretch()).Fill(panelFill)),
 	).Stretch()).Radius(settingsRadius).Clip().Fill(theme.Bg).Border(1, theme.Border)
+	// A small window is filled, but for the strip over it; a large one has
+	// that strip left free above and below.
+	small := ggui.Map(m.window, func(s ggui.Size) bool { return s.W <= 1080 })
+	window.BindRadius(ggui.Map(small, func(on bool) float64 {
+		if on {
+			return 0
+		}
+		return settingsRadius
+	})).BindBorderWidth(ggui.Map(small, func(on bool) float64 {
+		if on {
+			return 0
+		}
+		return 1
+	})).BindPadding(ggui.Map(small, func(on bool) ggui.EdgeInsets {
+		if on {
+			return ggui.EdgeInsets{Top: titleHeight}
+		}
+		return ggui.EdgeInsets{}
+	}))
+	room := ggui.Map(m.window, func(s ggui.Size) ggui.EdgeInsets {
+		margin := float64(settingsMargin)
+		switch {
+		case s.W <= 1080:
+			margin = 0
+		case s.W > 1600:
+			margin += titleHeight
+		}
+		wide := max(margin, (s.W-settingsWidth)/2)
+		return ggui.EdgeInsets{Top: margin, Right: wide, Bottom: margin, Left: wide}
+	})
 	// From the client's own port: a window opened from a button would
 	// close with it, as soon as what the button is drawn from changes.
 	m.port.Post(func(u ggui.UI) {
 		shown = arrive(u, ggui.OverlaySpec{
 			Layer: ggui.LayerModal, Modal: true, TrapFocus: true, DismissOnEsc: true, DismissOnScrim: true,
 			Scrim: windowScrim,
-			Build: func(func()) ggui.Widget { return widget.Padding(window, settingsMargin) },
+			Build: func(func()) ggui.Widget { return widget.Box(window).BindPadding(room) },
 		})
 	})
 }

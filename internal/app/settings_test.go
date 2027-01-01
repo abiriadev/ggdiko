@@ -411,3 +411,47 @@ func TestDarkSidebar(t *testing.T) {
 	}
 	h.shot("dark-sidebar", roomy)
 }
+
+// The settings are no wider than Discord's, keep clear of the strip over the
+// client in a large window, and fill a small one.
+func TestSettingsRoom(t *testing.T) {
+	h := ready(t, roomy)
+	h.settings("Appearance")
+	at := func(w, high float64) ggui.Point {
+		h.shot("settings-room", ggui.Sz(w, high))
+		found, ok := h.p.FindText("Edit Profiles")
+		if !ok {
+			t.Fatal("no settings")
+		}
+		return found.Rect.Origin
+	}
+	usual := at(1280, 1000)
+	if d := at(1920, 1080).Sub(usual); d != ggui.Pt(220, 32) {
+		t.Errorf("in a large window they begin %v further", d)
+	}
+	if d := at(1000, 800).Sub(usual); d != ggui.Pt(-41, -9) {
+		t.Errorf("in a small window they begin %v further", d)
+	}
+}
+
+// The times beside the names keep to the size of what is said.
+func TestTimesGrow(t *testing.T) {
+	h := ready(t, roomy)
+	tall := func() float64 {
+		h.shot("times", roomy)
+		found, ok := h.p.FindText("12:34 PM")
+		if !ok {
+			t.Fatal("no time")
+		}
+		return found.Rect.Size.W
+	}
+	usual := tall()
+	h.p.Do(func(u ggui.UI) {
+		s := u.Peek(h.m.Shape)
+		s.FontSize = 20
+		u.Set(h.m.Shape, s)
+	})
+	if got := tall() / usual; got < 1.2 || got > 1.3 {
+		t.Errorf("a time is %v of what it was", got)
+	}
+}

@@ -73,6 +73,10 @@ type Shape struct {
 	opts backend.Options
 }
 
+// chat is a size of text in the chat that is usually of size: all of them
+// keep to that of what is said.
+func (s Shape) chat(size float64) float64 { return size * s.FontSize / 16 }
+
 // The sizes of text and the gaps between groups that Discord offers.
 var (
 	fontSizes = []float64{12, 14, 15, 16, 18, 20, 24}

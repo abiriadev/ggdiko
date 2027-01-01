@@ -62,18 +62,18 @@ func pollResultRow(m *Model, msg backend.Message, away bool) ggui.Widget {
 		widget.Span(r.Question).Color(strongColor).Weight(ggui.WeightMedium).OnTap(func() { m.port.Post(see) }).Name("Go to the poll "+r.Question),
 		widget.Span(" has closed."),
 	).Size(size).Color(theme.MutedFg)
-	head := widget.Wrap(line, widget.Padding(stampText(m.stamp(msg.Time)).Size(stamp).NoWrap(), 3, 0, 0, 0)).Gap(4)
+	head := widget.Wrap(line, widget.Padding(m.stampText(m.stamp(msg.Time), stamp).NoWrap(), 3, 0, 0, 0)).Gap(4)
 
 	// What won: its emoji, or a mark of ours where it has none.
 	var picture ggui.Widget = widget.SVGFrom(art("no-winner")).Size(24, 24).Color(theme.Fg)
-	words := []ggui.Widget{widget.Text("There was no winner").Size(14).Weight(ggui.WeightSemibold).NoWrap()}
+	words := []ggui.Widget{widget.Text("There was no winner").Size(m.shape.chat(14)).Weight(ggui.WeightSemibold).NoWrap()}
 	if r.Winner != "" || r.WinnerEmoji.Name != "" {
 		switch e := r.WinnerEmoji; {
 		case e.ID.Valid():
 			picture = widget.AsyncImage(emojiURL(e.ID, e.Animated)).Loader(loadImage).Size(24, 24).Fit(ggui.FitContain).
 				Placeholder(widget.EmptyBox().Size(24, 24)).Alt(":" + e.Name + ":")
 		case e.Name != "":
-			picture = widget.Text(e.Name).Size(22).NoWrap()
+			picture = widget.Text(e.Name).Size(m.shape.chat(22)).NoWrap()
 		default:
 			picture = lucide.CircleCheck.Icon().Size(24).Color(theme.Fg)
 		}
@@ -83,10 +83,10 @@ func pollResultRow(m *Model, msg backend.Message, away bool) ggui.Widget {
 		}
 		words = []ggui.Widget{
 			widget.Row(
-				widget.Flexible(widget.Text(r.Winner).Size(14).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()),
+				widget.Flexible(widget.Text(r.Winner).Size(m.shape.chat(14)).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()),
 				checkDisc(16, winnerDisc, badgeText),
 			).Gap(4).Align(widget.AlignCenter),
-			widget.Text(fmt.Sprintf("Winning answer \u2022 %d%%", share)).Size(12).Color(theme.MutedFg).NoWrap(),
+			widget.Text(fmt.Sprintf("Winning answer \u2022 %d%%", share)).Size(m.shape.chat(12)).Color(theme.MutedFg).NoWrap(),
 		}
 	}
 	inCard := []ggui.Widget{

@@ -1120,7 +1120,7 @@ func systemBrief(m *Model, msg backend.Message) ggui.Widget {
 	size := m.shape.FontSize
 	return widget.Row(
 		widget.Box(widget.Center(noticeMark(msg))).Size(avatarSize, size*lineSpace),
-		widget.Expanded(widget.RichText(append(spans, widget.Span("  ").Size(12), widget.WidgetSpan(stampText(m.stamp(msg.Time))).Alt(m.stamp(msg.Time)))...).
+		widget.Expanded(widget.RichText(append(spans, widget.Span("  ").Size(12), widget.WidgetSpan(m.stampText(m.stamp(msg.Time), 12)).Alt(m.stamp(msg.Time)))...).
 			Size(size).LineHeight(lineSpace).Color(noticeColor)),
 	).Gap(16).Align(widget.AlignStart)
 }

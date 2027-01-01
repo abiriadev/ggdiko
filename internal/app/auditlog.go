@@ -121,7 +121,7 @@ func auditPage(m *Model, guild backend.ID) ggui.Widget {
 			return widget.Column(rows...).Gap(8).Stretch()
 		})
 		return m.endlessColumn(widget.Column(
-			widget.Row(pageTitle("Audit Log", ""), widget.Spacer(), filters).Align(widget.AlignCenter),
+			widget.Row(pageTitle("Audit Log", ""), widget.Spacer(), filters).Gap(8).Align(widget.AlignCenter),
 			widget.Padding(thinRule(), 20, 0),
 			body,
 		).Stretch(), further)

@@ -848,7 +848,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			header, room = append(header, after(newHere(m, msg.Author), 4)), 4
 		}
 		// The time is smaller than the name: it is let down to its line.
-		header = append(header, widget.Padding(m.dated(stampText(m.stamp(msg.Time)), msg.Time), 2, 0, 0, room))
+		header = append(header, widget.Padding(m.dated(m.stampText(m.stamp(msg.Time), 12), msg.Time), 2, 0, 0, room))
 		// Where there is no room for the time it goes under the name.
 		named := widget.Box(widget.Wrap(header...).Align(widget.AlignCenter)).MinHeight(m.shape.FontSize * lineSpace)
 		row = widget.Padding(widget.Row(
@@ -882,7 +882,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 			top += 18
 		}
 		stamp := func() ggui.Widget {
-			return widget.Align(widget.Box(widget.Align(m.dated(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2), msg.Time)).Right()).
+			return widget.Align(widget.Box(widget.Align(m.dated(m.stampText(msg.Time.Local().Format(m.shape.clock()), 11).LineHeight(2), msg.Time)).Right()).
 				Size(left+compactInset-compactHang-4, 22)).Left().Top()
 		}
 		at := stamp
@@ -894,7 +894,7 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		// The time of a message under another's name shows while the pointer
 		// is over it, in the room of the picture.
 		row = widget.Stack(row).Over(ggui.If(hover, func() ggui.Widget {
-			return widget.Align(widget.Box(widget.Align(m.dated(stampText(msg.Time.Local().Format(m.shape.clock())).Size(11).LineHeight(2), msg.Time)).Right()).Width(left + avatarSize)).Left().Top()
+			return widget.Align(widget.Box(widget.Align(m.dated(m.stampText(msg.Time.Local().Format(m.shape.clock()), 11).LineHeight(2), msg.Time)).Right()).Width(left + avatarSize)).Left().Top()
 		}), ggui.EdgeInsets{Top: 2})
 	}
 	if msg.MentionsMe {
@@ -1006,7 +1006,7 @@ func systemRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		left += compactInset - 3.4 - gap - markWidth
 	}
 	line := widget.RichText(append(spans, widget.Span("  ").Size(12),
-		widget.WidgetSpan(m.dated(stampText(m.stamp(msg.Time)).Size(stamp), msg.Time)).Alt(m.stamp(msg.Time)))...).
+		widget.WidgetSpan(m.dated(m.stampText(m.stamp(msg.Time), stamp), msg.Time)).Alt(m.stamp(msg.Time)))...).
 		Size(size).LineHeight(lineSpace).Color(noticeColor).Selectable()
 	var row ggui.Widget = widget.Row(
 		widget.Box(widget.Center(noticeMark(msg))).Size(markWidth, size*lineSpace),
@@ -1219,8 +1219,8 @@ func roleIcon(u backend.User, size float64) ggui.Widget {
 }
 
 // stampText is a time in the size and color of a message's.
-func stampText(text string) *widget.TextWidget {
-	return widget.Text(text).Size(12).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(stampColor).NoWrap()
+func (m *Model) stampText(text string, size float64) *widget.TextWidget {
+	return widget.Text(text).Size(m.shape.chat(size)).LineHeight(lineSpace).Weight(ggui.WeightMedium).Color(stampColor).NoWrap()
 }
 
 // opTag marks the one who wrote the post, as Discord does.
