@@ -1,6 +1,7 @@
 package live
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -66,6 +67,22 @@ func TestEmbedConversion(t *testing.T) {
 	video := embed(discord.Embed{Type: discord.VideoEmbed, Title: "Tea", Description: "words", Thumbnail: thumb, Video: &discord.EmbedVideo{}})
 	if video.Image.URL != thumb.URL || !video.Video || video.Description != "" {
 		t.Errorf("video embed = %+v", video)
+	}
+
+	// A link straight to a video has no picture, which the proxy makes, and
+	// the file of a GIF is the host's where the proxy has none.
+	direct := embed(discord.Embed{Type: discord.VideoEmbed, URL: "https://example.com/a.mp4",
+		Video: &discord.EmbedVideo{URL: "https://example.com/a.mp4", Proxy: "https://images-ext-1.discordapp.net/a.mp4", Width: 640, Height: 360}})
+	if direct.VideoURL != "https://images-ext-1.discordapp.net/a.mp4" || direct.Image.Width != 640 || !strings.Contains(direct.Image.URL, "format=webp") {
+		t.Errorf("link to a video = %+v", direct)
+	}
+	page := embed(discord.Embed{Type: discord.VideoEmbed, Thumbnail: thumb, Video: &discord.EmbedVideo{URL: "https://example.com/embed"}})
+	if page.VideoURL != "" {
+		t.Errorf("a page that plays a video = %+v", page)
+	}
+	loop := embed(discord.Embed{Type: discord.GIFVEmbed, Thumbnail: thumb, Video: &discord.EmbedVideo{URL: "https://example.com/g.mp4"}})
+	if loop.VideoURL != "https://example.com/g.mp4" {
+		t.Errorf("a GIF = %+v", loop)
 	}
 
 	// A link to several pictures comes as an embed for each.

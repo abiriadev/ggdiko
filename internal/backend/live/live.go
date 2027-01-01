@@ -1744,6 +1744,10 @@ func embed(e discord.Embed) backend.Embed {
 	}
 	if e.Video != nil {
 		out.VideoWidth, out.VideoHeight = int(e.Video.Width), int(e.Video.Height)
+		// A video without a place on the proxy is a page that plays it.
+		if out.VideoURL = e.Video.Proxy; out.VideoURL == "" && e.Type == discord.GIFVEmbed {
+			out.VideoURL = e.Video.URL
+		}
 	}
 	if e.Type == discord.GIFVEmbed {
 		// A GIF is its picture: who keeps it is of no interest.
@@ -1789,6 +1793,11 @@ func embed(e discord.Embed) backend.Embed {
 	}
 	if e.Type == discord.VideoEmbed && e.Title != "" {
 		out.Description = ""
+	}
+	// A link straight to a video comes without a picture of it, which the
+	// proxy makes on request.
+	if out.Image.URL == "" && e.Video != nil && e.Video.Proxy != "" {
+		out.Image = backend.Picture{URL: inFormat(e.Video.Proxy, "webp"), Width: out.VideoWidth, Height: out.VideoHeight}
 	}
 	// Discord's own notices about the account come as fields for its client
 	// to lay out.

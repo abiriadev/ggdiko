@@ -440,6 +440,9 @@ type Embed struct {
 	GIF GIF
 	// VideoWidth and VideoHeight are how large the video is, or 0.
 	VideoWidth, VideoHeight int
+	// VideoURL is the file of the video, or "" for one that only plays on
+	// the page it is from.
+	VideoURL string
 	// More are the pictures beside Image, for a link to several.
 	More   []Picture
 	Fields []EmbedField
@@ -481,7 +484,7 @@ func (e Embed) Equal(o Embed) bool {
 		e.Provider == o.Provider && e.Author == o.Author && e.Title == o.Title && e.URL == o.URL &&
 		e.Description == o.Description && e.Footer == o.Footer && e.Color == o.Color &&
 		e.Image == o.Image && e.Thumbnail == o.Thumbnail && e.Video == o.Video && e.GIF == o.GIF &&
-		e.Notice == o.Notice && e.VideoWidth == o.VideoWidth && e.VideoHeight == o.VideoHeight && slices.Equal(e.Fields, o.Fields) &&
+		e.Notice == o.Notice && e.VideoWidth == o.VideoWidth && e.VideoURL == o.VideoURL && e.VideoHeight == o.VideoHeight && slices.Equal(e.Fields, o.Fields) &&
 		slices.EqualFunc(e.Components, o.Components, Component.Equal)
 }
 
