@@ -59,6 +59,56 @@ func (l listFlags) of(channel discord.ChannelID) int {
 	return 0
 }
 
+// guildParts is what of a server arikawa leaves out and may change.
+type guildParts struct {
+	Paused *struct {
+		Invites  time.Time `json:"invites_disabled_until"`
+		Messages time.Time `json:"dms_disabled_until"`
+	} `json:"incidents_data"`
+	Bar *bool `json:"premium_progress_bar_enabled"`
+}
+
+// guildUpdateEvent is arikawa's event with what it leaves out.
+type guildUpdateEvent struct {
+	gateway.GuildUpdateEvent
+	parts guildParts
+}
+
+func (e *guildUpdateEvent) UnmarshalJSON(b []byte) error {
+	if err := json.Unmarshal(b, &e.GuildUpdateEvent); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &e.parts)
+}
+
+func (s *Session) noteGuild(ev *guildUpdateEvent) {
+	s.mu.Lock()
+	s.notePaused(ev.ID, ev.parts)
+	if ev.parts.Bar != nil {
+		if s.boostBars == nil {
+			s.boostBars = map[discord.GuildID]bool{}
+		}
+		s.boostBars[ev.ID] = *ev.parts.Bar
+	}
+	s.mu.Unlock()
+	// arikawa keeps the server as its own event has it, which comes back
+	// here and says that it changed.
+	plain := ev.GuildUpdateEvent
+	go s.state.Session.Handler.Call(&plain)
+}
+
+// notePaused keeps until when what of a server is paused. It is called with
+// the lock held.
+func (s *Session) notePaused(guild discord.GuildID, parts guildParts) {
+	if s.paused == nil {
+		s.paused = map[discord.GuildID]backend.Pauses{}
+	}
+	delete(s.paused, guild)
+	if parts.Paused != nil {
+		s.paused[guild] = backend.Pauses(*parts.Paused)
+	}
+}
+
 // guildSettingsEvent is arikawa's event with what it leaves out.
 type guildSettingsEvent struct {
 	gateway.UserGuildSettingsUpdateEvent
@@ -73,7 +123,7 @@ func (e *guildSettingsEvent) UnmarshalJSON(b []byte) error {
 }
 
 func init() {
-	gateway.OpUnmarshalers.Add(func() ws.Event { return new(guildSettingsEvent) })
+	gateway.OpUnmarshalers.Add(func() ws.Event { return new(guildSettingsEvent) }, func() ws.Event { return new(guildUpdateEvent) })
 }
 
 // noteListing reads what shapes the channel lists as the account signs in:
@@ -83,6 +133,8 @@ func (s *Session) noteListing(ready []byte) {
 		Guilds []struct {
 			ID     discord.GuildID               `json:"id"`
 			Events []discord.GuildScheduledEvent `json:"guild_scheduled_events"`
+			guildParts
+			Properties guildParts `json:"properties"`
 		} `json:"guilds"`
 		Settings json.RawMessage `json:"user_guild_settings"`
 	}
@@ -106,6 +158,10 @@ func (s *Session) noteListing(ready []byte) {
 	s.planned, s.listFlags = map[discord.GuildID][]discord.GuildScheduledEvent{}, map[discord.GuildID]listFlags{}
 	for _, g := range in.Guilds {
 		s.planned[g.ID] = g.Events
+		if g.Paused == nil {
+			g.Paused = g.Properties.Paused
+		}
+		s.notePaused(g.ID, g.guildParts)
 	}
 	for _, f := range flags {
 		s.listFlags[f.Guild] = f
@@ -204,7 +260,10 @@ func (s *Session) listing(out *backend.Guild, g discord.Guild, channels []discor
 	out.Asks = out.Community && has("GUILD_ONBOARDING_HAS_PROMPTS")
 	s.mu.Lock()
 	out.Follows = s.listFlags[g.ID].Flags&guildFollows != 0
+	paused, now := s.paused[g.ID], time.Now()
 	s.mu.Unlock()
+	out.InvitesPaused = has("INVITES_DISABLED") || paused.Invites.After(now)
+	out.Secured = paused.Invites.After(now) || paused.Messages.After(now)
 	events := s.plannedIn(g.ID)
 	out.Planned = len(events)
 	for _, e := range events {

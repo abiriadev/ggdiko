@@ -86,7 +86,7 @@ func TestChannelMenu(t *testing.T) {
 	// A server's menu.
 	server, _ := h.p.Find("한글 서버")
 	h.p.ClickButton(server.Center(), ggui.MouseButtonRight)
-	h.see("Copy Server ID")
+	h.see("Copy Server Info")
 	h.shot("server-menu", desktop)
 }
 

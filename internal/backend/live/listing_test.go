@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -63,6 +64,38 @@ func TestListingSettings(t *testing.T) {
 		}
 		if !reflect.DeepEqual(body, tc.want) {
 			t.Errorf("sent %v, want %v", body, tc.want)
+		}
+	}
+}
+
+// TestPausedServers learns what of a server is paused as the account signs
+// in, and as it changes.
+func TestPausedServers(t *testing.T) {
+	later, before := time.Now().Add(time.Hour).Format(time.RFC3339), time.Now().Add(-time.Hour).Format(time.RFC3339)
+	paused := func(invites, messages any) map[string]any {
+		return map[string]any{"invites_disabled_until": invites, "dms_disabled_until": messages}
+	}
+	m, s := connectTweaked(t, func(ready map[string]any) {
+		ready["guilds"].([]any)[0].(map[string]any)["incidents_data"] = paused(later, nil)
+	})
+	if g := s.Guilds()[0]; !g.InvitesPaused || !g.Secured {
+		t.Errorf("signed in: paused %v, secured %v", g.InvitesPaused, g.Secured)
+	}
+	for _, c := range []struct {
+		data             any
+		features         []string
+		invites, secured bool
+	}{
+		{paused(before, later), nil, false, true},
+		{nil, []string{"INVITES_DISABLED"}, true, false},
+		{paused(before, nil), nil, false, false},
+	} {
+		heard[backend.GuildsChanged](t, s, func() {
+			m.dispatch("GUILD_UPDATE", map[string]any{"id": guildID, "name": "Renamed", "owner_id": meID, "incidents_data": c.data, "features": c.features,
+				"premium_progress_bar_enabled": true})
+		})
+		if g := s.Guilds()[0]; g.InvitesPaused != c.invites || g.Secured != c.secured || g.Name != "Renamed" || !g.BoostBar {
+			t.Errorf("%v %v: %+v", c.data, c.features, g)
 		}
 	}
 }

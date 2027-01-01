@@ -85,6 +85,8 @@ type Session struct {
 	// offered are the tags the account's servers have for their members.
 	offered map[discord.GuildID]serverTag
 	pins    pinTimes
+	// paused is until when something of a server is.
+	paused map[discord.GuildID]backend.Pauses
 	// boostBars are the servers that show their boosts over the channels.
 	boostBars map[discord.GuildID]bool
 	// planned are the events of the servers, and listFlags what the
@@ -203,6 +205,8 @@ func (s *Session) handle(ev any) {
 	case *gateway.UserUpdateEvent:
 		// The account was changed, here or in another client.
 		s.nowMe(ev.User)
+	case *guildUpdateEvent:
+		s.noteGuild(ev)
 	case *guildSettingsEvent:
 		s.noteGuildSettings(ev)
 	case *gateway.GuildScheduledEventCreateEvent:

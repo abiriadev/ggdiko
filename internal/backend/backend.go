@@ -211,6 +211,9 @@ type Guild struct {
 	// Guided for one with a guide for those new to it. Onboards is whether
 	// its Onboarding is on at all.
 	Community, Asks, Guided, Onboards bool
+	// InvitesPaused is whether nobody can come in for now, and Secured
+	// whether that or the direct messages were paused until some time.
+	InvitesPaused, Secured bool
 	// Rules is the channel the rules are in, if the server has one.
 	Rules ID
 	// Planned counts its events, and Live is the first that goes on.

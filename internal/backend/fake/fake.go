@@ -478,6 +478,9 @@ func (s *Session) Guilds() []backend.Guild {
 		if sv := s.servers[guilds[i].ID]; sv != nil {
 			set := sv.admin.settings
 			guilds[i].Boosts, guilds[i].BoostLevel, guilds[i].BoostBar = set.Boosts, set.BoostLevel, set.BoostBar
+			paused := sv.admin.pauses
+			guilds[i].InvitesPaused = !paused.Invites.IsZero()
+			guilds[i].Secured = guilds[i].InvitesPaused || !paused.Messages.IsZero()
 			guilds[i].Planned, guilds[i].Live = len(sv.events), backend.LiveEvent{}
 			for _, e := range sv.events {
 				if e.Live && !guilds[i].Live.ID.Valid() {

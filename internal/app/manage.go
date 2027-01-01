@@ -95,6 +95,52 @@ func (m *Model) listEntries(guild backend.ID) []ui.MenuEntry {
 	return entries
 }
 
+// securityEntry opens what of a community can be paused, for one who may.
+func (m *Model) securityEntry(g backend.Guild) (ui.MenuItemEntry, bool) {
+	name := "Security Actions"
+	if g.Secured {
+		name = "Edit Security Actions"
+	}
+	return m.posted(name, func(u ggui.UI) { m.openSecurity(u, g.ID) }).Destructive(), g.Community && g.May.Has(backend.MayManageServer)
+}
+
+// withInfo ends the menu of a server with what of it can be copied, for one
+// who writes programs: its ID, and where its pictures are.
+func (m *Model) withInfo(entries []ui.MenuEntry, g backend.Guild, icons bool) []ui.MenuEntry {
+	if !m.shape.opts.Developer {
+		return m.withID(entries, "", g.ID)
+	}
+	var out []ui.MenuEntry
+	add := func(name, text string, mark ggui.Widget) {
+		if text == "" {
+			return
+		}
+		e := ui.MenuItem(name, func(ggui.UI) { ggui.CurrentClipboard().Write(text) })
+		if icons {
+			e = e.Leading(mark)
+		}
+		out = append(out, e)
+	}
+	// The pictures are asked for larger than the client shows them.
+	large := func(at string) string {
+		if before, _, ok := strings.Cut(at, "size="); ok {
+			return before + "size=1024"
+		}
+		return at
+	}
+	add("Copy Server ID", g.ID.String(), menuGlyph("id"))
+	add("Copy Server Icon Image Link", large(g.IconURL), lucide.Link.Icon().Size(20))
+	add("Copy Server Banner Image Link", large(g.BannerURL), lucide.Link.Icon().Size(20))
+	info := ui.Submenu("Copy Server Info", out...)
+	if icons {
+		info = info.Leading(menuGlyph("info"))
+	}
+	for len(entries) > 0 && entries[len(entries)-1] == ui.MenuSeparator() {
+		entries = entries[:len(entries)-1]
+	}
+	return append(entries, ui.MenuSeparator(), info)
+}
+
 // serverMenuWidth is how wide the menu of the shown server is.
 const serverMenuWidth = 220
 
@@ -104,7 +150,7 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 	shown := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) backend.Guild {
 		for _, g := range gs {
 			if g.ID == id {
-				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May, Notify: g.Notify, Owned: g.Owned, Community: g.Community, Discoverable: g.Discoverable}
+				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May, Notify: g.Notify, Owned: g.Owned, Community: g.Community, Discoverable: g.Discoverable, Secured: g.Secured, IconURL: g.IconURL, BannerURL: g.BannerURL}
 			}
 		}
 		return backend.Guild{}
@@ -140,16 +186,18 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 			marked(m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }), "pencil"),
 			m.hideMuted(g.ID).Leading(menuGlyph("eye-off")), ui.MenuSeparator(),
 		)
-		if g.May.Has(backend.MayManageServer) {
-			entries = append(entries, marked(m.posted("Security Actions", func(u ggui.UI) { m.openSecurity(u, g.ID) }).Destructive(), "lock"))
-			if g.Community {
-				entries = append(entries, marked(m.posted("Report Raid", func(u ggui.UI) { m.reportRaidDialog(u, g.ID) }).Destructive(), "shield"))
+		if secure, ok := m.securityEntry(g); ok {
+			mark := "lock"
+			if g.Secured {
+				mark = "lock-open"
 			}
+			entries = append(entries, marked(secure, mark),
+				marked(m.posted("Report Raid", func(u ggui.UI) { m.reportRaidDialog(u, g.ID) }).Destructive(), "shield"))
 		}
 		if !g.Owned {
 			entries = append(entries, marked(m.leaveEntry(g), "leave"))
 		}
-		entries = m.withID(entries, "Copy Server ID", g.ID)
+		entries = m.withInfo(entries, g, true)
 		face := []ggui.Widget{
 			widget.Flexible(widget.Text(g.Name).Size(16).Weight(ggui.WeightSemibold).Color(ink).NoWrap().Ellipsis()),
 			// The arrow turns over while the menu is open.

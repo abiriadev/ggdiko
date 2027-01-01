@@ -258,10 +258,19 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 	if g.Muted {
 		tip += " (muted)"
 	}
+	// Only those who can open it again are told.
+	paused := g.InvitesPaused && g.May.Has(backend.MayManageServer)
+	if paused {
+		tip += "\nInvites paused for this server"
+	}
 	// It is dragged to another place, into a folder, or onto a server
 	// on its own to make a folder of the two.
 	spot, drag := railSpot{guild: g.ID}, railDrag{guild: g.ID}
-	badged := voiceBadge(m, []backend.Guild{g}, railBadge(ui.Tooltip(button, tip).Side(widget.PopupRight), g.Mentions))
+	var marked ggui.Widget = ui.Tooltip(button, tip).Side(widget.PopupRight)
+	if paused && g.Mentions == 0 {
+		marked = cornerMark(marked, pausedBadge())
+	}
+	badged := voiceBadge(m, []backend.Guild{g}, railBadge(marked, g.Mentions))
 	face := icon
 	if g.IconURL == "" {
 		face = widget.Box(icon).Radius(guildIconRadius).Fill(rowTint)
@@ -304,11 +313,15 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 			}
 			entries = append(entries,
 				told(ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...), now.String()),
-				m.hideMuted(g.ID), ui.MenuSeparator())
+				m.hideMuted(g.ID))
+			if g.Community {
+				entries = append(entries, m.showAll(g.ID))
+			}
+			entries = append(entries, ui.MenuSeparator())
 			if g.May&managed != 0 {
 				entries = append(entries, m.serverSettingsMenu(g)...)
 			}
-			entries = append(entries, m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }))
+			entries = append(entries, m.posted("Privacy Settings", func(u ggui.UI) { m.serverPrivacyDialog(u, g) }), m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }))
 			if makes := m.makeEntries(g); len(makes) > 0 {
 				entries = append(entries, ui.MenuSeparator())
 				for _, e := range makes {
@@ -316,10 +329,14 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 				}
 			}
 			entries = append(entries, ui.MenuSeparator(), m.moveMenu(drag))
-			if !g.Owned {
-				entries = append(entries, ui.MenuSeparator(), m.leaveEntry(g))
+			entries = append(entries, ui.MenuSeparator())
+			if secure, ok := m.securityEntry(g); ok {
+				entries = append(entries, secure)
 			}
-			return m.withID(entries, "Copy Server ID", g.ID)
+			if !g.Owned {
+				entries = append(entries, m.leaveEntry(g))
+			}
+			return m.withInfo(entries, g, false)
 		}),
 	)
 }

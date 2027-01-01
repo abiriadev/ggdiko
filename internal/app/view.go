@@ -163,8 +163,18 @@ func railBadge(entry ggui.Widget, mentions int) ggui.Widget {
 	if mentions == 0 {
 		return entry
 	}
+	return cornerMark(entry, mentionBadge(mentions))
+}
+
+// pausedBadge is the mark of a server nobody can come into for now.
+func pausedBadge() ggui.Widget {
+	return widget.Semantics(widget.Box(widget.Center(glyph("pause", 10).Color(strongColor))).Size(16, 16).Radius(8).Fill(rowTint), ggui.RoleText, "Invites paused")
+}
+
+// cornerMark puts a badge at the lower corner of an entry of the rail.
+func cornerMark(entry, badge ggui.Widget) ggui.Widget {
 	// The ring in the rail's color sets the badge off from the icon.
-	badge := widget.Box(mentionBadge(mentions)).Pad(3).Radius(11).Fill(theme.Sidebar)
+	badge = widget.Box(badge).Pad(3).Radius(11).Fill(theme.Sidebar)
 	return widget.Stack(entry).Over(nudged(widget.Align(badge).Right().Bottom(), 3, 3))
 }
 

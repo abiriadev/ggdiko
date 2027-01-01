@@ -373,6 +373,7 @@ func TestInvitesAndBans(t *testing.T) {
 		p, _ := h.s.Pauses(t.Context(), fake.DemoGuild)
 		return p.Messages.Equal(demoNow.Add(2*time.Hour)) && p.Invites.IsZero()
 	})
+	h.wait("the server to be secured", func() bool { g := h.p.Read(h.m.Guilds)[0]; return g.Secured && !g.InvitesPaused })
 	h.page("Bans")
 	h.see("Advertising")
 	h.shot("manage-bans", desktop)
@@ -388,6 +389,40 @@ func TestInvitesAndBans(t *testing.T) {
 	h.s.SendErr = nil
 	h.p.Tap("Retry")
 	h.named("Revoke open-door")
+}
+
+// TestPausedServer shows that nobody can come into a server for now.
+func TestPausedServer(t *testing.T) {
+	tall := ggui.Sz(1100, 1000)
+	h := ready(t, tall)
+	pause := func(p backend.Pauses) {
+		t.Helper()
+		if err := h.s.SetPauses(t.Context(), fake.DemoGuild, p); err != nil {
+			t.Fatal(err)
+		}
+		h.wait("what is paused", func() bool {
+			g := h.p.Read(h.m.Guilds)[0]
+			return g.Secured && g.InvitesPaused == !p.Invites.IsZero()
+		})
+		h.p.Settle(time.Second)
+	}
+	// A mention takes the place of the mark.
+	h.p.Do(func(u ggui.UI) { h.m.MarkAllRead(u, fake.DemoRandom) })
+	h.wait("nothing to read", func() bool { return h.p.Read(h.m.Guilds)[0].Mentions == 0 })
+	pause(backend.Pauses{Messages: demoNow.Add(time.Hour)})
+	if h.has("Invites paused") {
+		t.Error("the rail has a mark for paused messages")
+	}
+	pause(backend.Pauses{Invites: demoNow.Add(time.Hour)})
+	h.see("Invites paused")
+	h.p.Tap("Server Menu")
+	h.named("Edit Security Actions")
+	h.p.Text("copy")
+	h.p.Key("right")
+	h.named("Copy Server Banner Image Link")
+	h.shot("server-paused", tall)
+	h.p.Key("enter")
+	h.wait("the ID", func() bool { return ggui.CurrentClipboard().Read() == fake.DemoGuild.String() })
 }
 
 func TestModerate(t *testing.T) {
