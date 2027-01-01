@@ -516,7 +516,7 @@ func embeddedVideo(m *Model, msg backend.Message, e backend.Embed, w, h float64)
 	still.Moving = ""
 	tagged := widget.Stack(pictureWith(still, "", w, h, false, 4, open)).Over(widget.Align(widget.Padding(gifTag(), 6)).Left().Top())
 	plays := func() ggui.Widget {
-		loop := loopView(m, e.VideoURL, "GIF", posterOf(still, "", w, h, ggui.FitCover), moving)
+		loop := loopView(m, e.VideoURL, "GIF", func() ggui.Widget { return posterOf(still, "", w, h, ggui.FitCover) }, moving)
 		return widget.Pointer(widget.Box(widget.AspectRatio(w/h, loop)).MaxWidth(w).Radius(4).Clip()).Cursor(ggui.CursorShapePointer).OnTap(open)
 	}
 	if moves().GIFs {
