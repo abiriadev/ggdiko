@@ -12,7 +12,7 @@ import (
 )
 
 func TestFavoriteGIFs(t *testing.T) {
-	h := ready(t, desktop)
+	h := ready(t, roomy)
 	where := func(name string) ggui.Point {
 		h.named(name)
 		f, _ := h.p.Find(name)
@@ -34,9 +34,9 @@ func TestFavoriteGIFs(t *testing.T) {
 	h.p.Tap("Add to Favorites")
 	h.wait("the favorite", func() bool { got := kept(); return len(got) == 1 && got[0].Title == "Waves" })
 	h.named("Remove from Favorites")
-	h.shot("gif-starred", desktop)
+	h.shot("gif-starred", roomy)
 	h.p.Tap("Back to the categories")
-	h.shot("gif-favorites", desktop)
+	h.shot("gif-favorites", roomy)
 	h.p.Tap("Favorite GIFs")
 	h.p.Move(where("GIF Waves"))
 	h.p.Tap("Remove from Favorites")

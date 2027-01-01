@@ -205,6 +205,10 @@ func (h *harness) shot(name string, size ggui.Size) {
 
 var desktop = ggui.Sz(1100, 720)
 
+// roomy has room for what a narrower window leaves out: the profile beside
+// a direct message, and the buttons of GIFs and stickers.
+var roomy = ggui.Sz(1280, 720)
+
 func TestLoginThenClient(t *testing.T) {
 	h := start(t, "", desktop)
 	if got := h.p.Read(h.m.Phase); got != PhaseLogin {

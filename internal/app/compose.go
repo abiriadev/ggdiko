@@ -150,15 +150,25 @@ func composerView(m *Model) ggui.Widget {
 	// The buttons open the one panel, each at its own tab.
 	chosen := picks{gif: m.SendGIF, sticker: m.SendSticker, emoji: m.Offers.Insert}
 	// Beside a call there is room for the last two alone.
-	talk := ggui.Map(m.Current, func(c backend.Channel) bool {
-		return c.Kind == backend.KindVoice || c.Kind == backend.KindStage
+	type about struct{ talk, gifs, stickers bool }
+	room := ggui.State(ggui.Size{W: 1000})
+	where := ggui.Derived(func(r ggui.Read) about {
+		kind, wide := r.Get(m.Current).Kind, r.Get(room).W >= picturesRoom
+		// A shortcut opens either without its button, whose place it takes
+		// as long as it is open.
+		return about{kind == backend.KindVoice || kind == backend.KindStage, wide || r.Get(m.gifsOpen), wide || r.Get(m.stickersOpen)}
 	})
-	tools := ggui.View(talk, func(talk bool) ggui.Widget {
+	tools := ggui.View(where, func(now about) ggui.Widget {
 		var all []ggui.Widget
-		if !talk {
+		if !now.talk {
+			all = append(all, composeButton("gift", "Send a gift", func(ggui.UI) { _ = platform.OpenURL("https://discord.com/nitro") }))
+		}
+		if !now.talk && now.gifs {
 			all = append(all,
-				composeButton("gift", "Send a gift", func(ggui.UI) { _ = platform.OpenURL("https://discord.com/nitro") }),
-				toolPicker(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen),
+				toolPicker(m, glyph("gif", 20), "Open GIF picker", m.gifsOpen, tabGIFs, chosen))
+		}
+		if !now.talk && now.stickers {
+			all = append(all,
 				toolPicker(m, glyph("sticker", 20), "Open sticker picker", m.stickersOpen, tabStickers, chosen))
 		}
 		return widget.Row(append(all,
@@ -181,9 +191,13 @@ func composerView(m *Model) ggui.Widget {
 		ggui.If(failed, func() ggui.Widget {
 			return widget.Padding(widget.TextOf(m.SendErr).Color(theme.Destructive).Size(14), 0, 8, 4, 8)
 		}),
-		box,
+		widget.Measured(box, room),
 	).Stretch(), 0, 8, 8, 8)
 }
+
+// picturesRoom is how wide the composer has to be for the buttons of GIFs
+// and stickers.
+const picturesRoom = 450
 
 // composerKey is what a key does in the message field before the field has
 // it: it reports whether the key was taken.

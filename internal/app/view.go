@@ -383,7 +383,7 @@ func chatPane(m *Model) ggui.Widget {
 
 // aside is what a button of the header has beside a chat: the members, or
 // in a direct message the other's profile.
-type aside struct{ shown, dm, official bool }
+type aside struct{ shown, dm, official, narrow bool }
 
 // addToDMButton has others come into a direct message: with one it makes a
 // group, and into a group it invites.
@@ -534,12 +534,13 @@ func channelPage(m *Model) ggui.Widget {
 		}),
 		addToDMButton(m),
 		ggui.View(ggui.Derived(func(r ggui.Read) aside {
-			return aside{r.Get(m.ShowMembers), r.Get(m.Current).Kind == backend.KindDM, r.Get(official)}
+			dm := r.Get(m.Current).Kind == backend.KindDM
+			return aside{r.Get(m.ShowMembers), dm, r.Get(official), dm && r.Get(m.window).W < profileBeside}
 		}), func(now aside) ggui.Widget {
 			if now.official {
 				return ggui.Empty()
 			}
-			look, tip, on := toolLook, "Show ", now.shown
+			look, tip, on := toolLook, "Show ", now.shown && !now.narrow
 			if on {
 				look, tip = toolOn, "Hide "
 			}
@@ -549,9 +550,12 @@ func channelPage(m *Model) ggui.Widget {
 			} else {
 				tip += "Member List"
 			}
+			if now.narrow {
+				tip += " (Unavailable)"
+			}
 			return ui.Tooltip(
 				ui.ButtonWith(mark, func(u ggui.UI) { u.Toggle(m.ShowMembers) }).
-					Variant(look).Size(tool32).Name("Members").Selected(on),
+					Variant(look).Size(tool32).Name("Members").Selected(on).Disabled(now.narrow),
 				tip,
 			)
 		}),
@@ -607,6 +611,9 @@ func channelPage(m *Model) ggui.Widget {
 	searching := ggui.Combine(m.ShowSearch, hasChannel, func(show, has bool) bool { return show && has })
 	// A voice channel shows those in it, not all who could come.
 	showMembers := ggui.Derived(func(r ggui.Read) bool {
+		if r.Get(m.Current).Kind == backend.KindDM && r.Get(m.window).W < profileBeside {
+			return false
+		}
 		return r.Get(m.ShowMembers) && r.Get(hasChannel) && !r.Get(searching) && !r.Get(kind).Speaks()
 	})
 	// A voice channel has its header over the call.
@@ -622,6 +629,10 @@ func channelPage(m *Model) ggui.Widget {
 		).Stretch()
 	})
 }
+
+// profileBeside is how wide the window has to be for a profile to stand
+// beside a direct message.
+const profileBeside = 1132
 
 // membersPane lists who can see the shown channel, under the headings
 // Discord groups them by.

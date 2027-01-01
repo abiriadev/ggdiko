@@ -36,11 +36,11 @@ func (h *harness) last() backend.Message {
 }
 
 func TestStickers(t *testing.T) {
-	h := ready(t, desktop)
+	h := ready(t, roomy)
 	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, "half written") })
 	h.p.Tap("Open sticker picker")
 	h.named("Sticker sunset")
-	h.shot("sticker-picker", desktop)
+	h.shot("sticker-picker", roomy)
 	h.p.Tap("Sticker sunset")
 	h.wait("the sticker", func() bool { st := h.last().Stickers; return len(st) == 1 && st[0].Name == "sunset" })
 	if got := h.p.Read(h.m.Draft); got != "half written" {
@@ -51,9 +51,9 @@ func TestStickers(t *testing.T) {
 	h.p.Settle(time.Second) // scrolled into view
 	// It has its name once it is there to be drawn.
 	h.wait("the teapot", func() bool { _, ok := h.p.FindSemantics(ggui.RoleImage, "dancing teapot"); return ok })
-	h.shot("stickers", desktop) // which has its first frame drawn
+	h.shot("stickers", roomy) // which has its first frame drawn
 	time.Sleep(100 * time.Millisecond)
-	h.shot("stickers", desktop)
+	h.shot("stickers", roomy)
 }
 
 // Someone who joined is greeted with a sticker, from the notice of it.
@@ -77,7 +77,7 @@ func TestWave(t *testing.T) {
 // With Nitro the emoji and stickers of the other servers are offered
 // too, and animated emoji; without it they are not.
 func TestPremiumPickers(t *testing.T) {
-	h := ready(t, desktop)
+	h := ready(t, roomy)
 	h.s.SetEmojis(fake.DemoLongGuild, backend.Emoji{ID: 801, Name: "hangul"})
 	h.s.SetEmojis(fake.DemoGuild, backend.Emoji{ID: 802, Name: "still"}, backend.Emoji{ID: 803, Name: "moving", Animated: true})
 	h.s.SetStickers(fake.DemoLongGuild, backend.Sticker{ID: 811, Name: "from afar", URL: "demo:ocean"})
@@ -110,7 +110,7 @@ func TestPremiumPickers(t *testing.T) {
 	h.wait("the sticker", func() bool { st := h.last().Stickers; return len(st) == 1 && st[0].Name == "from afar" })
 	h.p.Tap("Add Emoji")
 	h.named(":hangul:")
-	h.shot("picker-premium", desktop)
+	h.shot("picker-premium", roomy)
 	h.p.Tap(":hangul:")
 	h.wait("the emoji", func() bool { return strings.Contains(h.p.Read(h.m.Draft), "hangul") })
 }
@@ -131,7 +131,7 @@ func TestPickersOfManyServers(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	h := ready(t, desktop)
+	h := ready(t, roomy)
 	h.s.SetPremium(true)
 	const servers = 120
 	for i := range servers {
@@ -205,7 +205,7 @@ func TestPickersOfManyServers(t *testing.T) {
 
 // What is typed as a picker opens is searched for, without a tap first.
 func TestPickersTakeTyping(t *testing.T) {
-	h := ready(t, desktop)
+	h := ready(t, roomy)
 	for button, tab := range map[string]struct{ typed, found, gone string }{
 		"Open sticker picker": {"ocean", "Sticker ocean", "Sticker sunset"},
 		"Open GIF picker":     {"tea", "GIF Tea time", "Trending GIFs"},
@@ -284,13 +284,13 @@ func TestLottieFilesAreKept(t *testing.T) {
 }
 
 func TestGIFs(t *testing.T) {
-	h := ready(t, desktop)
+	h := ready(t, roomy)
 	h.p.Tap("Open GIF picker")
 	h.named("GIFs of tea")
-	h.shot("gif-categories", desktop)
+	h.shot("gif-categories", roomy)
 	h.p.Tap("Trending GIFs")
 	h.named("GIF Waves")
-	h.shot("gif-picker", desktop)
+	h.shot("gif-picker", roomy)
 	h.p.Tap("Back to the categories")
 	h.p.Tap("Search GIFs")
 	h.p.TypeText(ggui.Mods{}, 0, "tea")
@@ -305,7 +305,7 @@ func TestGIFs(t *testing.T) {
 		t.Error("the address is shown beside its picture")
 	}
 	h.p.Settle(time.Second)
-	h.shot("gif", desktop)
+	h.shot("gif", roomy)
 	h.p.Tap("Open GIF picker")
 	h.p.Tap("Trending GIFs")
 	h.named("GIF Waves")
@@ -458,13 +458,13 @@ func TestFilePaths(t *testing.T) {
 // The three buttons of the composer open one panel, and its tabs go from
 // one kind to another.
 func TestPickerTabs(t *testing.T) {
-	h := ready(t, desktop)
+	h := ready(t, roomy)
 	h.p.Tap("Open GIF picker")
 	h.named("GIFs of tea")
-	h.shot("gif-categories", desktop)
+	h.shot("gif-categories", roomy)
 	h.p.Tap("Trending GIFs")
 	h.named("GIF Waves")
-	h.shot("gif-picker", desktop)
+	h.shot("gif-picker", roomy)
 	h.p.Tap("Back to the categories")
 	h.p.Tap("Stickers tab")
 	h.named("Sticker sunset")
