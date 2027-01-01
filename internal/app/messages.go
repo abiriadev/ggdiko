@@ -1355,9 +1355,9 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 		var mark ggui.Widget
 		switch {
 		case r.Sticker:
-			mark = lucide.Sticker.Icon().Size(16).Color(subtleColor)
+			mark = glyph("sticker", 20).Color(theme.Fg)
 		case r.Attached:
-			mark = lucide.Image.Icon().Size(16).Color(subtleColor)
+			mark = glyph("picture", 20).Color(theme.Fg)
 		}
 		if text == "" {
 			placeholder = true
@@ -1395,7 +1395,7 @@ func replyPreview(m *Model, from backend.ID, r backend.Reply, left float64) ggui
 		}
 		parts = append(parts, widget.Flexible(said))
 		if mark != nil {
-			parts = append(parts, widget.Padding(widget.Box(widget.Center(mark)).Size(20, 20), 0, 0, 0, 4))
+			parts = append(parts, widget.Padding(mark, 0, 0, 0, 4))
 		}
 	}
 	height := 18.0
