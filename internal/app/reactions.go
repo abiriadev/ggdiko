@@ -87,7 +87,7 @@ func reactionChip(m *Model, msg backend.Message, g given, light bool) ggui.Widge
 	if m == nil {
 		return button
 	}
-	var out ggui.Widget = button
+	out := m.pointable(pointedAt{emoji: g.emoji}, button)
 	jolt, wait := func() {}, popDelay
 	if g.super {
 		out, jolt = trembling(button)

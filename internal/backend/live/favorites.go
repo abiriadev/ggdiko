@@ -3,6 +3,7 @@ package live
 import (
 	"cmp"
 	"context"
+	"encoding/binary"
 	"path"
 	"slices"
 	"strings"
@@ -97,6 +98,106 @@ func keepGIF(part []byte, g backend.GIF, keep bool) ([]byte, error) {
 		out = append(out, dataField(gifEntry, slices.Concat(dataField(entryKey, []byte(g.URL)), dataField(entryValue, v)))...)
 	}
 	return append(out, rest...), nil
+}
+
+// Where the other favorites are kept: each part is a list.
+const (
+	partStickers = 3
+	partEmoji    = 5
+	listEntry    = 1
+)
+
+// favoriteEmoji reads the names and IDs of emoji out of their part.
+func favoriteEmoji(part []byte) []string {
+	fields, err := protoFields(part)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, f := range fields {
+		if f.num == listEntry {
+			out = append(out, string(f.data))
+		}
+	}
+	return out
+}
+
+// favoriteStickers reads the IDs of stickers out of theirs, where they
+// stand eight bytes each in a row.
+func favoriteStickers(part []byte) []backend.ID {
+	fields, err := protoFields(part)
+	if err != nil {
+		return nil
+	}
+	var out []backend.ID
+	for _, f := range fields {
+		if f.num != listEntry {
+			continue
+		}
+		for b := f.data; len(b) >= 8; b = b[8:] {
+			out = append(out, backend.ID(binary.LittleEndian.Uint64(b)))
+		}
+	}
+	return out
+}
+
+// keepEmoji is the part with an emoji as the last, or without it.
+func keepEmoji(part []byte, key string, keep bool) ([]byte, error) {
+	if _, err := protoFields(part); err != nil {
+		return nil, err
+	}
+	var out []byte
+	for _, e := range favoriteEmoji(part) {
+		if e != key {
+			out = append(out, dataField(listEntry, []byte(e))...)
+		}
+	}
+	if keep {
+		out = append(out, dataField(listEntry, []byte(key))...)
+	}
+	return out, nil
+}
+
+// keepSticker is the same of a sticker.
+func keepSticker(part []byte, id backend.ID, keep bool) ([]byte, error) {
+	if _, err := protoFields(part); err != nil {
+		return nil, err
+	}
+	var row []byte
+	for _, st := range favoriteStickers(part) {
+		if st != id {
+			row = binary.LittleEndian.AppendUint64(row, uint64(st))
+		}
+	}
+	if keep {
+		row = binary.LittleEndian.AppendUint64(row, uint64(id))
+	}
+	if len(row) == 0 {
+		return nil, nil
+	}
+	return dataField(listEntry, row), nil
+}
+
+func (s *Session) FavoriteExpressions(ctx context.Context) (backend.Expressions, error) {
+	settings, err := s.protoSettings(ctx, protoFrecency)
+	if err != nil {
+		return backend.Expressions{}, err
+	}
+	return backend.Expressions{
+		Emoji: favoriteEmoji(protoPart(settings, partEmoji)), Stickers: favoriteStickers(protoPart(settings, partStickers)),
+	}, nil
+}
+
+func (s *Session) KeepEmoji(ctx context.Context, key string, keep bool) error {
+	return s.changeProto(ctx, protoFrecency, map[int]func([]byte) ([]byte, error){
+		partEmoji: func(part []byte) ([]byte, error) { return keepEmoji(part, key, keep) },
+	})
+}
+
+func (s *Session) KeepSticker(ctx context.Context, sticker backend.ID, keep bool) error {
+	return s.changeProto(ctx, protoFrecency, map[int]func([]byte) ([]byte, error){
+		partStickers: func(part []byte) ([]byte, error) { return keepSticker(part, sticker, keep) },
+	})
 }
 
 func (s *Session) FavoriteGIFs(ctx context.Context) ([]backend.GIF, error) {

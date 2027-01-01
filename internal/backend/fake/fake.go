@@ -30,6 +30,7 @@ type Session struct {
 	grants       []backend.Grant
 	connected    []backend.Connection
 	favorites    []backend.GIF
+	kept         backend.Expressions
 	guilds       []backend.Guild
 	channels     map[backend.ID][]backend.Channel  // by guild
 	messages     map[backend.ID][]backend.Message  // by channel, oldest first

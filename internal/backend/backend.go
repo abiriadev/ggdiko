@@ -410,6 +410,22 @@ type EmbedField struct {
 	Inline      bool
 }
 
+// Expressions are emoji and stickers that an account keeps: an emoji of a
+// server by its ID, and a Unicode one by its first name, as in "heart".
+type Expressions struct {
+	Emoji    []string
+	Stickers []ID
+}
+
+// Kept is a list of favorites with one as the last, or without it.
+func Kept[T comparable](list []T, one T, keep bool) []T {
+	out := slices.DeleteFunc(slices.Clone(list), func(o T) bool { return o == one })
+	if keep {
+		out = append(out, one)
+	}
+	return out
+}
+
 // Embed is a card under a message: the preview of a link, or what a bot
 // composed.
 type Embed struct {
@@ -1290,6 +1306,12 @@ type Session interface {
 	// Members is a channel's member list as the session holds it now. It
 	// does not block: what Discord has yet to send arrives later, with a
 	// MembersChanged.
+	// FavoriteExpressions are the emoji and the stickers the account keeps,
+	// and KeepEmoji and KeepSticker add one to them, as the last, or take
+	// it out.
+	FavoriteExpressions(ctx context.Context) (Expressions, error)
+	KeepEmoji(ctx context.Context, key string, keep bool) error
+	KeepSticker(ctx context.Context, sticker ID, keep bool) error
 	Members(channel ID) MemberList
 	// Typing tells a channel the account is typing in it, for about ten
 	// seconds.

@@ -35,3 +35,31 @@ func TestFavoriteGIFs(t *testing.T) {
 		}
 	}
 }
+
+func TestFavoriteExpressions(t *testing.T) {
+	// As Discord's own client writes one emoji.
+	part := []byte("\x0a\x05heart")
+	if got := favoriteEmoji(part); !slices.Equal(got, []string{"heart"}) {
+		t.Errorf("emoji = %v", got)
+	}
+	part, err := keepEmoji(part, "1014", true)
+	if err != nil || !slices.Equal(favoriteEmoji(part), []string{"heart", "1014"}) {
+		t.Errorf("with one more = %v, %v", favoriteEmoji(part), err)
+	}
+	if part, err = keepEmoji(part, "heart", false); err != nil || !slices.Equal(favoriteEmoji(part), []string{"1014"}) {
+		t.Errorf("without the first = %v, %v", favoriteEmoji(part), err)
+	}
+	var row []byte
+	for _, id := range []backend.ID{7, 9, 7} {
+		if row, err = keepSticker(row, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := favoriteStickers(row); !slices.Equal(got, []backend.ID{9, 7}) {
+		t.Errorf("stickers = %v", got)
+	}
+	row, _ = keepSticker(row, 9, false)
+	if row, _ = keepSticker(row, 7, false); len(row) != 0 {
+		t.Errorf("no sticker is written as %x", row)
+	}
+}

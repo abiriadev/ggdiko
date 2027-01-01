@@ -129,6 +129,18 @@ type stickerShelf struct {
 	stickers   []backend.Sticker
 	// locked is whether it takes Nitro to send them here.
 	locked bool
+	// kept is whether they are the favorites, of whatever server, and shut
+	// are those of them that take Nitro.
+	kept bool
+	shut []backend.ID
+}
+
+// key is what the shelf is called in the list.
+func (s stickerShelf) key() string {
+	if s.kept {
+		return favored
+	}
+	return s.guild.String()
 }
 
 // stickerRow is one row of the sticker picker: the heading of a server's
@@ -143,6 +155,8 @@ type stickerRow struct {
 	From [stickerColumns]string
 	// Locked, Lead and End are as those of pickerRow.
 	Locked, Lead, End bool
+	// Shut are the stickers that take Nitro in a row that does not.
+	Shut [stickerColumns]bool
 }
 
 // high is the height of the row.
@@ -161,7 +175,7 @@ func (r stickerRow) high() float64 {
 // Equal reports whether two rows show the same.
 func (a stickerRow) Equal(b stickerRow) bool {
 	return a.Key == b.Key && a.Heading == b.Heading && a.Name == b.Name && a.Icon == b.Icon && a.Folded == b.Folded &&
-		a.From == b.From && a.Locked == b.Locked && a.Lead == b.Lead && a.End == b.End && slices.Equal(a.Stickers, b.Stickers)
+		a.From == b.From && a.Locked == b.Locked && a.Lead == b.Lead && a.End == b.End && a.Shut == b.Shut && slices.Equal(a.Stickers, b.Stickers)
 }
 
 // stickerOver is the sticker the pointer is over, and the server it is of.
@@ -172,7 +186,7 @@ type stickerOver struct {
 
 func sameShelves(a, b []stickerShelf) bool {
 	return slices.EqualFunc(a, b, func(a, b stickerShelf) bool {
-		return a.guild == b.guild && a.name == b.name && a.icon == b.icon && a.locked == b.locked && slices.Equal(a.stickers, b.stickers)
+		return a.guild == b.guild && a.name == b.name && a.icon == b.icon && a.locked == b.locked && a.kept == b.kept && slices.Equal(a.stickers, b.stickers) && slices.Equal(a.shut, b.shut)
 	})
 }
 
@@ -190,7 +204,7 @@ func (m *Model) stickerShelves(guild backend.ID) []stickerShelf {
 	var out []stickerShelf
 	add := func(id backend.ID, g backend.Guild, locked bool) {
 		if set := sets[id]; len(set.Stickers) > 0 {
-			out = append(out, stickerShelf{id, cmpOr(cmpOr(set.Name, g.Name), "This Server"), g.IconURL, set.Stickers, locked})
+			out = append(out, stickerShelf{guild: id, name: cmpOr(cmpOr(set.Name, g.Name), "This Server"), icon: g.IconURL, stickers: set.Stickers, locked: locked})
 		}
 	}
 	add(guild, m.guildNow(guild), false)
@@ -200,6 +214,16 @@ func (m *Model) stickerShelves(guild backend.ID) []stickerShelf {
 		}
 	}
 	return out
+}
+
+// shelfOf is the name of the server that a sticker is of.
+func shelfOf(shelves []stickerShelf, id backend.ID) string {
+	for _, sh := range shelves {
+		if !sh.kept && slices.ContainsFunc(sh.stickers, func(st backend.Sticker) bool { return st.ID == id }) {
+			return sh.name
+		}
+	}
+	return ""
 }
 
 // stickerPicker is the tab stickers are chosen from: those of the open
@@ -215,8 +239,13 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 		// so they are there at once.
 		all := ggui.Derived(func(r ggui.Read) []stickerShelf {
 			r.Get(m.Changes)
-			return m.stickerShelves(r.Get(m.Guild))
+			shelves := m.stickerShelves(r.Get(m.Guild))
+			if kept := keptStickers(r.Get(m.Kept).Stickers, shelves); len(kept.stickers) > 0 {
+				shelves = append([]stickerShelf{kept}, shelves...)
+			}
+			return shelves
 		}).WithEqual(sameShelves)
+		ggui.RunAction(m.loadKept)
 		rows := ggui.Derived(func(r ggui.Read) []stickerRow {
 			q, away := strings.ToLower(strings.TrimSpace(r.Get(query))), r.Get(folded)
 			var out []stickerRow
@@ -233,10 +262,14 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 			var hits [2][]backend.Sticker
 			var of [2][]string
 			led := false
-			for _, sh := range r.Get(all) {
+			shelves := r.Get(all)
+			for _, sh := range shelves {
 				in := 0
 				if sh.locked {
 					in = 1
+				}
+				if sh.kept && q != "" {
+					continue
 				}
 				if q != "" {
 					for _, st := range sh.stickers {
@@ -246,12 +279,23 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 					}
 					continue
 				}
-				key := sh.guild.String()
+				key := sh.key()
 				out = append(out, stickerRow{Key: key, Heading: true, Name: sh.name, Icon: sh.icon, Folded: away[key],
 					Locked: sh.locked, Lead: sh.locked && !led})
 				led = led || sh.locked
 				if !away[key] {
-					cut(key, sh.stickers, sh.locked, func(int) string { return sh.name })
+					at := len(out)
+					cut(key, sh.stickers, sh.locked, func(i int) string {
+						if sh.kept {
+							return shelfOf(shelves, sh.stickers[i].ID)
+						}
+						return sh.name
+					})
+					for i := range out[at:] {
+						for c, st := range out[at+i].Stickers {
+							out[at+i].Shut[c] = slices.Contains(sh.shut, st.ID)
+						}
+					}
 				}
 			}
 			cut("found", hits[0], false, func(i int) string { return of[0][i] })
@@ -290,9 +334,11 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 			return o
 		}), func(o stickerOver) ggui.Widget {
 			if o.sticker.Name == "" {
-				return pickerInspector(widget.EmptyBox(), "", "")
+				return pickerInspector(widget.EmptyBox(), "", "", false)
 			}
-			return pickerInspector(stickerDrawn(o.sticker, 28)(false), o.sticker.Name, o.from)
+			return ggui.View(ggui.Map(m.Kept, func(k keptExpressions) bool { return slices.Contains(k.Stickers, o.sticker.ID) }), func(kept bool) ggui.Widget {
+				return pickerInspector(stickerDrawn(o.sticker, 28)(false), o.sticker.Name, o.from, kept)
+			})
 		})
 		list := widget.VirtualList(rows, func(r stickerRow) string { return r.Key },
 			func(_ ggui.Build, _ string, row ggui.Source[stickerRow]) ggui.Widget {
@@ -302,8 +348,11 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 					}
 					if row.Heading {
 						mark := serverFace(row.Icon, row.Name, 16, 3)
-						if row.Key == "nitro" {
+						switch row.Key {
+						case "nitro":
 							mark = lucide.Gem.Icon().Size(16).Color(theme.Fg)
+						case favored:
+							mark = glyph("star", 16).Color(theme.Fg)
 						}
 						head := widget.Box(widget.Align(pickerHeading(mark, row.Name, row.Folded, func(u ggui.UI) {
 							u.Set(folded, toggled(u.Peek(folded), row.Key))
@@ -319,13 +368,18 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 						if c < len(row.Stickers) {
 							st := row.Stickers[c]
 							act := func(u ggui.UI) { pick(u, st) }
-							if row.Locked {
+							face := stickerChoice(st, stickerCell-2)
+							if row.Shut[c] {
+								face = lockOver(face, stickerCell-2, 4)
+							}
+							if row.Locked || row.Shut[c] {
 								act = func(ggui.UI) { m.port.Post(func(u ggui.UI) { nitroOffer(u, true) }) }
 							}
-							cells[c] = widget.Expanded(widget.Within(
-								ui.ButtonWith(widget.Center(stickerChoice(st, stickerCell-2)), act).
-									Variant(cellLook).Pad(1).Radius(4).Name("Sticker " + st.Name),
-							).OnHover(func(on bool) {
+							cells[c] = widget.Expanded(widget.Within(ui.ContextMenuFunc(
+								ui.ButtonWith(widget.Center(face), act).
+									Variant(cellLook).Pad(1).Radius(4).Name("Sticker "+st.Name),
+								func() []ui.MenuEntry { return m.keepEntry(pointedAt{sticker: st}) },
+							)).OnHover(func(on bool) {
 								if on {
 									ggui.RunAction(ggui.SetTo(over, stickerOver{st, row.From[c]}))
 								}
@@ -352,7 +406,13 @@ func stickerPicker(m *Model, pick func(ggui.UI, backend.Sticker)) ggui.Widget {
 			}
 			return rows[partAt(r.Get(scrolled), heights, heads)].Key
 		})
-		rail := pickerRailOf(all, 8, func(sh stickerShelf) string { return sh.guild.String() }, func(sh stickerShelf) ggui.Widget {
+		rail := pickerRailOf(all, 8, stickerShelf.key, func(sh stickerShelf) ggui.Widget {
+			if sh.kept {
+				on := ggui.Equal(lit, favored)
+				return railButton(ggui.View(on, func(on bool) ggui.Widget {
+					return groupMark(railMark{heading: favored}, 24, map[bool]color.Color{true: strongColor, false: subtleColor}[on])
+				}), "the favorite stickers", favored, on, func(ggui.UI) { list.ScrollToKey(favored) })
+			}
 			face := ggui.Widget(serverFace(sh.icon, sh.name, 32, 8))
 			if sh.locked {
 				face = lockBadge(face)

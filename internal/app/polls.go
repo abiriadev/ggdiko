@@ -68,7 +68,7 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 	for i, a := range p.Answers {
 		face := []ggui.Widget{}
 		if a.Emoji.Name != "" || a.Emoji.ID.Valid() {
-			face = append(face, widget.Box(widget.Center(pictureOf(a.Emoji, 24))).Size(24, 24))
+			face = append(face, widget.Box(m.pointable(pointedAt{emoji: a.Emoji}, widget.Center(pictureOf(a.Emoji, 24)))).Size(24, 24))
 		}
 		face = append(face, widget.Expanded(widget.Text(a.Text).Size(14).LineHeight(18.0/14).Weight(ggui.WeightSemibold)))
 		if results {

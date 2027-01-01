@@ -106,6 +106,8 @@ type pickerRow struct {
 	// and Server is whether the group is a server's.
 	Title, Icon string
 	Server      bool
+	// Top is whether it is the first of all.
+	Top bool
 	// Folded is whether the group's emoji are put away.
 	Folded bool
 	// Locked is whether it takes Nitro to use what is in the row. Lead is
@@ -126,7 +128,7 @@ func (r pickerRow) high() float64 {
 		return pickerCell
 	case r.Lead:
 		return lockedLead + 1 + pickerGap + pickerHead
-	case r.Heading == frequent:
+	case r.Top:
 		return pickerHead
 	}
 	return pickerGap + pickerHead
@@ -136,7 +138,7 @@ func (r pickerRow) high() float64 {
 // does after another key.
 func (a pickerRow) Equal(b pickerRow) bool {
 	return a.Key == b.Key && a.Heading == b.Heading && a.Title == b.Title && a.Icon == b.Icon &&
-		a.Server == b.Server && a.Folded == b.Folded && a.Locked == b.Locked && a.Lead == b.Lead &&
+		a.Server == b.Server && a.Top == b.Top && a.Folded == b.Folded && a.Locked == b.Locked && a.Lead == b.Lead &&
 		a.End == b.End && a.More == b.More && slices.EqualFunc(a.Emojis, b.Emojis, pickerEmoji.Equal)
 }
 
@@ -205,6 +207,9 @@ func pickerRows(query string, custom []emojiGroup, folded ...map[string]bool) []
 // frequent is the name of the group of the emoji used most.
 const frequent = "Frequently Used"
 
+// favored is that of the favorites.
+const favored = "Favorites"
+
 // firstEmoji are the emoji Discord counts as used by who has used none.
 var firstEmoji = []string{"thumbsup", "eyes", "laughing", "watermelon", "fork_and_knife", "yum", "weary", "tired_face", "poop", "100"}
 
@@ -225,41 +230,49 @@ func frequentEmoji(uses map[string]int, custom []emojiGroup) []pickerEmoji {
 	}
 	var list []pickerEmoji
 	for _, key := range keys {
-		if e, ok := emoji.ByCode(key); ok {
-			list = append(list, plainEmoji(e))
-			continue
-		}
-		for _, g := range custom {
-			for i, e := range slices.Concat(g.emojis, g.locked) {
-				if e.ID.String() == key {
-					list = append(list, customEmoji(e, g.name, i >= len(g.emojis)))
-				}
-			}
+		if e, ok := emojiCalled(key, custom); ok {
+			list = append(list, e)
 		}
 	}
 	return list
 }
 
+// emojiCalled is the emoji that a first name or an ID stands for, if it is
+// there.
+func emojiCalled(key string, custom []emojiGroup) (pickerEmoji, bool) {
+	if e, ok := emoji.ByCode(key); ok {
+		return plainEmoji(e), true
+	}
+	for _, g := range custom {
+		for i, e := range slices.Concat(g.emojis, g.locked) {
+			if e.ID.String() == key {
+				return customEmoji(e, g.name, i >= len(g.emojis)), true
+			}
+		}
+	}
+	return pickerEmoji{}, false
+}
+
 // frequentRows are the rows of the emoji used most.
 func frequentRows(uses map[string]int, custom []emojiGroup, folded bool) []pickerRow {
 	list := frequentEmoji(uses, custom)
-	list = list[:min(len(list), 4*pickerColumns)]
-	rows := []pickerRow{{Key: frequent, Heading: frequent, Folded: folded}}
+	return groupRows(frequent, list[:min(len(list), 4*pickerColumns)], folded)
+}
+
+// groupRows are the rows of one group under its heading.
+func groupRows(name string, list []pickerEmoji, folded bool) []pickerRow {
+	rows := []pickerRow{{Key: name, Heading: name, Folded: folded}}
 	for at := 0; at < len(list) && !folded; at += pickerColumns {
-		rows = append(rows, pickerRow{Key: frequent + "/" + strconv.Itoa(at), Emojis: list[at:min(at+pickerColumns, len(list))]})
+		rows = append(rows, pickerRow{Key: name + "/" + strconv.Itoa(at), Emojis: list[at:min(at+pickerColumns, len(list))]})
 	}
 	return rows
 }
 
 // useEmoji counts an emoji as used once more.
 func (m *Model) useEmoji(u ggui.UI, e backend.Emoji) {
-	key := e.ID.String()
-	if !e.ID.Valid() {
-		plain, ok := emoji.Untoned(e.Name)
-		if !ok {
-			return
-		}
-		key = plain.Codes[0]
+	key := keyOf(e)
+	if key == "" {
+		return
 	}
 	uses := maps.Clone(u.Peek(m.EmojiUses))
 	if uses == nil {
@@ -384,12 +397,16 @@ func toggled(set map[string]bool, name string) map[string]bool {
 }
 
 // pickerInspector is the foot of a tab: what the pointer is over, larger,
-// with its name and where it is from.
-func pickerInspector(face ggui.Widget, name, from string) ggui.Widget {
+// with its name and where it is from, and a star if it is a favorite.
+func pickerInspector(face ggui.Widget, name, from string, kept bool) ggui.Widget {
 	if name == "" {
 		return widget.EmptyBox().Height(47).Fill(theme.Bg)
 	}
-	lines := []ggui.Widget{widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()}
+	var title ggui.Widget = widget.Text(name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).NoWrap().Ellipsis()
+	if kept {
+		title = widget.Row(glyph("star", 16).Color(theme.Fg), widget.Flexible(title)).Gap(2).Align(widget.AlignCenter)
+	}
+	lines := []ggui.Widget{title}
 	if from != "" {
 		lines = append(lines, widget.RichText(widget.Span("from "), widget.Span(from).Weight(ggui.WeightSemibold)).
 			Size(12).LineHeight(16.0/12).Color(subtleColor).NoWrap().Ellipsis())
@@ -416,7 +433,7 @@ func groupMark(k railMark, size float64, ink color.Color) ggui.Widget {
 		return serverFace(k.icon, cmpOr(k.title, k.heading), size, 3)
 	}
 	name := map[string]string{
-		frequent: "clock", "People": "emoji", "Nature": "nature", "Food": "food", "Activities": "activity",
+		favored: "star", frequent: "clock", "People": "emoji", "Nature": "nature", "Food": "food", "Activities": "activity",
 		"Travel": "travel", "Objects": "objects", "Symbols": "symbols", "Flags": "flags",
 	}[k.heading]
 	return glyph(cmpOr(name, "emoji"), size).Color(ink)
@@ -448,13 +465,24 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 		// What was used most is as it was when the panel opened: a pick
 		// does not move the emoji under the pointer.
 		var uses map[string]int
-		ggui.RunAction(func(u ggui.UI) { uses = u.Peek(m.EmojiUses) })
+		ggui.RunAction(func(u ggui.UI) {
+			uses = u.Peek(m.EmojiUses)
+			m.loadKept(u)
+		})
+		kept := ggui.Derived(func(r ggui.Read) []pickerEmoji {
+			return keptEmoji(r.Get(m.Kept).Emoji, slices.Concat(r.Get(groups), r.Get(locked)))
+		}).WithEqual(func(a, b []pickerEmoji) bool { return slices.EqualFunc(a, b, pickerEmoji.Equal) })
 		rows := ggui.Derived(func(r ggui.Read) []pickerRow {
 			q, custom, away := r.Get(query), r.Get(groups), r.Get(folded)
 			shut := r.Get(locked)
 			rows := withLocked(pickerRows(q, custom, away), lockedRows(q, shut, away, r.Get(whole)))
 			if strings.TrimSpace(q) == "" {
-				rows = append(frequentRows(uses, slices.Concat(custom, shut), away[frequent]), rows...)
+				first := frequentRows(uses, slices.Concat(custom, shut), away[frequent])
+				if list := r.Get(kept); len(list) > 0 {
+					first = append(groupRows(favored, list, away[favored]), first...)
+				}
+				first[0].Top = true
+				rows = append(first, rows...)
 			}
 			return rows
 		})
@@ -470,7 +498,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 					}
 					if row.Heading != "" {
 						top := pickerGap
-						if row.Heading == frequent {
+						if row.Top {
 							top = 0
 						}
 						head := widget.Box(widget.Align(pickerHeading(groupMark(row.railMark(), 16, theme.Fg), cmpOr(row.Title, row.Heading), row.Folded, func(u ggui.UI) {
@@ -487,17 +515,31 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 						if e.Plain.Tones {
 							face = ggui.View(m.SkinTone, func(tone int) ggui.Widget { return widget.Center(emojiGlyph(e.toned(tone), pickerGlyph)) })
 						}
-						act := func(u ggui.UI) { pick(u, e.toned(u.Peek(m.SkinTone))) }
+						keep := func(u ggui.UI) { m.KeepEmoji(u, e.Emoji, !m.keepsEmoji(u, e.Emoji)) }
+						act := func(u ggui.UI) {
+							if ggui.CurrentMods().Alt {
+								keep(u)
+								return
+							}
+							pick(u, e.toned(u.Peek(m.SkinTone)))
+						}
 						if e.Locked {
-							act = func(ggui.UI) { m.port.Post(func(u ggui.UI) { nitroOffer(u, false) }) }
+							act = func(u ggui.UI) {
+								if ggui.CurrentMods().Alt {
+									keep(u)
+									return
+								}
+								m.port.Post(func(u ggui.UI) { nitroOffer(u, false) })
+							}
 							if !row.Locked {
 								face = lockOver(face, 40, 2)
 							}
 						}
-						cells[i] = widget.Within(
+						cells[i] = widget.Within(ui.ContextMenuFunc(
 							ui.ButtonWith(face, act).
 								Variant(cellLook).Pad(0).Radius(4).Name(e.Label),
-						).OnHover(func(on bool) {
+							func() []ui.MenuEntry { return m.keepEntry(pointedAt{emoji: e.Emoji}) },
+						)).OnHover(func(on bool) {
 							if on {
 								ggui.RunAction(ggui.SetTo(over, e))
 							}
@@ -521,8 +563,13 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 		// What was used most is first on the rail, then the servers, by
 		// their pictures, and a line sets them off from Discord's own
 		// groups.
-		marks := ggui.Combine(groups, locked, func(groups, locked []emojiGroup) []railMark {
-			out := []railMark{{key: frequent, heading: frequent}}
+		marks := ggui.Derived(func(r ggui.Read) []railMark {
+			groups, locked := r.Get(groups), r.Get(locked)
+			var out []railMark
+			if len(r.Get(kept)) > 0 {
+				out = append(out, railMark{key: favored, heading: favored})
+			}
+			out = append(out, railMark{key: frequent, heading: frequent})
 			for _, g := range groups {
 				out = append(out, railMark{key: g.key, heading: g.name, title: g.title, icon: g.icon, server: true})
 			}
@@ -587,7 +634,9 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 			if !e.Emoji.ID.Valid() {
 				face = widget.Text(e.Emoji.Name).Size(26).LineHeight(1).NoWrap()
 			}
-			return pickerInspector(face, e.Code, from)
+			return ggui.View(ggui.Map(m.Kept, func(k keptExpressions) bool { return slices.Contains(k.Emoji, keyOf(e.Emoji)) }), func(kept bool) ggui.Widget {
+				return pickerInspector(face, e.Code, from, kept)
+			})
 		})
 		beside := []ggui.Widget{toneButton(m)}
 		var guild backend.ID

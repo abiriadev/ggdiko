@@ -33,7 +33,7 @@ func livelyEmoji(m *Model, e backend.Emoji, pic ggui.Widget) ggui.Widget {
 		return pic
 	}
 	open := ggui.State(false)
-	pressable := widget.Pointer(pic).Cursor(ggui.CursorShapePointer).OnTap(ggui.SetTo(open, true))
+	pressable := m.pointable(pointedAt{emoji: e}, widget.Pointer(pic).Cursor(ggui.CursorShapePointer).OnTap(ggui.SetTo(open, true)))
 	named := hoverPop(m, pressable, 0, popDelay, func(func()) ggui.Widget { return tipCard(pictureOf(e, 48), emojiCode(e), "Click to learn more") })
 	card := ggui.View(open, func(on bool) ggui.Widget {
 		if !on {
@@ -145,7 +145,7 @@ func livelySticker(m *Model, st backend.Sticker, pic ggui.Widget) ggui.Widget {
 		return pic
 	}
 	open := ggui.State(false)
-	pressable := widget.Pointer(pic).Cursor(ggui.CursorShapePointer).OnTap(ggui.SetTo(open, true))
+	pressable := m.pointable(pointedAt{sticker: st}, widget.Pointer(pic).Cursor(ggui.CursorShapePointer).OnTap(ggui.SetTo(open, true)))
 	named := hoverPop(m, pressable, 0, popDelay, func(func()) ggui.Widget {
 		return tipBox(widget.Column(
 			widget.Row(widget.SVGFrom(art("sticker")).Size(12, 12).Color(strongColor), widget.Text(st.Name).Style(line18).NoWrap()).Gap(8).Align(widget.AlignCenter),

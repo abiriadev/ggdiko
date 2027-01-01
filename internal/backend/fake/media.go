@@ -124,3 +124,33 @@ func (s *Session) KeepGIF(ctx context.Context, g backend.GIF, keep bool) error {
 	}
 	return nil
 }
+
+func (s *Session) FavoriteExpressions(ctx context.Context) (backend.Expressions, error) {
+	if err := s.wait(ctx); err != nil {
+		return backend.Expressions{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return backend.Expressions{Emoji: slices.Clone(s.kept.Emoji), Stickers: slices.Clone(s.kept.Stickers)}, nil
+}
+
+func (s *Session) KeepEmoji(ctx context.Context, key string, keep bool) error {
+	return s.keep(ctx, func(e *backend.Expressions) { e.Emoji = backend.Kept(e.Emoji, key, keep) })
+}
+
+func (s *Session) KeepSticker(ctx context.Context, sticker backend.ID, keep bool) error {
+	return s.keep(ctx, func(e *backend.Expressions) { e.Stickers = backend.Kept(e.Stickers, sticker, keep) })
+}
+
+func (s *Session) keep(ctx context.Context, change func(*backend.Expressions)) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.SendErr != nil {
+		return s.SendErr
+	}
+	change(&s.kept)
+	return nil
+}

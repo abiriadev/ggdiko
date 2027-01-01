@@ -428,6 +428,7 @@ func messageEntries(m *Model, msg backend.Message) []ui.MenuEntry {
 			m.port.Post(func(u ggui.UI) { m.confirmDelete(u, msg) })
 		}).Leading(icon("trash")).Destructive())
 	}
+	out = append(append(out, ui.MenuSeparator()), m.keepEntry(m.pointed)...)
 	return m.withID(tidyEntries(out), "Copy Message ID", msg.ID)
 }
 

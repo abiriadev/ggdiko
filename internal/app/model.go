@@ -112,6 +112,14 @@ type Model struct {
 	Privacy *ggui.StateValue[backend.Privacy]
 	// Favorites are the GIFs the account keeps, once they were read.
 	Favorites *ggui.StateValue[favoriteGIFs]
+	// Kept are the emoji and stickers the account keeps, once they were
+	// read, and keptOnWay and keptEver count the changes to them as
+	// keeping and keeps do those to the GIFs.
+	Kept                *ggui.StateValue[keptExpressions]
+	keptOnWay, keptEver int
+	// pointed is the emoji or the sticker of a message that the pointer is
+	// over, for the message's menu.
+	pointed pointedAt
 	// keeping counts the changes to them that are on their way, and keeps
 	// those that are done. readAgain is whether to read them anew after that.
 	keeping, keeps int
@@ -505,6 +513,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.Privacy = ggui.State(backend.Privacy{}).WithEqual(backend.Privacy.Equal)
 	m.Focused = ggui.State(true)
 	m.Self = ggui.State(backend.Self{})
+	m.Kept = ggui.State(keptExpressions{}).WithEqual(never[keptExpressions])
 	m.Accounts = ggui.State([]Account(nil))
 	m.OpenFolders = ggui.State([]int64(nil)).WithEqual(slices.Equal[[]int64])
 	m.Page = ggui.State(PageChat)
@@ -704,6 +713,7 @@ func (m *Model) detach(u ggui.UI) {
 	clear(m.invited)
 	clear(m.plans)
 	clear(m.threadNews)
+	u.Set(m.Kept, keptExpressions{})
 	u.Set(m.FriendDraft, "")
 	u.Set(m.FriendsTab, 0)
 	u.Set(m.FriendNote, "")
