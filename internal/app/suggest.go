@@ -153,6 +153,10 @@ func suggest(draft string, people []backend.User, channels []backend.Channel, cu
 			if c.Kind == backend.KindCategory || c.Kind == backend.KindDM || c.Kind == backend.KindGroupDM {
 				continue
 			}
+			// Of threads, those the account is in.
+			if c.Kind == backend.KindThread && !c.Joined {
+				continue
+			}
 			over := ""
 			for _, o := range channels {
 				if c.ParentID.Valid() && o.ID == c.ParentID {

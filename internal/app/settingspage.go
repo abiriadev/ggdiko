@@ -599,6 +599,8 @@ func (m *Model) appearancePage() []ggui.Widget {
 		}
 		return "On click"
 	}
+	side := shapeField(m, func(s Shape) bool { return s.DarkSide }, func(s *Shape, v bool) { s.DarkSide = v })
+	light := ggui.Combine(m.ThemeMode, ggui.SystemDark(), func(c ThemeChoice, system bool) bool { return c.Resolve(system) == ThemeLight })
 	return []ggui.Widget{
 		section("Theme",
 			switchSetting("Same as Device Theme", "Match your device's light or dark mode.", device),
@@ -606,6 +608,7 @@ func (m *Model) appearancePage() []ggui.Widget {
 				widget.Padding(widget.Text("Default Themes").Size(16).LineHeight(1.75).Weight(ggui.WeightSemibold).Color(theme.Fg), 3, 0, 0, 0),
 				widget.Row(swatches...).Gap(8),
 			).Gap(21).Stretch(),
+			ggui.If(light, func() ggui.Widget { return switchSetting("Dark sidebar", "", side) }),
 			m.related(pageAccessibility, "access", "Change text size, message spacing, role colors, and more"),
 		),
 		section("Messages",

@@ -30,6 +30,7 @@ type Prefs struct {
 	UnderlineLinks bool    `json:"underline_links,omitempty"`
 	PlainDraft     bool    `json:"plain_draft,omitempty"`
 	StillMotion    bool    `json:"still_motion,omitempty"`
+	DarkSide       bool    `json:"dark_side,omitempty"`
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders []int64 `json:"open_folders,omitempty"`
 	HideMembers bool    `json:"hide_members,omitempty"`
@@ -114,7 +115,7 @@ func (p Prefs) shape() Shape {
 		Density: p.Density, Compact: p.Compact, CompactAvatars: p.CompactAvatars, FontSize: p.FontSize,
 		GroupGap: p.GroupGap, Hour24: p.Hour24, Hour12: p.Hour12, SendButton: p.SendButton, PlainNames: p.PlainNames,
 		RoleDots: p.RoleDots, OpenSpoilers: p.OpenSpoilers, UnderlineLinks: p.UnderlineLinks, PlainDraft: p.PlainDraft,
-		StillMotion: p.StillMotion,
+		StillMotion: p.StillMotion, DarkSide: p.DarkSide,
 	}
 }
 
@@ -122,7 +123,7 @@ func (p *Prefs) setShape(s Shape) {
 	p.Density, p.Compact, p.CompactAvatars, p.FontSize = s.Density, s.Compact, s.CompactAvatars, s.FontSize
 	p.GroupGap, p.Hour24, p.SendButton, p.PlainNames = s.GroupGap, s.Hour24, s.SendButton, s.PlainNames
 	p.RoleDots, p.OpenSpoilers, p.UnderlineLinks, p.PlainDraft = s.RoleDots, s.OpenSpoilers, s.UnderlineLinks, s.PlainDraft
-	p.StillMotion, p.Hour12 = s.StillMotion, s.Hour12
+	p.StillMotion, p.Hour12, p.DarkSide = s.StillMotion, s.Hour12, s.DarkSide
 }
 
 func (p Prefs) equal(o Prefs) bool {

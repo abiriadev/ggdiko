@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -384,4 +385,29 @@ func TestTimeFormat(t *testing.T) {
 	h.shot("settings-contrast", desktop)
 	h.p.Tap("Go to " + pageAppearance)
 	h.wait("the page about looks", func() bool { return h.p.Read(h.m.settingsAt) == pageAppearance })
+}
+
+// Dark sidebar is offered in Light alone, and leaves the chat as it is.
+func TestDarkSidebar(t *testing.T) {
+	h := ready(t, roomy)
+	h.settings("Appearance")
+	h.see("Default Themes")
+	h.gone("Dark sidebar")
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.ThemeMode, ThemeLight) })
+	h.see("Dark sidebar")
+	h.shot("dark-sidebar-row", roomy)
+	h.p.Tap("Dark sidebar")
+	h.p.Key("escape")
+	if p := h.p.Read(h.m.Prefs()); !p.DarkSide || p.Theme != ThemeLight {
+		t.Errorf("kept as %+v", p)
+	}
+	img := h.picture(roomy)
+	// The channels are Ash, the chat is as it was.
+	if got, want := color.NRGBAModel.Convert(img.At(150, 600)), color.NRGBAModel.Convert(looks[ThemeAsh].sidebar); got != want {
+		t.Errorf("the ground of the channels is %v, want %v", got, want)
+	}
+	if got, want := color.NRGBAModel.Convert(img.At(700, 50)), color.NRGBAModel.Convert(looks[ThemeLight].chat); got != want {
+		t.Errorf("the ground of the chat is %v, want %v", got, want)
+	}
+	h.shot("dark-sidebar", roomy)
 }

@@ -65,6 +65,9 @@ type Shape struct {
 	// StillMotion asks for less movement: no animation of the client's
 	// own.
 	StillMotion bool
+	// DarkSide draws what is around the chat in Ash where the theme is
+	// Light.
+	DarkSide bool
 	// opts are the choices Discord keeps for the account, which shape the
 	// client as well. They are not kept on this computer.
 	opts backend.Options

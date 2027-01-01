@@ -1055,6 +1055,9 @@ func TestSuggest(t *testing.T) {
 		{ID: 10, Name: "general", Kind: backend.KindText},
 		{ID: 11, Name: "Text Channels", Kind: backend.KindCategory},
 		{ID: 12, Name: "gen-voice", Kind: backend.KindVoice},
+		// Of threads, those the account is in.
+		{ID: 13, Name: "plans", Kind: backend.KindThread, ParentID: 10, Joined: true},
+		{ID: 14, Name: "plans of others", Kind: backend.KindThread, ParentID: 10},
 	}
 	custom := []backend.Emoji{{ID: 77, Name: "partyparrot"}, {ID: 78, Name: "blob_dance", Animated: true}}
 	texts := func(draft string) string {
@@ -1077,6 +1080,7 @@ func TestSuggest(t *testing.T) {
 		"@zzz":       "",
 		"@anna ":     "", // the word is over
 		"see #gen":   "#general=<#10> #gen-voice=<#12>",
+		"see #pl":    "#plans=<#13>",
 		"mail a@b":   "",
 		"line\n@bob": "@Bob=<@3>",
 		// Emoji: the server's own first, then Unicode's, once two

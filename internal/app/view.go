@@ -72,15 +72,19 @@ func clientView(m *Model) ggui.Widget {
 		playing.Store(&s.opts)
 		// The rail and the channels are one ground, with the account's panel
 		// across the foot of both.
-		side := widget.Box(widget.Column(
+		around := func(w ggui.Widget) ggui.Widget { return w }
+		if s.DarkSide {
+			around = m.darkened
+		}
+		side := widget.Box(around(widget.Box(widget.Column(
 			widget.Expanded(widget.Row(guildRail(m), widget.Expanded(framed(channelPane(m)))).Stretch()),
 			accountPanel(m),
-		).Stretch()).BindWidth(m.SideWidth).Fill(theme.Sidebar)
+		).Stretch()).Fill(theme.Sidebar))).BindWidth(m.SideWidth)
 		page := widget.Column(ui.Divider(), widget.Expanded(chatPane(m))).Stretch()
 		// Onyx has the same ground on both sides, and a line between them.
 		ruled := ggui.Map(m.ThemeMode, func(t ThemeChoice) bool { return t == ThemeOnyx })
 		client := withShortcuts(m, widget.Within(widget.Measured(widget.Column(
-			atOnce(titleBar(m)),
+			around(atOnce(titleBar(m))),
 			widget.Expanded(widget.Row(
 				widget.Stack(side).Over(widget.Align(sideHandle(m)).Right()),
 				ggui.If(ruled, func() ggui.Widget { return ui.Divider().Vertical() }),
@@ -95,6 +99,16 @@ func clientView(m *Model) ggui.Widget {
 		}
 		return client
 	})
+}
+
+// darkened has child in Ash where the client is in Light.
+func (m *Model) darkened(child ggui.Widget) ggui.Widget {
+	return provideLook(ggui.Combine3(m.ThemeMode, ggui.SystemDark(), m.TextScale, func(choice ThemeChoice, system bool, scale float64) *theme.Theme {
+		if choice = choice.Resolve(system); choice == ThemeLight {
+			choice = ThemeAsh
+		}
+		return Theme(choice, scale)
+	}), child)
 }
 
 // framed draws the line around the channels: over them and down their
