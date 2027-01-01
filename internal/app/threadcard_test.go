@@ -32,3 +32,15 @@ func TestThreadCard(t *testing.T) {
 	h.p.Frame()
 	h.shot("thread-cards-said", desktop)
 }
+
+func TestThreadCardMenu(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "what is left",
+		Thread: backend.ThreadRef{ID: fake.DemoThread, Name: "Release checklist"}})
+	h.named("Open thread Release checklist")
+	h.p.Settle(300 * time.Millisecond)
+	h.rightClick("Open thread Release checklist")
+	h.named("Close Thread")
+	h.named("Leave Thread")
+	h.gone("Copy Message Link")
+}

@@ -897,7 +897,14 @@ func threadNewsCard(m *Model, ref backend.ThreadRef, now backend.ThreadNews) ggu
 	).Gap(2)).Height(threadCardHeight).Pad(8).Radius(4).Fill(theme.Card).Border(1, cardLine)
 	tap := ui.ButtonWith(card, func(u ggui.UI) { m.OpenThread(u, ref.ID) }).
 		Ghost().Pad(0).Radius(4).Name("Open thread " + ref.Name)
-	return widget.Align(fitContent(widget.Within(tap).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) }), threadCardWidth)).Left()
+	// Its menu is that of the thread, not of the message it is under.
+	menu := ui.ContextMenuFunc(tap, func() []ui.MenuEntry {
+		if c, ok := m.session.Thread(ref.ID); ok {
+			return m.channelEntries(c)
+		}
+		return nil
+	})
+	return widget.Align(fitContent(widget.Within(menu).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) }), threadCardWidth)).Left()
 }
 
 // newThreadDialog asks for the name of a thread started from a message.

@@ -1191,6 +1191,9 @@ type Session interface {
 	// ThreadNews is what is known of a thread now, and false for one that
 	// is not. It changes with GuildsChanged and with the messages there.
 	ThreadNews(thread ID) (ThreadNews, bool)
+	// Thread is a thread as the list of channels has it, also one that is
+	// not listed, and false for one that is not known.
+	Thread(id ID) (Channel, bool)
 	// Tags are the tags a forum offers.
 	Tags(forum ID) []Tag
 	// ShowThread lists a thread among its guild's channels from now on,
@@ -1303,15 +1306,15 @@ type Session interface {
 	// KeepGIF adds one to them or takes it out.
 	FavoriteGIFs(ctx context.Context) ([]GIF, error)
 	KeepGIF(ctx context.Context, g GIF, keep bool) error
-	// Members is a channel's member list as the session holds it now. It
-	// does not block: what Discord has yet to send arrives later, with a
-	// MembersChanged.
 	// FavoriteExpressions are the emoji and the stickers the account keeps,
 	// and KeepEmoji and KeepSticker add one to them, as the last, or take
 	// it out.
 	FavoriteExpressions(ctx context.Context) (Expressions, error)
 	KeepEmoji(ctx context.Context, key string, keep bool) error
 	KeepSticker(ctx context.Context, sticker ID, keep bool) error
+	// Members is a channel's member list as the session holds it now. It
+	// does not block: what Discord has yet to send arrives later, with a
+	// MembersChanged.
 	Members(channel ID) MemberList
 	// Typing tells a channel the account is typing in it, for about ten
 	// seconds.

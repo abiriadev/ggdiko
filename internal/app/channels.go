@@ -870,7 +870,7 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 	}
 	if c.Kind == backend.KindThread {
 		return m.withID(menuGroups([]ui.MenuEntry{entries[0]}, m.threadActs(c, true), m.threadHears(c),
-			m.threadDelete(c), m.threadJoin(c, false)), "Copy Thread ID", c.ID)
+			m.threadDelete(c), m.threadJoin(c, !c.Joined)), "Copy Thread ID", c.ID)
 	}
 	what := "Channel"
 	if direct {

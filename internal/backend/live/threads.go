@@ -68,6 +68,14 @@ func (s *Session) thread(c discord.Channel) backend.Channel {
 	return out
 }
 
+func (s *Session) Thread(id backend.ID) (backend.Channel, bool) {
+	c, err := s.state.Cabinet.Channel(discord.ChannelID(id))
+	if err != nil || !slices.Contains(threadTypes, c.Type) {
+		return backend.Channel{}, false
+	}
+	return s.thread(*c), true
+}
+
 func (s *Session) Tags(forum backend.ID) []backend.Tag {
 	ch, err := s.state.Cabinet.Channel(discord.ChannelID(forum))
 	if err != nil {

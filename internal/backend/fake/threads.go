@@ -87,6 +87,13 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, archived bool
 	return backend.ThreadPage{Threads: out[from:to], More: to < len(out)}, nil
 }
 
+func (s *Session) Thread(id backend.ID) (backend.Channel, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.threads[id]
+	return t.Channel, ok
+}
+
 func (s *Session) ShowThread(id backend.ID) bool {
 	return s.setThread(id, func(c *backend.Channel) {}) == nil
 }
