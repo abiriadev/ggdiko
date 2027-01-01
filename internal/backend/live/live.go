@@ -576,6 +576,9 @@ func (s *Session) privateChannels() (out, asked []backend.Channel) {
 					ch.Status = backend.StatusOnline
 				}
 			}
+			for i := range min(len(c.DMRecipients), len(ch.With)) {
+				ch.With[i] = s.user(c.DMRecipients[i], 0).Name
+			}
 			for i := range min(len(c.DMRecipients), len(ch.Faces)) {
 				ch.Faces[i] = sized(c.DMRecipients[i].AvatarURLWithType(discord.PNGImage), 64)
 			}

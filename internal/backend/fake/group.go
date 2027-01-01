@@ -18,10 +18,13 @@ func (s *Session) SetGroup(channel backend.ID, others ...backend.User) {
 		if c.ID != channel {
 			continue
 		}
-		c.Members, c.Faces, c.Status = len(others)+1, [2]string{}, backend.StatusOffline
+		c.Members, c.Faces, c.With, c.Status = len(others)+1, [2]string{}, [3]string{}, backend.StatusOffline
 		names := make([]string, len(others))
 		for j, u := range others {
 			names[j] = u.Name
+			if j < len(c.With) {
+				c.With[j] = u.Name
+			}
 			if j < len(c.Faces) {
 				c.Faces[j] = u.AvatarURL
 			}

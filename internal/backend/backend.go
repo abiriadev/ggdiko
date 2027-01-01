@@ -334,8 +334,10 @@ type Channel struct {
 	Doing    Doing
 	// Members is how many a group has, the account among them, and Faces
 	// the pictures of two of the others, for a group with none of its own.
+	// With are the names of three of them.
 	Members int
 	Faces   [2]string
+	With    [3]string
 	// Spam is whether Discord takes a message request for spam.
 	Spam bool
 	// Named is whether a group's name is its own, rather than made of

@@ -171,3 +171,21 @@ func TestForwardPlaces(t *testing.T) {
 		t.Errorf("found %d channels of a house", len(got))
 	}
 }
+
+// A group in Forward To says who is in it.
+func TestGroupWith(t *testing.T) {
+	for _, c := range []struct {
+		with    [3]string
+		members int
+		want    string
+	}{
+		{[3]string{}, 1, "1 Member"},
+		{[3]string{"Anna", "Bob"}, 3, "Anna, Bob"},
+		{[3]string{"Anna", "Bob", "Cleo"}, 5, "Anna, Bob, Cleo, and 1 other"},
+		{[3]string{"Anna", "Bob", "Cleo"}, 6, "Anna, Bob, Cleo, and 2 others"},
+	} {
+		if got := groupWith(backend.Channel{With: c.with, Members: c.members}); got != c.want {
+			t.Errorf("a group of %d is with %q, want %q", c.members, got, c.want)
+		}
+	}
+}

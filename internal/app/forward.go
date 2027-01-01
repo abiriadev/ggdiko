@@ -351,6 +351,21 @@ func shareNote(m *Model, note *ggui.StateValue[string], send ggui.Action) ggui.W
 	).Align(widget.AlignCenter)).MinHeight(40).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
 }
 
+// groupWith says who is in a group beside the account.
+func groupWith(c backend.Channel) string {
+	var names []string
+	for _, name := range c.With {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	said := strings.Join(names, ", ")
+	if more := c.Members - 1 - len(names); more > 0 && said != "" {
+		said += ", and " + plural(more, "other", "others")
+	}
+	return cmp(said, plural(c.Members, "Member", "Members"))
+}
+
 // shareRow is a place to send to: what it is, and a box that is checked
 // once it is picked. With as many picked as may be the others are faint.
 func shareRow(p switchPlace, on, full ggui.Source[bool], act ggui.Action) ggui.Widget {
@@ -364,7 +379,7 @@ func shareRow(p switchPlace, on, full ggui.Source[bool], act ggui.Action) ggui.W
 	case p.friend.ID.Valid():
 		face, under = withStatus(picture(p.friend.AvatarURL, p.friend.Name, 32, 16), p.status, theme.Card), note(p.friend.Username)
 	case p.channel.Kind == backend.KindGroupDM:
-		face, under = groupFace(p.channel, 32, theme.Card), note(plural(p.channel.Members, "Member", "Members"))
+		face, under = groupFace(p.channel, 32, theme.Card), note(groupWith(p.channel))
 	case direct:
 		face, under = withStatus(picture(p.channel.IconURL, p.channel.Name, 32, 16), p.channel.Status, theme.Card), note(p.username())
 	default:

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/abiriadev/ggdiko/internal/backend"
 )
 
 // Who comes into a group and leaves it is heard of from its messages.
@@ -34,6 +36,11 @@ func TestGroupMembers(t *testing.T) {
 	}
 	if got := names(); !slices.Equal(got, []string{"clyde", "June", "Marlow"}) {
 		t.Fatalf("in the group are %q", got)
+	}
+	for _, c := range s.Channels(backend.Home) {
+		if c.ID == 3002 && c.With != [3]string{"Marlow", "clyde"} {
+			t.Errorf("the group is with %q", c.With)
+		}
 	}
 	say("30", 1, "clyde", "June", "Marlow", "rowan")
 	say("31", 2, "clyde", "June", "Marlow")

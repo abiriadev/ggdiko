@@ -25,7 +25,8 @@ func TestWelcome(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { h.m.SelectGuild(u, id) })
 	h.see("This is your brand new, shiny server. Here are some steps to help you get started. For more, check out our Getting Started guide.")
 	h.named("Personalize your server with an icon")
-	h.shot("welcome", desktop)
+	h.named("Add your first app")
+	h.shot("welcome", ggui.Sz(1100, 800))
 	h.p.Tap("Unlock perks for everyone with Boosts")
 	h.wait("the boosts", func() bool { return h.p.Read(h.m.Page) == PageBoosts })
 

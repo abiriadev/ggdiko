@@ -65,7 +65,7 @@ func (m *Model) welcomeTo(r ggui.Read, c backend.Channel, msgs []backend.Message
 const startedURL = "https://support.discord.com/hc/en-us/articles/360045138571"
 
 // welcomeRow is the beginning of a server. Discord also offers its own
-// program and a directory of apps, which there is nothing for here.
+// program, which there is nothing for here.
 func welcomeRow(m *Model, w welcome) ggui.Widget {
 	big := func(text string) ggui.Widget {
 		return widget.Text(text).Size(32).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).Align(.5)
@@ -88,6 +88,9 @@ func welcomeRow(m *Model, w welcome) ggui.Widget {
 		step(w.invites, w.met, glyph("invite", 24).Color(brandColor), "Invite your friends", func(u ggui.UI) { m.inviteDialog(u, here(u)) })
 		step(w.manages, w.dressed, glyph("palette", 24).Color(rgb(0xff73fa)), "Personalize your server with an icon", func(u ggui.UI) { m.serverSettings(u, u.Peek(m.Guild)) })
 		step(w.writes, w.written, glyph("chat", 24).Color(goodColor), "Send your first message", func(ggui.UI) { m.composer.Focus() })
+		if w.manages {
+			steps = append(steps, firstApp(m))
+		}
 		step(true, w.boosted, glyph("boost", 24).Color(boostPink), "Unlock perks for everyone with Boosts", m.OpenBoosts)
 	}
 	spans := []widget.TextSpan{widget.Span(note)}
@@ -100,6 +103,24 @@ func welcomeRow(m *Model, w welcome) ggui.Widget {
 		widget.Padding(widget.RichText(spans...).Size(14).LineHeight(18.0/14).Align(.5), 8, 0, 12, 0),
 		widget.Column(steps...).Gap(8).Stretch(),
 	).Stretch()).Width(400)), 16, 16, 24, 16)
+}
+
+// firstApp is the step of adding an app to the server, which is taken once
+// it has one.
+func firstApp(m *Model) ggui.Widget {
+	return ggui.Component(func(ggui.Build) ggui.Widget {
+		has := ggui.State(false)
+		var guild backend.ID
+		ggui.RunAction(func(u ggui.UI) { guild = u.Peek(m.Guild) })
+		var apps []backend.App
+		m.attempt(func(ctx context.Context, s backend.Session) (err error) {
+			apps, err = s.Apps(ctx, guild)
+			return err
+		}, func(u ggui.UI, err error) { u.Set(has, err == nil && len(apps) > 0) })
+		return ggui.View(has, func(done bool) ggui.Widget {
+			return welcomeStep(glyph("puzzle", 24).Color(brandColor), "Add your first app", done, func(ggui.UI) { m.port.Post(openApps) })
+		})
+	})
 }
 
 // welcomeStep is a step to take, or one that was taken, which is dim.
