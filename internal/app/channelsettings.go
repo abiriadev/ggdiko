@@ -200,7 +200,8 @@ func channelOverview(m *Model, c backend.Channel) ggui.Widget {
 		})
 }
 
-// topicField is the topic of a channel, with what gives its words a form.
+// topicField is the topic of a channel, with what gives its words a form. It
+// has the keys as the page opens, as in Discord.
 func topicField(m *Model, topic ggui.Binding[string]) ggui.Widget {
 	const most = 1024
 	focus := &ggui.FocusRef{}
@@ -241,7 +242,7 @@ func topicField(m *Model, topic ggui.Binding[string]) ggui.Widget {
 		Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightSemibold).NoWrap()
 	return widget.Column(
 		widget.Box(widget.Row(widget.Expanded(widget.Row(tools...)), pick)).Height(32).Fill(thin(0x9595a2, 0x29)),
-		widget.Stack(widget.Box(widget.Padding(widget.Row(widget.Expanded(hinted(hintColor, focus.Attach(input)))), 17, 15, 30, 15)).Height(202).Fill(inputFill).Border(1, thin(0x999999, 0x0a))).
+		widget.Stack(widget.Box(widget.Padding(widget.Row(widget.Expanded(hinted(hintColor, widget.AutoFocus(focus.Attach(input))))), 17, 15, 30, 15)).Height(202).Fill(inputFill).Border(1, thin(0x999999, 0x0a))).
 			Over(widget.Align(left).At(1, 1), ggui.EdgeInsets{Right: 15, Bottom: 8}),
 	).Stretch()
 }

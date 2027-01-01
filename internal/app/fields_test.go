@@ -102,4 +102,27 @@ func TestKeysAlone(t *testing.T) {
 	h.see("From a specific user")
 	h.p.Key("escape")
 	h.gone("From a specific user")
+
+	// With something typed and found, it goes before the rest does.
+	h.p.Tap("Search")
+	h.p.Text("great")
+	h.p.Key("enter")
+	h.wait("the results", func() bool { return h.p.Read(h.m.ShowSearch) })
+	h.p.Key("escape")
+	h.see("From a specific user")
+	if !h.p.Read(h.m.ShowSearch) {
+		t.Error("one Escape gives up the results with the text")
+	}
+	h.p.Key("escape")
+	h.gone("From a specific user")
+	if h.p.Read(h.m.ShowSearch) {
+		t.Error("a second Escape leaves the results")
+	}
+
+	h.p.Tap("Edit general")
+	h.named("Channel Topic")
+	h.p.Settle(300 * time.Millisecond)
+	if n, _ := h.p.Semantics().Focused(); n.Name != "Channel Topic" {
+		t.Errorf("the settings of a channel open with the keys at %q", n.Name)
+	}
 }

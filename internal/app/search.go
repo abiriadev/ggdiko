@@ -665,6 +665,8 @@ func (m *Model) searchKey(u ggui.UI, key ggui.KeyboardKey) bool {
 		switch {
 		case u.Peek(m.SearchDraft) != "":
 			u.Set(m.SearchDraft, "")
+			u.Set(m.SearchHints, true)
+			u.Set(m.hintAt, -1)
 		case u.Peek(m.ShowSearch):
 			m.CloseSearch(u)
 		case u.Peek(m.SearchHints):
