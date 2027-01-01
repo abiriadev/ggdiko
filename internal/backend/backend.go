@@ -382,6 +382,11 @@ type Attachment struct {
 	Video   bool
 	// Spoiler hides the file until the reader asks for it.
 	Spoiler bool
+	// Length is how long a voice message is, and Waveform how loud it is
+	// from its start to its end, a byte for each part. Both are empty for
+	// other files.
+	Length   time.Duration
+	Waveform string
 }
 
 // EmbedField is one titled value of an embed.

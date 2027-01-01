@@ -77,6 +77,9 @@ type SoundPrefs struct {
 	KeepEcho  bool    `json:"keep_echo,omitempty"`
 	// KeepNoise leaves the noise around the microphone in its sound.
 	KeepNoise bool `json:"keep_noise,omitempty"`
+	// Quiet is how much less than all of it the sounds and voice messages
+	// in channels are played, up to 1 for not at all.
+	Quiet float64 `json:"quiet,omitempty"`
 }
 
 // textScales are the sizes of text offered.

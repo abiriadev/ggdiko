@@ -275,6 +275,10 @@ type Model struct {
 	// composer focuses the message field: when a channel opens, and when
 	// something is typed elsewhere in the client.
 	composer ggui.FocusRef
+	// sounds are those of the files in the shown channel, and VoiceSpeed is
+	// how fast voice messages are played.
+	sounds     map[backend.ID]*tune
+	VoiceSpeed *ggui.StateValue[float64]
 	// messagesAt focuses the list of messages, and byKeys is whether the
 	// keys got to it, which has Up go there from an empty message field.
 	messagesAt ggui.FocusRef
@@ -424,6 +428,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.StageFocus = ggui.State(tileOf{})
 	m.FloatAt = ggui.State(floatPlace{width: floatLeast})
 	m.ChatWide = ggui.State(chatWidth)
+	m.VoiceSpeed = ggui.State(1.0)
 	m.StageRow, m.ShowSilent, m.CallFull = ggui.State(true), ggui.State(true), ggui.State(false)
 	m.watchAsked = ggui.State(backend.ID(0))
 	m.spoke = map[backend.ID]time.Time{}

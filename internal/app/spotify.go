@@ -5,7 +5,6 @@ import (
 	"image/color"
 
 	"github.com/ironpark/ggui"
-	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
 	"github.com/ironpark/ggui/widget"
@@ -32,7 +31,7 @@ func spotifyCard(e backend.Embed) ggui.Widget {
 		widget.Text(e.Title).Size(14).LineHeight(20.0/14).Weight(ggui.WeightBold).Color(white).NoWrap().Ellipsis(),
 		widget.Text(e.Provider).Size(12).LineHeight(16.0/12).Color(color.NRGBA{0xff, 0xff, 0xff, 0xb3}).NoWrap(),
 	).Stretch()
-	play := ui.Tooltip(ui.ButtonWith(widget.Box(widget.Center(lucide.Play.Icon().Size(14).Color(rgb(0x000000)))).
+	play := ui.Tooltip(ui.ButtonWith(widget.Box(widget.Center(glyph("play", 14).Color(rgb(0x000000)))).
 		Size(30, 30).Radius(15).Fill(white), open).Variant(bareRow).Pad(0).Radius(15).Name("Play on Spotify"), "Play on Spotify")
 	face := widget.Padding(widget.Row(
 		pictureWith(e.Thumbnail, e.Title, 64, 64, false, 8, open),

@@ -94,6 +94,7 @@ func messageList(m *Model) ggui.Widget {
 		port := b.Port()
 		clear(m.pickers)
 		m.flash = newFlash()
+		b.OnCleanup(m.hush)
 
 		// A row is built once and kept while its message and its shape
 		// stay the same, so a new message costs one row, not the list.

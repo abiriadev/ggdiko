@@ -198,7 +198,7 @@ func pictureWith(p backend.Picture, name string, w, h float64, video bool, radiu
 	).Gap(4).Align(widget.AlignCenter))).Fill(theme.Muted)
 	var view ggui.Widget = load(p.URL).Placeholder(placeholder).Fallback(failed)
 	if video {
-		play := widget.Box(widget.Center(lucide.Play.Icon().Size(24).Color(color.White))).
+		play := widget.Box(widget.Center(glyph("play", 24).Color(color.White))).
 			Size(48, 48).Radius(24).Fill(color.NRGBA{A: 0x99})
 		view = widget.Stack(view).Over(widget.Center(play))
 	}
@@ -257,13 +257,16 @@ func attachmentView(m *Model, msg backend.Message, a backend.Attachment) ggui.Wi
 		// Discord leaves a little under a picture by itself.
 		return widget.Padding(widget.Align(withFileTools(m, msg, a, coveredView(m, a, w, h, attachedPicture(m, msg, a, w, h, false)))).Left(), 0, 0, 3, 0)
 	}
+	if a.Waveform != "" && m != nil {
+		return widget.Align(voiceCard(m.soundOf(a))).Left()
+	}
 	// Pictures sent as files may not be wanted: the file is named.
 	card := fileCard(a)
 	switch {
 	case showsText(a):
 		card = textCard(a)
-	case isAudio(a):
-		card = audioCard(a)
+	case isAudio(a) && m != nil:
+		card = audioCard(m, a)
 	}
 	return widget.Align(withFileTools(m, msg, a, coveredView(m, a, fileCardWidth, fileCardHeight, card))).Left()
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"image/color"
 	"io"
 	"path"
 	"strconv"
@@ -167,15 +166,10 @@ var (
 	})
 )
 
-// audioCard is the card of a sound: its name and size over the bar that
-// Discord plays it with. The client does not play files yet: the button
-// opens it in the browser.
-func audioCard(a backend.Attachment) ggui.Widget {
+// audioCard is the card of a sound: its name and size over the bar that it
+// is played with.
+func audioCard(m *Model, a backend.Attachment) ggui.Widget {
 	url := a.URL
-	opens := func(ggui.UI) { _ = platform.OpenURL(url) }
-	mono := func(text string) *widget.TextWidget {
-		return widget.Text(text).Size(12).LineHeight(1).Weight(ggui.WeightMedium).Font(ggui.DefaultMonoFont()).Color(color.White).NoWrap()
-	}
 	name := widget.RichText(widget.Span(a.Name).Color(linkColor).OnTap(func() { _ = platform.OpenURL(url) })).
 		Size(16).LineHeight(1.25).NoWrap().Ellipsis()
 	head := widget.Row(
@@ -184,13 +178,6 @@ func audioCard(a backend.Attachment) ggui.Widget {
 			widget.Text(byteSize(a.Size)).Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap(),
 		)),
 	).Gap(8).Align(widget.AlignCenter)
-	bar := widget.Box(widget.Row(
-		ui.ButtonWith(widget.Box(widget.Center(lucide.Play.Icon().Size(20).Color(color.White))).Size(32, 32), opens).Ghost().Pad(0).Radius(8).Name("Play "+a.Name),
-		widget.Padding(mono("-:-- / -:--"), 0, 10, 0, 12),
-		widget.Expanded(widget.EmptyBox().Height(6).Radius(3).Fill(color.NRGBA{0xc9, 0xca, 0xce, 0x4d})),
-		widget.EmptyBox().Width(6),
-		widget.Box(widget.Center(lucide.Volume2.Icon().Size(20).Color(color.White))).Size(32, 32),
-	).Align(widget.AlignCenter)).Height(32).Radius(8).Fill(color.NRGBA{A: 0x66})
-	return widget.Box(widget.Column(head, bar).Gap(4).Stretch()).Pad(16).Radius(8).MaxWidth(fileCardWidth).
+	return widget.Box(widget.Column(head, soundBar(m.soundOf(a))).Gap(4).Stretch()).Pad(16).Radius(8).MaxWidth(fileCardWidth).
 		Fill(theme.Card).Border(1, cardLine)
 }

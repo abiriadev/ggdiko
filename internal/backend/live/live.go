@@ -1646,6 +1646,7 @@ func attachment(a discord.Attachment) backend.Attachment {
 	out := backend.Attachment{
 		ID: idOf(a.ID), Name: a.Filename, Description: a.Description, URL: a.URL, ContentType: a.ContentType, Size: int64(a.Size),
 		Spoiler: strings.HasPrefix(a.Filename, "SPOILER_") || a.Flags&discord.AttachmentIsSpoiler != 0,
+		Length:  time.Duration(a.DurationSecs * float64(time.Second)), Waveform: string(a.Waveform),
 	}
 	kind, _, _ := strings.Cut(a.ContentType, "/")
 	if kind == "" {
