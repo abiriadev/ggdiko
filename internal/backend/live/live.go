@@ -82,7 +82,7 @@ type Session struct {
 	calls   calls
 	// offered are the tags the account's servers have for their members.
 	offered map[discord.GuildID]serverTag
-	pins pinTimes
+	pins    pinTimes
 	// boostBars are the servers that show their boosts over the channels.
 	boostBars map[discord.GuildID]bool
 	// sizes are how many were in each server, and when the account came

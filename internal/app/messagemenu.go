@@ -155,7 +155,7 @@ func (o *overhang) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
 
 func (o *overhang) Paint(dst *ggui.Canvas, r ggui.Rect) {
 	r.Size.H = o.tall
-	o.BoxWidget.Paint(dst, r)
+	dst.Paint(o.BoxWidget, r)
 }
 
 // barTool is a button on a message's bar.
