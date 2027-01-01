@@ -1313,13 +1313,15 @@ func (m *Model) relationWith(who backend.ID) (r backend.Relation) {
 
 // mentionEntry puts a mention of an account into the draft.
 func (m *Model) mentionEntry(who backend.User) ui.MenuEntry {
-	return ui.MenuItem("Mention", func(u ggui.UI) {
-		draft := u.Peek(m.Draft)
-		if draft != "" && !strings.HasSuffix(draft, " ") {
-			draft += " "
-		}
-		u.Set(m.Draft, draft+"@"+cmp(who.Username, who.Name)+" ")
-	})
+	return ui.MenuItem("Mention", func(u ggui.UI) { m.mention(u, who) })
+}
+
+func (m *Model) mention(u ggui.UI, who backend.User) {
+	draft := u.Peek(m.Draft)
+	if draft != "" && !strings.HasSuffix(draft, " ") {
+		draft += " "
+	}
+	u.Set(m.Draft, draft+"@"+cmp(who.Username, who.Name)+" ")
 }
 
 // relationEntries are to befriend an account or to end that, and to block

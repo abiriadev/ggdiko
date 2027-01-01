@@ -668,7 +668,7 @@ func memberList(m *Model) ggui.Widget {
 						Color(channelColor).NoWrap().Ellipsis()
 					if row.SectionIcon != "" {
 						// The role's picture goes before its name, as in Discord.
-						head = widget.Row(roleIcon(backend.User{RoleIcon: row.SectionIcon}), widget.Flexible(head)).Gap(4).Align(widget.AlignCenter)
+						head = widget.Row(roleIcon(backend.User{RoleIcon: row.SectionIcon}, 20), widget.Flexible(head)).Gap(4).Align(widget.AlignCenter)
 					}
 					return widget.Padding(head, m.shape.pad()+3, 4, 3, m.shape.pad()-8)
 				})

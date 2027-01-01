@@ -371,7 +371,7 @@ func roleList(m *Model, g backend.Guild, open func(ggui.UI, backend.ID, roleTab)
 			more.Trigger().Secondary().Size(square40)
 			line := widget.Row(
 				widget.Expanded(widget.Row(shieldOf(r, 24), widget.Flexible(widget.Text(r.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
-					roleIcon(backend.User{RoleIcon: r.Icon})).Gap(8).Align(widget.AlignCenter)),
+					roleIcon(backend.User{RoleIcon: r.Icon}, 20)).Gap(8).Align(widget.AlignCenter)),
 				widget.Box(widget.Align(widget.Row(widget.Text(count).Size(16).LineHeight(1.25).Color(subtleColor).NoWrap(), glyph("user", 20).Color(subtleColor)).
 					Gap(4).Align(widget.AlignCenter)).Right()).Width(counts),
 				widget.Box(widget.Align(widget.Row(

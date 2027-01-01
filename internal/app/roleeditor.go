@@ -325,7 +325,7 @@ func rolePreview(m *Model, role backend.Role, now *ggui.StateValue[backend.RoleE
 			}
 			name := []ggui.Widget{widget.Flexible(widget.Text(me.Name).Size(16).LineHeight(22.0 / 16).Weight(ggui.WeightMedium).Color(ink).NoWrap().Ellipsis())}
 			if role.Icon != "" {
-				name = append(name, roleIcon(backend.User{RoleIcon: role.Icon}))
+				name = append(name, roleIcon(backend.User{RoleIcon: role.Icon}, 20))
 			}
 			name = append(name, widget.Text(m.Now().Local().Format("3:04 PM")).Size(12).LineHeight(22.0/12).Weight(ggui.WeightMedium).Color(on.time).NoWrap())
 			rows = append(rows, widget.Box(widget.Row(

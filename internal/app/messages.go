@@ -845,13 +845,13 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		}
 		room := 8.0
 		if msg.Author.RoleIcon != "" {
-			header, room = append(header, after(roleIcon(msg.Author), 4)), 4
+			header, room = append(header, after(livelyRoleIcon(m, msg.Author), 4)), 4
 		}
 		if msg.Silent() {
 			header = append(header, after(ui.Tooltip(lucide.BellOff.Icon().Size(16).Color(stampColor), "This was a @silent message."), 4))
 		}
 		if msg.Author.NewHere {
-			header, room = append(header, after(newHere(), 4)), 4
+			header, room = append(header, after(newHere(m, msg.Author), 4)), 4
 		}
 		// The time is smaller than the name: it is let down to its line.
 		header = append(header, widget.Padding(m.dated(stampText(m.stamp(msg.Time)), msg.Time), 2, 0, 0, room))
@@ -1110,10 +1110,10 @@ func compactLead(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		parts = append(parts, opTag(shape))
 	}
 	if msg.Author.RoleIcon != "" {
-		parts = append(parts, roleIcon(msg.Author))
+		parts = append(parts, livelyRoleIcon(m, msg.Author))
 	}
 	if msg.Author.NewHere {
-		parts = append(parts, newHere())
+		parts = append(parts, newHere(m, msg.Author))
 	}
 	if msg.Silent() {
 		parts = append(parts, ui.Tooltip(lucide.BellOff.Icon().Size(16).Color(stampColor), "This was a @silent message."))
@@ -1197,27 +1197,15 @@ func nameInk(u backend.User) color.Color {
 }
 
 // roleIcon is the picture of an author's highest role that has one.
-func roleIcon(u backend.User) ggui.Widget {
-	const size = 20
-	var icon ggui.Widget
+func roleIcon(u backend.User, size float64) ggui.Widget {
 	switch {
 	case u.RoleIcon == "":
 		return ggui.Empty()
 	case strings.HasPrefix(u.RoleIcon, "https://"):
-		icon = widget.AsyncImage(u.RoleIcon).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).
+		return widget.AsyncImage(u.RoleIcon).Loader(loadImage).Size(size, size).Fit(ggui.FitContain).
 			Placeholder(widget.EmptyBox().Size(size, size)).Alt("role icon")
-	default:
-		icon = glyphPicture(u.RoleIcon, size)
 	}
-	if u.RoleIconName == "" {
-		return icon
-	}
-	return ui.Tooltip(icon, u.RoleIconName)
-}
-
-// newHere marks an author who joined the server within the week.
-func newHere() ggui.Widget {
-	return ui.Tooltip(widget.SVGFrom(art("sprout")).Size(20, 20).Color(goodColor), "I'm new here, say hi!")
+	return glyphPicture(u.RoleIcon, size)
 }
 
 // stampText is a time in the size and color of a message's.
