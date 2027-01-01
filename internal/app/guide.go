@@ -179,7 +179,7 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 		head = append(head, widget.Box(ui.Button("Invite", func(u ggui.UI) { m.inviteDialog(u, to) }).Secondary().Size(ui.ButtonLarge).Name("Invite to the server")).Width(100))
 	}
 	out := []ggui.Widget{
-		widget.Row(widget.Box(serverFace(g, face-8, 26)).Pad(4).Radius(30).Fill(theme.Bg)),
+		widget.Row(widget.Box(serverFace(g.IconURL, g.Name, face-8, 26)).Pad(4).Radius(30).Fill(theme.Bg)),
 		widget.Padding(widget.Row(head...).Gap(8).Align(widget.AlignCenter), 16, 0, 0, 0),
 	}
 	card := func(name string, act ggui.Action, parts ...ggui.Widget) ggui.Widget {
@@ -267,16 +267,8 @@ func guideBody(m *Model, g backend.Guild, guide backend.Guide) ggui.Widget {
 	return widget.Scroll(widget.Padding(widget.Stack(column).Under(widget.Align(widget.Column(banner).Stretch()).Top()), 16, 16, 0, 16))
 }
 
-// serverFace is the icon of a server, or its initials as they are written.
-func serverFace(g backend.Guild, size, radius float64) ggui.Widget {
-	if g.IconURL != "" {
-		return picture(g.IconURL, g.Name, size, radius)
-	}
-	return widget.Box(widget.Center(widget.Text(initials(g.Name)).Size(size*.3).Weight(ggui.WeightMedium).NoWrap())).Size(size, size).Radius(radius).Fill(theme.Card)
-}
-
 // guideCard is the look of a thing to do or to read.
-var guideCard = ui.NewVariant("guide-card", func(t *theme.Theme) ui.ButtonStyle {
+var guideCard = buttonLook("guide-card", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: t.Card, Hover: t.Muted}
 })
 
