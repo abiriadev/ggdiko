@@ -218,9 +218,10 @@ func (s *Session) OpenGroup(ctx context.Context, users []backend.ID) (backend.ID
 		return 0, err
 	}
 	var names []string
+	var in []backend.User
 	for _, id := range users {
 		if who, ok := s.known(func(u backend.User) bool { return u.ID == id }); ok {
-			names = append(names, who.Name)
+			names, in = append(names, who.Name), append(in, who)
 		}
 	}
 	s.nextID++
@@ -229,7 +230,8 @@ func (s *Session) OpenGroup(ctx context.Context, users []backend.ID) (backend.ID
 	if len(names) != len(users) {
 		return 0, errors.New("fake: unknown user")
 	}
-	s.AddDM(backend.Channel{ID: id, Name: strings.Join(names, ", "), Kind: backend.KindGroupDM, Members: len(users) + 1})
+	s.AddDM(backend.Channel{ID: id, Name: strings.Join(names, ", "), Kind: backend.KindGroupDM, OwnerID: s.me.ID})
+	s.SetGroup(id, in...)
 	return id, nil
 }
 

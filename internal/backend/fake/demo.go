@@ -103,7 +103,8 @@ func Demo(at time.Time) *Session {
 	s.SetRoom(DemoVoice, backend.VoiceRoom{Since: at.Add(-29*time.Minute - 41*time.Second), May: backend.MayAll})
 
 	s.AddDM(backend.Channel{Status: backend.StatusIdle, ID: DemoDMFriend, Name: DemoFriend.Name, Kind: backend.KindDM, Activity: "Playing Go", Doing: demoDoing, Peer: DemoFriend, IconURL: DemoFriend.AvatarURL})
-	s.AddDM(backend.Channel{ID: DemoDMGroup, Name: "Marlow, Clyde", Kind: backend.KindGroupDM, Members: 3, Faces: [2]string{DemoFriend.AvatarURL, DemoBot.AvatarURL}})
+	s.AddDM(backend.Channel{ID: DemoDMGroup, Kind: backend.KindGroupDM, OwnerID: DemoFriend.ID})
+	s.SetGroup(DemoDMGroup, DemoFriend, DemoBot)
 
 	t := at.Add(-26 * time.Hour)
 	say := func(ch backend.ID, who backend.User, after time.Duration, text string) {

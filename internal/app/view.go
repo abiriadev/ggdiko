@@ -158,7 +158,7 @@ func titleBar(m *Model) ggui.Widget {
 		var mark ggui.Widget
 		switch {
 		case p.home:
-			mark = glyph("chat", 16).Color(subtleColor)
+			mark = glyph("discord", 16).Color(subtleColor)
 			if p.name == "Friends" {
 				mark = glyph("person", 16).Color(subtleColor)
 			}
@@ -383,20 +383,24 @@ func chatPane(m *Model) ggui.Widget {
 // in a direct message the other's profile.
 type aside struct{ shown, dm bool }
 
-// addToDMButton makes a group of a direct message and some friends.
+// addToDMButton has others come into a direct message: with one it makes a
+// group, and into a group it invites.
 func addToDMButton(m *Model) ggui.Widget {
-	peer := ggui.Map(m.Current, func(c backend.Channel) backend.ID {
-		if c.Kind != backend.KindDM {
-			return 0
+	now := ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
+		if c.Kind != backend.KindDM && c.Kind != backend.KindGroupDM {
+			return backend.Channel{}
 		}
-		return c.Peer.ID
+		return backend.Channel{ID: c.ID, Kind: c.Kind, Members: c.Members, Peer: backend.User{ID: c.Peer.ID}}
 	})
-	return ggui.View(peer, func(id backend.ID) ggui.Widget {
-		if !id.Valid() {
+	return ggui.View(now, func(c backend.Channel) ggui.Widget {
+		if !c.ID.Valid() {
 			return ggui.Empty()
 		}
-		return ui.Tooltip(ui.ButtonWith(glyph("invite", 20), func(u ggui.UI) { m.pickFriends(u, id) }).
-			Variant(toolLook).Size(tool32).Name("Add to DM"), "Add to DM")
+		tip, act := "Add to DM", func(u ggui.UI) { m.pickFriends(u, c.Peer.ID) }
+		if c.Kind == backend.KindGroupDM {
+			tip, act = "Invite to Group DM", func(u ggui.UI) { m.groupInviteDialog(u, c) }
+		}
+		return ui.Tooltip(ui.ButtonWith(glyph("invite", 20), act).Variant(toolLook).Size(tool32).Name(tip), tip)
 	})
 }
 
@@ -438,7 +442,7 @@ func channelPage(m *Model) ggui.Widget {
 	kind := ggui.Map(m.Current, func(c backend.Channel) backend.ChannelKind { return c.Kind })
 	room := ggui.State(ggui.Size{W: 1000})
 	// What is shown gives way to the tools, and is cut where it has no room.
-	about := widget.Box(widget.Row(
+	named := widget.Row(
 		ggui.View(ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
 			if c.Post {
 				return backend.Channel{Kind: backend.KindForum}
@@ -501,12 +505,18 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return widget.Row(parts...).Gap(8).Align(widget.AlignCenter)
 		})),
-	).Gap(8).Align(widget.AlignCenter)).Clip()
+	).Gap(8).Align(widget.AlignCenter)
+	about := widget.Box(ggui.If(ggui.Map(kind, func(k backend.ChannelKind) bool { return k == backend.KindGroupDM }), func() ggui.Widget {
+		return widget.Row(widget.Flexible(ui.ContextMenuFunc(groupTitle(m), func() []ui.MenuEntry {
+			var cur backend.Channel
+			ggui.RunAction(func(u ggui.UI) { cur = u.Peek(m.Current) })
+			return m.titleEntries(cur)
+		})))
+	}).Else(func() ggui.Widget { return named })).Clip()
 	header := widget.Box(widget.Row(
 		widget.Expanded(about),
 		connBadge(m),
 		callButton(m),
-		addToDMButton(m),
 		threadsButton(m),
 		muteButton(m),
 		ggui.View(forum, func(f backend.Channel) ggui.Widget {
@@ -515,6 +525,7 @@ func channelPage(m *Model) ggui.Widget {
 			}
 			return pinsButton(m)
 		}),
+		addToDMButton(m),
 		ggui.View(ggui.Derived(func(r ggui.Read) aside {
 			return aside{r.Get(m.ShowMembers), r.Get(m.Current).Kind == backend.KindDM}
 		}), func(now aside) ggui.Widget {
@@ -633,7 +644,11 @@ func memberList(m *Model) ggui.Widget {
 		func(_ ggui.Build, key string, item ggui.Source[backend.MemberRow]) ggui.Widget {
 			if strings.HasPrefix(key, "section/") {
 				return ggui.View(item, func(row backend.MemberRow) ggui.Widget {
-					var head ggui.Widget = widget.Text(row.Section + " \u2014 " + strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
+					dash := " \u2014 "
+					if row.Section == "Members" && m.inGroup() {
+						dash = "\u2014" // as Discord has it here alone
+					}
+					var head ggui.Widget = widget.Text(row.Section + dash + strconv.Itoa(row.Count)).Size(14).Weight(ggui.WeightMedium).
 						Color(channelColor).NoWrap().Ellipsis()
 					if row.SectionIcon != "" {
 						// The role's picture goes before its name, as in Discord.
@@ -658,11 +673,30 @@ func memberList(m *Model) ggui.Widget {
 				return m.userEntries(now().Member.User)
 			})
 		}).EstimatedExtent(42).Gap(2).Else(func() ggui.Widget { return widget.Padding(ui.Caption("No members to show yet."), 16) })
-	list := sideScroll(widget.Scroll(widget.Padding(rows, 0, 8, 12, 8)))
+	// Under those of a group is the way to have more.
+	group := ggui.Map(m.Current, func(c backend.Channel) backend.Channel {
+		if c.Kind != backend.KindGroupDM {
+			return backend.Channel{}
+		}
+		return backend.Channel{ID: c.ID, Kind: c.Kind, Members: c.Members}
+	})
+	more := ggui.View(group, func(c backend.Channel) ggui.Widget {
+		if !c.ID.Valid() {
+			return ggui.Empty()
+		}
+		return widget.Padding(widget.Box(widget.Row(widget.Expanded(groupInviteButton(m, c).Name("Invite more to the group"))).Stretch()).Height(40), 4, 16, 16, 16)
+	})
+	list := sideScroll(widget.Scroll(widget.Column(widget.Padding(rows, 0, 8, 12, 8), more).Stretch()))
 	return widget.Row(
 		ui.Divider().Vertical(),
 		widget.Box(list).Width(m.shape.membersWidth()),
 	).Stretch()
+}
+
+// inGroup is whether a group is shown.
+func (m *Model) inGroup() (group bool) {
+	ggui.RunAction(func(u ggui.UI) { group = u.Peek(m.Current).Kind == backend.KindGroupDM })
+	return group
 }
 
 // memberRow is a member in the list of them: its picture with whether it
@@ -686,7 +720,11 @@ func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.
 		after = append(after, tagChip(nil, mem.User.Tag, mem.User.TagBadge, 0))
 	}
 	if mem.Owner {
-		after = append(after, ui.Tooltip(glyph("crown", 14).Color(crownColor), "Server Owner"))
+		owner := "Server Owner"
+		if m.inGroup() {
+			owner = "Group Owner"
+		}
+		after = append(after, ui.Tooltip(glyph("crown", 14).Color(crownColor), owner))
 	}
 	if !mem.Boosting.IsZero() {
 		after = append(after, ui.Tooltip(widget.SVGFrom(art("boost")).Size(14, 14).Color(rgb(0xff73fa)), "Server boosting since "+mem.Boosting.Local().Format("Jan 2, 2006")))

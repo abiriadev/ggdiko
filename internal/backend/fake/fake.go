@@ -35,6 +35,7 @@ type Session struct {
 	messages     map[backend.ID][]backend.Message  // by channel, oldest first
 	read         map[backend.ID]backend.ID         // by channel: the last message read
 	members      map[backend.ID]backend.MemberList // by guild
+	groups       map[backend.ID][]backend.User     // who is in a group beside the account
 	emojis       map[backend.ID][]backend.Emoji    // by guild
 	stickers     map[backend.ID][]backend.Sticker  // by guild
 	contacts     []backend.Contact
@@ -87,6 +88,7 @@ func New(me backend.User) *Session {
 		messages: map[backend.ID][]backend.Message{},
 		read:     map[backend.ID]backend.ID{},
 		members:  map[backend.ID]backend.MemberList{},
+		groups:   map[backend.ID][]backend.User{},
 		subs:     map[int]func(backend.Event){},
 		roles:    map[backend.ID][]backend.Role{},
 		commands: map[backend.ID][]backend.Command{},
@@ -783,6 +785,9 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 	for guild, chs := range s.channels {
 		for _, c := range chs {
 			if c.ID == channel {
+				if list, ok := s.groupMembers(c); ok {
+					return list
+				}
 				list := s.members[guild]
 				list.Rows = slices.Clone(list.Rows)
 				return list

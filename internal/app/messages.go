@@ -494,13 +494,13 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 		return beginning(beginningMark(tagFill, 64, glyph("thread", 32).Color(theme.MutedFg)), o.name, note)
 	case o.peer.ID.Valid():
 		return dmBeginning(m, o.peer)
+	case o.kind == backend.KindGroupDM:
+		return groupBeginning(m)
 	}
 	title, note := "Welcome to #"+o.name+"!", "This is the start of the #"+o.name+" channel."
 	switch o.kind {
 	case backend.KindVoice, backend.KindStage:
 		title, note = "Welcome to "+o.name+"!", "This is the start of the "+o.name+" channel."
-	case backend.KindGroupDM:
-		title, note = o.name, "Welcome to the beginning of the "+o.name+" group."
 	case backend.KindDM:
 		title, note = o.name, "This is the start of your conversation with "+o.name+"."
 	}

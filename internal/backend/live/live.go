@@ -201,6 +201,7 @@ func (s *Session) handle(ev any) {
 			s.mu.Lock()
 			s.latest[ev.ChannelID] = ev.ID
 			s.mu.Unlock()
+			s.noteGroup(ev.Message)
 		}
 		msg := s.message(ev.Message)
 		if ev.Member != nil {
@@ -499,6 +500,12 @@ func (s *Session) directMessages() []backend.Channel {
 			ch.Status, ch.Activity, ch.Doing = s.presence(c.DMRecipients[0].ID)
 		} else {
 			ch.Members = len(c.DMRecipients) + 1
+			ch.Named, ch.OwnerID = c.Name != "", backend.ID(c.OwnerID)
+			for _, who := range c.DMRecipients {
+				if status, _, _ := s.presence(who.ID); status == backend.StatusOnline {
+					ch.Status = status
+				}
+			}
 			for i := range min(len(c.DMRecipients), len(ch.Faces)) {
 				ch.Faces[i] = sized(c.DMRecipients[i].AvatarURLWithType(discord.PNGImage), 64)
 			}
@@ -1095,21 +1102,19 @@ func (s *Session) groupName(guild discord.GuildID, id string) (name, icon string
 
 // recipients is the member list of a direct message: the accounts in it.
 func (s *Session) recipients(ch discord.Channel) backend.MemberList {
-	out := backend.MemberList{Total: len(ch.DMRecipients) + 1}
-	out.Rows = append(out.Rows, backend.MemberRow{Section: "Members", Count: out.Total})
-	me := backend.Member{User: s.me, Status: statusOf(s.state.Status())}
-	out.Rows = append(out.Rows, backend.MemberRow{Member: me})
+	in := []backend.Member{{User: s.me, Status: statusOf(s.state.Status())}}
 	for _, u := range ch.DMRecipients {
+		if backend.ID(u.ID) == s.me.ID {
+			continue
+		}
 		m := backend.Member{User: s.user(u, 0)}
 		m.Status, m.Activity, m.Doing = s.presence(u.ID)
-		out.Rows = append(out.Rows, backend.MemberRow{Member: m})
+		in = append(in, m)
 	}
-	for _, row := range out.Rows {
-		if row.Section == "" && row.Member.Status != backend.StatusOffline {
-			out.Online++
-		}
+	for i := range in {
+		in[i].Owner = ch.Type == discord.GroupDM && in[i].User.ID == backend.ID(ch.OwnerID)
 	}
-	return out
+	return backend.GroupMembers(in)
 }
 
 // typist is who a typing event is about, if it is someone else the

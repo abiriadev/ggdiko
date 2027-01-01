@@ -272,7 +272,8 @@ type Channel struct {
 	// IconURL is the picture of a direct message: the other account's, or
 	// the group's.
 	IconURL string
-	// Status is how the other account of a direct message is doing.
+	// Status is how the other account of a direct message is doing. A
+	// group is online while any of the others is, and has no other.
 	Status Status
 	// Muted is true while the account has muted the channel itself.
 	Muted bool
@@ -294,6 +295,9 @@ type Channel struct {
 	// the pictures of two of the others, for a group with none of its own.
 	Members int
 	Faces   [2]string
+	// Named is whether a group's name is its own, rather than made of
+	// who is in it.
+	Named bool
 	// CanInvite is whether the account may make invites to the channel.
 	CanInvite bool
 	// CanManage is whether it may change the channel, and CanPermit
@@ -1196,6 +1200,10 @@ type Session interface {
 	CloseDM(ctx context.Context, channel ID) error
 	// OpenGroup makes a group direct message with several accounts.
 	OpenGroup(ctx context.Context, users []ID) (ID, error)
+	// AddToGroup has more accounts in a group, and EditGroup changes its
+	// name or its picture.
+	AddToGroup(ctx context.Context, channel ID, users []ID) error
+	EditGroup(ctx context.Context, channel ID, e GroupEdit) error
 	// Emojis are the custom emoji of a guild, none for Home.
 	Emojis(guild ID) []Emoji
 	// Stickers are the stickers of a guild, none for Home.

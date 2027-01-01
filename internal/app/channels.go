@@ -298,7 +298,8 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 	}
 	// So does its nameplate, and its picture moves.
 	lit := ggui.Derived(func(r ggui.Read) bool { return r.Get(hover) || r.Get(shown) })
-	face, shut := groupFace(c), "Close DM"
+	shut := "Close DM"
+	var face ggui.Widget
 	names := []ggui.Widget{widget.Flexible(name)}
 	var under ggui.Widget
 	if c.Kind == backend.KindDM {
@@ -310,7 +311,7 @@ func directRow(m *Model, c backend.Channel, shown ggui.Source[bool], open ggui.A
 			names = append(names, authorTag(m, c.Peer))
 		}
 	} else {
-		shut = "Leave Group"
+		shut, face = "Leave Group", groupWithStatus(c, 32, theme.Sidebar)
 		if c.Members > 0 {
 			under = doingLine(backend.Doing{Says: plural(c.Members, "Member", "Members")}, false, false)
 		}
@@ -347,19 +348,6 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return strconv.Itoa(n) + " " + many
-}
-
-// groupFace is the picture of a group: its own, or two of those in it, one
-// over the corner of the other.
-func groupFace(c backend.Channel) ggui.Widget {
-	if c.IconURL != "" || c.Faces[1] == "" {
-		return picture(c.IconURL, c.Name, 32, 16)
-	}
-	const size, ring = 64.0 / 3, 2.0
-	front := widget.Box(picture(c.Faces[1], c.Name, size, size/2)).Pad(ring).Radius(size/2 + ring).Fill(theme.Sidebar)
-	return widget.Box(widget.Stack(widget.EmptyBox().Size(32, 32)).
-		Over(widget.Align(picture(c.Faces[0], c.Name, size, size/2)).Left().Top()).
-		Over(nudged(widget.Align(front).Right().Bottom(), ring, ring))).Size(32, 32)
 }
 
 // closeDM takes a conversation off the list. A group is left, which is
@@ -831,6 +819,10 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 	if direct {
 		what = "Conversation"
 	}
+	group := c.Kind == backend.KindGroupDM
+	if group {
+		entries = append(entries, m.posted("Edit Group", func(u ggui.UI) { m.editGroupDialog(u, c) }), ui.MenuSeparator())
+	}
 	entries = append(entries, m.muteEntries(what, c.Muted, c.MutedUntil, func(u ggui.UI, mute backend.Mute) { m.SetMuted(u, guild, c.ID, mute) })...)
 	if !direct && !c.Kind.Speaks() {
 		entries = append(entries, told(ui.Submenu("Notification Settings", notifyEntries(m, guild, c.ID, c.Notify)...), m.toldOf(c).String()))
@@ -839,6 +831,9 @@ func (m *Model) channelEntries(c backend.Channel) []ui.MenuEntry {
 		entries = append(entries, ui.MenuSeparator(), m.moveEntry(c), ui.MenuSeparator(),
 			m.posted("Edit Channel", func(u ggui.UI) { m.editChannelDialog(u, c) }))
 		entries = append(entries, m.ownerEntries(c, false)...)
+	}
+	if group {
+		entries = append(entries, ui.MenuSeparator(), m.posted("Leave Group", func(u ggui.UI) { m.closeDM(u, c) }).Destructive())
 	}
 	return m.withID(entries, "Copy Channel ID", c.ID)
 }

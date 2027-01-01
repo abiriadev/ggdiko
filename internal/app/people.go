@@ -1415,10 +1415,6 @@ func hiddenRow(row func() ggui.Widget) ggui.Widget {
 	})
 }
 
-// groupLimit is how many a group direct message holds, the account
-// among them.
-const groupLimit = 10
-
 // newMessageDialog picks friends to write to, as Discord's New Message
 // does: one opens the direct message with them, more make a group.
 func (m *Model) newMessageDialog(u ggui.UI) { m.pickFriends(u, 0) }
@@ -1434,17 +1430,6 @@ func (m *Model) pickFriends(u ggui.UI, with backend.ID) {
 	already := 1
 	if with.Valid() {
 		already = 2
-	}
-	toggle := func(id backend.ID) ggui.Action {
-		return func(u ggui.UI) {
-			now := slices.Clone(u.Peek(picked))
-			if i := slices.Index(now, id); i >= 0 {
-				now = slices.Delete(now, i, i+1)
-			} else if len(now) < groupLimit-already {
-				now = append(now, id)
-			}
-			u.Set(picked, now)
-		}
 	}
 	create := func(u ggui.UI) {
 		ids := u.Peek(picked)
@@ -1469,35 +1454,9 @@ func (m *Model) pickFriends(u ggui.UI, with backend.ID) {
 			m.showGuild(u, backend.Home)
 		})
 	}
-	list := ggui.View(ggui.Map(query, func(q string) string { return strings.ToLower(strings.TrimSpace(q)) }), func(q string) ggui.Widget {
-		var rows []ggui.Widget
-		for _, c := range friends {
-			who := c.User
-			if q != "" && !strings.Contains(strings.ToLower(who.Name), q) && !strings.Contains(strings.ToLower(who.Username), q) {
-				continue
-			}
-			on := ggui.Map(picked, func(ids []backend.ID) bool { return slices.Contains(ids, who.ID) })
-			rows = append(rows, ui.ButtonWith(widget.Row(
-				withStatus(face(who, 32), c.Status, theme.Card),
-				widget.Expanded(widget.Column(
-					widget.Text(who.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(theme.Fg).NoWrap().Ellipsis(),
-					widget.Text(who.Username).Size(12).LineHeight(16.0/12).Color(theme.MutedFg).NoWrap().Ellipsis(),
-				).Gap(0).Stretch()),
-				ggui.View(on, checkMark),
-			).Gap(8).Align(widget.AlignCenter), toggle(who.ID)).Ghost().Start().Pad(6, 8).Radius(8).
-				BindSelected(on).Name("Pick "+who.Name))
-		}
-		if len(rows) == 0 {
-			none := "No friends match that search."
-			if len(friends) == 0 {
-				none = "No friends to message yet"
-			}
-			return widget.Padding(widget.Text(none).Size(14).Color(theme.MutedFg).Align(0.5), 24, 0)
-		}
-		return widget.Scroll(widget.Padding(widget.Column(rows...).Stretch(), 12, 16, 12, 16))
-	})
+	list := friendPicker(friends, query, picked, backend.GroupLimit-already)
 	count := ggui.Map(picked, func(ids []backend.ID) string {
-		return fmt.Sprintf("%d / %d member limit", len(ids)+already, groupLimit)
+		return fmt.Sprintf("%d / %d member limit", len(ids)+already, backend.GroupLimit)
 	})
 	label := ggui.Map(picked, func(ids []backend.ID) string {
 		if len(ids)+already > 2 {
