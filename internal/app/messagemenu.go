@@ -156,6 +156,7 @@ func reactTool(m *Model, msg backend.Message, picking *ggui.StateValue[bool]) gg
 func moreTool(m *Model, msg backend.Message, listing *ggui.StateValue[bool]) ggui.Widget {
 	more := ui.MenuWith(lucide.Ellipsis.Icon().Size(barIcon), messageEntries(m, msg)...).Name("More")
 	more.Trigger().Variant(barButton).Size(barButtonSize)
+	more.Popup().Side(widget.PopupLeft).Align(widget.PopupStart).Gap(8)
 	more.Popup().OnClose(func() { ggui.RunAction(ggui.SetTo(listing, false)) })
 	return ui.Tooltip(widget.Within(more).OnDown(func(ggui.PointerEvent) {
 		ggui.RunAction(ggui.SetTo(listing, true))

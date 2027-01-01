@@ -73,3 +73,26 @@ func TestMarkdownParts(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// The menu of a message's bar opens beside the bar, all of it in the window.
+func TestMoreMenuPlace(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "the last one"})
+	h.see("the last one")
+	h.p.Settle(300 * time.Millisecond)
+	node, ok := h.p.FindText("the last one")
+	if !ok {
+		t.Fatal("no message")
+	}
+	h.p.Move(node.Rect.Center())
+	h.named("More")
+	bar, _ := h.p.Find("More")
+	h.p.Tap("More")
+	h.named("Copy Message Link")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("bar-more", desktop)
+	last, ok := h.p.FindSemantics(ggui.RoleMenuItem, "Copy Message Link")
+	if !ok || last.Rect.Origin.X+last.Rect.Size.W > bar.Rect.Origin.X || last.Rect.Origin.Y+last.Rect.Size.H > desktop.H {
+		t.Errorf("the menu has %v, by the button at %v", last.Rect, bar.Rect)
+	}
+}
