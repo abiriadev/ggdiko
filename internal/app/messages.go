@@ -92,9 +92,10 @@ func sameDay(a, b time.Time) bool {
 }
 
 // messageList is the shown channel's messages. It is built again for each
-// channel, so each opens at its latest message.
+// channel, which opens where what is new in it begins, where it was left,
+// or at its latest message.
 func messageList(m *Model) ggui.Widget {
-	return ggui.Remount(m.Channel, func(b ggui.Build, _ backend.ID) ggui.Widget {
+	return ggui.Remount(m.Channel, func(b ggui.Build, channel backend.ID) ggui.Widget {
 		port := b.Port()
 		clear(m.pickers)
 		m.flash = newFlash()
@@ -114,7 +115,6 @@ func messageList(m *Model) ggui.Widget {
 		// order is the place of each message among those shown.
 		order := map[string]int{}
 		// firstNew is the place of the first that is new, or -1.
-		firstNew := -1
 		// The beginning is built again with the list when what it tells of
 		// the channel changes: the list measures only what is new in it.
 		var opened opening
@@ -152,10 +152,6 @@ func messageList(m *Model) ggui.Widget {
 			}
 			live := make(map[backend.ID]built, len(msgs))
 			clear(order)
-			firstNew = -1
-			if read.Valid() {
-				firstNew = slices.IndexFunc(msgs, func(msg backend.Message) bool { return msg.ID > read })
-			}
 			why := func(msg backend.Message) unheard {
 				if msg.System != "" || msg.PollResult.Question != "" {
 					return heard
@@ -209,16 +205,31 @@ func messageList(m *Model) ggui.Widget {
 		// back is the message that told of the one jumped to, and jumped
 		// whether the last jump went to what was not loaded yet.
 		back, jumped := ggui.State(backend.ID(0)), false
-		// above is whether what is new begins over what is in view. Once
-		// that was in view, it is known.
-		above, wasAbove, known := ggui.State(false), false, false
+		// told is whether the model knows where the view stands, and placed
+		// whether the view was brought to where the channel opens.
+		told, placed := false, false
+		// again brings the view there once more after the first paint: as
+		// the message field takes the focus then, ggui has the list show
+		// it, though it is not in the list, and moves the view.
+		var again func()
 		var scroller *chat.MessageScrollerWidget
 		var oldest backend.ID
 		scroller = chat.MessageScroller(entries).Name("Messages").Gap(0).AutoScroll(true).StartButton(false).EndButton(false).
 			// As tall as its room, rather than the 320 it is by default.
 			Height(ggui.Unbounded).
 			OnVisibility(func(v chat.TranscriptVisibility) {
-				atEnd = !v.CanScrollEnd
+				if again != nil {
+					place := again
+					again = nil
+					port.Post(func(ggui.UI) { place() })
+				}
+				if was := atEnd; was == v.CanScrollEnd || !told && placed {
+					atEnd, told = !v.CanScrollEnd, true
+					port.Post(func(u ggui.UI) {
+						m.behind = !atEnd
+						m.markRead(u)
+					})
+				}
 				if now := isFar(order, v, wasFar, jumped); now != wasFar {
 					wasFar = now
 					if !now {
@@ -230,13 +241,6 @@ func messageList(m *Model) ggui.Widget {
 							u.Set(back, 0)
 						}
 					})
-				}
-				if at := firstSeen(order, v); firstNew >= 0 && at >= 0 && !known {
-					known = at <= firstNew
-					if now := !known; now != wasAbove {
-						wasAbove = now
-						port.Post(func(u ggui.UI) { u.Set(above, now) })
-					}
 				}
 				// Getting near the first loaded message asks for the ones
 				// before it. This runs while painting: the request waits
@@ -256,15 +260,30 @@ func messageList(m *Model) ggui.Widget {
 					})
 				}
 			})
+		b.OnCleanup(func() {
+			if at := scroller.Save(); atEnd || m.places == nil {
+				delete(m.places, channel)
+			} else if _, ok := order[at.MessageID]; ok {
+				m.places[channel] = at
+			}
+		})
 		m.toPresent = scroller.ScrollToEnd
 		m.transcript = scroller
 		// The scroller stops following the end at any click or key in it. In
 		// a chat whoever is at the end stays there, and what
 		// they send is shown wherever they are.
 		var last backend.ID
-		b.Watch(m.Messages, func(_ ggui.UI, msgs []backend.Message) ggui.Cleanup {
+		b.Watch(m.Messages, func(u ggui.UI, msgs []backend.Message) ggui.Cleanup {
 			if len(msgs) == 0 {
 				return nil
+			}
+			if !placed {
+				placed = true
+				if at, ok := m.opensAt(u, msgs); ok {
+					scroller.Restore(at)
+					again = func() { scroller.Restore(at) }
+					atEnd = false
+				}
 			}
 			// Older messages take the room of what stood in for them: what
 			// is in view stays in view.
@@ -284,6 +303,7 @@ func messageList(m *Model) ggui.Widget {
 		})
 		b.Watch(m.Jumped, func(u ggui.UI, to jump) ggui.Cleanup {
 			if to.ID.Valid() {
+				placed = true
 				jumped = jumped || to.Back
 				if u.Set(back, 0); to.Back {
 					u.Set(back, to.From)
@@ -301,7 +321,7 @@ func messageList(m *Model) ggui.Widget {
 		// A drag selects through the messages it reaches, as on a page.
 		return widget.Stack(wideBar(grounded(widget.SelectionArea(scroller), func() []*tallRow { return listed }))).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
 			Over(widget.Align(messageKeys(m)).Bottom().Left()).
-			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
+			Over(widget.Align(freshBar(m)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
 			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(m, back, scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
 			Over(widget.Align(offersView(m.Offers)).Bottom(), ggui.EdgeInsets{Top: 8, Left: 8, Right: 8, Bottom: 8})
 	})
@@ -338,16 +358,6 @@ func isFar(order map[string]int, v chat.TranscriptVisibility, was, jumped bool) 
 	return ok && len(order)-1-i >= least
 }
 
-// firstSeen is the place of the first message in view, or -1.
-func firstSeen(order map[string]int, v chat.TranscriptVisibility) int {
-	for _, id := range v.VisibleMessageIDs {
-		if i, ok := order[id]; ok {
-			return i
-		}
-	}
-	return -1
-}
-
 // olderBar floats over old messages and goes to the latest, or to the
 // message back that told of the one in view.
 func olderBar(m *Model, back ggui.Source[backend.ID], present func()) ggui.Widget {
@@ -365,10 +375,51 @@ func olderBar(m *Model, back ggui.Source[backend.ID], present func()) ggui.Widge
 	})
 }
 
+// newBarRoom is how far under the top of the view the red line is when a
+// channel opens there.
+const newBarRoom = 32
+
+// opensAt is where the list of a channel that was just opened stands, if
+// that is not its end: where what is new begins, or where it was left.
+func (m *Model) opensAt(u ggui.UI, msgs []backend.Message) (chat.TranscriptPosition, bool) {
+	if log := m.logs[u.Peek(m.Channel)]; log != nil && log.want.Valid() {
+		return chat.TranscriptPosition{}, false // a jump is on its way
+	}
+	read := u.Peek(m.Fresh)
+	if !read.Valid() {
+		at, ok := m.places[u.Peek(m.Channel)]
+		return at, ok && slices.ContainsFunc(msgs, func(msg backend.Message) bool { return msg.ID.String() == at.MessageID })
+	}
+	i := slices.IndexFunc(msgs, func(msg backend.Message) bool { return msg.ID > read })
+	switch {
+	case i < 0:
+		return chat.TranscriptPosition{}, false
+	case i > 0:
+		at := m.freshAt(shapeOf(&msgs[i-1], msgs[i]))
+		return chat.TranscriptPosition{MessageID: msgs[i].ID.String(), Offset: at - newBarRoom}, true
+	case u.Peek(m.History).AtStart:
+		return chat.TranscriptPosition{MessageID: "beginning"}, true
+	}
+	// More may be new than is loaded: as far up as asks for no more.
+	return chat.TranscriptPosition{MessageID: olderID, Offset: olderHeight + olderAhead + 2}, true
+}
+
+// freshAt is how far down in the row of the first new message the red line
+// is.
+func (m *Model) freshAt(shape rowShape) float64 {
+	switch {
+	case shape.day:
+		return 24
+	case shape.head:
+		return max(m.shape.GroupGap+1, 0) / 2
+	}
+	return 0
+}
+
 // freshBar says how much of the shown channel is new, over its messages,
-// while above is true: where the new begins is over what is in view. It
-// goes there, and has the way to be done with it.
-func freshBar(m *Model, above ggui.Source[bool]) ggui.Widget {
+// until that was read. It goes where the new begins, and has the way to be
+// done with it.
+func freshBar(m *Model) ggui.Widget {
 	type news struct {
 		first backend.ID
 		count int
@@ -377,11 +428,7 @@ func freshBar(m *Model, above ggui.Source[bool]) ggui.Widget {
 	}
 	src := ggui.Derived(func(r ggui.Read) news {
 		read := r.Get(m.Fresh)
-		if r.Get(m.FreshDone) {
-			return news{}
-		}
-		// Of a channel marked unread by hand it tells in any case.
-		if over := r.Get(above); !read.Valid() || !over && m.heldUnread != r.Get(m.Channel) {
+		if r.Get(m.FreshDone) || !read.Valid() {
 			return news{}
 		}
 		msgs := r.Get(m.Messages)
@@ -404,7 +451,7 @@ func freshBar(m *Model, above ggui.Source[bool]) ggui.Widget {
 			return widget.Text(text).Size(14).LineHeight(18.0 / 14).Weight(weight).Color(color.White).NoWrap()
 		}
 		return widget.Box(widget.Row(
-			widget.Expanded(ui.ButtonWith(widget.Row(widget.Flexible(said(text+" since "+m.stamp(n.since), ggui.WeightMedium).Ellipsis())),
+			widget.Expanded(ui.ButtonWith(widget.Row(widget.Flexible(said(text+" since "+m.since(n.since), ggui.WeightMedium).Ellipsis())),
 				func(u ggui.UI) { m.JumpTo(u, n.first) }).Variant(freshButton).Start().Pad(8, 12, 8, 4).Name("Go to the new messages")),
 			ui.ButtonWith(widget.Row(
 				said("Mark As Read", ggui.WeightSemibold),
@@ -867,10 +914,7 @@ func (m *Model) withDay(msg backend.Message, shape rowShape, row ggui.Widget) gg
 		// It takes no room of its own: it lies in the middle of what is
 		// between the two messages, or on their seam where they are of one
 		// run.
-		top := -newFlagHeight / 2
-		if shape.head {
-			top += max(m.shape.GroupGap+1, 0) / 2
-		}
+		top := m.freshAt(shape) - newFlagHeight/2
 		line := widget.Row(rule(freshLine), newFlag()).Align(widget.AlignCenter)
 		return widget.Stack(row).Over(widget.Align(line).Top(), ggui.EdgeInsets{Top: top, Left: 16, Right: 14 + rowGutter})
 	}
@@ -1173,6 +1217,16 @@ func (m *Model) stamp(t time.Time) string {
 		return "Yesterday at " + t.Format(clock)
 	}
 	return t.Format("1/2/06, " + clock)
+}
+
+// since is a time as the bar of what is new has it.
+func (m *Model) since(t time.Time) string {
+	t = t.Local()
+	if clock := t.Format(m.shape.clock()); sameDay(t, m.Now().Local()) {
+		return clock
+	} else {
+		return clock + " on " + t.Format("January 2, 2006")
+	}
 }
 
 // dated tells under the pointer when exactly something was, of what says

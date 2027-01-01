@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 	"github.com/abiriadev/ggdiko/internal/backend/fake"
+	"github.com/abiriadev/ggdiko/internal/markup"
 )
 
 // The card of a text file folds after six lines and has the whole in a
@@ -94,5 +96,70 @@ func TestMoreMenuPlace(t *testing.T) {
 	last, ok := h.p.FindSemantics(ggui.RoleMenuItem, "Copy Message Link")
 	if !ok || last.Rect.Origin.X+last.Rect.Size.W > bar.Rect.Origin.X || last.Rect.Origin.Y+last.Rect.Size.H > desktop.H {
 		t.Errorf("the menu has %v, by the button at %v", last.Rect, bar.Rect)
+	}
+}
+
+// A channel opens where what is new in it begins, is read once its end is
+// in view, and opens again where it was left.
+func TestOpensAtWhatIsNew(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Tap("ggui")
+	h.wait("another channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDev })
+	for i := range 30 {
+		h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: fmt.Sprintf("news %d", i)})
+	}
+	unread := func() bool {
+		all := h.s.Channels(fake.DemoGuild)
+		return all[slices.IndexFunc(all, func(c backend.Channel) bool { return c.ID == fake.DemoGeneral })].Unread
+	}
+	h.p.Tap("general")
+	h.see("news 0")
+	h.named("Mark As Read")
+	h.p.Settle(300 * time.Millisecond)
+	h.shot("opens-at-new", desktop)
+	where := func(text string) float64 {
+		n, _ := h.p.FindText(text)
+		return n.Rect.Origin.Y
+	}
+	if at := where("news 0"); math.Abs(at-146.5) > 1 || !unread() {
+		t.Errorf("the first that is new is at %v, unread: %v", at, unread())
+	}
+	h.p.ScrollPixels(ggui.Pt(600, 400), ggui.Pt(0, -60), ggui.Mods{})
+	h.p.Settle(500 * time.Millisecond)
+	left := where("news 10")
+	h.p.Tap("Mark As Read")
+	h.wait("it to be read", func() bool { return !unread() })
+	h.p.Tap("ggui")
+	h.wait("another channel", func() bool { return h.p.Read(h.m.Channel) == fake.DemoDev })
+	h.p.Tap("general")
+	h.see("news 10")
+	h.p.Settle(300 * time.Millisecond)
+	if got := where("news 10"); left == 0 || math.Abs(got-left) > 1 {
+		t.Errorf("it opens at %v, and was left at %v", got, left)
+	}
+	// What comes while the end is out of view is new, until one goes there.
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "the latest"})
+	h.named("Mark As Read")
+	if !unread() {
+		t.Error("what is out of view was read")
+	}
+	h.p.Scroll(ggui.Pt(600, 400), ggui.Pt(0, -5000))
+	h.wait("the end to be read", func() bool { return !unread() })
+	h.wait("the bar to go", func() bool { return !h.has("Mark As Read") })
+	h.see("NEW")
+}
+
+func TestOnOneLine(t *testing.T) {
+	for in, want := range map[string]string{
+		"one\ntwo":                   "one two",
+		"# A head\nand more":         "A head    and more",
+		"1. tea\n2. cups":            "1. tea  2. cups ",
+		"- tea\n- cups":              "\u2022 tea  \u2022 cups ",
+		"> said\nanswer":             "said answer",
+		"see:\n```go\na()\nb()\n```": "see: a() b()",
+	} {
+		if got := markup.Plain(onOneLine(markup.Parse(in)), nil); got != want {
+			t.Errorf("%q is %q, want %q", in, got, want)
+		}
 	}
 }

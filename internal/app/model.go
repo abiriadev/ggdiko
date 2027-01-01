@@ -273,6 +273,11 @@ type Model struct {
 	// heldUnread is the channel that was marked unread by hand, which
 	// being shown does not mark read.
 	heldUnread backend.ID
+	// behind is whether the end of the shown channel is not in view: it is
+	// read once it is. places are where channels that were left elsewhere
+	// than at their end were scrolled to.
+	behind bool
+	places map[backend.ID]chat.TranscriptPosition
 	// toPresent scrolls the shown messages to the latest.
 	toPresent func()
 	// composer focuses the message field: when a channel opens, and when
@@ -575,6 +580,7 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 func (m *Model) reset() {
 	m.guilds = nil
 	m.logs = map[backend.ID]*channelLog{}
+	m.places = map[backend.ID]chat.TranscriptPosition{}
 	m.lastChannel = map[backend.ID]backend.ID{}
 	m.visited = nil
 	m.typers = map[backend.ID]map[backend.ID]typer{}
@@ -692,6 +698,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		})
 		if u.Peek(m.Channel) == ev.Message.ChannelID {
 			m.markRead(u)
+			m.freshen(u, ev.Message)
 		}
 		m.tellNews(u, ev.Message)
 		m.tellThread(u, ev.Message.ChannelID)
@@ -863,8 +870,7 @@ func insertMessage(msgs []backend.Message, msg backend.Message) []backend.Messag
 }
 
 // markRead tells the session the shown channel is read up to its last
-// loaded message. The prototype takes a shown channel for a read one,
-// wherever it is scrolled to, while the window has the focus.
+// loaded message, if that is in view and the window has the focus.
 func (m *Model) markRead(u ggui.UI) {
 	id := u.Peek(m.Channel)
 	log := m.logs[id]
@@ -874,11 +880,27 @@ func (m *Model) markRead(u ggui.UI) {
 	if id == m.heldUnread {
 		return // it was marked unread by hand
 	}
+	if m.behind {
+		return // the latest is not in view
+	}
 	if m.chatHidden(u) {
 		return // what is written there does not show
 	}
 	m.withdraw(id)
 	m.session.MarkRead(id, log.msgs[len(log.msgs)-1].ID)
+	u.Set(m.FreshDone, true)
+}
+
+// freshen begins what is new in the shown channel at a message that just
+// came and is not read, unless something before it is new.
+func (m *Model) freshen(u ggui.UI, msg backend.Message) {
+	if msg.Author.ID == m.self || u.Peek(m.Fresh).Valid() && !u.Peek(m.FreshDone) {
+		return
+	}
+	if read := m.session.LastRead(msg.ChannelID); read.Valid() && read < msg.ID {
+		u.Set(m.Fresh, read)
+		u.Set(m.FreshDone, false)
+	}
 }
 
 // CatchUp goes to the latest message of the shown channel and has it read,
@@ -888,7 +910,7 @@ func (m *Model) CatchUp(u ggui.UI) bool {
 		return false
 	}
 	m.toPresent()
-	m.heldUnread = 0
+	m.heldUnread, m.behind = 0, false
 	u.Set(m.Fresh, 0)
 	m.markRead(u)
 	m.focusDraft(u)
@@ -1057,6 +1079,7 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	u.Set(m.Page, PageChat)
 	m.heldUnread = 0
 	if u.Peek(m.Channel) != id {
+		m.behind = true // until the list says otherwise
 		u.Set(m.VoiceChat, false)
 		u.Set(m.VoiceNews, 0)
 		u.Set(m.CallNews, nil)
