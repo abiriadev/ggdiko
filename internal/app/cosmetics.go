@@ -89,7 +89,7 @@ func lightGround(env ggui.Env) bool {
 // leaves those out: the name is then in the ink of the row it is in, where
 // over is what the pointer does there.
 func nameLabel(u backend.User, size float64, weight ggui.FontWeight, ellipsis, plain bool, over ggui.Source[bool]) ggui.Widget {
-	text := widget.Text(u.Name).Size(size).Weight(weight).NoWrap()
+	text := widget.Text(u.Name).Size(size).LineHeight(lineSpace).Weight(weight).NoWrap()
 	switch {
 	case !plain:
 		text = text.Color(nameInk(u))
