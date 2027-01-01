@@ -279,6 +279,8 @@ type Model struct {
 	// keys got to it, which has Up go there from an empty message field.
 	messagesAt ggui.FocusRef
 	byKeys     bool
+	// width is how wide the window was laid out, or 0 before that.
+	width float64
 	// searchAt focuses the search field of the header.
 	searchAt ggui.FocusRef
 	// searchInput is that field, for what moves its caret from outside.

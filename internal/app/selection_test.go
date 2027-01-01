@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -39,5 +40,35 @@ func TestSelectAcross(t *testing.T) {
 	h.p.Key("ctrl+c")
 	if got := ggui.CurrentClipboard().Read(); got != "kept" {
 		t.Errorf("copied %q with nothing selected", got)
+	}
+}
+
+// Code is at most half as wide as the window, and it and a quote leave a
+// tenth of the row.
+func TestBlocksLeaveRoom(t *testing.T) {
+	h := ready(t, desktop)
+	long := strings.Repeat("word ", 80)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "start of it " + long + "\n> quoted " + long + "\n```\ncoded " + long + "\n```"})
+	h.p.Settle(time.Second)
+	h.shot("blocks", desktop)
+	h.p.Resize(ggui.Sz(1600, 720))
+	h.p.Settle(time.Second)
+	h.shot("blocks-wide", ggui.Sz(1600, 720))
+	width := func(text string) float64 {
+		for _, n := range h.p.Semantics().All() {
+			if strings.HasPrefix(n.Name, text) {
+				return n.Rect.Size.W
+			}
+		}
+		t.Fatalf("%q is not shown", text)
+		return 0
+	}
+	// Each breaks after a word, so less than one from where it must.
+	const word, pad = 45, 16
+	row := width("start of it")
+	for _, text := range []string{"quoted", "coded"} {
+		if got, most := width(text), (row+word)*blockShare-pad; got > most || got < row*blockShare-pad-word {
+			t.Errorf("%q is %v wide in a row of %v", text, got, row)
+		}
 	}
 }

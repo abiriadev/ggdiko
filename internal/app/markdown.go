@@ -24,8 +24,9 @@ import (
 )
 
 const (
-	// codeMaxWidth is how wide a block of code gets.
-	codeMaxWidth = 640
+	// blockShare is how much of the room a quote and a block of code take
+	// at most, and codeShare how much of the window the code does.
+	blockShare, codeShare = .9, .5
 	// cardText is the size of what is said in a card, and cardLineSpace
 	// the height of its line.
 	cardText      = 14
@@ -221,18 +222,22 @@ func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Wid
 		}
 		return b.text(block.Inlines, inlineStyle{size: size, color: subtleColor}, edited)
 	case markup.Code:
-		// Discord leaves code no wider than this, and a tenth of the row.
-		return widget.Align(widget.Box(codeBlock(block)).MaxWidth(codeMaxWidth)).Left()
+		return narrowed(codeBlock(block), true, func(room float64) float64 {
+			if b.m.width == 0 {
+				return room * blockShare
+			}
+			return min(room*blockShare, b.m.width*codeShare)
+		})
 	case markup.Quote:
 		quoted := *b
 		quoted.ink = subtleColor
 		content := quoted.blocks(block.Children, depth+1, false)
 		b.spoilers = quoted.spoilers
 		// The bar is as tall as the quote: the row stretches it.
-		return widget.Row(
+		return narrowed(widget.Row(
 			widget.EmptyBox().Width(4).Radius(4).Fill(quoteBar),
 			widget.Expanded(widget.Padding(widget.Styled(content).Color(subtleColor), 0, 8, 0, 12)),
-		).Stretch()
+		).Stretch(), false, func(room float64) float64 { return room * blockShare })
 	case markup.ListItem:
 		return b.listItem(block, edited)
 	}

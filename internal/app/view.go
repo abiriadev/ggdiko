@@ -47,7 +47,7 @@ func Root(m *Model) ggui.Widget {
 		}
 		return p
 	})
-	return ggui.View(screen, func(p Phase) ggui.Widget {
+	return measured(&m.width, ggui.View(screen, func(p Phase) ggui.Widget {
 		switch p {
 		case PhaseStarting:
 			return widget.Center(ui.Spinner().Name("Starting"))
@@ -55,7 +55,7 @@ func Root(m *Model) ggui.Widget {
 			return loginView(m)
 		}
 		return clientView(m)
-	})
+	}))
 }
 
 func loginView(m *Model) ggui.Widget {

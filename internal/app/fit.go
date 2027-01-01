@@ -258,6 +258,59 @@ func (n *cappedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
 // Paint implements ggui.CustomNode.
 func (n *cappedNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
 
+// narrowed lays child out no wider than most makes of its room, at the left
+// of it, and with fill as wide as that where it is to fill the room.
+func narrowed(child ggui.Widget, fill bool, most func(room float64) float64) ggui.Widget {
+	return ggui.Custom(func(m *ggui.Mount) *narrowedNode {
+		return &narrowedNode{child: m.Slot(child), fill: fill, most: most}
+	})
+}
+
+type narrowedNode struct {
+	child ggui.ChildSlot
+	fill  bool
+	most  func(room float64) float64
+}
+
+// Layout implements ggui.CustomNode.
+func (n *narrowedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	within := c
+	within.MinW, within.MaxW = 0, min(c.MaxW, n.most(c.MaxW))
+	if n.fill && c.MinW == c.MaxW {
+		within.MinW = within.MaxW
+	}
+	size := lc.Measure(n.child, within)
+	lc.Place(n.child, ggui.Point{})
+	return c.Constrain(size)
+}
+
+// Paint implements ggui.CustomNode.
+func (n *narrowedNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
+
+// measured is child, and leaves in width how wide its room is before it is
+// laid out there.
+func measured(width *float64, child ggui.Widget) ggui.Widget {
+	return ggui.Custom(func(m *ggui.Mount) *measuredNode {
+		return &measuredNode{child: m.Slot(child), width: width}
+	})
+}
+
+type measuredNode struct {
+	child ggui.ChildSlot
+	width *float64
+}
+
+// Layout implements ggui.CustomNode.
+func (n *measuredNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	*n.width = c.MaxW
+	size := lc.Measure(n.child, c)
+	lc.Place(n.child, ggui.Point{})
+	return size
+}
+
+// Paint implements ggui.CustomNode.
+func (n *measuredNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
+
 // tallRow is a row of a list that knows how tall it was laid out.
 type tallRow struct {
 	*widget.BoxWidget
