@@ -198,8 +198,7 @@ func pictureWith(p backend.Picture, name string, w, h float64, video bool, radiu
 	).Gap(4).Align(widget.AlignCenter))).Fill(theme.Muted)
 	var view ggui.Widget = load(p.URL).Placeholder(placeholder).Fallback(failed)
 	if video {
-		play := widget.Box(widget.Center(glyph("play", 24).Color(color.White))).
-			Size(48, 48).Radius(24).Fill(color.NRGBA{A: 0x99})
+		play := widget.Opacity(widget.Box(widget.Center(glyph("play", 24).Color(color.White))).Size(48, 48).Radius(24).Fill(color.Black), .6)
 		view = widget.Stack(view).Over(widget.Center(play))
 	}
 	if p.Moving != "" {

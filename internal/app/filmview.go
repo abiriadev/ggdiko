@@ -249,8 +249,9 @@ func filmStart(f *film) ggui.Widget {
 			}
 			return .6
 		}), 250*time.Millisecond)
-		disc := widget.Stack(widget.Opacity(widget.EmptyBox().Size(48, 48).Radius(24).Fill(color.Black), .6).BindOpacity(shade)).
-			Over(widget.Center(widget.Padding(glyph("play", 24).Color(color.White), 0, 0, 0, 2)))
+		// The mark is as thin as the disc it is on.
+		disc := widget.Opacity(widget.Stack(widget.EmptyBox().Size(48, 48).Radius(24).Fill(color.Black)).
+			Over(widget.Center(widget.Padding(glyph("play", 24).Color(color.White), 0, 0, 0, 2))), .6).BindOpacity(shade)
 		all := ui.ButtonWith(widget.Stack(widget.EmptyBox()).Expand().Over(widget.Center(disc)), f.toggle).
 			Variant(bareRow).Pad(0).Name("Play " + cmp(f.name, "video"))
 		return widget.Within(all).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })
