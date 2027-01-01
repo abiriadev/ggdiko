@@ -90,9 +90,9 @@ func eventLinkCard(m *Model, guild, event backend.ID) ggui.Widget {
 
 func (m *Model) linkedEventCard(guild backend.ID, e backend.GuildEvent) ggui.Widget {
 	g := m.guildNow(guild)
-	sign, tone := color.Color(rgb(0x798df9)), color.Color(theme.Fg)
+	sign, tone := color.Color(brandColor), m.eventTone(e)
 	if e.Live {
-		sign, tone = goodColor, goodColor
+		sign = goodColor
 	}
 	head := []ggui.Widget{
 		glyph("events", 20).Color(sign),

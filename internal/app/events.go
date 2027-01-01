@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"image/color"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -82,24 +85,74 @@ func (m *Model) eventsDialog(u ggui.UI, guild backend.ID) {
 	_ = dialog
 }
 
-// eventWhen says when an event starts as Discord does: the day by its
-// name while it is near, and that it goes on once it does.
+// eventWhen says when an event starts as Discord does: that it goes on
+// once it does, and how soon it is in the hour before it.
 func (m *Model) eventWhen(e backend.GuildEvent) string {
-	if e.Live {
-		return "Active now"
-	}
-	clock := m.shape.clock()
 	now, at := m.Now(), e.Start.Local()
+	start := m.eventTime(at)
+	end := ""
+	if !e.End.IsZero() {
+		end = m.eventTime(e.End.Local())
+		if sameDay(at, e.End) {
+			end = e.End.Local().Format(m.shape.clock())
+		}
+	}
+	soon := at.Sub(now)
+	switch {
+	case e.Live && end != "":
+		return start + " \u2014 Ends " + end
+	case e.Live && e.Channel.Valid():
+		return "Live Now"
+	case e.Live:
+		return "Happening Now"
+	case soon < time.Minute:
+		return "Starting soon"
+	case soon <= time.Hour:
+		return fmt.Sprintf("Starting in %dm", int(soon/time.Minute))
+	case end != "":
+		return start + " \u2014 " + end
+	}
+	return start
+}
+
+// eventTime is a time as an event's card writes it.
+func (m *Model) eventTime(at time.Time) string {
+	clock, now := m.shape.clock(), m.Now().Local()
 	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location()) }
-	switch days := int(day(at).Sub(day(now.Local())).Hours()/24 + 0.5); {
+	switch days := int(math.Round(day(at).Sub(day(now)).Hours() / 24)); {
 	case days == 0:
 		return "Today at " + at.Format(clock)
 	case days == 1:
 		return "Tomorrow at " + at.Format(clock)
-	case days > 1 && days < 7:
-		return at.Format("Monday at " + clock)
 	}
-	return at.Format("Mon Jan 2, 2006 at " + clock)
+	nth := "th"
+	if n := at.Day(); n < 11 || n > 13 {
+		switch n % 10 {
+		case 1:
+			nth = "st"
+		case 2:
+			nth = "nd"
+		case 3:
+			nth = "rd"
+		}
+	}
+	year := ""
+	if at.Year() != now.Year() {
+		year = ", " + strconv.Itoa(at.Year())
+	}
+	return at.Format("Mon Jan 2") + nth + year + " \u00b7 " + at.Format(clock)
+}
+
+// eventTone is the color of when an event starts: of its own while it goes
+// on, and when it is near.
+func (m *Model) eventTone(e backend.GuildEvent) color.Color {
+	switch {
+	case e.Live && e.End.IsZero():
+		return goodColor
+	case !e.Live && e.Start.Sub(m.Now()) <= time.Hour:
+		return brandColor
+	}
+	return theme.Fg
 }
 
 // eventCard is one event: when, how many are interested, what and where,
