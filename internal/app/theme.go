@@ -200,6 +200,10 @@ type veils struct {
 	online, members  color.NRGBA // the dots before how many of a server are online, and are in it
 	warnLine         color.NRGBA // the line around a notice that warns
 	liftLine         color.NRGBA // the line around a card that floats
+	offLine, offLit  color.NRGBA // the line around a switch that is off, and under the pointer
+	onLine           color.NRGBA // and around one that is on
+	offFill          color.NRGBA // the ground of a switch that is off
+	offKnob          color.NRGBA // and its knob
 	ground, lit      color.NRGBA // a server's card without a color of its own, and where it is lit
 }
 
@@ -213,6 +217,8 @@ var veiled = map[ThemeChoice]veils{
 		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x97979f, 0x85),
 		online: thin(0x01783e, 0xff), members: thin(0x5f606a, 0xff), ground: thin(0x70717a, 0xff), lit: thin(0xc3c4ce, 0xff),
 		warnLine: thin(0xf7a400, 0x5c), liftLine: thin(0x000000, 0x14),
+		offLine: thin(0x000000, 0x29), offLit: thin(0x000000, 0x70), onLine: thin(0x97979e, 0x47),
+		offFill: thin(0x000000, 0x05), offKnob: thin(0x62636d, 0xff),
 	},
 	ThemeAsh:  ashVeils,
 	ThemeDark: darkVeils,
@@ -223,6 +229,8 @@ var veiled = map[ThemeChoice]veils{
 		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
 		online: thin(0x3d9e60, 0xff), members: thin(0x9d9ea5, 0xff), ground: thin(0x000000, 0xff), lit: thin(0x4a4a4a, 0xff),
 		warnLine: thin(0xf8a400, 0xb8), liftLine: thin(0xffffff, 0x14),
+		offLine: thin(0x9696a0, 0x33), offLit: thin(0x9696a0, 0x66), onLine: thin(0x9696a0, 0x33),
+		offFill: thin(0x000000, 0x1f), offKnob: thin(0xffffff, 0xff),
 	},
 }
 
@@ -233,6 +241,8 @@ var darkVeils = veils{
 	toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
 	online: thin(0x3d9e60, 0xff), members: thin(0x9d9ea5, 0xff), ground: thin(0x121214, 0xff), lit: thin(0x575759, 0xff),
 	warnLine: thin(0xf9a200, 0x52), liftLine: thin(0xffffff, 0x14),
+	offLine: thin(0x9696a0, 0x33), offLit: thin(0x9696a0, 0x66), onLine: thin(0x94949c, 0x1f),
+	offFill: thin(0x000000, 0x1f), offKnob: thin(0xffffff, 0xff),
 }
 
 // ashVeils are those of Dark but for the toasts and a server's card.
@@ -249,6 +259,7 @@ func (v veils) own() map[string]color.NRGBA {
 		"mentioned-hovered": v.mentionedHovered, "marked-hovered": v.markedHovered,
 		"slide-line": v.slideLine, "knob-line": v.knobLine, "toast-good": v.toastGood, "toast-bad": v.toastBad,
 		"rule": v.rule, "online-ink": v.online, "member-ink": v.members, "card-ground": v.ground, "card-lit": v.lit, "warn-line": v.warnLine, "lift-line": v.liftLine,
+		"off-line": v.offLine, "off-lit": v.offLit, "on-line": v.onLine, "off-fill": v.offFill, "off-knob": v.offKnob,
 	}
 }
 
@@ -448,10 +459,9 @@ var (
 	// inputFill is the ground of a field.
 	inputFill = theme.Input
 	// stopLine is the line of a slider and the marks on it, and knobLine the
-	// line around its knob. offFill is the ground of a switch that is off.
+	// line around its knob.
 	stopLine = theme.Var("slide-line")
 	knobLine = theme.Var("knob-line")
-	offFill  = thin(0x000000, 0x1f)
 	// mentionColor and mentionFill draw a mention's chip.
 	mentionColor = theme.Var("mention-text")
 	mentionFill  = thin(0x5864f2, 0x3d)
@@ -512,6 +522,13 @@ var (
 	// that floats.
 	warnLine = theme.Var("warn-line")
 	liftLine = theme.Var("lift-line")
+	// offFill, offLine and offKnob draw a switch that is off, whose line is
+	// offLit under the pointer, and onLine is around one that is on.
+	offFill = theme.Var("off-fill")
+	offLine = theme.Var("off-line")
+	offLit  = theme.Var("off-lit")
+	offKnob = theme.Var("off-knob")
+	onLine  = theme.Var("on-line")
 	// hoveredFill is a reaction or a button of a card under the pointer.
 	hoveredFill = theme.Var("hovered")
 	// mentionedHovered and markedHovered are the messages tinted by

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
@@ -507,48 +506,6 @@ func toggleRow(title, note string, control ggui.Widget) ggui.Widget {
 		text = widget.Padding(text, 0, 60, 0, 0)
 	}
 	return widget.Box(widget.Row(widget.Expanded(text), control).Gap(16).Align(rowAlign(note))).MinHeight(32)
-}
-
-// toggle is a switch in Discord's shape: longer than ggui's, which lies
-// over it unseen but for the ring of the keyboard and takes the presses.
-func toggle(name string, on ggui.Binding[bool], off ggui.Readable[bool]) ggui.Widget {
-	return ggui.Component(func(ggui.Build) ggui.Widget { return toggleDrawn(name, on, off) })
-}
-
-func toggleDrawn(name string, on ggui.Binding[bool], off ggui.Readable[bool]) ggui.Widget {
-	const wide, high, thumb = 48, 24, 16
-	slide := ggui.TweenOf(ggui.Map(on, func(on bool) float64 {
-		if on {
-			return 1
-		}
-		return 0
-	}), 120*time.Millisecond)
-	track := widget.EmptyBox().Size(wide, high).Radius(high/2).Border(1, theme.InputBorder).
-		BindFill(ggui.Map(on, func(on bool) color.Color {
-			if on {
-				return theme.Primary
-			}
-			return offFill
-		}))
-	knob := widget.Transform(widget.EmptyBox().Size(thumb, thumb).Radius(thumb / 2).Fill(color.White)).
-		BindOffset(ggui.Map(slide, func(at float64) ggui.Point { return ggui.Pt(4+at*(wide-thumb-8), 0) }))
-	control := ui.Switch(on, "").Name(name)
-	face := ggui.Widget(widget.Stack(track).Over(widget.Align(knob).Left()))
-	if off != nil {
-		control.BindDisabled(off)
-		face = widget.Opacity(face, 1).BindOpacity(ggui.Map(off, func(off bool) float64 {
-			if off {
-				return .5
-			}
-			return 1
-		}))
-	}
-	// Its colors are taken from it, so that its ring alone is seen.
-	unseen := theme.Override(func(t *theme.Tokens) {
-		t.ControlSize = layout.Px(20)
-		t.Primary, t.PrimaryFg, t.InputBorder, t.Fg = color.Transparent, color.Transparent, color.Transparent, color.Transparent
-	}, control)
-	return widget.Box(widget.Stack(face).Over(widget.Center(unseen), ggui.EdgeInsets{})).Size(wide, high)
 }
 
 // stops is a slider over the values offered and no others, with each
