@@ -442,6 +442,7 @@ func TestTalkCard(t *testing.T) {
 func TestProfileViewsAndSharing(t *testing.T) {
 	h := ready(t, desktop)
 	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
+	h.see("Member Since")
 	h.p.Tap("More about Marlow")
 	h.p.Tap("View Main Profile")
 	h.p.Settle(time.Second)
@@ -464,4 +465,12 @@ func TestProfileViewsAndSharing(t *testing.T) {
 		got, _ := h.s.Messages(context.Background(), fake.DemoRandom, 0, 50)
 		return len(got) > 0 && got[len(got)-1].Content == profileLink(fake.DemoFriend.ID)+"\nmeet them"
 	})
+	// Under the address is the card of the account, which leads to it.
+	h.p.Key("escape")
+	h.p.Settle(4 * time.Second)
+	h.open(fake.DemoRandom)
+	h.named("View Profile")
+	h.shot("profile-link", ggui.Sz(1280, 1000))
+	h.p.Tap("View Profile")
+	h.named("Close profile")
 }

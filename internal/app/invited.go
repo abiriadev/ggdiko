@@ -44,10 +44,10 @@ func inviteCodes(content string) []string {
 }
 
 // shownLinks are the links in content to what Discord itself has a card
-// for: invites and events, each once. One behind a spoiler or behind other
+// for: invites, events and profiles, each once. One behind a spoiler or behind other
 // words has none.
 func shownLinks(content string) []string {
-	if !strings.Contains(content, "discord.gg/") && !strings.Contains(content, "/invite/") && !strings.Contains(content, "/events/") {
+	if !strings.Contains(content, "discord.gg/") && !strings.Contains(content, "/invite/") && !strings.Contains(content, "/events/") && !strings.Contains(content, "/users/") {
 		return nil
 	}
 	var links []string
@@ -60,7 +60,7 @@ func shownLinks(content string) []string {
 				if len(p.Children) != 1 || p.Children[0].Text != p.URL || slices.Contains(links, p.URL) || len(links) == inviteCards {
 					continue
 				}
-				if inviteLink.MatchString(p.URL) || eventLink.MatchString(p.URL) {
+				if inviteLink.MatchString(p.URL) || eventLink.MatchString(p.URL) || linkedProfile(p.URL).Valid() {
 					links = append(links, p.URL)
 				}
 			default:
@@ -92,11 +92,15 @@ func (m *Model) invitesKnown(content string) int {
 }
 
 // inviteViews are the cards of the servers and the events a message invites
-// to.
+// to, and of the accounts it links to.
 func inviteViews(m *Model, msg backend.Message) []ggui.Widget {
 	var out []ggui.Widget
 	var codes, events []string
 	for _, url := range shownLinks(msg.Content) {
+		if who := linkedProfile(url); who.Valid() {
+			out = append(out, profileLinkCard(m, who))
+			continue
+		}
 		if guild, event := m.linkedEvent(url); event.Valid() {
 			if id := event.String(); !slices.Contains(events, id) {
 				events = append(events, id)

@@ -155,9 +155,6 @@ func (m *Model) shareProfile(u ggui.UI, who backend.User, status backend.Status)
 	})
 }
 
-// profileLink is the address of an account's profile.
-func profileLink(who backend.ID) string { return "https://discord.com/users/" + who.String() }
-
 func (m *Model) share(u ggui.UI, sh sharing) {
 	if m.session == nil {
 		return
