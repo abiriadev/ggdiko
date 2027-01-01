@@ -120,7 +120,10 @@ func messageList(m *Model) ggui.Widget {
 			r.Get(m.InvitesSeen)
 			out := make([]chat.MessageEntry, 0, len(msgs)+1)
 			if atStart {
-				if now := openingOf(shown, msgs); first == nil || now != opened {
+				now := openingOf(shown, msgs)
+				now.home = m.welcomeTo(r, shown, msgs)
+				now.alone = m.seesAlone(shown)
+				if first == nil || now != opened {
 					opened, first = now, beginningRow(m, now)
 				}
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: first})
@@ -367,11 +370,18 @@ type opening struct {
 	name, topic string
 	peer        backend.User // the other in a direct message
 	starter     string       // who started a thread, once it is known
+	// edits and permits are whether the account may change the channel, and
+	// who comes into it.
+	edits, permits bool
+	// alone is whether nobody but the account sees the channel.
+	alone bool
+	// home is what the channel of a server that is shown first begins with.
+	home welcome
 }
 
 // openingOf is what the beginning of c tells, given its loaded messages.
 func openingOf(c backend.Channel, msgs []backend.Message) opening {
-	o := opening{kind: c.Kind, post: c.Post, private: c.Private, name: c.Name, topic: c.Topic}
+	o := opening{kind: c.Kind, post: c.Post, private: c.Private, name: c.Name, topic: c.Topic, edits: c.CanManage, permits: c.CanPermit}
 	switch c.Kind {
 	case backend.KindDM:
 		o.peer = c.Peer
@@ -389,6 +399,8 @@ func openingOf(c backend.Channel, msgs []backend.Message) opening {
 // beginningRow is what stands above a channel's first message.
 func beginningRow(m *Model, o opening) ggui.Widget {
 	switch {
+	case o.home.server != "":
+		return welcomeRow(m, o.home)
 	case o.post:
 		// A post begins with its title, large, as Discord's does.
 		return beginning(beginningMark(theme.Bg, 64, lucide.MessageCircle.Icon().Size(40).Color(strongColor)), o.name, nil)
@@ -402,9 +414,6 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 		return dmBeginning(m, o.peer)
 	}
 	title, note := "Welcome to #"+o.name+"!", "This is the start of the #"+o.name+" channel."
-	if o.private {
-		note = "This is the start of the #" + o.name + " **private** channel."
-	}
 	switch o.kind {
 	case backend.KindVoice, backend.KindStage:
 		title, note = "Welcome to "+o.name+"!", "This is the start of the "+o.name+" channel."
@@ -412,6 +421,9 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 		title, note = o.name, "Welcome to the beginning of the "+o.name+" group."
 	case backend.KindDM:
 		title, note = o.name, "This is the start of your conversation with "+o.name+"."
+	}
+	if o.private {
+		note = strings.Replace(note, o.name+" channel.", o.name+" **private** channel.", 1)
 	}
 	if o.topic != "" {
 		note += " " + o.topic
@@ -421,7 +433,11 @@ func beginningRow(m *Model, o opening) ggui.Widget {
 		// What is written in a voice channel is its chat.
 		mark = glyph("chat", 42).Color(strongColor)
 	}
-	return beginning(beginningMark(answerFill, 68, mark), title, markupBlocks(&bodyBuilder{m: m}, note))
+	parts := []ggui.Widget{markupBlocks(&bodyBuilder{m: m}, note)}
+	if more := beginningMore(m, o); more != nil {
+		parts = append(parts, more)
+	}
+	return beginning(beginningMark(answerFill, 68, mark), title, widget.Column(parts...).Stretch())
 }
 
 // beginning is how a channel begins: its mark, its name, and a word on it.

@@ -212,27 +212,9 @@ func (m *Model) askWhoSees(u ggui.UI, n newChannel) {
 	rows := ggui.View(query, func(q string) ggui.Widget {
 		out := []ggui.Widget{widget.Box(widget.Align(widget.Text("Roles").Size(14).LineHeight(18.0/14).Weight(ggui.WeightSemibold)).At(0, 0)).Height(24)}
 		for _, r := range roles {
-			if !strings.Contains(strings.ToLower(r.Name), strings.ToLower(strings.TrimSpace(q))) {
-				continue
+			if strings.Contains(strings.ToLower(r.Name), strings.ToLower(strings.TrimSpace(q))) {
+				out = append(out, pickRow(n.roles, r.ID, r.Name, widget.Row(roleMark(r), widget.Expanded(roleName(r))).Gap(10).Align(widget.AlignCenter)))
 			}
-			on := ggui.Map(n.roles, func(ids []backend.ID) bool { return slices.Contains(ids, r.ID) })
-			box := ggui.View(on, func(on bool) ggui.Widget {
-				if on {
-					return widget.Box(widget.Center(lucide.Check.Icon().Size(14).Color(color.White))).Size(18, 18).Radius(6).Fill(blurple)
-				}
-				return widget.EmptyBox().Size(18, 18).Radius(6).Fill(inputFill).Border(1, theme.MutedFg)
-			})
-			out = append(out, ui.ButtonWith(widget.Box(widget.Row(
-				box, roleMark(r), widget.Expanded(roleName(r)),
-			).Gap(10).Align(widget.AlignCenter)).Height(24), func(u ggui.UI) {
-				ids := slices.Clone(u.Peek(n.roles))
-				if i := slices.Index(ids, r.ID); i >= 0 {
-					ids = slices.Delete(ids, i, i+1)
-				} else {
-					ids = append(ids, r.ID)
-				}
-				u.Set(n.roles, ids)
-			}).Ghost().Start().Pad(8, 14).Radius(4).Name(r.Name).BindSelected(on))
 		}
 		if len(roles) == 0 {
 			out = append(out, widget.Padding(widget.Text("You haven't created any roles yet").Size(14).Weight(ggui.WeightMedium).Color(theme.MutedFg), 8, 14))
@@ -268,6 +250,26 @@ func (m *Model) askWhoSees(u ggui.UI, n newChannel) {
 			}).Name("Create it").BindDisabled(busy),
 		},
 	}.show(u)
+}
+
+// pickRow is a role or a member to pick, by name and with what shows it.
+func pickRow(picked *ggui.StateValue[[]backend.ID], id backend.ID, name string, face ggui.Widget) ggui.Widget {
+	on := ggui.Map(picked, func(ids []backend.ID) bool { return slices.Contains(ids, id) })
+	box := ggui.View(on, func(on bool) ggui.Widget {
+		if on {
+			return widget.Box(widget.Center(lucide.Check.Icon().Size(14).Color(color.White))).Size(18, 18).Radius(6).Fill(blurple)
+		}
+		return widget.EmptyBox().Size(18, 18).Radius(6).Fill(inputFill).Border(1, theme.MutedFg)
+	})
+	return ui.ButtonWith(widget.Box(widget.Row(box, widget.Expanded(face)).Gap(10).Align(widget.AlignCenter)).Height(24), func(u ggui.UI) {
+		ids := slices.Clone(u.Peek(picked))
+		if i := slices.Index(ids, id); i >= 0 {
+			ids = slices.Delete(ids, i, i+1)
+		} else {
+			ids = append(ids, id)
+		}
+		u.Set(picked, ids)
+	}).Ghost().Start().Pad(8, 14).Radius(4).Name(name).BindSelected(on)
 }
 
 // makeChannel makes the channel and shows it, if it is one to be shown.
