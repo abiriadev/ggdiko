@@ -326,10 +326,24 @@ func (m *Model) settingsEntries() []ui.MenuEntry {
 	return append(entries, ui.MenuSeparator(), m.posted("Log Out", m.Logout).Leading(menuGlyph("leave")).Destructive())
 }
 
+// mindPrompts are what Discord asks for a custom status with, one at a
+// time.
+var mindPrompts = []string{
+	"What's on your mind?", "What have you been playing?", "What have you been listening to?", "What have you been watching?",
+	"What are you currently obsessed with?", "Shower thought?", "Today I learned...", "What\u2019s your hot take?", "Best dad joke?",
+	"Best emoji to describe your day?", "What\u2019s the most useless talent you have?", "What video game item would you be?",
+	"What have you been reading?", "Last song stuck in your head?", "Most used emoji lately?", "Best thing you ate this week?",
+	"What fictional world would you live in?", "What's your username origin story?", "If your life had a theme song...",
+	"Favorite collectible?", "Most satisfying game mechanic?", "Favorite NPC companion?", "Food you\u2019re craving now?",
+	"Pick a mythical creature as a pet", "Latest hobby?", "Favorite anime lately?", "Just ranked up in...", "Choose your character class",
+	"Hit a high score in...", "Just finished playing...", "Just finished reading...", "Can\u2019t wait for...",
+}
+
 // accountCard opens over the account's bar, as Discord's does: the
 // account's own small profile, the way to change it, how it shows to
 // others, and the other accounts kept here.
 func accountCard(m *Model, shut ggui.Action) ggui.Widget {
+	prompt := mindPrompts[uint64(m.Now().Unix())%uint64(len(mindPrompts))]
 	state := ggui.State(profileState{loading: true}).WithEqual(func(a, b profileState) bool { return false })
 	note := ggui.State("")
 	if s := m.session; s != nil {
@@ -436,7 +450,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 				saying = bubble(look, ggui.Sz(popoutWidth, popoutHeader), 187, ggui.Pt(105, 98), popoutDots[:],
 					ui.ButtonWith(widget.Row(
 						glyph("plus-circle", 16).Color(theme.Fg),
-						widget.Text("What's on your mind?").Size(14).LineHeight(18.0/14).Italic().Color(theme.MutedFg).NoWrap(),
+						widget.Flexible(widget.Text(prompt).Size(14).LineHeight(18.0/14).Italic().Color(theme.MutedFg).NoWrap().Ellipsis()),
 					).Gap(4).Align(widget.AlignCenter), then(m.customStatusDialog)).Variant(bareLook).Pad(0).Name("Set a status"))
 			}
 			return widget.Stack(saying).
