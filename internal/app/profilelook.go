@@ -148,7 +148,12 @@ func (l profileLook) privateBand() ggui.Widget {
 }
 
 // glass is the ground of a card within the profile.
-func (l profileLook) glass() color.Color { return boardGround(l.light) }
+func (l profileLook) glass() color.Color {
+	if !l.themed {
+		return overlayFill
+	}
+	return boardGround(l.light)
+}
 
 // edge is the line around such a card.
 func (l profileLook) edge() color.Color { return boardEdge(l.light) }

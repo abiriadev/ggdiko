@@ -219,7 +219,7 @@ type profileAnswer struct {
 func (s *Session) does(p *backend.Profile, guild discord.GuildID, user discord.UserID) {
 	for _, in := range []discord.GuildID{0, guild} {
 		if now, err := s.state.PresenceStore.Presence(in, user); err == nil && now != nil {
-			p.Status, p.Activity = statusOf(now.Status), activityLine(now.Activities)
+			p.Status, p.Activity = presenceStatus(now), activityLine(now.Activities)
 			p.Doing, p.Activities = doingOf(now.Activities), activitiesOf(now.Activities)
 		}
 	}
@@ -237,7 +237,7 @@ func (s *Session) Glimpse(guild, user backend.ID) backend.Profile {
 	}
 	g := discord.GuildID(guild)
 	if p, err := s.state.PresenceStore.Presence(g, id); err == nil && p != nil && user != s.me.ID {
-		out.Status, out.Activity = statusOf(p.Status), activityLine(p.Activities)
+		out.Status, out.Activity = presenceStatus(p), activityLine(p.Activities)
 	}
 	// From what is kept alone: asking would be the wait this spares.
 	mem, err := s.state.Cabinet.Member(g, id)

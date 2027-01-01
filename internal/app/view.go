@@ -882,6 +882,9 @@ func withStatus(pic ggui.Widget, s backend.Status, behind color.Color) ggui.Widg
 // disturbed and a ring for one away. It is size wide, in a ring of the
 // color behind it.
 func statusMark(s backend.Status, size, ring float64, behind color.Color) ggui.Widget {
+	if s == backend.StatusPhone {
+		return phoneMark(size, ring, behind)
+	}
 	// What is cut out of the dot is drawn over it, in the color behind.
 	var cut ggui.Widget
 	var at ggui.EdgeInsets
@@ -906,9 +909,22 @@ func statusMark(s backend.Status, size, ring float64, behind color.Color) ggui.W
 		Pad(ring).Radius(size/2 + ring).Fill(behind)
 }
 
+// phoneMark stands for the dot of one online from a phone alone: as wide
+// as the dot, and half as high again, with the screen and the button under
+// it cut out.
+func phoneMark(size, ring float64, behind color.Color) ggui.Widget {
+	screen := widget.EmptyBox().Size(size*.75, size*.75).Fill(behind)
+	button := widget.EmptyBox().Size(size*.25, size*.25).Radius(size * .125).Fill(behind)
+	phone := widget.Stack(widget.EmptyBox().Size(size, size*1.5)).
+		Over(widget.Align(screen).Left().Top(), ggui.EdgeInsets{Left: size * .125, Top: size * .25}).
+		Over(widget.Align(button).Left().Top(), ggui.EdgeInsets{Left: size * .375, Top: size * 1.125})
+	return widget.Box(widget.Box(phone).Size(size, size*1.5).Radius(size * .1875).Fill(statusOnline)).
+		Pad(ring).Radius(size * .42).Fill(behind)
+}
+
 func statusColor(s backend.Status) color.Color {
 	switch s {
-	case backend.StatusOnline:
+	case backend.StatusOnline, backend.StatusPhone:
 		return statusOnline
 	case backend.StatusIdle:
 		return statusIdle

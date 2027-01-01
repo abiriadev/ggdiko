@@ -563,8 +563,8 @@ func (s *Session) privateChannels() (out, asked []backend.Channel) {
 			ch.Members = len(c.DMRecipients) + 1
 			ch.Named, ch.OwnerID = c.Name != "", backend.ID(c.OwnerID)
 			for _, who := range c.DMRecipients {
-				if status, _, _ := s.presence(who.ID); status == backend.StatusOnline {
-					ch.Status = status
+				if status, _, _ := s.presence(who.ID); status.Online() {
+					ch.Status = backend.StatusOnline
 				}
 			}
 			for i := range min(len(c.DMRecipients), len(ch.Faces)) {
@@ -949,7 +949,18 @@ func (s *Session) presence(id discord.UserID) (backend.Status, string, backend.D
 	if err != nil || p == nil {
 		return backend.StatusOffline, "", backend.Doing{}
 	}
-	return statusOf(p.Status), activityLine(p.Activities), doingOf(p.Activities)
+	return presenceStatus(p), activityLine(p.Activities), doingOf(p.Activities)
+}
+
+// presenceStatus is how an account is doing, and whether that is from a
+// phone alone: Discord asks that no computer has it online, and does not
+// mind a browser.
+func presenceStatus(p *discord.Presence) backend.Status {
+	s := statusOf(p.Status)
+	if s == backend.StatusOnline && p.ClientStatus.Mobile == discord.OnlineStatus && p.ClientStatus.Desktop != discord.OnlineStatus {
+		return backend.StatusPhone
+	}
+	return s
 }
 
 func statusOf(s discord.Status) backend.Status {
@@ -1047,7 +1058,7 @@ func (s *Session) Members(channel backend.ID) backend.MemberList {
 				row := backend.MemberRow{Member: backend.Member{
 					// The list names the member's roles itself: the state
 					// may not hold the member.
-					User: s.dressed(s.member(it.Member.Member, ch.GuildID), ch.GuildID, it.Member.RoleIDs), Status: statusOf(it.Member.Presence.Status), Activity: activityLine(it.Member.Presence.Activities),
+					User: s.dressed(s.member(it.Member.Member, ch.GuildID), ch.GuildID, it.Member.RoleIDs), Status: presenceStatus(&it.Member.Presence), Activity: activityLine(it.Member.Presence.Activities),
 					Doing: doingOf(it.Member.Presence.Activities),
 				}}
 				row.Member.Color = nameColor(roles, it.Member.RoleIDs)

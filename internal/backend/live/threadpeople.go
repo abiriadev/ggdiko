@@ -111,7 +111,7 @@ func (s *Session) threadMembers(ch discord.Channel) backend.MemberList {
 		}
 		in := backend.Member{User: s.dressed(s.member(*m, ch.GuildID), ch.GuildID, m.RoleIDs), Color: nameColor(roles, m.RoleIDs), Owner: m.User.ID == owner}
 		if p.Presence != nil {
-			in.Status, in.Activity, in.Doing = statusOf(p.Presence.Status), activityLine(p.Presence.Activities), doingOf(p.Presence.Activities)
+			in.Status, in.Activity, in.Doing = presenceStatus(p.Presence), activityLine(p.Presence.Activities), doingOf(p.Presence.Activities)
 		} else {
 			in.Status = backend.StatusOffline
 		}

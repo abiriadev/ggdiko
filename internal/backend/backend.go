@@ -87,7 +87,12 @@ const (
 	StatusDND
 	// StatusInvisible is only the account's own: others see it offline.
 	StatusInvisible
+	// StatusPhone is online, but from nowhere but a phone.
+	StatusPhone
 )
+
+// Online is whether an account is online, wherever from.
+func (s Status) Online() bool { return s == StatusOnline || s == StatusPhone }
 
 // Member is an account as a channel's member list shows it.
 type Member struct {

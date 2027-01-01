@@ -574,7 +574,7 @@ func statusName(s backend.Status) string {
 	switch s {
 	case backend.StatusInvisible:
 		return "Invisible"
-	case backend.StatusOnline:
+	case backend.StatusOnline, backend.StatusPhone:
 		return "Online"
 	case backend.StatusIdle:
 		return "Idle"
@@ -920,7 +920,7 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 		if len(p.Widgets) > 0 {
 			tabs = append(tabs, "Board")
 			panes = append(panes, func(hold func(ggui.Widget) ggui.Widget) ggui.Widget {
-				return hold(profileBoard(m, p.Widgets, look.light))
+				return hold(profileBoard(m, p.Widgets, look))
 			})
 		}
 		tabs = append(tabs, "Activity")

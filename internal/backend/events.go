@@ -6,8 +6,12 @@ import (
 	"time"
 )
 
-// MayManageEvents is the permission to make and cancel a server's events.
-const MayManageEvents Permissions = 1 << 33
+// MayMakeEvents is the permission to plan events in a server, and
+// MayManageEvents the one to change and cancel those of others.
+const (
+	MayMakeEvents   Permissions = 1 << 44
+	MayManageEvents Permissions = 1 << 33
+)
 
 // GuildEvent is an event a server has planned.
 type GuildEvent struct {

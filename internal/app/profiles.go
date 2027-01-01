@@ -645,7 +645,7 @@ func (ed *profileEdits) profile(frame *profileFrame) ggui.Widget {
 					return widget.Text("Your board has no games on it yet.").Size(14).Color(theme.MutedFg)
 				}
 				return widget.Column(widget.Text("Your Widgets").Size(16).Weight(ggui.WeightMedium).Color(strongColor),
-					profileBoard(m, p.Widgets, look.light)).Gap(16).Stretch()
+					profileBoard(m, p.Widgets, look)).Gap(16).Stretch()
 			},
 			func() ggui.Widget {
 				if p.Activity == "" {

@@ -60,7 +60,7 @@ type CommunityStart struct {
 
 // RiskyPermissions are what everyone in a community may not do.
 const RiskyPermissions = MayAdminister | MayManageServer | MayManageChannels | MayManageRoles | MayKick | MayBan |
-	MayMentionEveryone | MayManageEmoji | MayManageEvents | MayTimeOut | 1<<13 | 1<<43 | 1<<44 // messages, making emoji and events
+	MayMentionEveryone | MayManageEmoji | MayManageEvents | MayTimeOut | 1<<13 | 1<<43 | MayMakeEvents // messages, making emoji and events
 
 // Pauses are until when a server lets nobody in by invites, and until when
 // its members cannot write to one another that are no friends. Zero is for

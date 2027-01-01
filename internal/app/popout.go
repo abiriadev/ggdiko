@@ -215,7 +215,7 @@ func (c smallCard) games(size float64) []ggui.Widget {
 	if len(p.Widgets) == 0 {
 		return nil
 	}
-	return []ggui.Widget{c.opens(gameCollection(c.m, p.Widgets, c.look.light, size))}
+	return []ggui.Widget{c.opens(gameCollection(c.m, p.Widgets, c.look, size))}
 }
 
 func (c smallCard) does() []ggui.Widget {
@@ -372,7 +372,8 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 			return hovered(look.framed(rows, effect))
 		}
 		inner := widget.Box(widget.Padding(widget.Box(widget.Stack(widget.Column(rows...).Stretch()).Over(effect)).Radius(6).Clip(), 2)).Radius(8).Fill(theme.Card).Outline(1, liftLine)
-		return hovered(widget.Box(inner).Width(popoutWidth + 4))
+		// It lies on the ground of a field, not on that of a card.
+		return theme.Override(func(t *theme.Tokens) { t.Card = t.Muted }, hovered(widget.Box(inner).Width(popoutWidth+4)))
 	})
 }
 

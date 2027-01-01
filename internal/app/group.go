@@ -45,7 +45,7 @@ func groupFace(c backend.Channel, size float64, behind color.Color) ggui.Widget 
 // online.
 func groupWithStatus(c backend.Channel, size float64, behind color.Color) ggui.Widget {
 	face := groupFace(c, size, behind)
-	if c.Status != backend.StatusOnline {
+	if !c.Status.Online() {
 		return face
 	}
 	return withStatus(face, c.Status, behind)

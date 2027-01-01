@@ -72,7 +72,7 @@ func pageRows(m *Model, g backend.Guild, runs bool, shownKey ggui.Source[string]
 	if g.Guided {
 		row(guideKey, "Server Guide", glyph("guide", 20), m.OpenGuide)
 	}
-	if own && (plansEvents(g) || g.Planned > 0) {
+	if own && (g.May.Has(backend.MayMakeEvents) || g.Planned > 0) {
 		// Events open over the channel, as Discord's do: the row is never
 		// the one shown.
 		name := "Events"

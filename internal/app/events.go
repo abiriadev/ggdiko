@@ -30,12 +30,6 @@ const (
 // plain18 is a small line of text that says nothing of note.
 var plain18 = ggui.TextStyle{Size: 14, LineHeight: 18.0 / 14}
 
-// plansEvents is whether the account may make the events of a server, and
-// change those of others.
-func plansEvents(g backend.Guild) bool {
-	return g.May.Has(backend.MayManageEvents) || g.May.Has(backend.MayManageServer)
-}
-
 // eventsDialog is Discord's Events: what a server has planned, who is
 // interested, and for those who may, planning one more.
 func (m *Model) eventsDialog(u ggui.UI, guild backend.ID) {
@@ -43,7 +37,7 @@ func (m *Model) eventsDialog(u ggui.UI, guild backend.ID) {
 	if !g.ID.Valid() {
 		return
 	}
-	plans := plansEvents(g)
+	plans := g.May.Has(backend.MayMakeEvents)
 	state := m.plannedIn(guild)
 	if !u.Peek(state).loading {
 		m.askPlanned(guild)
@@ -531,7 +525,7 @@ func (m *Model) calendars(e backend.GuildEvent, at time.Time) ui.SubmenuEntry {
 // eventEntries are the menu of an event.
 func (m *Model) eventEntries(g backend.Guild, e backend.GuildEvent) []ui.MenuEntry {
 	var out []ui.MenuEntry
-	mine := plansEvents(g) || e.By.ID.Valid() && e.By.ID == m.self
+	mine := g.May.Has(backend.MayManageEvents) || e.By.ID.Valid() && e.By.ID == m.self
 	if !e.Live {
 		out = append(out, m.calendars(e, e.Start))
 	}
@@ -574,7 +568,7 @@ func (m *Model) withRecurrence(out []ui.MenuEntry, e backend.GuildEvent, at time
 // seriesEntries are the menu of one of the next times of a series.
 func (m *Model) seriesEntries(g backend.Guild, e backend.GuildEvent, at time.Time) []ui.MenuEntry {
 	out := []ui.MenuEntry{m.calendars(e, at)}
-	if plansEvents(g) || e.By.ID.Valid() && e.By.ID == m.self {
+	if g.May.Has(backend.MayManageEvents) || e.By.ID.Valid() && e.By.ID == m.self {
 		out = append(out, m.posted("Edit Event", func(u ggui.UI) { m.eventSteps(u, g.ID, e) }), m.cancelSeries(g, e, at))
 	}
 	out = append(out, ui.MenuItem("Copy Event Link", func(ggui.UI) { ggui.CurrentClipboard().Write(eventAddress(g.ID, e)) }))
