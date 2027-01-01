@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -19,8 +20,9 @@ import (
 
 // The sizes of the inbox, as Discord's are measured.
 const (
-	inboxWidth     = 560.0
-	inboxMaxHeight = 468.0
+	inboxWidth = 560.0
+	// inboxHead is how tall what is over its list is.
+	inboxHead = 103.0
 	// inboxChannels is how many unread channels the inbox lists, and
 	// inboxMessages how many messages of each.
 	inboxChannels = 10
@@ -182,6 +184,21 @@ func inboxCard(m *Model, guild, channel backend.ID, body ggui.Widget, tools ...g
 	).Stretch()).Radius(12).Fill(theme.Popover).Border(1, theme.Border).Clip()
 }
 
+// inboxHeight is how tall the list in the inbox may be under its head: more
+// of a low window than of a tall one.
+func (m *Model) inboxHeight() ggui.Source[float64] {
+	return ggui.Map(m.window, func(s ggui.Size) float64 {
+		part := .7
+		switch {
+		case s.H <= 700:
+			part = .85
+		case s.H <= 800:
+			part = .8
+		}
+		return math.Round(s.H*part) - inboxHead
+	})
+}
+
 // inboxPanel is the inbox. show is told the message to go to, and shut
 // closes the panel.
 func inboxPanel(m *Model, shut ggui.Action, show func(u ggui.UI, guild, channel, message backend.ID)) ggui.Widget {
@@ -233,7 +250,7 @@ func inboxPanel(m *Model, shut ggui.Action, show func(u ggui.UI, guild, channel,
 		).Gap(8).Align(widget.AlignCenter)).Height(66).Pad(0, 16)
 
 		list := func(rows []ggui.Widget) ggui.Widget {
-			return widget.Box(widget.Scroll(widget.Padding(widget.Column(rows...).Gap(16).Stretch(), 16))).MaxHeight(inboxMaxHeight)
+			return capped(widget.Scroll(widget.Padding(widget.Column(rows...).Gap(16).Stretch(), 16)), m.inboxHeight())
 		}
 		sign := func(icon *icons.Widget) ggui.Widget { return icon.Size(40).Color(theme.MutedFg) }
 		bold := func(s string) widget.TextSpan { return widget.Span(s).Weight(ggui.WeightSemibold) }

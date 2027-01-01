@@ -300,7 +300,7 @@ func guildEntry(m *Model, g backend.Guild, over *ggui.StateValue[railHover]) ggu
 				told(ui.Submenu("Notification Settings", notifyEntries(m, g.ID, 0, g.Notify)...), now.String()),
 				m.hideMuted(g.ID), ui.MenuSeparator())
 			if g.May&managed != 0 {
-				entries = append(entries, m.posted("Server Settings", func(u ggui.UI) { m.serverSettings(u, g.ID) }))
+				entries = append(entries, m.serverSettingsMenu(g)...)
 			}
 			entries = append(entries, m.posted("Edit Per-server Profile", func(u ggui.UI) { m.openServerProfile(u, g.ID) }))
 			if makes := m.makeEntries(g); len(makes) > 0 {

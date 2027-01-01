@@ -165,6 +165,8 @@ type Model struct {
 	// SendAt, when not zero, is when the next message is to be sent: it
 	// is scheduled then, not sent now.
 	SendAt *ggui.StateValue[time.Time]
+	// window is how large the client is, for what opens over it.
+	window *ggui.StateValue[ggui.Size]
 	// settingsAt is the page the window of settings that was opened last
 	// shows.
 	settingsAt *ggui.StateValue[string]
@@ -381,6 +383,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		Replying:    ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 		Editing:     ggui.State(backend.Message{}).WithEqual(backend.Message.Equal),
 	}
+	m.window = ggui.State(ggui.Sz(1280, 720))
 	m.Fresh = ggui.State(backend.ID(0))
 	m.Current = ggui.Derived(func(r ggui.Read) backend.Channel {
 		id := r.Get(m.Channel)

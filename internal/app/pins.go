@@ -1,6 +1,8 @@
 package app
 
 import (
+	"math"
+
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
@@ -14,10 +16,19 @@ import (
 // The sizes of the lists that open from the header, as Discord's are.
 const (
 	pinsWidth        = 420.0
-	threadsWidth     = 480.0
-	pinsMaxHeight    = 512.0
 	threadsMinHeight = 351.0
 )
+
+// pinsHeight is how tall the lists of pins and threads may be, less head:
+// up to four fifths of the window.
+func (m *Model) pinsHeight(head float64) ggui.Source[float64] {
+	return ggui.Map(m.window, func(s ggui.Size) float64 { return math.Round(s.H*.8) - head })
+}
+
+// threadsWidth is how wide the list of threads is: some of the window.
+func (m *Model) threadsWidth() ggui.Source[float64] {
+	return ggui.Map(m.window, func(s ggui.Size) float64 { return math.Round(min(600, max(480, s.W*.35))) })
+}
 
 // pinsState is what the pins panel has to show.
 type pinsState struct {
@@ -85,7 +96,7 @@ func pinsPanel(m *Model, show func(ggui.UI, backend.ID)) ggui.Widget {
 			for i, msg := range s.msgs {
 				cards[i] = pinCard(m, msg, func(u ggui.UI) { show(u, msg.ID) })
 			}
-			return widget.Box(widget.Scroll(widget.Padding(widget.Column(cards...).Gap(8).Stretch(), 8, 12, 8, 8))).MaxHeight(pinsMaxHeight)
+			return capped(widget.Scroll(widget.Padding(widget.Column(cards...).Gap(8).Stretch(), 8, 12, 8, 8)), m.pinsHeight(57))
 		})
 		return widget.Box(widget.Column(head, ui.Divider(), body).Stretch()).Radius(8).Clip().Fill(theme.Card)
 	})

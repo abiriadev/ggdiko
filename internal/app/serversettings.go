@@ -23,11 +23,10 @@ import (
 // serverSettings is the window a server is run from, laid out as
 // Discord's: the pages the account has a use for, under the groups
 // Discord puts them in.
-func (m *Model) serverSettings(u ggui.UI, guild backend.ID) {
-	g := m.guildNow(guild)
-	if !g.ID.Valid() {
-		return
-	}
+func (m *Model) serverSettings(u ggui.UI, guild backend.ID) { m.serverSettingsAt(u, guild, "") }
+
+// serverPages are the pages of a server's settings the account may see.
+func (m *Model) serverPages(g backend.Guild) []settingsPage {
 	var pages []settingsPage
 	add := func(may bool, name, group string, icon func() *icons.Widget, finds string, body func() ggui.Widget) {
 		if may {
@@ -69,7 +68,27 @@ func (m *Model) serverSettings(u ggui.UI, guild backend.ID) {
 	add(server, "AutoMod", "Moderation", lucide.Bot.Icon, "automod spam words mentions filter", func() ggui.Widget { return autoModPage(m, g.ID) })
 	add(server, "Enable Community", "Community", lucide.Globe.Icon, "community", func() ggui.Widget { return communityPage(m, g.ID) })
 	add(server, "Server Template", "Community", lucide.LayoutTemplate.Icon, "template", func() ggui.Widget { return templatePage(m, g.ID) })
-	if len(pages) == 0 {
+	return pages
+}
+
+// serverSettingsMenu is what a server's menu offers of its settings: each
+// of the pages by its name, as in Discord.
+func (m *Model) serverSettingsMenu(g backend.Guild) []ui.MenuEntry {
+	var out []ui.MenuEntry
+	for _, p := range m.serverPages(g) {
+		out = append(out, m.posted(p.name, func(u ggui.UI) { m.serverSettingsAt(u, g.ID, p.name) }))
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return []ui.MenuEntry{ui.Submenu("Server Settings", out...)}
+}
+
+// serverSettingsAt opens the window at the page of a name, or at the first.
+func (m *Model) serverSettingsAt(u ggui.UI, guild backend.ID, at string) {
+	g := m.guildNow(guild)
+	pages := m.serverPages(g)
+	if !g.ID.Valid() || len(pages) == 0 {
 		return
 	}
 	head := widget.Row(
@@ -90,6 +109,9 @@ func (m *Model) serverSettings(u ggui.UI, guild backend.ID) {
 		}
 	}
 	m.settingsWindow(u, head, pages, last)
+	if at != "" {
+		u.Set(m.settingsAt, at)
+	}
 }
 
 // deleteServerDialog ends a server once its name was typed, as Discord

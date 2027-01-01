@@ -317,9 +317,14 @@ func threadsButton(m *Model) ggui.Widget {
 		kind   backend.ChannelKind
 		id     backend.ID
 		thread backend.Channel
+		wide   float64
 	}
-	return ggui.View(ggui.Combine(m.Current, shownThread(m), func(c, thread backend.Channel) state {
-		return state{c.Kind, c.ID, thread}
+	at := ggui.Combine(m.Current, shownThread(m), func(c, thread backend.Channel) state {
+		return state{c.Kind, c.ID, thread, 0}
+	})
+	return ggui.View(ggui.Combine(at, m.threadsWidth(), func(s state, wide float64) state {
+		s.wide = wide
+		return s
 	}), func(s state) ggui.Widget {
 		switch s.kind {
 		case backend.KindThread:
@@ -352,12 +357,12 @@ func threadsButton(m *Model) ggui.Widget {
 			return widget.Box(widget.Column(
 				head,
 				ui.Divider(),
-				widget.Box(widget.Scroll(widget.Padding(threadList(m, s.id, "This channel has no threads.", filter, func(u ggui.UI, id backend.ID) {
+				capped(widget.Box(widget.Scroll(widget.Padding(threadList(m, s.id, "This channel has no threads.", filter, func(u ggui.UI, id backend.ID) {
 					u.Set(open, false)
 					m.port.Post(func(u ggui.UI) { m.OpenThread(u, id) })
-				}), 8, 24, 72, 16))).MinHeight(threadsMinHeight).MaxHeight(pinsMaxHeight),
+				}), 8, 24, 72, 16))).MinHeight(threadsMinHeight), m.pinsHeight(49)),
 			).Stretch()).Radius(8).Clip().Fill(theme.Card)
-		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).AlignOffset(-1).Gap(8).Width(threadsWidth + 2).Pad(0)
+		})).BindOpen(open).Name("Threads").Align(widget.PopupEnd).AlignOffset(-1).Gap(8).Width(s.wide + 2).Pad(0)
 		popover.Trigger().BindVariant(litWhile(open, toolLook)).Size(tool32)
 		return ui.Tooltip(popover, "Threads")
 	})

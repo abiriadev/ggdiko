@@ -234,3 +234,26 @@ func gridWidths(asks []gridAsk, gap, least, most float64) [gridColumns]float64 {
 	}
 	return widths
 }
+
+// capped lays child out no taller than most, which may change under it.
+func capped(child ggui.Widget, most ggui.Source[float64]) ggui.Widget {
+	return ggui.Custom(func(m *ggui.Mount) *cappedNode {
+		return &cappedNode{child: m.Slot(child), most: most}
+	})
+}
+
+type cappedNode struct {
+	child ggui.ChildSlot
+	most  ggui.Source[float64]
+}
+
+// Layout implements ggui.CustomNode.
+func (n *cappedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	c.MaxH = max(c.MinH, min(c.MaxH, lc.Get(n.most)))
+	size := lc.Measure(n.child, c)
+	lc.Place(n.child, ggui.Point{})
+	return size
+}
+
+// Paint implements ggui.CustomNode.
+func (n *cappedNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
