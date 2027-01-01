@@ -85,7 +85,8 @@ func (r rights) seen(all []discord.Channel, kinds []discord.ChannelType) []disco
 func (s *Session) unreadIn(c discord.Channel) (unread bool, mentions int) {
 	rs := s.state.ReadState.ReadState(c.ID)
 	if rs == nil || !rs.LastMessageID.IsValid() {
-		return false, 0
+		n := s.unseenIn(c.ID)
+		return n > 0, n
 	}
 	if rs.MentionCount > 0 {
 		return true, rs.MentionCount

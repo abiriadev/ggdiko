@@ -38,6 +38,8 @@ type Session struct {
 	state *ningen.State
 	// tags are the server tags read from Discord's answers.
 	tags *tagBook
+	// unseen is what came and was not read, by channel.
+	unseen map[discord.ChannelID]unseen
 	// requests are the direct messages that are only asked for.
 	requests *requestBook
 	me       backend.User
@@ -161,6 +163,7 @@ func (s *Session) handle(ev any) {
 		}
 		s.mu.Unlock()
 		s.requests.noteReady(ev.RawEventBody)
+		s.noteUnseen(ev.RawEventBody)
 		s.noteThreads(ev.RawEventBody)
 		s.noteBoostBars(ev.RawEventBody)
 		if ev.UserSettings != nil {
@@ -207,6 +210,7 @@ func (s *Session) handle(ev any) {
 			s.mu.Unlock()
 			s.noteGroup(ev.Message)
 		}
+		s.tellUnseen(ev.Message)
 		msg := s.message(ev.Message)
 		if ev.Member != nil {
 			msg.Author = s.dressed(wearing(asMember(msg.Author, ev.GuildID, ev.Member.Nick, ev.Member.Avatar), ev.Member.AvatarDecoration), ev.GuildID, ev.Member.RoleIDs)
@@ -362,25 +366,6 @@ func (s *Session) Guilds() []backend.Guild {
 // readTypes are the channel types whose messages the client shows, and so
 // the ones that count as unread.
 var readTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnouncement}
-
-// unread is whether a channel holds unread messages, and how many of them
-// mention the account. A muted channel is unread only for its mentions.
-func (s *Session) unread(c discord.Channel) (unread bool, mentions int) {
-	switch s.state.ChannelIsUnread(c.ID, ningen.UnreadOpts{}) {
-	case ningen.ChannelRead:
-		return false, 0
-	case ningen.ChannelMentioned:
-		if rs := s.state.ReadState.ReadState(c.ID); rs != nil {
-			mentions = rs.MentionCount
-		}
-	}
-	if c.Type == discord.DirectMessage || c.Type == discord.GroupDM {
-		// Every message of a direct message counts; Discord's count is
-		// only as fresh as the session's start.
-		mentions = max(mentions, 1)
-	}
-	return true, mentions
-}
 
 func (s *Session) LastRead(channel backend.ID) backend.ID {
 	if rs := s.state.ReadState.ReadState(discord.ChannelID(channel)); rs != nil {

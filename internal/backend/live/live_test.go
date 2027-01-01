@@ -457,7 +457,7 @@ func (m *mockDiscord) ready() map[string]any {
 		"resume_gateway_url": "ws://" + strings.TrimPrefix(m.server.URL, "http://") + "/gw",
 		"user":               map[string]any{"id": meID, "username": "juniper", "global_name": "June"},
 		// The account has read the text channel up to its first message.
-		"read_state": []any{map[string]any{"id": textID, "last_message_id": "1", "mention_count": 0}},
+		"read_state": []any{map[string]any{"id": textID, "last_message_id": "1", "mention_count": 0}, map[string]any{"id": "3002", "last_message_id": 0, "mention_count": 2}},
 		"private_channels": []any{
 			map[string]any{"id": "3001", "type": 1, "last_message_id": "10", "recipients": []any{map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"}}},
 			map[string]any{"id": "3002", "type": 3, "last_message_id": "20", "recipients": []any{
@@ -680,6 +680,10 @@ func TestDirectMessages(t *testing.T) {
 		}
 		return out
 	}
+	waiting := func(at int) int { return s.Channels(backend.Home)[at].Mentions }
+	if waiting(0) != 2 || waiting(1) != 0 {
+		t.Errorf("at first %d and %d wait, want 2 and none", waiting(0), waiting(1))
+	}
 	// The group has the later message.
 	if got, want := names(), []string{"Marlow, clyde", "Marlow"}; !slices.Equal(got, want) {
 		t.Fatalf("direct messages = %v, want %v", got, want)
@@ -713,6 +717,24 @@ func TestDirectMessages(t *testing.T) {
 		}
 		break
 	}
+	// Each message of one never read counts, until it is read.
+	m.dispatch("MESSAGE_CREATE", map[string]any{
+		"id": "9001", "channel_id": "3001", "content": "hello?", "timestamp": "2026-12-27T12:00:01Z",
+		"author": map[string]any{"id": "101", "username": "marlow", "global_name": "Marlow"},
+	})
+	until := func(want int) {
+		t.Helper()
+		for range 250 {
+			if waiting(0) == want {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Errorf("%d wait, want %d", waiting(0), want)
+	}
+	until(2)
+	s.MarkRead(3001, 9001)
+	until(0)
 	// A new message moves its conversation to the top.
 	if got, want := names(), []string{"Marlow", "Marlow, clyde", "fennel"}; !slices.Equal(got, want) {
 		t.Fatalf("direct messages after a message = %v, want %v", got, want)
