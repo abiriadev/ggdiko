@@ -257,3 +257,56 @@ func (n *cappedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
 
 // Paint implements ggui.CustomNode.
 func (n *cappedNode) Paint(pc *ggui.Paint) { pc.Child(n.child) }
+
+// tallRow is a row of a list that knows how tall it was laid out.
+type tallRow struct {
+	*widget.BoxWidget
+	height float64
+	laid   bool
+}
+
+func tall(row ggui.Widget) *tallRow { return &tallRow{BoxWidget: widget.Box(row)} }
+
+func (t *tallRow) Layout(c ggui.Constraints, env ggui.Env) ggui.Size {
+	size := t.BoxWidget.Layout(c, env)
+	t.height, t.laid = size.H, true
+	return size
+}
+
+// grounded lays a list that scrolls out at the foot of its room while its
+// rows do not fill it, as a chat begins at its composer. rows are the ones
+// the list has now.
+func grounded(list ggui.Widget, rows func() []*tallRow) ggui.Widget {
+	return ggui.Custom(func(m *ggui.Mount) *groundedNode {
+		return &groundedNode{list: m.Slot(list), rows: rows}
+	})
+}
+
+type groundedNode struct {
+	list ggui.ChildSlot
+	rows func() []*tallRow
+}
+
+// Layout implements ggui.CustomNode.
+func (n *groundedNode) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	size := lc.Measure(n.list, c)
+	tall := 0.0
+	for _, r := range n.rows() {
+		if !r.laid {
+			// Not laid out, as it is out of view: the list is longer.
+			tall = size.H
+			break
+		}
+		tall += r.height
+	}
+	if tall = math.Ceil(tall); tall < size.H {
+		lc.Measure(n.list, ggui.Constraints{MinW: size.W, MaxW: size.W, MinH: tall, MaxH: tall})
+		lc.Place(n.list, ggui.Pt(0, size.H-tall))
+		return size
+	}
+	lc.Place(n.list, ggui.Point{})
+	return size
+}
+
+// Paint implements ggui.CustomNode.
+func (n *groundedNode) Paint(pc *ggui.Paint) { pc.Child(n.list) }

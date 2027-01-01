@@ -47,6 +47,10 @@ func TestLetIn(t *testing.T) {
 	h.p.Do(h.m.JumpToTop)
 	h.named("Add members or roles")
 	h.shot("private-more", desktop)
+	// A channel with little in it stands on its composer.
+	if last, ok := h.p.FindText("a message nobody has read yet"); !ok || last.Rect.Origin.Y < 500 {
+		t.Errorf("the message before the last is at %v of 720", last.Rect)
+	}
 	h.p.Tap("Add members or roles")
 	role := h.s.Roles(fake.DemoGuild)[0]
 	h.named(role.Name)

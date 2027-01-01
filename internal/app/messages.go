@@ -99,7 +99,7 @@ func messageList(m *Model) ggui.Widget {
 		type built struct {
 			msg   backend.Message
 			shape rowShape
-			row   ggui.Widget
+			row   *tallRow
 		}
 		rows := map[backend.ID]built{}
 		// order is the place of each message among those shown.
@@ -109,8 +109,10 @@ func messageList(m *Model) ggui.Widget {
 		// The beginning is built again with the list when what it tells of
 		// the channel changes: the list measures only what is new in it.
 		var opened opening
-		var first ggui.Widget
-		end := widget.EmptyBox().Height(24)
+		var first *tallRow
+		end := tall(widget.EmptyBox().Height(24))
+		// listed are the rows as they stand in the list.
+		var listed []*tallRow
 		entries := ggui.Derived(func(r ggui.Read) []chat.MessageEntry {
 			msgs := r.Get(m.Messages)
 			atStart := r.Get(m.History).AtStart
@@ -124,9 +126,13 @@ func messageList(m *Model) ggui.Widget {
 				now.home = m.welcomeTo(r, shown, msgs)
 				now.alone = m.seesAlone(shown)
 				if first == nil || now != opened {
-					opened, first = now, beginningRow(m, now)
+					opened, first = now, tall(beginningRow(m, now))
 				}
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: first})
+			}
+			listed = listed[:0]
+			if atStart {
+				listed = append(listed, first)
 			}
 			live := make(map[backend.ID]built, len(msgs))
 			clear(order)
@@ -146,16 +152,18 @@ func messageList(m *Model) ggui.Widget {
 				shape.fresh = read.Valid() && msg.ID > read && prev != nil && prev.ID <= read
 				row, ok := rows[msg.ID]
 				if !ok || !row.msg.Equal(msg) || row.shape != shape {
-					row = built{msg, shape, messageRow(m, msg, shape)}
+					row = built{msg, shape, tall(messageRow(m, msg, shape))}
 				}
 				live[msg.ID] = row
 				id := msg.ID.String()
 				order[id] = i
 				out = append(out, chat.MessageEntry{ID: id, Content: row.row})
+				listed = append(listed, row.row)
 			}
 			rows = live
 			// Air between the last message and the composer.
 			out = append(out, chat.MessageEntry{ID: "end", Content: end})
+			listed = append(listed, end)
 			return out
 		})
 
@@ -220,7 +228,7 @@ func messageList(m *Model) ggui.Widget {
 			}
 			return messageSkeleton(m, channel)
 		})
-		return widget.Stack(scroller).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
+		return widget.Stack(grounded(scroller, func() []*tallRow { return listed })).Expand().Over(skeleton, ggui.EdgeInsets{}).Over(historyStatus(m)).Over(widget.Align(typingBar(m)).Bottom()).
 			Over(widget.Align(freshBar(m, above)).Top(), ggui.EdgeInsets{Left: 8, Right: 16}).
 			Over(widget.Align(ggui.If(far, func() ggui.Widget { return olderBar(scroller.ScrollToEnd) })).Bottom(), ggui.EdgeInsets{Bottom: 28}).
 			Over(widget.Align(suggestionsView(m)).Bottom(), ggui.EdgeInsets{Top: 8, Left: 8, Right: 8, Bottom: 8})
