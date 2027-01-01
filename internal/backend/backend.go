@@ -194,6 +194,8 @@ type Guild struct {
 	// Community is true for a server with Discord's "Channels & Roles",
 	// and Guided for one with a guide for those new to it.
 	Community, Guided bool
+	// Rules is the channel the rules are in, if the server has one.
+	Rules ID
 	// Discoverable is whether the server can be found in Discord's
 	// directory: what is said in it may then be shown on the web.
 	Discoverable bool

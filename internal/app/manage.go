@@ -110,7 +110,7 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 	shown := ggui.Combine(m.Guilds, m.Guild, func(gs []backend.Guild, id backend.ID) backend.Guild {
 		for _, g := range gs {
 			if g.ID == id {
-				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May, Notify: g.Notify, Owned: g.Owned, Community: g.Community}
+				return backend.Guild{ID: g.ID, Name: g.Name, May: g.May, Notify: g.Notify, Owned: g.Owned, Community: g.Community, Discoverable: g.Discoverable}
 			}
 		}
 		return backend.Guild{}
@@ -153,12 +153,12 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 			}), 0, 0, 0, 2),
 		}
 		if g.Community {
-			// A server that may be found wears a badge before its name.
+			// A community wears a badge before its name.
 			var badgeInk color.Color = theme.Sidebar
 			if ink == color.White {
 				badgeInk = color.Black
 			}
-			badge := widget.Stack(glyph("seal", 20).Color(ink)).Over(widget.Center(lucide.Globe.Icon().Size(11).Color(badgeInk)))
+			badge := communityBadge(g, 20, ink, badgeInk)
 			face = append([]ggui.Widget{widget.Padding(badge, 0, 8, 0, 0)}, face...)
 		}
 		menu := ui.MenuWith(widget.HugX(widget.Row(face...).Align(widget.AlignCenter)), entries...).Name("Server Menu")
@@ -176,6 +176,16 @@ func serverButton(m *Model, ink color.Color) ggui.Widget {
 			return menu
 		})
 	})
+}
+
+// communityBadge is the badge of a community: the globe if anyone can find
+// it, and a house if it takes an invite.
+func communityBadge(g backend.Guild, size float64, ink, in color.Color) ggui.Widget {
+	mark, tip := glyph("house", size*.55), "People with an invite link can join."
+	if g.Discoverable {
+		return widget.Stack(glyph("seal", size).Color(ink)).Over(widget.Center(lucide.Globe.Icon().Size(size * .55).Color(in)))
+	}
+	return ui.Tooltip(widget.Stack(glyph("seal", size).Color(ink)).Over(widget.Center(mark.Color(in))), "Community Server: "+tip)
 }
 
 // leaveEntry is the entry of a server's menu that leaves it, once that

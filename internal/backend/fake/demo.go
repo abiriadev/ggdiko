@@ -78,7 +78,7 @@ func Demo(at time.Time) *Session {
 			{ChannelID: DemoNews, Title: "Read the announcements", Description: "What changed, and when"},
 		},
 	})
-	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", Members: 1284, Joined: at.AddDate(-2, 0, 0), BannerURL: "demo:forest", Community: true, Guided: true, Discoverable: true, May: backend.MayAll},
+	s.AddGuild(backend.Guild{ID: DemoGuild, Name: "Maple Lodge", Members: 1284, Joined: at.AddDate(-2, 0, 0), BannerURL: "demo:forest", Community: true, Guided: true, Rules: DemoRandom, Discoverable: true, May: backend.MayAll},
 		backend.Channel{ID: 1001, Name: "Text Channels", Kind: backend.KindCategory, CanManage: true, CanPermit: true},
 		backend.Channel{ID: DemoGeneral, ParentID: 1001, Name: "general", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true, Topic: "Anything goes"},
 		backend.Channel{ID: DemoRandom, ParentID: 1001, Name: "random", Kind: backend.KindText, CanInvite: true, CanManage: true, CanPermit: true, CanPin: true, CanClear: true},

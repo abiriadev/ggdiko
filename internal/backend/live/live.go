@@ -365,6 +365,7 @@ func (s *Session) Guilds() []backend.Guild {
 		out[i] = backend.Guild{ID: backend.ID(g.ID), Name: g.Name, IconURL: sized(g.IconURLWithType(discord.PNGImage), 128),
 			BannerURL: sized(g.BannerURLWithType(discord.PNGImage), 512),
 			Community: slices.Contains(g.Features, "COMMUNITY"), Guided: slices.Contains(g.Features, "GUILD_SERVER_GUIDE"),
+			Rules:        backend.ID(g.RulesChannelID),
 			Discoverable: slices.Contains(g.Features, "DISCOVERABLE")}
 		out[i].Folder, out[i].Muted, out[i].May = folderOf(folders, g.ID), s.guildMuted(g.ID), s.standing(g.ID).may
 		out[i].MutedUntil = mutedUntil(s.state.MutedState.GuildSettings(g.ID).MuteConfig)
