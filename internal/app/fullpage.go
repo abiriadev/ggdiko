@@ -129,6 +129,8 @@ func (m *Model) fullWindow(head ggui.Widget, all []fullPage, at string) {
 		time.AfterFunc(fullTime, func() { m.port.Post(func(ggui.UI) { shown.Dismiss() }) })
 	}
 
+	m.shutSettings = gone
+
 	row := func(p fullPage) ggui.Widget {
 		ink, over := ggui.Widget(nil), ggui.Widget(nil)
 		if p.mark != "" {

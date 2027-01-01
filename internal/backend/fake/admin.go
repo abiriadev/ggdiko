@@ -12,17 +12,18 @@ import (
 
 // admin is what the settings of a guild keep.
 type admin struct {
-	settings backend.GuildSettings
-	rules    []string
-	rulesOn  bool
-	sounds   []backend.Sound
-	hooks    []backend.Webhook
-	apps     []backend.App
-	auto     []backend.AutoRule
-	template backend.TemplateLink
-	records  []backend.MemberRecord
-	profile  *backend.GuildProfile // once it was set
-	pauses   backend.Pauses
+	settings  backend.GuildSettings
+	rules     []string
+	rulesOn   bool
+	sounds    []backend.Sound
+	hooks     []backend.Webhook
+	apps      []backend.App
+	auto      []backend.AutoRule
+	template  backend.TemplateLink
+	records   []backend.MemberRecord
+	profile   *backend.GuildProfile // once it was set
+	pauses    backend.Pauses
+	newcomers backend.Newcomers // but for the questions and the guide
 }
 
 // SetAdmin fills what a guild's settings show: its sounds, webhooks, apps,
@@ -102,11 +103,57 @@ func (s *Session) SetGuildProfile(ctx context.Context, guild backend.ID, _, now 
 	})
 }
 
-func (s *Session) SetCommunity(ctx context.Context, guild backend.ID, on bool) error {
+func (s *Session) setCommunity(ctx context.Context, guild backend.ID, on bool) error {
 	return s.manage(ctx, func() error {
 		for i := range s.guilds {
 			if s.guilds[i].ID == guild {
 				s.guilds[i].Community = on
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Session) EnableCommunity(ctx context.Context, guild backend.ID, c backend.CommunityStart) error {
+	s.mu.Lock()
+	a := &s.server(guild).admin.settings
+	a.Rules, a.Updates, a.MentionsOnly = c.Rules, c.Updates, true
+	s.mu.Unlock()
+	return s.setCommunity(ctx, guild, true)
+}
+
+func (s *Session) DisableCommunity(ctx context.Context, guild backend.ID) error {
+	return s.setCommunity(ctx, guild, false)
+}
+
+func (s *Session) Newcomers(ctx context.Context, guild backend.ID) (backend.Newcomers, error) {
+	return look(ctx, s, guild, func(a *admin) backend.Newcomers {
+		out := a.newcomers
+		out.Prompts, out.Guide = s.onboarding[guild].Prompts, s.guides[guild]
+		for _, g := range s.guilds {
+			if g.ID == guild {
+				out.Guided = g.Guided
+			}
+		}
+		return out
+	})
+}
+
+func (s *Session) SetNewcomers(ctx context.Context, guild backend.ID, _, now backend.Newcomers) error {
+	return s.manage(ctx, func() error {
+		s.server(guild).admin.newcomers = now
+		o := s.onboarding[guild]
+		o.Prompts = now.Prompts
+		if s.onboarding == nil {
+			s.onboarding = map[backend.ID]backend.Onboarding{}
+		}
+		if s.guides == nil {
+			s.guides = map[backend.ID]backend.Guide{}
+		}
+		s.onboarding[guild], s.guides[guild] = o, now.Guide
+		for i := range s.guilds {
+			if s.guilds[i].ID == guild {
+				s.guilds[i].Guided = now.Guided
 			}
 		}
 		return nil
@@ -340,7 +387,7 @@ func (s *Session) DeleteTemplate(ctx context.Context, guild backend.ID) error {
 func (s *Session) demoAdmin(at time.Time) {
 	day := 24 * time.Hour
 	s.SetAdmin(DemoGuild,
-		backend.GuildSettings{
+		backend.GuildSettings{Language: "en-US", Rules: DemoRandom,
 			Description: "A lodge for those who build toolkits.", SystemChannel: DemoGeneral,
 			Welcome: true, WelcomeReplies: true, BoostNotes: true, Tips: true, MentionsOnly: true,
 			IdleAfter: 5 * time.Minute, Verification: 1, Filter: 2, Boosts: 3, BoostLevel: 1,

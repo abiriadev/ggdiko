@@ -162,12 +162,34 @@ func TestServerSettingsPages(t *testing.T) {
 	h.p.Tap("Delete Template")
 	h.see("Generate Template")
 
-	h.page("Enable Community")
-	h.see("Community Overview")
+	h.page("Community Overview")
+	h.see("Community Settings")
+	h.typed("Server Description", "A lodge")
+	h.shot("server-community-on", desktop)
+	h.save()
+	h.p.Resize(ggui.Sz(1100, 1000)) // the page is longer than the window
+	h.p.Settle(2 * time.Second)     // and the bar goes
 	h.p.Tap("Disable Community")
 	h.p.Tap("Disable")
 	h.see("Are you building a Community?")
 	h.shot("server-community", desktop)
+	h.p.Tap("Enable Community server")
+	h.shot("community-start", desktop)
+	h.p.Tap("Get Started")
+	h.see("Keep your community safe")
+	h.shot("community-safe", desktop)
+	h.p.Tap("Enable")
+	h.see("Set up the basics")
+	h.shot("community-basics", desktop)
+	h.p.Tap("Next")
+	h.see("Update default settings")
+	h.shot("community-defaults", desktop)
+	h.p.Tap("Enable")
+	h.see("One last step")
+	h.p.Tap("I agree and understand")
+	h.shot("community-last", desktop)
+	h.p.Tap("Finish Setup")
+	h.see("Community Settings")
 
 	h.page("Access")
 	h.named("Rule 1")
@@ -178,6 +200,52 @@ func TestServerSettingsPages(t *testing.T) {
 	h.wait("the rules", func() bool {
 		rules, _, _ := h.s.ServerRules(t.Context(), fake.DemoGuild)
 		return len(rules) == 1 && rules[0] == "Be kind"
+	})
+}
+
+func TestOnboardingPage(t *testing.T) {
+	h := ready(t, desktop)
+	h.p.Resize(ggui.Sz(1280, 1400))
+	h.p.Do(func(u ggui.UI) { h.m.serverSettingsAt(u, fake.DemoGuild, "Onboarding") })
+	now := func() backend.Newcomers {
+		n, _ := h.s.Newcomers(t.Context(), fake.DemoGuild)
+		return n
+	}
+	h.see("Onboarding is Disabled")
+	h.p.Tap("Enable Onboarding")
+	h.see("Onboarding is Enabled")
+	h.shot("onboarding", ggui.Sz(1280, 1400))
+
+	h.p.Tap("Edit Default Channels")
+	h.p.Tap("Default channel general")
+	h.shot("onboarding-channels", ggui.Sz(1280, 1400))
+	h.p.Tap("Back")
+	h.see("You have 1 Default Channel")
+
+	h.p.Tap("Edit Questions")
+	h.named("Question 1")
+	h.typed("Question 1", "Tea or coffee?")
+	h.shot("onboarding-questions", ggui.Sz(1280, 1400))
+	h.p.Tap("Edit answer Coffee")
+	h.typed("Answer", "Cocoa")
+	h.shot("onboarding-answer", ggui.Sz(1280, 1400))
+	h.p.Tap("Cancel")
+	h.p.Tap("Back")
+
+	h.p.Tap("Edit Server Guide")
+	h.p.Tap("Edit Welcome Sign")
+	h.typed("Welcome Message", "Hello [@username]")
+	h.shot("onboarding-sign", ggui.Sz(1280, 1400))
+	h.p.Tap("Save")
+	h.p.Tap("Edit task Say hello")
+	h.p.Tap("Member sends a message in the channel")
+	h.shot("onboarding-task", ggui.Sz(1280, 1400))
+	h.p.Tap("Save")
+	h.shot("onboarding-guide", ggui.Sz(1280, 1400))
+	h.save()
+	h.wait("what was set", func() bool {
+		n := now()
+		return n.Enabled && len(n.Channels) == 1 && n.Prompts[0].Title == "Tea or coffee?" && n.Guide.Welcome == "Hello [@username]" && n.Guide.Actions[0].Talk
 	})
 }
 

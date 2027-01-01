@@ -184,6 +184,8 @@ type Model struct {
 	// settingsAt is the page the window of settings that was opened last
 	// shows.
 	settingsAt *ggui.StateValue[string]
+	// shutSettings closes that window, where it is the whole window.
+	shutSettings ggui.Action
 	// leaving is what asks before changes in a whole window of settings
 	// are left, while one is open.
 	leaving *leaving

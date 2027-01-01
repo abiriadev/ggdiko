@@ -58,7 +58,18 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 	put(g.May.Has(backend.MaySeeAuditLog), "Audit Log", "Moderation", "clipboard", pageColumn, func() ggui.Widget { return auditPage(m, g.ID) })
 	put(g.May.Has(backend.MayBan), "Bans", "Moderation", "ban", pageColumn, func() ggui.Widget { return bansPage(m, g.ID) })
 	put(server, "AutoMod", "Moderation", "tools", pageColumn, func() ggui.Widget { return autoModPage(m, g.ID) })
-	put(server, "Enable Community", noGroup, "towers", pageColumn, func() ggui.Widget { return communityPage(m, g.ID) })
+	if g.Community {
+		put(server, "Community Overview", noGroup, "towers", pageColumn, func() ggui.Widget {
+			return withCommunity(m, g.ID, true, "Enable Community", communitySettings(m, g.ID))
+		})
+		put(server, "Onboarding", noGroup, "steps", pageColumn, func() ggui.Widget {
+			return withCommunity(m, g.ID, true, "Enable Community", onboardingPage(m, g))
+		})
+	} else {
+		put(server, "Enable Community", noGroup, "towers", pageColumn, func() ggui.Widget {
+			return withCommunity(m, g.ID, false, "Community Overview", communityPage(m, g.ID))
+		})
+	}
 	put(server, "Server Template", noGroup+noGroup, "tiles", pageColumn, func() ggui.Widget { return templatePage(m, g.ID) })
 	if g.Owned {
 		pages = append(pages, fullPage{danger: true, settingsPage: settingsPage{name: "Delete Server", group: noGroup + noGroup, mark: "trash"},
@@ -1244,69 +1255,6 @@ func autoModPage(m *Model, guild backend.ID) ggui.Widget {
 			list,
 			widget.Padding(guildForm(m, guild, filterSetting), 40, 0, 0, 0),
 		).Stretch()
-	})
-}
-
-// communityPage makes a server a community, or ends that.
-func communityPage(m *Model, guild backend.ID) ggui.Widget {
-	on := ggui.Map(m.Guilds, func(gs []backend.Guild) bool {
-		for _, g := range gs {
-			if g.ID == guild {
-				return g.Community
-			}
-		}
-		return false
-	})
-	point := func(icon *icons.Glyph, ink color.Color, title string, note ...widget.TextSpan) ggui.Widget {
-		return widget.Expanded(widget.Box(widget.Column(
-			widget.Row(widget.Box(widget.Center(icon.Icon().Size(24).Color(ink))).Size(40, 40).Radius(20).Fill(theme.Sidebar)),
-			widget.Padding(boldLine(title), 16, 0, 8, 0),
-			saidText(note...),
-		).Stretch()).Pad(16).MinHeight(190).Radius(8).Fill(theme.Bg))
-	}
-	middle := func(text string, size, line float64, weight ggui.FontWeight, ink color.Color) ggui.Widget {
-		return widget.Row(widget.Expanded(widget.Text(text).Size(size).LineHeight(line / size).Weight(weight).Color(ink).Align(.5)))
-	}
-	return ggui.View(on, func(is bool) ggui.Widget {
-		set := func(want bool, done string) ggui.Action {
-			return func(ggui.UI) {
-				m.do("The server was not changed", func(ctx context.Context, s backend.Session) error { return s.SetCommunity(ctx, guild, want) },
-					func(u ggui.UI) { m.say(u, toastGood, done) })
-			}
-		}
-		if is {
-			return widget.Column(pageTitle("Community Overview", ""),
-				saidText(widget.Span("This server is a Community Server.")),
-				thinRule(),
-				widget.Row(
-					widget.Expanded(label("Disable Community", "The server loses its guide, its onboarding and what else is for communities only.")),
-					ui.Button("Disable Community", func(u ggui.UI) {
-						m.confirm(u, "Disable Community?", []widget.TextSpan{widget.Span("The server loses its guide, its onboarding and what else is for communities only.")},
-							"Disable", set(false, "This server is no longer a community"))
-					}).Variant(dangerOutline).Size(ui.ButtonLarge).Name("Disable Community"),
-				).Gap(24).Align(widget.AlignCenter),
-			).Gap(20).Stretch()
-		}
-		return widget.Column(
-			widget.Column(
-				widget.Box(widget.Center(glyph("towers", 120).Color(blurple))).Height(236),
-				widget.Padding(middle("Are you building a Community?", 24, 32, ggui.WeightSemibold, strongColor), 20, 0, 8, 0),
-				middle("Convert to a Community Server to access additional administrative tools that help you moderate and grow your server.", 16, 20, ggui.WeightRegular, theme.Fg),
-				widget.Padding(widget.Center(ui.Button("Enable Community", set(true, "This server is now a community")).Size(ui.ButtonLarge).Name("Enable Community server")), 16, 0, 0, 0),
-			).Stretch(),
-			thinRule(),
-			widget.Column(
-				middle("Community Servers are larger spaces where people with shared interests can come together.", 14, 18, ggui.WeightRegular, theme.Fg),
-				middle("Enabling Community does not make your server visible on Server Discovery.", 14, 18, ggui.WeightRegular, theme.Fg),
-			).Gap(8).Stretch(),
-			widget.Row(
-				point(lucide.TrendingUp, rgb(0x3d9e60), "Grow your community", widget.Span("Apply to be in "), widget.Span("Server Discovery").Weight(ggui.WeightSemibold).Color(strongColor),
-					widget.Span(" so more people can find your server directly on Discord.")),
-				point(lucide.ChartLine, blurple, "Keep members engaged", widget.Span("Access tools like "), widget.Span("Server Insights").Weight(ggui.WeightSemibold).Color(strongColor),
-					widget.Span(" that can better help you moderate and keep your server engaged.")),
-				point(lucide.Info, rgb(0xf0585a), "Stay informed", widget.Span("Get direct updates about new features built for communities from Discord.")),
-			).Gap(16).Align(widget.AlignStart),
-		).Gap(32).Stretch()
 	})
 }
 

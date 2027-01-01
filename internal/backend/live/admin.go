@@ -40,6 +40,8 @@ type guildAnswer struct {
 	Features      []string          `json:"features"`
 	RulesChannel  discord.ChannelID `json:"rules_channel_id"`
 	NewsChannel   discord.ChannelID `json:"public_updates_channel_id"`
+	SafetyChannel discord.ChannelID `json:"safety_alerts_channel_id"`
+	Language      string            `json:"preferred_locale"`
 }
 
 // What Discord does not write in the system channel, by the bits of its
@@ -79,6 +81,7 @@ func (s *Session) GuildSettings(ctx context.Context, guild backend.ID) (backend.
 		MentionsOnly: g.Notify == 1, IdleChannel: idOf(g.IdleChannel), IdleAfter: time.Duration(g.IdleAfter) * time.Second,
 		Verification: g.Verification, Filter: g.Filter, BoostBar: g.BoostBar, Boosts: g.Boosts, BoostLevel: g.BoostLevel,
 		Community: slices.Contains(g.Features, "COMMUNITY"), NoFeed: slices.Contains(g.Features, feedOff),
+		Rules: idOf(g.RulesChannel), Updates: idOf(g.NewsChannel), Safety: idOf(g.SafetyChannel), Language: g.Language,
 	}
 	// The widget is the server's managers' to read: without it the rest
 	// still stands.
@@ -129,6 +132,15 @@ func settingsPatch(was, now backend.GuildSettings) map[string]any {
 	if was.Filter != now.Filter {
 		patch["explicit_content_filter"] = now.Filter
 	}
+	for name, ids := range map[string][2]backend.ID{"rules_channel_id": {was.Rules, now.Rules},
+		"public_updates_channel_id": {was.Updates, now.Updates}, "safety_alerts_channel_id": {was.Safety, now.Safety}} {
+		if ids[0] != ids[1] {
+			patch[name] = idOrNull(ids[1])
+		}
+	}
+	if was.Language != now.Language {
+		patch["preferred_locale"] = now.Language
+	}
 	if was.BoostBar != now.BoostBar {
 		patch["premium_progress_bar_enabled"] = now.BoostBar
 	}
@@ -171,29 +183,43 @@ func (s *Session) SetGuildSettings(ctx context.Context, guild backend.ID, was, n
 	return nil
 }
 
-func (s *Session) SetCommunity(ctx context.Context, guild backend.ID, on bool) error {
+func (s *Session) EnableCommunity(ctx context.Context, guild backend.ID, c backend.CommunityStart) error {
+	var g guildAnswer
+	if err := s.ask(ctx, &g, "GET", guildPath(guild), nil); err != nil {
+		return err
+	}
+	// "1" asks Discord to make the channel.
+	channel := func(id backend.ID, make bool) any {
+		if make {
+			return "1"
+		}
+		return idOrNull(id)
+	}
+	if err := s.ask(ctx, nil, "PATCH", guildPath(guild), map[string]any{
+		"features":         append(slices.DeleteFunc(g.Features, func(f string) bool { return f == "COMMUNITY" }), "COMMUNITY"),
+		"rules_channel_id": channel(c.Rules, c.NewRules), "public_updates_channel_id": channel(c.Updates, c.NewUpdates),
+		// A community checks who writes and what is shown, and tells its
+		// members only of their mentions.
+		"verification_level": max(g.Verification, 1), "explicit_content_filter": 2, "default_message_notifications": 1,
+	}); err != nil {
+		return err
+	}
+	if everyone := s.Everyone(guild); everyone.ID.Valid() && everyone.Permissions&backend.RiskyPermissions != 0 {
+		e := everyone.Edit()
+		e.Permissions &^= backend.RiskyPermissions
+		return s.EditRole(ctx, guild, everyone.ID, e)
+	}
+	return nil
+}
+
+func (s *Session) DisableCommunity(ctx context.Context, guild backend.ID) error {
 	var g guildAnswer
 	if err := s.ask(ctx, &g, "GET", guildPath(guild), nil); err != nil {
 		return err
 	}
 	features := slices.DeleteFunc(slices.Clone(g.Features), func(f string) bool { return f == "COMMUNITY" })
-	if !on {
-		return s.ask(ctx, nil, "PATCH", guildPath(guild),
-			map[string]any{"features": features, "rules_channel_id": nil, "public_updates_channel_id": nil})
-	}
-	// "1" asks Discord to make the channel.
-	channel := func(id discord.ChannelID) string {
-		if id.IsValid() {
-			return id.String()
-		}
-		return "1"
-	}
-	return s.ask(ctx, nil, "PATCH", guildPath(guild), map[string]any{
-		"features":         append(features, "COMMUNITY"),
-		"rules_channel_id": channel(g.RulesChannel), "public_updates_channel_id": channel(g.NewsChannel),
-		// A community checks who writes and what is shown.
-		"verification_level": max(g.Verification, 1), "explicit_content_filter": 2,
-	})
+	return s.ask(ctx, nil, "PATCH", guildPath(guild),
+		map[string]any{"features": features, "rules_channel_id": nil, "public_updates_channel_id": nil})
 }
 
 func (s *Session) DeleteGuild(ctx context.Context, guild backend.ID) error {

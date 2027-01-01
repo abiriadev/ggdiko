@@ -18,6 +18,10 @@ type Prompt struct {
 	// where one must be.
 	Single, Required bool
 	Options          []PromptOption
+	// Joining is true where it is asked as one joins, and Kind is how
+	// Discord draws it. Both are only for a server's settings.
+	Joining bool
+	Kind    int
 }
 
 // PromptOption is an answer to a prompt.
@@ -25,6 +29,23 @@ type PromptOption struct {
 	ID                 ID
 	Title, Description string
 	Emoji              Emoji
+	// Channels and Roles are what it gives, which only a server's
+	// settings tell.
+	Channels, Roles []ID
+}
+
+// Newcomers is how a community greets those new to it: the channels they
+// all get, the questions that give them more, and the guide.
+type Newcomers struct {
+	Enabled bool
+	// Mode is which channels Discord counts before it lets the server turn
+	// the questions on.
+	Mode     int
+	Channels []ID
+	Prompts  []Prompt
+	// Guided is whether the guide is on.
+	Guided bool
+	Guide  Guide
 }
 
 // Pick is what is chosen once an option of a prompt is turned on or off:
@@ -59,10 +80,15 @@ type GuideAction struct {
 	Emoji              Emoji
 	// Done is true once the account did it.
 	Done bool
+	// Talk is true where it is done by writing in the channel, and not by
+	// a look at it. Icon is the picture it has.
+	Talk bool
+	Icon string
 }
 
 // GuideResource is a channel worth reading.
 type GuideResource struct {
 	ChannelID          ID
 	Title, Description string
+	Icon               string
 }

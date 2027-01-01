@@ -29,13 +29,30 @@ type GuildSettings struct {
 	BoostBar bool
 	// Boosts and BoostLevel are read only.
 	Boosts, BoostLevel int
-	// Community is read only here: see SetCommunity.
-	Community bool
+	// Community is read only here: see EnableCommunity. What follows is for
+	// communities only: where the rules are, where Discord writes to those
+	// who run the server, and what of it on their safety, and the language
+	// the server is in, as "en-US".
+	Community              bool
+	Rules, Updates, Safety ID
+	Language               string
 	// Widget is whether the server can be embedded in a page, and
 	// WidgetChannel where its invite leads.
 	Widget        bool
 	WidgetChannel ID
 }
+
+// CommunityStart is what a server that becomes a community is asked: where
+// its rules are and where Discord writes to those who run it, and whether
+// to make a channel for either.
+type CommunityStart struct {
+	Rules, Updates       ID
+	NewRules, NewUpdates bool
+}
+
+// RiskyPermissions are what everyone in a community may not do.
+const RiskyPermissions = MayAdminister | MayManageServer | MayManageChannels | MayManageRoles | MayKick | MayBan |
+	MayMentionEveryone | MayManageEmoji | MayManageEvents | 1<<13 | 1<<29 | 1<<43 | 1<<44 // messages, webhooks, making emoji and events
 
 // Pauses are until when a server lets nobody in by invites, and until when
 // its members cannot write to one another that are no friends. Zero is for
@@ -128,9 +145,10 @@ type Admin interface {
 	SetGuildSettings(ctx context.Context, guild ID, was, now GuildSettings) error
 	// SetGuildProfile sends what of a server's card differs.
 	SetGuildProfile(ctx context.Context, guild ID, was, now GuildProfile) error
-	// SetCommunity makes a server a community, with channels for its rules
-	// and for Discord's news that are made if it has none, or ends that.
-	SetCommunity(ctx context.Context, guild ID, on bool) error
+	// EnableCommunity makes a server a community, and DisableCommunity ends
+	// that.
+	EnableCommunity(ctx context.Context, guild ID, c CommunityStart) error
+	DisableCommunity(ctx context.Context, guild ID) error
 	// DeleteGuild ends a server of the account's own, for good.
 	DeleteGuild(ctx context.Context, guild ID) error
 
@@ -138,6 +156,9 @@ type Admin interface {
 	// whether they are asked to.
 	ServerRules(ctx context.Context, guild ID) (rules []string, on bool, err error)
 	SetServerRules(ctx context.Context, guild ID, rules []string, on bool) error
+	// Newcomers is how a community greets those new to it.
+	Newcomers(ctx context.Context, guild ID) (Newcomers, error)
+	SetNewcomers(ctx context.Context, guild ID, was, now Newcomers) error
 
 	AddSticker(ctx context.Context, guild ID, name, emoji, filename string, picture []byte) error
 	EditSticker(ctx context.Context, guild, sticker ID, name string) error
