@@ -68,6 +68,9 @@ type bodyBuilder struct {
 	// color where it is not the page's.
 	size float64
 	ink  color.Color
+	// boxed is whether the text is that of a box a bot laid out: it is
+	// smaller than a message's, but spaced as one.
+	boxed bool
 	// lead stands before the words in their first line, or over them if
 	// they do not begin with a line of text.
 	lead ggui.Widget
@@ -160,6 +163,12 @@ func (b *bodyBuilder) blocks(blocks []markup.Block, depth int, edited bool) ggui
 	}
 	for i, block := range blocks {
 		over, next := blockRoom(block, i == 0)
+		if b.boxed && i == 0 {
+			over = 0
+		}
+		if b.boxed && i == len(blocks)-1 {
+			next = 0
+		}
 		row := b.block(block, depth, edited && i == len(blocks)-1)
 		if room := max(over, under); room > 0 {
 			row = widget.Padding(row, room, 0, 0, 0)
@@ -206,7 +215,11 @@ func (b *bodyBuilder) block(block markup.Block, depth int, edited bool) ggui.Wid
 		return b.text(block.Inlines, inlineStyle{weight: ggui.WeightSemibold, size: size, color: strongColor}, edited)
 	case markup.Subtext:
 		// It is as large in a card, where the rest is no larger.
-		return b.text(block.Inlines, inlineStyle{size: b.m.shape.FontSize * 0.875, color: subtleColor}, edited)
+		size := b.m.shape.FontSize * 0.875
+		if b.boxed {
+			size = b.m.shape.FontSize * 0.75
+		}
+		return b.text(block.Inlines, inlineStyle{size: size, color: subtleColor}, edited)
 	case markup.Code:
 		// Discord leaves code no wider than this, and a tenth of the row.
 		return widget.Align(widget.Box(codeBlock(block)).MaxWidth(codeMaxWidth)).Left()
@@ -236,6 +249,14 @@ func (b *bodyBuilder) textSize() float64 {
 		return b.size
 	}
 	return b.m.shape.FontSize
+}
+
+// lineSpace is the height of a line of that text for its size.
+func (b *bodyBuilder) lineSpace() float64 {
+	if b.size > 0 && !b.boxed {
+		return cardLineSpace
+	}
+	return lineSpace
 }
 
 // listItem is an item of a list: its mark, which hangs in the room before
@@ -335,7 +356,7 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 		rich = rich.Size(style.size).LineHeight(lineSpace)
 	case b.size > 0:
 		// The text of a card.
-		rich = rich.Size(b.size).LineHeight(cardLineSpace)
+		rich = rich.Size(b.size).LineHeight(b.lineSpace())
 	}
 	if count > 0 {
 		// The spans are made again when a spoiler is shown.
@@ -438,7 +459,7 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 			}
 			if b.size > 0 {
 				// Its frame reaches a little past the line it is in.
-				sp = sp.Style(ggui.TextStyle{LineHeight: (b.size*cardLineSpace + 1) / size})
+				sp = sp.Style(ggui.TextStyle{LineHeight: (b.size*b.lineSpace() + 1) / size})
 			}
 			out = append(out, sp)
 		case markup.UserMention:
@@ -518,7 +539,7 @@ func (b *bodyBuilder) emojiSize(style inlineStyle) float64 {
 	case style.size > 0:
 		return style.size * lineSpace
 	case b.size > 0:
-		return b.size * cardLineSpace
+		return b.size * b.lineSpace()
 	}
 	return b.m.shape.FontSize * lineSpace
 }
@@ -613,7 +634,7 @@ func (b *bodyBuilder) command(name string, style inlineStyle) widget.TextSpan {
 // card of the account as its name over a message does.
 func (b *bodyBuilder) person(n markup.Inline, style inlineStyle) widget.TextSpan {
 	name, ok := b.msg.MentionName(backend.MentionUser, backend.ID(n.ID))
-	if !ok && b.size > 0 {
+	if !ok && b.size > 0 && !b.boxed {
 		// Discord does not say who is meant in a card, and does not ask.
 		return mentionChip(b.styled("<@"+backend.ID(n.ID).String()+">", style), style)
 	}

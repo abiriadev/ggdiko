@@ -1617,7 +1617,7 @@ func addEmbed(list []backend.Embed, e backend.Embed) []backend.Embed {
 
 func embed(e discord.Embed) backend.Embed {
 	out := backend.Embed{
-		Title: e.Title, URL: e.URL, Description: e.Description,
+		Title: e.Title, URL: e.URL, Description: e.Description, Components: componentsOf(e.Components),
 		Video: e.Video != nil || e.Type == discord.GIFVEmbed,
 	}
 	if e.Video != nil {

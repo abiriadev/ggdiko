@@ -24,7 +24,7 @@ func TestMosaic(t *testing.T) {
 				return widget.EmptyBox()
 			}
 		}
-		got := ggui.MeasureWidget(mosaic(cells, mediaMaxWidth), ggui.Loose(ggui.Sz(800, math.Inf(1))), ggui.Env{})
+		got := ggui.MeasureWidget(mosaic(cells, mediaMaxWidth, mediaMaxWidth), ggui.Loose(ggui.Sz(800, math.Inf(1))), ggui.Env{})
 		if d := got.H - want; d > 0.01 || d < -0.01 {
 			t.Errorf("%d pictures are %v high, want %v", n, got.H, want)
 		}

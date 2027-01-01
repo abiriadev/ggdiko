@@ -114,7 +114,10 @@ type cell func(w, h float64) ggui.Widget
 
 // mosaic lays pictures out side by side as Discord does: three to a row,
 // and what is left over in a row of its own above, larger.
-func mosaic(cells []cell, width float64) ggui.Widget {
+//
+// full is how wide they are where there is room for as much as Discord
+// gives them: their heights go by it.
+func mosaic(cells []cell, width, full float64) ggui.Widget {
 	part := func(n float64) float64 { return (width - (n-1)*mosaicGap) / n }
 	row := func(cells []cell, h float64) ggui.Widget {
 		items := make([]ggui.Widget, len(cells))
@@ -127,7 +130,7 @@ func mosaic(cells []cell, width float64) ggui.Widget {
 	switch n := len(cells); {
 	case n == 3:
 		// One large, and two beside it.
-		h := width * 350 / 550
+		h := width * 350 / full
 		third := part(3)
 		rows = append(rows, widget.AspectRatio(width/h, widget.Row(
 			widget.Flex(cells[0](width-third-mosaicGap, h), 2),
@@ -137,13 +140,13 @@ func mosaic(cells []cell, width float64) ggui.Widget {
 			).Gap(mosaicGap).Stretch()),
 		).Gap(mosaicGap).Stretch()))
 	case n == 4:
-		h := (width*350/550 - mosaicGap) / 2
+		h := (width*350/full - mosaicGap) / 2
 		rows = append(rows, row(cells[:2], h), row(cells[2:], h))
 	default:
 		first := n % 3
 		switch first {
 		case 1:
-			rows = append(rows, row(cells[:1], width*280/550))
+			rows = append(rows, row(cells[:1], width*280/full))
 		case 2:
 			rows = append(rows, row(cells[:2], part(2)))
 		}
@@ -339,6 +342,13 @@ func byteSize(n int64) string {
 // embedView draws an embed: a card with an accent bar, or, for the
 // preview of a bare picture or video, just the picture.
 func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
+	if len(e.Components) > 0 {
+		msg.Components = e.Components
+		return componentsIn(m, msg, true)
+	}
+	if isSpotify(e) {
+		return spotifyCard(e)
+	}
 	link := e.URL
 	text := e.Provider != "" || e.Author != "" || e.Title != "" || e.Description != "" || e.Footer != "" || len(e.Fields) > 0
 	if e.Image.Width == 0 || e.Image.Height == 0 {
@@ -416,7 +426,7 @@ func embedView(m *Model, msg backend.Message, e backend.Embed) ggui.Widget {
 			for _, p := range append([]backend.Picture{e.Image}, e.More...) {
 				cells = append(cells, func(w, h float64) ggui.Widget { return mediaWith(m, msg, p, "", p.URL, w, h, 0) })
 			}
-			pic = mosaic(cells, w)
+			pic = mosaic(cells, w, mediaMaxWidth)
 		case e.Video:
 			pic = pictureWith(e.Image, "", w, h, true, 4, func(ggui.UI) { _ = platform.OpenURL(cmp(link, e.Image.URL)) })
 		default:

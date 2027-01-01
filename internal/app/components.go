@@ -22,6 +22,9 @@ const (
 	menuWidth, menuHeight = 400, 40
 	// cardInner is how wide what is in a card is.
 	cardInner = cardWidth - 2*17
+	// sectionPicture is the side of the picture beside a section, which is
+	// cut to a square.
+	sectionPicture = 85
 	// componentGap is between the rows under a message.
 	componentGap = 6
 )
@@ -44,12 +47,20 @@ type componentRow struct {
 	msg     backend.Message
 	pressed *ggui.StateValue[string]
 	failed  *ggui.StateValue[string]
+	// boxed is whether what is drawn is in a box.
+	boxed bool
+	// preview is whether it is all the preview of a link.
+	preview bool
 }
 
 // componentsView is what a bot added to its message: buttons, menus, or
 // the whole of what it says.
-func componentsView(m *Model, msg backend.Message) ggui.Widget {
-	c := &componentRow{m: m, msg: msg, pressed: ggui.State(""), failed: ggui.State("")}
+func componentsView(m *Model, msg backend.Message) ggui.Widget { return componentsIn(m, msg, false) }
+
+// componentsIn draws them as part of the message, or as the preview of a
+// link in it.
+func componentsIn(m *Model, msg backend.Message, preview bool) ggui.Widget {
+	c := &componentRow{m: m, msg: msg, preview: preview, pressed: ggui.State(""), failed: ggui.State("")}
 	parts := c.list(msg.Components)
 	parts = append(parts, ggui.View(c.failed, func(text string) ggui.Widget {
 		if text == "" {
@@ -94,7 +105,10 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 	case backend.ComponentSelect:
 		return widget.Align(widget.Box(widget.Styled(c.menu(item)).Size(16)).Width(menuWidth).Height(menuHeight)).Left()
 	case backend.ComponentText:
-		b := &bodyBuilder{m: c.m, msg: c.msg}
+		b := &bodyBuilder{m: c.m, msg: c.msg, boxed: c.boxed}
+		if c.boxed {
+			b.size = c.m.shape.FontSize * cardText / 16
+		}
 		return markupBlocks(b, item.Text)
 	case backend.ComponentSection:
 		body := widget.Expanded(widget.Column(c.list(item.Items)...).Gap(4).Stretch())
@@ -104,7 +118,7 @@ func (c *componentRow) view(item backend.Component) ggui.Widget {
 		side := item.Side[0]
 		if side.Kind == backend.ComponentMedia && len(side.Files) > 0 && side.Files[0].Picture.URL != "" && !side.Files[0].Spoiler {
 			f := side.Files[0]
-			return widget.Row(body, pictureView(f.Picture, f.Name, f.URL, thumbnailSize, thumbnailSize, f.Video)).Gap(12).Align(widget.AlignStart)
+			return widget.Row(body, pictureWith(f.Picture, f.Name, sectionPicture, sectionPicture, f.Video, 8, func(ggui.UI) { _ = platform.OpenURL(f.URL) })).Gap(12).Align(widget.AlignStart)
 		}
 		return widget.Row(body, c.view(side)).Gap(12).Align(widget.AlignStart)
 	case backend.ComponentMedia, backend.ComponentFile:
@@ -149,16 +163,24 @@ func (c *componentRow) media(files []backend.Attachment) ggui.Widget {
 	for i, f := range files {
 		cells[i] = func(w, h float64) ggui.Widget { return show(f, w, h, true) }
 	}
-	return mosaic(cells, cardInner)
+	return mosaic(cells, cardInner, cardWidth)
 }
 
 func (c *componentRow) card(item backend.Component) ggui.Widget {
+	in := *c
+	in.boxed = true
+	c = &in
 	draw := func() ggui.Widget {
-		var content ggui.Widget = widget.Padding(widget.Column(c.list(item.Items)...).Gap(8).Stretch(), 15)
+		var content ggui.Widget = widget.Padding(widget.Column(c.list(item.Items)...).Gap(8).Stretch(), 16)
 		if item.Color != 0 {
-			content = widget.Row(widget.EmptyBox().Width(4).Fill(rgb(item.Color)), widget.Expanded(content)).Stretch()
+			bar := widget.Row(widget.EmptyBox().Width(4).Fill(rgb(item.Color))).Stretch()
+			content = widget.Stack(content).Over(bar)
 		}
-		return widget.Box(content).MaxWidth(cardWidth).Radius(8).Clip().Fill(theme.Card).Border(1, cardLine)
+		box := widget.Box(content).MaxWidth(cardWidth).Radius(8).Clip().Fill(theme.Card).Border(1, cardLine)
+		if c.preview {
+			return withEmbedCross(c.m, c.msg, box)
+		}
+		return box
 	}
 	if !item.Spoiler {
 		return widget.Align(draw()).Left()
