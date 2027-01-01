@@ -126,8 +126,15 @@ type Model struct {
 	Me       *ggui.StateValue[backend.User]
 	Self     *ggui.StateValue[backend.Self]
 	Conn     *ggui.StateValue[backend.ConnState]
-	Guilds   *ggui.StateValue[[]backend.Guild]
-	Guild    *ggui.StateValue[backend.ID]
+	// Lost is whether the connection has been gone for so long that the
+	// loading screen covers the client.
+	Lost   *ggui.StateValue[bool]
+	losses int
+	// Returning is whether the account being signed in to is one whose token
+	// was kept, so that there is nothing to ask.
+	Returning *ggui.StateValue[bool]
+	Guilds    *ggui.StateValue[[]backend.Guild]
+	Guild     *ggui.StateValue[backend.ID]
 	// OpenFolders are the folders of servers that are open.
 	OpenFolders *ggui.StateValue[[]int64]
 	// Requests are the direct messages that are only asked for.
@@ -399,6 +406,8 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 		LoginErr:    ggui.State(""),
 		Me:          ggui.State(backend.User{}),
 		Conn:        ggui.State(backend.Connecting),
+		Lost:        ggui.State(false),
+		Returning:   ggui.State(false),
 		Guilds:      ggui.State([]backend.Guild(nil)).WithEqual(slices.Equal[[]backend.Guild]),
 		Guild:       ggui.State(backend.ID(0)),
 		Requests:    ggui.State([]backend.Channel(nil)).WithEqual(slices.Equal[[]backend.Channel]),
@@ -539,11 +548,13 @@ type emojiGroup struct {
 	// title and icon are the server's own name and picture, which head
 	// the group in the picker.
 	title, icon string
+	// locked are those the account would have with Nitro.
+	locked []backend.Emoji
 }
 
 // Equal reports whether two groups are the same.
 func (g emojiGroup) Equal(o emojiGroup) bool {
-	return g.name == o.name && g.key == o.key && g.title == o.title && g.icon == o.icon && slices.Equal(g.emojis, o.emojis)
+	return g.name == o.name && g.key == o.key && g.title == o.title && g.icon == o.icon && slices.Equal(g.emojis, o.emojis) && slices.Equal(g.locked, o.locked)
 }
 
 // thisServer is what the picker calls the emoji of the shown server.
@@ -560,14 +571,16 @@ func (m *Model) emojiGroups(guild backend.ID) []emojiGroup {
 	var out []emojiGroup
 	add := func(name string, id backend.ID) {
 		g := m.guildNow(id)
-		var list []backend.Emoji
+		var list, locked []backend.Emoji
 		for _, e := range m.session.Emojis(id) {
 			if premium || !e.Animated {
 				list = append(list, e)
+			} else {
+				locked = append(locked, e)
 			}
 		}
-		if len(list) > 0 {
-			out = append(out, emojiGroup{name: name, key: id.String(), emojis: list, title: g.Name, icon: g.IconURL})
+		if len(list)+len(locked) > 0 {
+			out = append(out, emojiGroup{name: name, locked: locked, key: id.String(), emojis: list, title: g.Name, icon: g.IconURL})
 		}
 	}
 	add(thisServer, guild)
@@ -635,6 +648,7 @@ func (m *Model) attach(u ggui.UI, s backend.Session) {
 	m.tellSound(u)
 	m.tellHeard(u)
 	u.Set(m.Conn, backend.Connected)
+	u.Set(m.Lost, false)
 	u.Set(m.Phase, PhaseReady)
 	m.refreshContacts(u)
 	m.refreshGuilds(u)
@@ -658,6 +672,7 @@ func (m *Model) Close() {
 }
 
 func (m *Model) detach(u ggui.UI) {
+	u.Set(m.Lost, false)
 	m.Close()
 	m.reset()
 	u.Set(m.Phase, PhaseLogin)
@@ -804,13 +819,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 			u.Set(m.LoginErr, "Discord signed this session out. Sign in again.")
 			return
 		}
-		was := u.Peek(m.Conn)
-		u.Set(m.Conn, ev.State)
-		if ev.State == backend.Connected && was != backend.Connected {
-			// What was asked for while the connection was down never went
-			// out: the members of the shown channel are asked for again.
-			m.refreshMembers(u)
-		}
+		m.connection(u, ev.State)
 	}
 }
 

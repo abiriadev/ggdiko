@@ -182,6 +182,18 @@ func (h *harness) shot(name string, size ggui.Size) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		h.t.Fatal(err)
 	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, h.picture(size)); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// picture is what the window shows at a size.
+func (h *harness) picture(size ggui.Size) *image.RGBA {
 	h.p.Frame()
 	// The window clears to the background ggui finds in the tree; a bare
 	// probe has none. Asked of ggui rather than of the theme, so that a
@@ -193,14 +205,7 @@ func (h *harness) shot(name string, size ggui.Size) {
 	h.p.Draw(img)
 	out := image.NewRGBA(img.Bounds())
 	img.ReadPixels(out.Pix)
-	f, err := os.Create(filepath.Join(dir, name+".png"))
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, out); err != nil {
-		h.t.Fatal(err)
-	}
+	return out
 }
 
 var desktop = ggui.Sz(1100, 720)
@@ -214,10 +219,10 @@ func TestLoginThenClient(t *testing.T) {
 	if got := h.p.Read(h.m.Phase); got != PhaseLogin {
 		t.Fatalf("phase = %v, want login", got)
 	}
-	h.shot("login", desktop)
+	h.shot("login", ggui.Sz(1280, 713))
 
 	h.p.Set(h.m.TokenDraft, "wrong")
-	h.p.Tap("Sign in")
+	h.p.Tap("Log In")
 	h.wait("refusal", func() bool { return h.p.Read(h.m.LoginErr) != "" })
 	if got := h.p.Read(h.m.Phase); got != PhaseLogin {
 		t.Fatalf("phase after a refused token = %v, want login", got)
@@ -225,13 +230,37 @@ func TestLoginThenClient(t *testing.T) {
 	h.shot("login-refused", desktop)
 
 	h.p.Set(h.m.TokenDraft, "  \""+goodToken+"\"\n")
-	h.p.Tap("Sign in")
+	h.p.Tap("Log In")
 	h.waitPhase(func(p Phase) bool { return p == PhaseReady })
 	if got, _ := h.tokens.Get(context.Background(), accountKey+fake.DemoMe.ID.String()); got != goodToken {
 		t.Fatalf("stored token = %q, want %q", got, goodToken)
 	}
 	h.wait("messages", func() bool { return len(h.p.Read(h.m.Messages)) > 0 })
 	h.shot("client", desktop)
+}
+
+// TestLostConnection loses the connection: the client stays for a while,
+// then the loading screen covers it, and it is back as it was.
+func TestLostConnection(t *testing.T) {
+	was, wasSlow := lostAfter, slowAfter
+	t.Cleanup(func() { lostAfter, slowAfter = was, wasSlow })
+	lostAfter, slowAfter = 100*time.Millisecond, 100*time.Millisecond
+	h := ready(t, desktop)
+	h.p.Do(func(u ggui.UI) { u.Set(h.m.Draft, "half a thought") })
+	h.s.SetConn(backend.Reconnecting)
+	h.see("Did you know")
+	h.see("Connection problems?")
+	h.shot("loading", ggui.Sz(1280, 713))
+	h.s.SetConn(backend.Connected)
+	h.gone("Did you know")
+	if got := h.p.Read(h.m.Draft); got != "half a thought" {
+		t.Errorf("the draft is %q", got)
+	}
+	// A short loss covers nothing.
+	lostAfter = time.Hour
+	h.s.SetConn(backend.Reconnecting)
+	h.p.Settle(200 * time.Millisecond)
+	h.gone("Did you know")
 }
 
 func TestStoredTokenSignsIn(t *testing.T) {

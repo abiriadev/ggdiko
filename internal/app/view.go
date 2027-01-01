@@ -40,9 +40,14 @@ const (
 // then the client.
 func Root(m *Model) ggui.Widget {
 	// Connecting keeps the login screen, with its controls held, so a
-	// refused token comes back to the field it was typed in.
-	screen := ggui.Map(m.Phase, func(p Phase) Phase {
+	// refused token comes back to the field it was typed in. An account
+	// whose token was kept is waited for instead.
+	screen := ggui.Derived(func(r ggui.Read) Phase {
+		p := r.Get(m.Phase)
 		if p == PhaseConnecting {
+			if r.Get(m.Returning) {
+				return PhaseStarting
+			}
 			return PhaseLogin
 		}
 		return p
@@ -50,40 +55,13 @@ func Root(m *Model) ggui.Widget {
 	return measured(&m.width, ggui.View(screen, func(p Phase) ggui.Widget {
 		switch p {
 		case PhaseStarting:
-			return widget.Center(ui.Spinner().Name("Starting"))
+			return loadingView(m)
 		case PhaseLogin:
 			return loginView(m)
 		}
-		return clientView(m)
+		lost := ggui.If(m.Lost, func() ggui.Widget { return loadingView(m) })
+		return widget.Stack(widget.EmptyBox()).Expand().Over(clientView(m), ggui.EdgeInsets{}).Over(lost, ggui.EdgeInsets{})
 	}))
-}
-
-func loginView(m *Model) ggui.Widget {
-	busy := ggui.Equal(m.Phase, PhaseConnecting)
-	field := ui.TextField(m.TokenDraft).Password().Name("Token").
-		Placeholder("Paste your Discord token").
-		BindDisabled(busy).
-		OnSubmit(func(string) { ggui.RunAction(m.SubmitToken) })
-	label := ggui.Map(busy, func(b bool) string {
-		if b {
-			return "Signing in..."
-		}
-		return "Sign in"
-	})
-	button := ui.Button("Sign in", m.SubmitToken).BindName(label).BindDisabled(busy)
-	button.Relabel("Sign in")
-	form := widget.Column(
-		ui.Title("ggdiko"),
-		ui.Caption("Sign in with the token of your Discord account. It is kept in this system's keychain."),
-		keptAccounts(m, busy),
-		ui.Field("Token", field).BindError(m.LoginErr),
-		widget.Row(
-			widget.Spacer(),
-			ggui.If(busy, func() ggui.Widget { return ui.Spinner().Size(16).Name("Signing in") }),
-			button,
-		).Gap(12),
-	).Gap(16).Stretch()
-	return widget.Center(widget.Box(ui.Card(form).Pad(24)).Width(400))
 }
 
 func clientView(m *Model) ggui.Widget {

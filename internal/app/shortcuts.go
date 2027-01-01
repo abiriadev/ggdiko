@@ -131,7 +131,14 @@ func withShortcuts(m *Model, child ggui.Widget) ggui.Widget {
 				continue
 			}
 			do := k.do(m)
-			run := func() { ggui.RunAction(do) }
+			run := func() {
+				ggui.RunAction(func(u ggui.UI) {
+					// Nothing is done unseen behind the loading screen.
+					if !u.Peek(m.Lost) {
+						do(u)
+					}
+				})
+			}
 			if w == nil {
 				w = widget.Shortcut(child, ggui.MustChord(k.chord), run)
 				continue

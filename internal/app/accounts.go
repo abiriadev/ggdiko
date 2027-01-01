@@ -9,9 +9,6 @@ import (
 	"time"
 
 	"github.com/ironpark/ggui"
-	"github.com/ironpark/ggui/icons/lucide"
-	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/widget"
 	"github.com/ironpark/keychain"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
@@ -186,6 +183,7 @@ func first(accounts []Account) Account {
 // none one of an account yet to be known.
 func (m *Model) signIn(u ggui.UI, token string, id backend.ID) {
 	u.Set(m.LoginErr, "")
+	u.Set(m.Returning, id.Valid())
 	u.Set(m.Phase, PhaseConnecting)
 	connect, v := m.connect, m.vault
 	type signedIn struct {
@@ -232,19 +230,24 @@ func (m *Model) SwitchAccount(u ggui.UI, id backend.ID) {
 	}
 	m.detach(u)
 	u.Set(m.LoginErr, "")
+	u.Set(m.Returning, true)
 	u.Set(m.Phase, PhaseConnecting)
 	v := m.vault
-	u.Async(id, func(ctx context.Context, id backend.ID) (string, error) {
-		ctx, cancel := context.WithTimeout(ctx, keychainTimeout)
-		defer cancel()
-		return v.token(ctx, id)
-	}, func(u ggui.UI, token string, err error) {
-		if err != nil || token == "" {
-			u.Set(m.LoginErr, "The keychain does not have this account's token. Paste it to sign in again.")
-			u.Set(m.Phase, PhaseLogin)
-			return
-		}
-		m.signIn(u, token, id)
+	// Not begun by the button pressed: the loading screen takes its place,
+	// and would take the work with it.
+	m.port.Post(func(u ggui.UI) {
+		u.Async(id, func(ctx context.Context, id backend.ID) (string, error) {
+			ctx, cancel := context.WithTimeout(ctx, keychainTimeout)
+			defer cancel()
+			return v.token(ctx, id)
+		}, func(u ggui.UI, token string, err error) {
+			if err != nil || token == "" {
+				u.Set(m.LoginErr, "The keychain does not have this account's token. Paste it to sign in again.")
+				u.Set(m.Phase, PhaseLogin)
+				return
+			}
+			m.signIn(u, token, id)
+		})
 	})
 }
 
@@ -274,32 +277,6 @@ func (m *Model) ForgetAccount(u ggui.UI, id backend.ID) {
 			v.forget(ctx, id)
 			return struct{}{}, nil
 		}, func(ggui.UI, struct{}, error) {})
-	})
-}
-
-// keptAccounts lists on the login screen the accounts to go on with.
-func keptAccounts(m *Model, busy ggui.Readable[bool]) ggui.Widget {
-	return ggui.View(m.Accounts, func(accounts []Account) ggui.Widget {
-		if len(accounts) == 0 {
-			return ggui.Empty()
-		}
-		rows := []ggui.Widget{ui.Caption("Continue as")}
-		for _, a := range accounts {
-			face := widget.Row(
-				picture(a.AvatarURL, a.Name, 32, 16),
-				widget.Expanded(widget.Column(
-					widget.Text(a.Name).NoWrap().Ellipsis(),
-					ui.Caption(a.Username).NoWrap().Ellipsis(),
-				).Stretch()),
-			).Gap(8).Align(widget.AlignCenter)
-			rows = append(rows, widget.Row(
-				widget.Expanded(ui.ButtonWith(face, func(u ggui.UI) { m.SwitchAccount(u, a.ID) }).
-					Outline().Start().Pad(6, 8).Name("Continue as "+a.Name).BindDisabled(busy)),
-				ui.Tooltip(ui.ButtonWith(lucide.X.Icon().Size(16), func(u ggui.UI) { m.ForgetAccount(u, a.ID) }).
-					Ghost().Size(ui.ButtonIconSmall).Name("Forget "+a.Name).BindDisabled(busy), "Forget this account"),
-			).Gap(4).Align(widget.AlignCenter))
-		}
-		return widget.Column(append(rows, ui.Divider(), ui.Caption("Or sign in to another"))...).Gap(8).Stretch()
 	})
 }
 

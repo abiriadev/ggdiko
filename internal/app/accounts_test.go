@@ -30,7 +30,7 @@ func TestAccounts(t *testing.T) {
 	h.named("Continue as June")
 	h.shot("login-accounts", desktop)
 	h.p.Set(h.m.TokenDraft, "other-token")
-	h.p.Tap("Sign in")
+	h.p.Tap("Log In")
 	h.wait("the other account", func() bool { return h.p.Read(h.m.Phase) == PhaseReady && h.p.Read(h.m.Me).ID == other })
 	if got := h.p.Read(h.m.Draft); got != "" {
 		t.Errorf("the draft of the first account is there: %q", got)
