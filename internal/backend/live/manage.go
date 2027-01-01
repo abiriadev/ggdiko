@@ -388,7 +388,7 @@ func (s *Session) Invites(ctx context.Context, guild backend.ID) ([]backend.Invi
 	}
 	out := make([]backend.Invite, len(got))
 	for i, in := range got {
-		out[i] = backend.Invite{Code: in.Code, Channel: in.Channel.Name, Uses: in.Uses, MaxUses: in.MaxUses}
+		out[i] = backend.Invite{Code: in.Code, Channel: in.Channel.Name, ChannelID: backend.ID(in.Channel.ID), Uses: in.Uses, MaxUses: in.MaxUses}
 		if in.Inviter != nil {
 			out[i].By = s.user(*in.Inviter, discord.GuildID(guild))
 		}

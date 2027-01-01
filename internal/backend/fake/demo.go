@@ -321,8 +321,8 @@ func Demo(at time.Time) *Session {
 		did(80*time.Hour, backend.AuditEntry{Action: 143, Text: said("AutoMod blocked a message sent by *spam* in *#general*")}),
 	)
 	s.SetInvites(DemoGuild,
-		backend.Invite{Code: "tea-for-two", Channel: "general", By: DemoMe, Uses: 3, MaxUses: 10, Expires: at.Add(20 * time.Hour)},
-		backend.Invite{Code: "open-door", Channel: "random", By: DemoFriend, Uses: 41})
+		backend.Invite{Code: "tea-for-two", Channel: "general", ChannelID: DemoGeneral, By: DemoMe, Uses: 3, MaxUses: 10, Expires: at.Add(20 * time.Hour)},
+		backend.Invite{Code: "open-door", Channel: "random", ChannelID: DemoRandom, By: DemoFriend, Uses: 41})
 	s.SetBans(DemoGuild, backend.Ban{User: backend.User{ID: 106, Name: "Spam Bot", Username: "spam"}, Reason: "Advertising"})
 
 	// Something to read: two messages in a channel, one of them a

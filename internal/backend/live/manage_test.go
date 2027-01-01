@@ -185,7 +185,7 @@ func TestInvitesAndBans(t *testing.T) {
 	if err != nil || len(list) != 2 {
 		t.Fatalf("invites = %+v, %v", list, err)
 	}
-	if in := list[0]; in.Code != "abc" || in.Channel != "general" || in.By.ID != 101 || in.Uses != 3 || in.MaxUses != 5 ||
+	if in := list[0]; in.Code != "abc" || in.Channel != "general" || in.ChannelID != 1002 || in.By.ID != 101 || in.Uses != 3 || in.MaxUses != 5 ||
 		!in.Expires.Equal(time.Date(2026, 12, 28, 1, 0, 0, 0, time.UTC)) {
 		t.Errorf("the first = %+v", in)
 	}

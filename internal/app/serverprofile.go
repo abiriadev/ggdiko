@@ -321,8 +321,12 @@ func serverPreview(g backend.Guild, was backend.Discovered, p backend.GuildProfi
 	count := func(c color.Color, text string) ggui.Widget {
 		return widget.Row(widget.EmptyBox().Size(8, 8).Radius(4).Fill(c), smallLine(text).NoWrap()).Gap(4).Align(widget.AlignCenter)
 	}
+	var name ggui.Widget = widget.Text(p.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis()
+	if g.Community {
+		name = widget.Row(widget.Flexible(name), communityBadge(g, 18, strongColor, overlayFill)).Gap(5).Align(widget.AlignCenter)
+	}
 	says := []ggui.Widget{
-		widget.Text(p.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor).NoWrap().Ellipsis(),
+		name,
 		widget.Row(count(onlineInk, grouped(was.Online)+" Online"), count(memberInk, countOf(was.Members, "Member"))).Gap(8),
 		smallLine("Est. " + g.ID.Time().Local().Format("Jan 2006")),
 	}

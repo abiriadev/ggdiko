@@ -124,9 +124,12 @@ type Overwrite struct {
 
 // Invite is an invite to a server.
 type Invite struct {
-	Code    string
-	Channel string
-	By      User
+	Code string
+	// Channel is the name of the channel it leads to, and ChannelID which
+	// one that is.
+	Channel   string
+	ChannelID ID
+	By        User
 	// Uses counts who came by it, and MaxUses is how many can, or 0.
 	Uses, MaxUses int
 	// Expires is when it ends, or zero for never.

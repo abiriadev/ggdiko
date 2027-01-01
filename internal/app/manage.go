@@ -598,14 +598,13 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 		list := fetchedPage(m, "", "", func(ctx context.Context, s backend.Session) ([]backend.Invite, error) {
 			all, err := s.Invites(ctx, guild)
 			if channel.Valid() {
-				name := m.channelName(channel)
-				all = slices.DeleteFunc(all, func(in backend.Invite) bool { return in.Channel != name })
+				all = slices.DeleteFunc(all, func(in backend.Invite) bool { return in.ChannelID != channel })
 			}
 			some := len(all) > 0
 			m.port.Post(ggui.SetTo(any, some))
 			return all, err
 		}, func(in backend.Invite, reload ggui.Action) ggui.Widget {
-			left := ggui.Widget(widget.Text("\u221e").Size(14).LineHeight(18.0 / 14))
+			left := ggui.Widget(mono("\u221e"))
 			if !in.Expires.IsZero() {
 				left = tickingText(m.Now, func(now time.Time) string { return leftOf(in.Expires.Sub(now)) }, func(s string) *widget.TextWidget {
 					return widget.Text(s).Size(14).LineHeight(18.0 / 14).Font(ggui.DefaultMonoFont()).NoWrap()
@@ -616,27 +615,33 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 				used += "/" + strconv.Itoa(in.MaxUses)
 			}
 			over := ggui.State(false)
-			revoke := widget.Opacity(ui.ButtonWith(glyph("circle-x", 16).Color(theme.Destructive), func(u ggui.UI) {
-				m.confirm(u, "Revoke Invite", []widget.TextSpan{widget.Span("The link "), widget.Span(in.Code).Weight(ggui.WeightSemibold), widget.Span(" stops working for everyone who has it.")},
-					"Revoke", func(ggui.UI) {
-						m.do("The invite was not revoked", func(ctx context.Context, s backend.Session) error { return s.RevokeInvite(ctx, in.Code) }, reload)
-					})
-			}).Variant(bareLook).Size(tool24).Name("Revoke "+in.Code), 1).BindOpacity(ggui.Map(over, func(over bool) float64 {
-				if over {
+			// One press ends it: Discord does not ask.
+			revoke := widget.Opacity(ui.ButtonWith(glyph("circle-x", 16).Color(subtleColor), func(u ggui.UI) {
+				m.do("The invite was not revoked", func(ctx context.Context, s backend.Session) error { return s.RevokeInvite(ctx, in.Code) }, reload)
+			}).Variant(bareLook).Size(tool16).Name("Revoke "+in.Code), 1).BindOpacity(ease(over, 100*time.Millisecond))
+			who := []ggui.Widget{widget.Text(in.By.Name).Size(16).LineHeight(1.25).NoWrap().Ellipsis()}
+			if !channel.Valid() {
+				who = append(who, widget.Text("#"+in.Channel).Size(12).LineHeight(16.0/12).NoWrap().Ellipsis())
+			}
+			// Under the pointer it stands on a plate wider than the list, with
+			// what ends it over the corner.
+			plate := widget.Opacity(widget.EmptyBox().Radius(5).Fill(rowTint).Border(1, rowTint), 1).BindOpacity(ggui.Map(over, func(on bool) float64 {
+				if on {
 					return 1
 				}
 				return 0
 			}))
-			return widget.Pointer(widget.Column(widget.Box(widget.Row(
-				widget.Expanded(widget.Row(picture(in.By.AvatarURL, in.By.Name, 24, 12), widget.Expanded(widget.Column(
-					widget.Text(in.By.Name).Size(16).LineHeight(1.25).NoWrap().Ellipsis(),
-					widget.Text("#"+in.Channel).Size(12).LineHeight(16.0/12).NoWrap().Ellipsis(),
-				).Stretch())).Gap(12).Align(widget.AlignCenter)),
+			line := widget.Column(widget.Box(widget.Row(
+				widget.Expanded(widget.Row(picture(in.By.AvatarURL, in.By.Name, 24, 12), widget.Expanded(widget.Column(who...).Stretch())).Gap(12).Align(widget.AlignCenter)),
 				widget.Box(widget.Padding(mono(in.Code), 0, 7)).Width(code),
 				widget.Box(widget.Padding(mono(used), 0, 7)).Width(uses),
-				widget.Box(left).Width(expires),
-				widget.Box(widget.Align(revoke).Right()).Width(roles),
-			).Align(widget.AlignCenter)).Height(62), thinRule()).Stretch()).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) })
+				widget.Box(widget.Padding(left, 0, 3)).Width(expires),
+				widget.EmptyBox().Width(roles),
+			).Align(widget.AlignCenter)).Height(62), thinRule()).Stretch()
+			return widget.Pointer(widget.Stack(widget.Row(widget.Expanded(widget.EmptyBox().Height(63)))).
+				Over(widget.Pointer(plate).OnHover(func(bool) {}), ggui.EdgeInsets{Left: -20, Right: -20}).
+				Over(line, ggui.EdgeInsets{}).
+				Over(nudged(widget.Align(revoke).Right().Top(), 31, -12))).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) })
 		})
 		add := func(u ggui.UI) {
 			to := channel
@@ -651,17 +656,17 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 		heads := func(over float64) ggui.Widget {
 			return ggui.If(any, func() ggui.Widget {
 				return widget.Padding(widget.Row(widget.Expanded(head("Inviter")), widget.Box(head("Invite Code")).Width(code),
-					widget.Box(head("Uses")).Width(uses), widget.Box(head("Expires")).Width(expires), widget.EmptyBox().Width(roles)), over, 0, 0, 0)
+					widget.Box(head("Uses")).Width(uses), widget.Box(head("Expires")).Width(expires), widget.Box(head("Roles")).Width(roles)), over, 0, 0, 0)
 			})
 		}
 		if channel.Valid() {
 			// Under a channel the way to make one is a word in the text.
 			return widget.Column(
 				pageTitle("Invites", ""),
-				widget.Padding(widget.Row(widget.Expanded(saidText(
+				widget.Padding(widget.RichText(
 					widget.Span("Here's a list of all active invite links. You can revoke any one or "),
-					widget.Span("create one").Color(linkColor).OnTap(func() { ggui.RunAction(add) }), widget.Span("."))),
-					pauseButton(m, guild, ui.ButtonSmall)).Gap(16).Align(widget.AlignCenter), 40, 0, 20, 0),
+					widget.Span("create one").Color(linkColor).OnTap(func() { ggui.RunAction(add) }), widget.Span(".")).Size(14).LineHeight(18.0/14).Color(subtleColor), 40, 0, 20, 0),
+				widget.Padding(widget.Align(pauseButton(m, guild, ui.ButtonDestructive, ui.ButtonSmall)).Left(), 0, 0, 16, 0),
 				thinRule(),
 				heads(20), list,
 			).Stretch()
@@ -675,7 +680,7 @@ func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Wi
 					return "Active invite links"
 				}
 				return "No active invite links"
-			})).Style(line18).Color(theme.MutedFg)), pauseButton(m, guild, ui.ButtonLarge), create).
+			})).Style(line18).Color(theme.MutedFg)), pauseButton(m, guild, dangerOutline, ui.ButtonLarge), create).
 				Gap(8).Align(widget.AlignCenter),
 			heads(24),
 			list,

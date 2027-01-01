@@ -357,10 +357,15 @@ func TestInvitesAndBans(t *testing.T) {
 	h.named("Revoke tea-for-two")
 	h.see("#random")
 	h.see("41")
+	row, ok := h.p.FindSemantics(ggui.RoleText, "tea-for-two")
+	if !ok {
+		t.Fatal("no invite")
+	}
+	h.p.Move(row.Rect.Center())
+	h.p.Settle(200 * time.Millisecond)
 	h.shot("manage-invites", desktop)
+	// It goes at once, as in Discord.
 	h.p.Tap("Revoke tea-for-two")
-	h.see("Revoke Invite")
-	h.p.Tap("Revoke")
 	h.gone("Revoke tea-for-two")
 	h.named("Revoke open-door")
 	h.p.Tap("Pause Invites")
