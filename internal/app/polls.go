@@ -149,7 +149,7 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 	if left != "" {
 		foot = append(foot, small("\u2022"), small(left))
 	}
-	bottom := []ggui.Widget{widget.EmptyBox().Size(0, 38), widget.Expanded(widget.Row(foot...).Gap(8))}
+	bottom := []ggui.Widget{widget.Expanded(widget.Row(foot...).Gap(8)), widget.EmptyBox().Size(0, 38)}
 	switch {
 	case over:
 	case voted:
