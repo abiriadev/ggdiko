@@ -957,8 +957,10 @@ func newFlag() ggui.Widget {
 // dayRule is the line between the messages of one day and the next.
 func dayRule(at time.Time) ggui.Widget {
 	rule := func() ggui.Widget { return widget.Expanded(widget.EmptyBox().Height(1).Fill(dayLine)) }
-	return widget.Box(widget.Row(rule(), widget.Padding(widget.Text(at.Local().Format("January 2, 2006")).Size(12).LineHeight(13.0/12).
-		Weight(ggui.WeightSemibold).Color(dayInk).NoWrap(), 0, 4), rule()).Align(widget.AlignCenter)).Height(17)
+	// The date is on the ground of a channel, also where the list is not.
+	date := widget.Box(widget.Text(at.Local().Format("January 2, 2006")).Size(12).LineHeight(13.0/12).
+		Weight(ggui.WeightSemibold).Color(dayInk).NoWrap()).Pad(2, 4).Radius(8).Fill(theme.Bg)
+	return widget.Box(widget.Row(rule(), date, rule()).Align(widget.AlignCenter)).Height(17)
 }
 
 // systemRow draws Discord's notice about the channel: a mark where the

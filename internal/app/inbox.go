@@ -39,7 +39,7 @@ func inboxButton(m *Model) ggui.Widget {
 			// On the client's own port: the panel is gone by then.
 			m.port.Post(func(u ggui.UI) { m.goTo(u, guild, channel, message) })
 		})
-	})).BindOpen(open).Name("Inbox").Align(widget.PopupEnd).AlignOffset(-1).Gap(7).Width(inboxWidth).Pad(0)
+	})).BindOpen(open).Name("Inbox").Align(widget.PopupEnd).AlignOffset(-1).Gap(8).Width(inboxWidth).Pad(0)
 	popover.Trigger().BindVariant(litWhile(open, titleTool)).Size(tool24)
 	return ui.Tooltip(popover, "Inbox")
 }
@@ -94,7 +94,7 @@ func inboxTabs(at *ggui.StateValue[int]) ggui.Widget {
 				look, bar = inboxTabShown, bar.Fill(brandColor).Radius(1)
 			}
 			tabs = append(tabs, widget.Expanded(widget.Column(
-				widget.Box(ui.ButtonWith(widget.Center(widget.Text(name).Weight(ggui.WeightSemibold).NoWrap()), ggui.SetTo(at, i)).Name(name).Variant(look).Size(inboxTabSize).Selected(i == now)).Height(34),
+				widget.Box(ui.ButtonWith(widget.Padding(widget.Center(widget.Text(name).LineHeight(20.0/14).Weight(ggui.WeightSemibold).NoWrap()), 0, 0, 14, 0), ggui.SetTo(at, i)).Name(name).Variant(look).Size(inboxTabSize).Selected(i == now)).Height(34),
 				bar,
 			).Stretch()))
 		}
@@ -221,12 +221,14 @@ func inboxPanel(m *Model, shut ggui.Action, show func(u ggui.UI, guild, channel,
 			switch now {
 			case inboxUnreads:
 				return ui.Tooltip(inboxTool(glyph("check-all", 16), func(u ggui.UI) {
-					var ids []backend.ID
-					for _, p := range places {
-						ids = append(ids, p.channel.ID)
-					}
-					m.MarkAllRead(u, ids...)
-					leave(u, ids...)
+					m.confirmAllRead(u, func(u ggui.UI) {
+						var ids []backend.ID
+						for _, p := range places {
+							ids = append(ids, p.channel.ID)
+						}
+						m.MarkAllRead(u, ids...)
+						leave(u, ids...)
+					})
 				}).Name("Mark All as Read"), "Mark All as Read")
 			case inboxMentions:
 				return mentionFilter(m, which)
@@ -235,7 +237,10 @@ func inboxPanel(m *Model, shut ggui.Action, show func(u ggui.UI, guild, channel,
 		})
 		asked := ggui.View(ggui.Map(m.Contacts, incoming), func(n int) ggui.Widget {
 			if n == 0 {
-				return widget.EmptyBox()
+				return ui.Tooltip(widget.Box(ui.ButtonWith(glyph("person", 16), func(u ggui.UI) {
+					shut(u)
+					m.port.Post(m.showRequests)
+				}).Secondary().Pad(0, 9).Name("View Friend Requests, 0")).Height(34), "View Friend Requests")
 			}
 			count := widget.Box(widget.Center(widget.Text(strconv.Itoa(n)).Size(12).LineHeight(16.0/12).Weight(ggui.WeightSemibold).NoWrap())).
 				Height(16).MinWidth(16).Pad(0, 5).Radius(8).Fill(theme.Muted)
@@ -287,6 +292,27 @@ func inboxPanel(m *Model, shut ggui.Action, show func(u ggui.UI, guild, channel,
 		})
 		return widget.Box(widget.Column(head, inboxTabs(at), ui.Divider(), page).Stretch()).Radius(8).Clip().Fill(theme.Card)
 	})
+}
+
+// confirmAllRead asks before all that is unread is marked read, which
+// cannot be taken back, but with Shift held.
+func (m *Model) confirmAllRead(u ggui.UI, act ggui.Action) {
+	if ggui.CurrentMods().Shift {
+		act(u)
+		return
+	}
+	var shown ggui.OverlayHandle
+	shown = modal{
+		title: "Mark all as read?", near: true,
+		body: widget.Text("This will mark all your unmuted channels as read. Are you sure you want to continue?").Size(14).LineHeight(18.0 / 14),
+		buttons: []*ui.ButtonWidget{
+			ui.Button("Cancel", func(ggui.UI) { shown.Dismiss() }).Secondary(),
+			ui.Button("Mark As Read", func(ggui.UI) {
+				shown.Dismiss()
+				m.port.Post(act)
+			}),
+		},
+	}.show(u)
 }
 
 // showRequests goes to the friend requests.
