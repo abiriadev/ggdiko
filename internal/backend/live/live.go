@@ -222,6 +222,7 @@ func (s *Session) handle(ev any) {
 		msg := s.message(ev.Message)
 		if ev.Member != nil {
 			msg.Author = s.dressed(wearing(asMember(msg.Author, ev.GuildID, ev.Member.Nick, ev.Member.Avatar), ev.Member.AvatarDecoration), ev.GuildID, ev.Member.RoleIDs)
+			msg.Author.NewHere = newHere(*ev.Member, ev.GuildID, time.Now()) && !msg.Author.Bot
 		}
 		s.emit(backend.MessageCreated{Message: msg, GuildID: idOf(ev.GuildID), Notify: s.notifies(&ev.Message)})
 	case *gateway.InteractionSuccessEvent, *gateway.InteractionFailureEvent, *gateway.InteractionModalCreateEvent, *completionsEvent:
@@ -242,7 +243,12 @@ func (s *Session) handle(ev any) {
 	case *gateway.GuildMembersChunkEvent:
 		s.named(ev.GuildID, ev.Members...)
 	case *gateway.GuildMemberUpdateEvent:
-		s.named(ev.GuildID, discord.Member{User: ev.User, Nick: ev.Nick, Avatar: ev.Avatar})
+		who := discord.Member{}
+		if m, err := s.state.Cabinet.Member(ev.GuildID, ev.User.ID); err == nil {
+			who = *m
+		}
+		ev.UpdateMember(&who)
+		s.named(ev.GuildID, who)
 		if backend.ID(ev.User.ID) == s.me.ID {
 			s.emit(backend.GuildsChanged{}) // its roles decide what it may do
 		}
@@ -1600,6 +1606,7 @@ func (s *Session) user(u discord.User, guild discord.GuildID) backend.User {
 	if guild.IsValid() {
 		if m, err := s.state.Cabinet.Member(guild, u.ID); err == nil {
 			out = s.dressed(wearing(asMember(out, guild, m.Nick, m.Avatar), m.AvatarDecoration), guild, m.RoleIDs)
+			out.NewHere = newHere(*m, guild, time.Now())
 		}
 	}
 	return out

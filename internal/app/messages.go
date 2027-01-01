@@ -777,6 +777,9 @@ func messageRow(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 		if msg.Silent() {
 			header = append(header, after(ui.Tooltip(lucide.BellOff.Icon().Size(16).Color(stampColor), "This was a @silent message."), 4))
 		}
+		if msg.Author.NewHere {
+			header, room = append(header, after(newHere(), 4)), 4
+		}
 		// The time is smaller than the name: it is let down to its line.
 		header = append(header, widget.Padding(m.dated(stampText(m.stamp(msg.Time)), msg.Time), 2, 0, 0, room))
 		named := widget.Box(widget.Row(header...).Align(widget.AlignCenter)).Height(m.shape.FontSize * lineSpace)
@@ -1036,6 +1039,9 @@ func compactLead(m *Model, msg backend.Message, shape rowShape) ggui.Widget {
 	if msg.Author.RoleIcon != "" {
 		parts = append(parts, roleIcon(msg.Author))
 	}
+	if msg.Author.NewHere {
+		parts = append(parts, newHere())
+	}
 	if msg.Silent() {
 		parts = append(parts, ui.Tooltip(lucide.BellOff.Icon().Size(16).Color(stampColor), "This was a @silent message."))
 	}
@@ -1134,6 +1140,11 @@ func roleIcon(u backend.User) ggui.Widget {
 		return icon
 	}
 	return ui.Tooltip(icon, u.RoleIconName)
+}
+
+// newHere marks an author who joined the server within the week.
+func newHere() ggui.Widget {
+	return ui.Tooltip(widget.SVGFrom(art("sprout")).Size(20, 20).Color(goodColor), "I'm new here, say hi!")
 }
 
 // stampText is a time in the size and color of a message's.

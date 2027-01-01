@@ -274,7 +274,12 @@ func (MembersNamed) event() {}
 func (m Message) Named(users map[ID]User) Message {
 	show := func(who *User) {
 		if u, ok := users[who.ID]; ok {
-			who.Name, who.AvatarURL = u.Name, u.AvatarURL
+			who.Name, who.AvatarURL, who.NewHere = u.Name, u.AvatarURL, u.NewHere
+			who.Color, who.Color2, who.Color3 = u.Color, u.Color2, u.Color3
+			who.RoleIcon, who.RoleIconName = u.RoleIcon, u.RoleIconName
+			if u.Decoration != "" {
+				who.Decoration = u.Decoration
+			}
 		}
 	}
 	show(&m.Author)

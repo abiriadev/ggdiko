@@ -51,6 +51,9 @@ type User struct {
 	RoleIcon string
 	// RoleIconName is the name of the role whose picture that is.
 	RoleIconName string
+	// NewHere is whether the account came to that server within the last
+	// days, which Discord marks.
+	NewHere bool
 	// NameFont is the font the account chose for its display name, by
 	// Discord's number, or 0 for the usual one. NameEffect is the effect
 	// it is drawn with, also by its number, and NameColors the colors of

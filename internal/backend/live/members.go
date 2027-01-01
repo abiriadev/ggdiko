@@ -141,11 +141,21 @@ func (s *Session) askMembers() {
 	}
 }
 
+// newHere reports whether a member came to a guild within a week, for the
+// first time, and the guild itself is older than that.
+func newHere(m discord.Member, guild discord.GuildID, now time.Time) bool {
+	const week = 7 * 24 * time.Hour
+	return m.Joined.IsValid() && now.Sub(m.Joined.Time()) <= week && now.Sub(guild.Time()) >= week &&
+		!m.User.Bot && m.Flags&discord.MemberFlagsDidRejoin == 0
+}
+
 // named announces how a guild knows some of its members.
 func (s *Session) named(guild discord.GuildID, members ...discord.Member) {
 	ev := backend.MembersNamed{GuildID: backend.ID(guild)}
 	for _, m := range members {
-		ev.Users = append(ev.Users, s.member(m, guild))
+		who := s.dressed(s.member(m, guild), guild, m.RoleIDs)
+		who.NewHere = newHere(m, guild, time.Now())
+		ev.Users = append(ev.Users, who)
 	}
 	s.emit(ev)
 }

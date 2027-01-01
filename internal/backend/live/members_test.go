@@ -4,6 +4,9 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/diamondburned/arikawa/v3/discord"
 
 	"github.com/abiriadev/ggdiko/internal/backend"
 )
@@ -79,5 +82,27 @@ func TestMemberChanges(t *testing.T) {
 	})
 	if created.Message.Author != got.Users[0] {
 		t.Errorf("a new message is by %+v", created.Message.Author)
+	}
+}
+
+func TestNewHere(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	ago := func(days int) discord.Timestamp { return discord.NewTimestamp(now.AddDate(0, 0, -days)) }
+	old, young := discord.GuildID(discord.NewSnowflake(now.AddDate(-1, 0, 0))), discord.GuildID(discord.NewSnowflake(now.AddDate(0, 0, -3)))
+	for name, tc := range map[string]struct {
+		m     discord.Member
+		guild discord.GuildID
+		want  bool
+	}{
+		"new":               {discord.Member{Joined: ago(2)}, old, true},
+		"long there":        {discord.Member{Joined: ago(9)}, old, false},
+		"not known":         {discord.Member{}, old, false},
+		"a bot":             {discord.Member{Joined: ago(2), User: discord.User{Bot: true}}, old, false},
+		"back again":        {discord.Member{Joined: ago(2), Flags: discord.MemberFlagsDidRejoin}, old, false},
+		"in a young server": {discord.Member{Joined: ago(2)}, young, false},
+	} {
+		if got := newHere(tc.m, tc.guild, now); got != tc.want {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }
