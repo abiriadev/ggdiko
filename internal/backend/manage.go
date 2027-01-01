@@ -238,6 +238,8 @@ type Manager interface {
 
 	// Everyone is the role all members of a guild have.
 	Everyone(guild ID) Role
+	// RoleCounts is how many members of a guild have each role.
+	RoleCounts(ctx context.Context, guild ID) (map[ID]int, error)
 	CreateRole(ctx context.Context, guild ID, e RoleEdit) error
 	EditRole(ctx context.Context, guild, role ID, e RoleEdit) error
 	DeleteRole(ctx context.Context, guild, role ID) error

@@ -42,7 +42,7 @@ func TestReorderRoles(t *testing.T) {
 	h.s.PutRoles(fake.DemoGuild, append([]backend.Role{{ID: 6, Name: "founders"}}, h.s.Roles(fake.DemoGuild)...)...)
 	openSettingsOf(h)
 	h.p.Tap("Roles")
-	h.p.Tap("Reorder Roles")
+	h.p.Do(func(u ggui.UI) { h.m.reorderRolesDialog(u, fake.DemoGuild) })
 	h.named("Move tea club")
 	if _, ok := h.p.Find("Move founders"); ok {
 		t.Error("a role above the account's can be moved")
@@ -109,18 +109,23 @@ func TestServerIcon(t *testing.T) {
 	h := ready(t, desktop)
 	icon := func() string { return h.p.Read(h.m.Guilds)[0].IconURL }
 	openSettingsOf(h)
+	h.named("Change Server Icon")
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{filepath.Join(t.TempDir(), "none.png")}})
-	h.p.Tap("Change Icon")
+	h.p.Tap("Change Server Icon")
 	h.wait("the complaint", func() bool {
 		return len(h.m.toasts) == 1 && strings.HasPrefix(h.m.toasts[0].text, "That picture cannot be used")
 	})
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{pictureFile(t, "lodge.png", 40, 30)}})
-	h.p.Tap("Change Icon")
-	h.wait("the icon", func() bool { return icon() != "" })
+	h.p.Tap("Change Server Icon")
 	h.named("Remove Icon")
+	if icon() != "" {
+		t.Error("the icon changed before it was saved")
+	}
+	h.save()
+	h.wait("the icon", func() bool { return icon() != "" })
 	h.shot("manage-icon", desktop)
 	h.p.Tap("Remove Icon")
-	h.p.Tap("Remove")
+	h.save()
 	h.wait("no icon", func() bool { return icon() == "" })
 }
 
@@ -135,7 +140,7 @@ func TestEmojiPage(t *testing.T) {
 	}
 	openSettingsOf(h)
 	h.page("Emoji") // the composer has a button of that name
-	h.see("There are no emoji.")
+	h.see("No Emoji")
 	h.p.SetDialogs(&platform.StubFilePicker{Paths: []string{pictureFile(t, "tea cup!.png", 300, 200)}})
 	h.p.Tap("Upload Emoji")
 	h.named("Name")
@@ -154,7 +159,7 @@ func TestEmojiPage(t *testing.T) {
 	}
 	h.p.Tap("Delete cup")
 	h.p.Tap("Delete")
-	h.see("There are no emoji.")
+	h.see("No Emoji")
 }
 
 func TestAuditPage(t *testing.T) {
@@ -162,11 +167,13 @@ func TestAuditPage(t *testing.T) {
 	openSettingsOf(h)
 	h.page("Audit Log")
 	h.see("June changed the channel #general")
+	h.p.Tap("June changed the channel #general")
 	h.see("Topic: none -> Anything goes")
+	h.p.Tap("June banned Spam Bot")
 	h.see("Reason: Advertising")
 	h.shot("manage-audit", desktop)
 	h.p.Key("Escape")
-	h.gone("Server name")
+	h.wait("the settings to close", func() bool { return h.m.leaving == nil })
 
 	var many []backend.AuditEntry
 	for i := range backend.AuditPageSize + 1 {

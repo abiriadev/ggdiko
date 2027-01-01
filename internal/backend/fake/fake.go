@@ -1119,6 +1119,10 @@ func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Disc
 	}
 	for _, g := range s.guilds {
 		if g.ID == guild {
+			if p := s.server(guild).admin.profile; p != nil {
+				return backend.Discovered{ID: g.ID, Name: g.Name, IconURL: g.IconURL, Description: p.Description, Online: 3, Members: 5,
+					Color: p.Color, Private: p.Private, Traits: p.Traits}, nil
+			}
 			return backend.Discovered{ID: g.ID, Name: g.Name, IconURL: g.IconURL, BannerURL: g.BannerURL,
 				Description: "A quiet place by the lake.", Online: 3, Members: 5, Tag: "TEA", TagBadge: "demo:sunset", Discoverable: true,
 				Traits: []backend.Trait{{Emoji: "\U0001F375", Label: "Tea"}, {Emoji: "\U0001F91D", Label: "Friendly"}, {Label: "Slow"}}}, nil

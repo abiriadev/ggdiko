@@ -4,6 +4,7 @@ import (
 	"image/color"
 
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -455,60 +456,130 @@ func (m *Model) permissionsDialog(u ggui.UI, channel backend.ID, now backend.Cha
 	})
 }
 
-func overviewPage(m *Model, g backend.Guild) ggui.Widget {
-	name, saved := ggui.State(g.Name), ggui.State(g.Name)
-	save := func(u ggui.UI) {
-		next := strings.TrimSpace(u.Peek(name))
-		m.do("The server was not renamed", func(ctx context.Context, s backend.Session) error { return s.RenameGuild(ctx, g.ID, next) },
-			func(u ggui.UI) {
-				u.Set(saved, next)
-				u.Set(name, next)
-				m.say(u, toastGood, "The server is now called "+next)
-			})
-	}
-	held := ggui.Combine(name, saved, func(name, saved string) bool {
-		name = strings.TrimSpace(name)
-		return len([]rune(name)) < 2 || name == saved
-	})
-	return widget.Column(
-		iconRow(m, g.ID),
-		ui.Field("Server name", ui.TextField(name).Name("Server name").Filter(func(s string) string { return cutTo(s, 100) })).
-			Help("2 to 100 characters."),
-		widget.Row(widget.Spacer(), ui.Button("Save", save).Name("Save server name").BindDisabled(held)),
-	).Gap(12).Stretch()
-}
-
 // rolesPage lists the roles, the highest first.
 func rolesPage(m *Model, g backend.Guild) ggui.Widget {
-	list := ggui.View(m.Changes, func(int) ggui.Widget {
+	query := ggui.State("")
+	everyone := ui.ButtonWith(widget.Row(
+		widget.Box(widget.Center(glyph("members", 20).Color(subtleColor))).Size(32, 32).Radius(16).Fill(panelFill),
+		widget.Expanded(widget.Column(
+			widget.Text("Default Permissions").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(subtleColor),
+			widget.Text("@everyone \u2022 applies to all server members").Size(12).LineHeight(16.0/12).Color(subtleColor),
+		).Gap(4).Stretch()),
+		lucide.ChevronRight.Icon().Size(24).Color(subtleColor),
+	).Gap(16).Align(widget.AlignCenter), func(u ggui.UI) { m.roleDialog(u, g, m.session.Everyone(g.ID)) }).
+		Variant(leadingCard).Start().Pad(16).Radius(8).Name("Edit role @everyone")
+	const counts, tools = 112.0, 243.0
+	members := ggui.State(map[backend.ID]int(nil)).WithEqual(func(a, b map[backend.ID]int) bool { return false })
+	var sizes map[backend.ID]int
+	m.attempt(func(ctx context.Context, s backend.Session) (err error) {
+		sizes, err = s.RoleCounts(ctx, g.ID)
+		return err
+	}, func(u ggui.UI, _ error) { u.Set(members, sizes) })
+	type shown struct {
+		query string
+		sizes map[backend.ID]int
+	}
+	now := ggui.Derived(func(r ggui.Read) shown {
+		r.Get(m.Changes)
+		return shown{strings.ToLower(strings.TrimSpace(r.Get(query))), r.Get(members)}
+	}).WithEqual(func(a, b shown) bool { return false })
+	list := ggui.View(now, func(now shown) ggui.Widget {
 		if m.session == nil {
 			return ggui.Empty()
 		}
-		var rows []ggui.Widget
-		for _, r := range append(m.session.Roles(g.ID), m.session.Everyone(g.ID)) {
-			note := ""
-			switch {
-			case !r.Below:
-				note = "Ranks above you"
-			case r.Managed:
-				note = "Belongs to an app"
-			}
-			rows = append(rows, ui.ButtonWith(widget.Row(
-				roleMark(r), widget.Expanded(widget.Row(widget.Flexible(roleName(r)), roleIcon(backend.User{RoleIcon: r.Icon})).Gap(6).Align(widget.AlignCenter)),
-				ui.Caption(note).NoWrap(),
-			).Gap(10).Align(widget.AlignCenter), func(u ggui.UI) { m.roleDialog(u, g, r) }).
-				Ghost().Start().Pad(8).Name("Edit role "+r.Name).Disabled(!r.Below))
+		all := m.session.Roles(g.ID)
+		q := now.query
+		head := func(text string) *widget.TextWidget {
+			return widget.Text(text).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightSemibold).NoWrap()
 		}
-		return widget.Scroll(widget.Column(rows...).Stretch())
+		rows := []ggui.Widget{widget.Padding(widget.Row(
+			widget.Expanded(head("Roles \u2014 "+strconv.Itoa(len(all)))),
+			widget.Box(widget.Align(head("Members")).Right()).Width(counts), widget.EmptyBox().Width(tools),
+		).Gap(16), 0, 0, 8, 0)}
+		for _, r := range all {
+			if q != "" && !strings.Contains(strings.ToLower(r.Name), q) {
+				continue
+			}
+			edit := func(u ggui.UI) { m.roleDialog(u, g, r) }
+			face := "pencil"
+			if !r.Below {
+				face = "eye"
+			}
+			count := "\u2014"
+			if n, ok := now.sizes[r.ID]; ok {
+				count = strconv.Itoa(n)
+			}
+			more := ui.MenuWith(lucide.Ellipsis.Icon().Size(20), m.roleEntries(g, r)...).Name("More about role " + r.Name)
+			more.Trigger().Secondary().Size(square40)
+			line := widget.Row(
+				widget.Expanded(widget.Row(roleShield(r), widget.Flexible(widget.Text(r.Name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis()),
+					roleIcon(backend.User{RoleIcon: r.Icon})).Gap(8).Align(widget.AlignCenter)),
+				widget.Box(widget.Align(widget.Row(widget.Text(count).Size(16).LineHeight(1.25).Color(subtleColor).NoWrap(), glyph("user", 20).Color(subtleColor)).
+					Gap(4).Align(widget.AlignCenter)).Right()).Width(counts),
+				widget.Box(widget.Align(widget.Row(
+					ui.Tooltip(ui.ButtonWith(glyph(face, 20), edit).Secondary().Size(square40).Name("Edit role "+r.Name), "Edit"),
+					more,
+				).Gap(8)).Right()).Width(tools),
+			).Gap(16).Align(widget.AlignCenter)
+			rows = append(rows, thinRule(), widget.Box(widget.Align(line).At(0, .5)).Height(60))
+		}
+		if len(all) > 0 {
+			rows = append(rows, thinRule())
+		}
+		return widget.Column(rows...).Stretch()
 	})
+	search := inField(19, 12, lucide.Search.Icon().Size(16),
+		widget.Expanded(widget.TextInput(query).Lines(1).Name("Search Roles").Placeholder("Search Roles").Style(ggui.TextStyle{Size: 16})))
 	return widget.Column(
-		widget.Row(widget.Expanded(ui.Caption("The higher a role is, the more it outranks.")),
-			ui.Button("Reorder Roles", func(u ggui.UI) { m.reorderRolesDialog(u, g.ID) }).Outline().Size(ui.ButtonSmall),
-			ui.Button("Create Role", func(u ggui.UI) { m.roleDialog(u, g, backend.Role{}) }).Size(ui.ButtonSmall),
-		).Gap(8).Align(widget.AlignCenter),
-		widget.Expanded(list),
-	).Gap(8).Stretch()
+		pageTitle("Roles", ""),
+		saidText(widget.Span("Use roles to group your server members and assign permissions.")),
+		widget.Padding(everyone, 16, 0, 32, 0),
+		widget.Row(widget.Expanded(search),
+			ui.Button("Create Role", func(u ggui.UI) { m.roleDialog(u, g, backend.Role{}) }).Size(ui.ButtonSmall).Name("Create Role"),
+		).Gap(16).Align(widget.AlignCenter),
+		widget.Padding(saidText(widget.Span("Members use the color of the highest role they have on this list. "),
+			widget.Span("Reorder Roles").Color(linkColor).OnTap(func() { m.port.Post(func(u ggui.UI) { m.reorderRolesDialog(u, g.ID) }) }),
+			widget.Span(" to have one outrank another. "), help("Need help with permissions?", "206029707")), 8, 0, 32, 0),
+		list,
+	).Stretch()
 }
+
+// roleEntries is the menu of a role in the list of them.
+func (m *Model) roleEntries(g backend.Guild, r backend.Role) []ui.MenuEntry {
+	var out []ui.MenuEntry
+	if r.Below && !r.Managed {
+		out = append(out, m.posted("Delete", func(u ggui.UI) { m.deleteRole(u, g, r, nil) }).Destructive().Leading(menuGlyph("trash")))
+	}
+	if m.shape.opts.Developer || len(out) == 0 {
+		out = append(out, ui.MenuItem("Copy Role ID", func(ggui.UI) { ggui.CurrentClipboard().Write(r.ID.String()) }).Leading(menuGlyph("id")))
+	}
+	return out
+}
+
+// deleteRole takes a role away, once that is confirmed.
+func (m *Model) deleteRole(u ggui.UI, g backend.Guild, r backend.Role, then ggui.Action) {
+	m.confirm(u, "Delete Role", []widget.TextSpan{widget.Span("Are you sure you want to delete the "), widget.Span(r.Name).Weight(ggui.WeightSemibold).Color(strongColor),
+		widget.Span(" role? This action cannot be undone.")}, "Okay", func(ggui.UI) {
+		m.do("The role was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteRole(ctx, g.ID, r.ID) }, then)
+	})
+}
+
+// roleShield is the mark of a role in its color.
+func roleShield(r backend.Role) ggui.Widget {
+	ink := color.Color(rgb(0x99aab5))
+	if r.Color != 0 {
+		ink = rgb(r.Color)
+	}
+	return glyph("shield-user", 24).Color(ink)
+}
+
+// leadingCard is a card that leads somewhere.
+var leadingCard = ui.NewVariant("leading-card", func(t *theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: t.Card, Hover: overlayFill, Border: t.Border, Label: t.Fg, HoverLabel: t.Fg}
+})
+
+// square40 is a button as tall as a field, for an icon.
+var square40 = ui.NewVariant("square-40", func(*theme.Theme) ui.ButtonSize { return square(40, 8) })
 
 // roleColors are the colors offered at a tap, 0 being none.
 var roleColors = []uint32{0, 0x1abc9c, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe91e63, 0xf1c40f, 0xe67e22, 0xe74c3c, 0x95a5a6}
@@ -608,11 +679,7 @@ func (m *Model) roleDialog(u ggui.UI, g backend.Guild, r backend.Role) {
 	} else if !everyone && !r.Managed {
 		q.extra = func(dismiss func()) []ggui.Widget {
 			return []ggui.Widget{ui.Button("Delete Role", func(u ggui.UI) {
-				u.Present(ui.AlertDialog("Delete "+r.Name+"?", "Its members lose it. This cannot be undone.").
-					Confirm("Delete", func(ggui.UI) {
-						m.do("The role was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteRole(ctx, g.ID, r.ID) },
-							ggui.Do(dismiss))
-					}).Destructive())
+				m.deleteRole(u, g, r, ggui.Do(dismiss))
 			}).Destructive()}
 		}
 	}
@@ -627,8 +694,9 @@ type fetched[T any] struct {
 }
 
 // fetchedPage shows a list that must be asked for. row makes a row of an
-// item, given a way to ask again.
-func fetchedPage[T any](m *Model, empty string, fetch func(context.Context, backend.Session) ([]T, error), row func(T, ggui.Action) ggui.Widget) ggui.Widget {
+// item, given a way to ask again. Of none, empty is said, and hint under
+// it.
+func fetchedPage[T any](m *Model, empty, hint string, fetch func(context.Context, backend.Session) ([]T, error), row func(T, ggui.Action) ggui.Widget) ggui.Widget {
 	return ggui.Component(func(ggui.Build) ggui.Widget {
 		state := ggui.State(fetched[T]{loading: true}).WithEqual(func(a, b fetched[T]) bool { return false })
 		load := func(ggui.UI) {
@@ -652,66 +720,160 @@ func fetchedPage[T any](m *Model, empty string, fetch func(context.Context, back
 			case st.err != "":
 				return widget.Column(widget.Text(st.err).Color(theme.Destructive), ui.Button("Retry", load).Outline()).Gap(8)
 			case len(st.list) == 0:
-				return ui.Caption(empty)
+				if empty == "" {
+					return widget.Text(hint).Size(14).LineHeight(18.0 / 14).Color(theme.MutedFg)
+				}
+				return widget.Padding(emptyNote(empty, hint), 20, 0)
 			}
 			rows := make([]ggui.Widget, len(st.list))
 			for i, item := range st.list {
 				rows[i] = row(item, load)
 			}
-			return widget.Scroll(widget.Column(rows...).Gap(4).Stretch())
+			return widget.Column(rows...).Stretch()
 		})
 	})
 }
 
 // itemRow is a row of a list: a face, two lines and a button.
 func itemRow(face ggui.Widget, title, line string, button ggui.Widget) ggui.Widget {
-	return widget.Padding(widget.Row(
+	return widget.Column(widget.Box(widget.Row(
 		face,
 		widget.Expanded(widget.Column(
-			widget.Text(title).NoWrap().Ellipsis(),
-			ui.Caption(line).NoWrap().Ellipsis(),
+			widget.Text(title).Size(16).LineHeight(1.25).Color(strongColor).NoWrap().Ellipsis(),
+			widget.Text(line).Size(12).LineHeight(16.0/12).NoWrap().Ellipsis(),
 		).Stretch()),
 		button,
-	).Gap(10).Align(widget.AlignCenter), 4, 0)
+	).Gap(12).Align(widget.AlignCenter)).Height(62), thinRule()).Stretch()
+}
+
+// leftOf is how long is left to a moment, as a clock has it: days, hours,
+// minutes and seconds.
+func leftOf(d time.Duration) string {
+	if d <= 0 {
+		return "00:00:00:00"
+	}
+	n := int(d / time.Second)
+	return fmt.Sprintf("%02d:%02d:%02d:%02d", n/86400, n/3600%24, n/60%60, n%60)
 }
 
 func invitesPage(m *Model, guild backend.ID) ggui.Widget {
-	return fetchedPage(m, "There are no invites.",
-		func(ctx context.Context, s backend.Session) ([]backend.Invite, error) { return s.Invites(ctx, guild) },
-		func(in backend.Invite, reload ggui.Action) ggui.Widget {
-			uses := countOf(in.Uses, "use")
-			if in.MaxUses > 0 {
-				uses = strconv.Itoa(in.Uses) + " of " + countOf(in.MaxUses, "use")
-			}
-			parts := []string{uses, "never expires"}
-			if !in.Expires.IsZero() {
-				parts[1] = "expires " + in.Expires.Local().Format("January 2, 15:04")
-			}
-			if in.Channel != "" {
-				parts = append([]string{"#" + in.Channel}, parts...)
-			}
-			if in.By.ID.Valid() {
-				parts = append(parts, "by "+in.By.Name)
-			}
-			return itemRow(picture(in.By.AvatarURL, in.By.Name, 32, 16), in.Code, strings.Join(parts, ", "),
-				ui.Button("Revoke", func(u ggui.UI) {
-					u.Present(ui.AlertDialog("Revoke "+in.Code+"?", "The link stops working for everyone who has it.").
-						Confirm("Revoke", func(ggui.UI) {
-							m.do("The invite was not revoked", func(ctx context.Context, s backend.Session) error { return s.RevokeInvite(ctx, in.Code) }, reload)
-						}).Destructive())
-				}).Outline().Size(ui.ButtonSmall).Name("Revoke "+in.Code))
-		})
+	return refreshing(func(again ggui.Action) ggui.Widget { return inviteTable(m, guild, 0, again) })
 }
 
+// inviteTable is the invites of a server, or those to one channel.
+func inviteTable(m *Model, guild, channel backend.ID, again ggui.Action) ggui.Widget {
+	// How wide the columns are, of 660.
+	const code, uses, expires, roles = 163.0, 71.0, 121.0, 102.0
+	head := func(text string) ggui.Widget {
+		return widget.Text(text).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()
+	}
+	mono := func(text string) ggui.Widget {
+		return widget.Text(text).Size(14).LineHeight(18.0 / 14).Font(ggui.DefaultMonoFont()).NoWrap().Ellipsis()
+	}
+	return ggui.Component(func(ggui.Build) ggui.Widget {
+		any := ggui.State(false)
+		list := fetchedPage(m, "", "", func(ctx context.Context, s backend.Session) ([]backend.Invite, error) {
+			all, err := s.Invites(ctx, guild)
+			if channel.Valid() {
+				name := m.channelName(channel)
+				all = slices.DeleteFunc(all, func(in backend.Invite) bool { return in.Channel != name })
+			}
+			some := len(all) > 0
+			m.port.Post(ggui.SetTo(any, some))
+			return all, err
+		}, func(in backend.Invite, reload ggui.Action) ggui.Widget {
+			left := ggui.Widget(widget.Text("\u221e").Size(14).LineHeight(18.0 / 14))
+			if !in.Expires.IsZero() {
+				left = tickingText(m.Now, func(now time.Time) string { return leftOf(in.Expires.Sub(now)) }, func(s string) *widget.TextWidget {
+					return widget.Text(s).Size(14).LineHeight(18.0 / 14).Font(ggui.DefaultMonoFont()).NoWrap()
+				})
+			}
+			used := strconv.Itoa(in.Uses)
+			if in.MaxUses > 0 {
+				used += "/" + strconv.Itoa(in.MaxUses)
+			}
+			over := ggui.State(false)
+			revoke := widget.Opacity(ui.ButtonWith(glyph("circle-x", 16).Color(theme.Destructive), func(u ggui.UI) {
+				m.confirm(u, "Revoke Invite", []widget.TextSpan{widget.Span("The link "), widget.Span(in.Code).Weight(ggui.WeightSemibold), widget.Span(" stops working for everyone who has it.")},
+					"Revoke", func(ggui.UI) {
+						m.do("The invite was not revoked", func(ctx context.Context, s backend.Session) error { return s.RevokeInvite(ctx, in.Code) }, reload)
+					})
+			}).Variant(bareLook).Size(tool24).Name("Revoke "+in.Code), 1).BindOpacity(ggui.Map(over, func(over bool) float64 {
+				if over {
+					return 1
+				}
+				return 0
+			}))
+			return widget.Pointer(widget.Column(widget.Box(widget.Row(
+				widget.Expanded(widget.Row(picture(in.By.AvatarURL, in.By.Name, 24, 12), widget.Expanded(widget.Column(
+					widget.Text(in.By.Name).Size(16).LineHeight(1.25).NoWrap().Ellipsis(),
+					widget.Text("#"+in.Channel).Size(12).LineHeight(16.0/12).NoWrap().Ellipsis(),
+				).Stretch())).Gap(12).Align(widget.AlignCenter)),
+				widget.Box(widget.Padding(mono(in.Code), 0, 7)).Width(code),
+				widget.Box(widget.Padding(mono(used), 0, 7)).Width(uses),
+				widget.Box(left).Width(expires),
+				widget.Box(widget.Align(revoke).Right()).Width(roles),
+			).Align(widget.AlignCenter)).Height(62), thinRule()).Stretch()).OnHover(func(in bool) { ggui.RunAction(ggui.SetTo(over, in)) })
+		})
+		create := ui.Button("Create Invite Link", func(u ggui.UI) {
+			to := channel
+			if !to.Valid() && m.session != nil {
+				to = inviteTarget(m.session.Channels(guild), u.Peek(m.Channel)).ID
+			}
+			m.do("The invite was not made", func(ctx context.Context, s backend.Session) error {
+				_, err := s.CreateInvite(ctx, to, backend.InviteOptions{})
+				return err
+			}, again)
+		}).Size(ui.ButtonLarge).Name("Create Invite Link")
+		return widget.Column(
+			pageTitle("Invites", ""),
+			widget.Padding(widget.Text("Create an invite link anyone can use to join, or invite friends directly.").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium), 8, 0, 40, 0),
+			widget.Row(widget.Expanded(widget.TextOf(ggui.Map(any, func(any bool) string {
+				if any {
+					return "Active invite links"
+				}
+				return "No active invite links"
+			})).Style(line18).Color(theme.MutedFg)), create).Align(widget.AlignCenter),
+			ggui.If(any, func() ggui.Widget {
+				return widget.Padding(widget.Row(widget.Expanded(head("Inviter")), widget.Box(head("Invite Code")).Width(code),
+					widget.Box(head("Uses")).Width(uses), widget.Box(head("Expires")).Width(expires), widget.EmptyBox().Width(roles)), 24, 0, 0, 0)
+			}),
+			list,
+		).Stretch()
+	})
+}
+
+// bansPage lists who is kept out of a server.
 func bansPage(m *Model, guild backend.ID) ggui.Widget {
-	return fetchedPage(m, "Nobody is banned.",
-		func(ctx context.Context, s backend.Session) ([]backend.Ban, error) { return s.Bans(ctx, guild) },
-		func(b backend.Ban, reload ggui.Action) ggui.Widget {
+	query, asked := ggui.State(""), ggui.State("")
+	search := func(u ggui.UI) { u.Set(asked, strings.ToLower(strings.TrimSpace(u.Peek(query)))) }
+	list := ggui.View(asked, func(q string) ggui.Widget {
+		title, hint := "No Bans", "You haven't banned anybody... but if and when you must, do not hesitate!"
+		if q != "" {
+			title, hint = "No results", "Nobody who is banned has that name or ID."
+		}
+		return fetchedPage(m, title, hint, func(ctx context.Context, s backend.Session) ([]backend.Ban, error) {
+			all, err := s.Bans(ctx, guild)
+			return slices.DeleteFunc(all, func(b backend.Ban) bool {
+				return q != "" && !strings.Contains(strings.ToLower(b.User.Name+" "+b.User.Username), q) && b.User.ID.String() != q
+			}), err
+		}, func(b backend.Ban, reload ggui.Action) ggui.Widget {
 			return itemRow(picture(b.User.AvatarURL, b.User.Name, 32, 16), b.User.Name, cmp(b.Reason, "No reason given"),
 				ui.Button("Unban", func(ggui.UI) {
 					m.do("The ban was not lifted", func(ctx context.Context, s backend.Session) error { return s.Unban(ctx, guild, b.User.ID) }, reload)
-				}).Outline().Size(ui.ButtonSmall).Name("Unban "+b.User.Name))
+				}).Variant(dangerOutline).Size(ui.ButtonSmall).Name("Unban "+b.User.Name))
 		})
+	})
+	field := inField(19, 12, lucide.Search.Icon().Size(16),
+		widget.Expanded(widget.TextInput(query).Lines(1).Name("Search bans").Placeholder("Search Bans by User Id or Username").
+			Style(ggui.TextStyle{Size: 16}).OnSubmit(func(string) { ggui.RunAction(search) })))
+	return widget.Padding(widget.Column(
+		widget.Column(pageTitle("Server Ban List", ""),
+			saidText(widget.Span("Bans by default are by account and IP. A user can circumvent an IP ban by using a proxy. Ban circumvention can be made very hard by enabling phone verification in "),
+				widget.Span("Safety Setup").Color(linkColor).OnTap(func() { ggui.RunAction(ggui.SetTo(m.settingsAt, "Safety Setup")) }), widget.Span("."))).Stretch(),
+		widget.Row(widget.Expanded(field), widget.Box(ui.Button("Search", search).Size(ui.ButtonLarge).Name("Search")).Width(100)).Gap(8).Align(widget.AlignCenter),
+		widget.Box(list).Pad(8, 16).MinHeight(320).Radius(12).Fill(theme.Card).Border(1, theme.Border),
+	).Gap(16).Stretch(), 0, 24)
 }
 
 // timeouts are how long a member can be kept from writing.

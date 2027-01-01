@@ -17,11 +17,34 @@ type Discovered struct {
 	Tag, TagBadge string
 	// Traits are the few words the server says of itself, at most five.
 	Traits []Trait
+	// Color is the one its card is dressed in where it has no banner, or
+	// 0. Private is whether those outside see nothing of the card.
+	Color   uint32
+	Private bool
 }
 
-// Trait is a word a server says of itself, with an emoji of Unicode before
-// it, if any.
-type Trait struct{ Emoji, Label string }
+// GuildProfile is what those who run a server say of it on its card.
+type GuildProfile struct {
+	Name, Description string
+	Color             uint32
+	Private           bool
+	Traits            []Trait
+	// Icon is a picture to put in the place of the server's own, once
+	// NewIcon is set: none takes it away.
+	Icon    []byte
+	NewIcon bool
+}
+
+// MaxTraits is how many words a server may say of itself.
+const MaxTraits = 5
+
+// Trait is a word a server says of itself, with an emoji before it, if any:
+// one of Unicode, by itself or by the name Discord has for it, or one of a
+// server's own by its ID.
+type Trait struct {
+	Emoji, Label string
+	EmojiID      ID
+}
 
 // DiscoverCategory is one of the kinds Discover sorts servers into: its
 // number at Discord, zero for all of them.

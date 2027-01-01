@@ -51,6 +51,12 @@ const (
 	quietReplies
 )
 
+// How a guild says whether it shows what its members play.
+const (
+	feedOn  = "ACTIVITY_FEED_ENABLED_BY_USER"
+	feedOff = "ACTIVITY_FEED_DISABLED_BY_USER"
+)
+
 func guildPath(guild backend.ID) string { return api.EndpointGuilds + guild.String() }
 
 // idOrNull is an ID for a request, where none is null.
@@ -72,7 +78,7 @@ func (s *Session) GuildSettings(ctx context.Context, guild backend.ID) (backend.
 		BoostNotes: g.SystemFlags&quietBoosts == 0, Tips: g.SystemFlags&quietTips == 0,
 		MentionsOnly: g.Notify == 1, IdleChannel: idOf(g.IdleChannel), IdleAfter: time.Duration(g.IdleAfter) * time.Second,
 		Verification: g.Verification, Filter: g.Filter, BoostBar: g.BoostBar, Boosts: g.Boosts, BoostLevel: g.BoostLevel,
-		Community: slices.Contains(g.Features, "COMMUNITY"),
+		Community: slices.Contains(g.Features, "COMMUNITY"), NoFeed: slices.Contains(g.Features, feedOff),
 	}
 	// The widget is the server's managers' to read: without it the rest
 	// still stands.
@@ -133,7 +139,20 @@ func settingsPatch(was, now backend.GuildSettings) map[string]any {
 }
 
 func (s *Session) SetGuildSettings(ctx context.Context, guild backend.ID, was, now backend.GuildSettings) error {
-	if patch := settingsPatch(was, now); patch != nil {
+	patch := settingsPatch(was, now)
+	if was.NoFeed != now.NoFeed {
+		// The features are sent all together: what is left out is lost.
+		var g guildAnswer
+		if err := s.ask(ctx, &g, "GET", guildPath(guild), nil); err != nil {
+			return err
+		}
+		if patch == nil {
+			patch = map[string]any{}
+		}
+		patch["features"] = append(slices.DeleteFunc(g.Features, func(f string) bool { return f == feedOn || f == feedOff }),
+			map[bool]string{false: feedOn, true: feedOff}[now.NoFeed])
+	}
+	if patch != nil {
 		if err := s.ask(ctx, nil, "PATCH", guildPath(guild), patch); err != nil {
 			return err
 		}

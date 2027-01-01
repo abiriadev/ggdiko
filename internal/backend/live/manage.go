@@ -127,6 +127,18 @@ func (s *Session) Everyone(guild backend.ID) backend.Role {
 	return s.standing(discord.GuildID(guild)).role(*r)
 }
 
+func (s *Session) RoleCounts(ctx context.Context, guild backend.ID) (map[backend.ID]int, error) {
+	var got map[discord.RoleID]int
+	if err := s.ask(ctx, &got, "GET", guildPath(guild)+"/roles/member-counts", nil); err != nil {
+		return nil, err
+	}
+	out := make(map[backend.ID]int, len(got))
+	for id, n := range got {
+		out[backend.ID(id)] = n
+	}
+	return out, nil
+}
+
 func (s *Session) RenameGuild(ctx context.Context, guild backend.ID, name string) error {
 	return s.ask(ctx, nil, "PATCH", api.EndpointGuilds+guild.String(), map[string]any{"name": name})
 }

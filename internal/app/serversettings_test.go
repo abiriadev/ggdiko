@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ironpark/ggui"
 
@@ -12,6 +13,7 @@ import (
 func TestServerSettingsPages(t *testing.T) {
 	h := ready(t, desktop)
 	openSettingsOf(h)
+	h.named("Server name")
 	h.shot("server-profile", desktop)
 
 	// What is chosen is saved together, from Discord's bar.
@@ -23,23 +25,27 @@ func TestServerSettingsPages(t *testing.T) {
 	h.p.Tap("Send helpful tips for server setup.")
 	h.named("Save Changes")
 	h.shot("server-engagement", desktop)
+	h.p.Settle(700 * time.Millisecond)
 	h.p.Tap("Reset")
+	h.p.Settle(900 * time.Millisecond)
 	h.gone("Save Changes")
 	h.p.Tap("Send helpful tips for server setup.")
-	h.p.Tap("Save Changes")
+	h.save()
 	h.wait("the tips off", func() bool { set, _, _, _ := h.s.Admin(fake.DemoGuild); return !set.Tips })
+	h.p.Settle(900 * time.Millisecond)
 	h.gone("Save Changes")
 
 	h.page("Safety Setup")
+	h.p.Tap("Change Verification Level")
 	h.named("Verification Level: High")
 	h.p.Tap("Verification Level: High")
-	h.p.Tap("Save Changes")
+	h.save()
 	h.wait("the level", func() bool { set, _, _, _ := h.s.Admin(fake.DemoGuild); return set.Verification == 3 })
 	h.shot("server-safety", desktop)
 
 	h.page("Boost Perks")
-	h.see("Level 1")
-	h.see("3 Boosts")
+	h.see("Show Boost progress bar")
+	h.shot("server-boosts", desktop)
 
 	h.page("Members")
 	h.named("Member Rowan")
@@ -55,22 +61,32 @@ func TestServerSettingsPages(t *testing.T) {
 	h.named("Delete sound kettle")
 	h.p.Tap("Delete sound kettle")
 	h.p.Tap("Delete")
-	h.see("No Sounds. Get the party started by uploading a sound.")
+	h.see("No Sounds")
 
 	// A webhook is made, and deleted.
 	h.page("Integrations")
-	h.named("Edit webhook Release notes")
 	h.see("Clyde")
+	h.shot("server-integrations", desktop)
+	h.p.Tap("View Webhooks")
+	h.named("Edit webhook Release notes")
 	h.p.Tap("New Webhook")
-	h.p.Tap("Channel")
-	h.p.Tap("#random")
-	h.p.Tap("Create")
 	h.wait("the webhook", func() bool {
 		_, hooks, _, _ := h.s.Admin(fake.DemoGuild)
 		return len(hooks) == 2 && hooks[1].Name == "Captain Hook"
 	})
 	h.named("Edit webhook Captain Hook")
-	h.shot("server-integrations", desktop)
+	h.p.Tap("Edit webhook Captain Hook")
+	h.typed("Webhook name", "Smee")
+	h.p.Tap("Channel")
+	h.p.Tap("#random")
+	h.shot("server-webhooks", desktop)
+	h.save()
+	h.wait("the webhook's name", func() bool {
+		_, hooks, _, _ := h.s.Admin(fake.DemoGuild)
+		return hooks[1].Name == "Smee" && hooks[1].Channel == fake.DemoRandom
+	})
+	h.p.Settle(900 * time.Millisecond)
+	h.gone("Save Changes")
 	h.p.Tap("Delete webhook Captain Hook")
 	h.p.Tap("Delete")
 	h.gone("Edit webhook Captain Hook")
@@ -96,8 +112,9 @@ func TestServerSettingsPages(t *testing.T) {
 	h.p.Tap("Generate Template")
 	h.see("https://discord.new/demoTemplate")
 	h.shot("server-template", desktop)
+	h.p.Tap("Delete this template")
+	h.see("Are you sure you want to delete this template? Its link stops working.")
 	h.p.Tap("Delete Template")
-	h.p.Tap("Delete")
 	h.see("Generate Template")
 
 	h.page("Enable Community")
@@ -108,9 +125,11 @@ func TestServerSettingsPages(t *testing.T) {
 	h.shot("server-community", desktop)
 
 	h.page("Access")
-	h.named("Server rules")
-	h.typed("Server rules", "Be kind")
-	h.p.Tap("Save Rules")
+	h.named("Rule 1")
+	h.typed("Rule 1", "Be kind")
+	h.p.Tap("Server Rules")
+	h.shot("server-access", desktop)
+	h.save()
 	h.wait("the rules", func() bool {
 		rules, _, _ := h.s.ServerRules(t.Context(), fake.DemoGuild)
 		return len(rules) == 1 && rules[0] == "Be kind"

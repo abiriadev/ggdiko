@@ -21,6 +21,7 @@ type admin struct {
 	auto     []backend.AutoRule
 	template backend.TemplateLink
 	records  []backend.MemberRecord
+	profile  *backend.GuildProfile // once it was set
 }
 
 // SetAdmin fills what a guild's settings show: its sounds, webhooks, apps,
@@ -76,6 +77,26 @@ func (s *Session) GuildSettings(ctx context.Context, guild backend.ID) (backend.
 func (s *Session) SetGuildSettings(ctx context.Context, guild backend.ID, _, now backend.GuildSettings) error {
 	return s.manage(ctx, func() error {
 		s.server(guild).admin.settings = now
+		return nil
+	})
+}
+
+func (s *Session) SetGuildProfile(ctx context.Context, guild backend.ID, _, now backend.GuildProfile) error {
+	return s.manage(ctx, func() error {
+		for i := range s.guilds {
+			if s.guilds[i].ID != guild {
+				continue
+			}
+			s.guilds[i].Name = now.Name
+			if now.NewIcon {
+				s.guilds[i].IconURL = ""
+				if len(now.Icon) > 0 {
+					s.guilds[i].IconURL = "demo:sunset"
+				}
+			}
+		}
+		now.Icon, now.NewIcon = nil, false
+		s.server(guild).admin.profile = &now
 		return nil
 	})
 }

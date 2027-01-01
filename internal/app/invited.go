@@ -211,15 +211,7 @@ func serverCard(m *Model, d backend.Discovered, width, bannerHeight float64, joi
 		parts = append(parts, widget.Padding(smallLine(d.Description).MaxLines(3), 8, 0, 0, 0))
 	}
 	if len(d.Traits) > 0 {
-		chips := make([]ggui.Widget, len(d.Traits))
-		for i, t := range d.Traits {
-			var chip ggui.Widget = widget.Text(t.Label).Size(14).LineHeight(18.0 / 14).NoWrap().Ellipsis()
-			if t.Emoji != "" {
-				chip = widget.Hug(widget.Row(glyphPicture(t.Emoji, 16), widget.Flexible(chip)).Gap(4).Align(widget.AlignCenter))
-			}
-			chips[i] = widget.Box(chip).Pad(4, 8).Radius(16).Border(1, cardLine)
-		}
-		parts = append(parts, widget.Padding(widget.Wrap(chips...).Gap(4).RunGap(4), 16, 0, 0, 0))
+		parts = append(parts, widget.Padding(traitChips(d.Traits), 16, 0, 0, 0))
 	}
 	label, press := "Join", join
 	if m.guildNow(d.ID).ID.Valid() {

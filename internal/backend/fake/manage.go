@@ -241,6 +241,21 @@ func (s *Session) Everyone(guild backend.ID) backend.Role {
 	return s.server(guild).everyone
 }
 
+func (s *Session) RoleCounts(ctx context.Context, guild backend.ID) (map[backend.ID]int, error) {
+	return look(ctx, s, guild, func(a *admin) map[backend.ID]int {
+		out := map[backend.ID]int{}
+		for _, r := range s.roles[guild] {
+			out[r.ID] = 0
+		}
+		for _, m := range a.records {
+			for _, r := range m.Roles {
+				out[r.ID]++
+			}
+		}
+		return out
+	})
+}
+
 func edited(r backend.Role, e backend.RoleEdit) backend.Role {
 	r.Name, r.Color, r.Permissions, r.Hoist, r.Mentionable = e.Name, e.Color, e.Permissions, e.Hoist, e.Mentionable
 	return r

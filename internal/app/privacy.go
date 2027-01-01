@@ -468,6 +468,12 @@ func radioNotes[T comparable](name string, chosen ggui.Binding[T], all ...choice
 	})
 }
 
+// choice is something to choose with what it means under it.
+type choice[T comparable] struct {
+	value       T
+	label, note string
+}
+
 // brandLink is a text to press that does something.
 var brandLink = ui.NewVariant("brand-link", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Label: brandColor.In(t), HoverLabel: brandColor.In(t)}

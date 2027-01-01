@@ -3,9 +3,11 @@ package live
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -90,6 +92,8 @@ type guildCard struct {
 	Badge       string          `json:"badge_hash"`
 	Features    []string        `json:"features"`
 	Traits      []cardTrait     `json:"traits"`
+	Color       string          `json:"brand_color_primary"`
+	Visibility  int             `json:"visibility"`
 }
 
 type cardTrait struct {
@@ -111,11 +115,13 @@ func (card guildCard) discovered(guild backend.ID) backend.Discovered {
 		if t.Label == "" {
 			continue
 		}
-		if t.EmojiID != "" {
-			t.Emoji = "" // one of the server's own, which the card does not picture
-		}
-		out.Traits = append(out.Traits, backend.Trait{Emoji: t.Emoji, Label: t.Label})
+		own, _ := strconv.ParseUint(t.EmojiID, 10, 64)
+		out.Traits = append(out.Traits, backend.Trait{Emoji: t.Emoji, Label: t.Label, EmojiID: backend.ID(own)})
 	}
+	if c, err := strconv.ParseUint(strings.TrimPrefix(card.Color, "#"), 16, 24); err == nil {
+		out.Color = uint32(c)
+	}
+	out.Private = card.Visibility == privateCard
 	if card.Icon != "" {
 		out.IconURL = cdn + "icons/" + guild.String() + "/" + card.Icon + ".png?size=128"
 	}
@@ -123,6 +129,61 @@ func (card guildCard) discovered(guild backend.ID) backend.Discovered {
 		out.BannerURL = cdn + "discovery-splashes/" + guild.String() + "/" + card.Banner + ".jpg?size=600"
 	}
 	return out
+}
+
+// Who sees the card of a server.
+const (
+	publicCard  = 1
+	privateCard = 2
+)
+
+// profilePatch is what to send Discord to turn was into now.
+func profilePatch(was, now backend.GuildProfile) map[string]any {
+	patch := map[string]any{}
+	if was.Name != now.Name {
+		patch["name"] = now.Name
+	}
+	if was.Description != now.Description {
+		patch["description"] = now.Description
+	}
+	if was.Color != now.Color {
+		patch["brand_color_primary"] = nil
+		if now.Color != 0 {
+			patch["brand_color_primary"] = fmt.Sprintf("#%06x", now.Color)
+		}
+	}
+	if was.Private != now.Private {
+		patch["visibility"] = publicCard
+		if now.Private {
+			patch["visibility"] = privateCard
+		}
+	}
+	if now.NewIcon {
+		patch["icon"] = inline(now.Icon)
+	}
+	if !slices.Equal(was.Traits, now.Traits) {
+		traits := []map[string]any{}
+		for i, t := range now.Traits {
+			one := map[string]any{"label": t.Label, "position": i}
+			if t.Emoji != "" {
+				one["emoji_name"] = t.Emoji
+			}
+			if t.EmojiID.Valid() {
+				one["emoji_id"] = t.EmojiID.String()
+			}
+			traits = append(traits, one)
+		}
+		patch["traits"] = traits
+	}
+	return patch
+}
+
+func (s *Session) SetGuildProfile(ctx context.Context, guild backend.ID, was, now backend.GuildProfile) error {
+	patch := profilePatch(was, now)
+	if len(patch) == 0 {
+		return nil
+	}
+	return s.ask(ctx, nil, "PATCH", guildPath(guild)+"/profile", patch)
 }
 
 func (s *Session) GuildCard(ctx context.Context, guild backend.ID) (backend.Discovered, error) {

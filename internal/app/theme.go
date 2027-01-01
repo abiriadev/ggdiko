@@ -172,6 +172,8 @@ type look struct {
 	dayInk                             color.RGBA // the date where a day begins
 	stamp, quoteBar                    color.RGBA // the time of a message; the bar of a quote and the line up from a reply
 	overlay                            color.RGBA // a bar that floats over the messages
+	brandInk                           color.RGBA // words in the brand's color
+	alarm, alarmText                   color.RGBA // the bar of changes not saved, once one tries to leave them
 }
 
 // veils are the colors of a theme that let through what they lie on.
@@ -186,6 +188,7 @@ type veils struct {
 	knobLine         color.NRGBA // the line around a slider's knob
 	toastGood        color.NRGBA // over the ground of a toast that tells of something done
 	toastBad         color.NRGBA // and of one that tells of what went wrong
+	rule             color.NRGBA // the line between the parts of a page of settings
 }
 
 // veiled are what the themes lay over their grounds, read from Discord's
@@ -195,7 +198,7 @@ var veiled = map[ThemeChoice]veils{
 		code: thin(0x4d66e6, 0x0a), codeLine: thin(0x9696a0, 0x66), cardLine: thin(0x97979e, 0x47), barLine: thin(0x9696a0, 0x33),
 		hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xf7a500, 0x1f), markedHovered: thin(0x5a64f0, 0x33),
 		slideLine: thin(0x97979f, 0x8a), knobLine: thin(0x97979f, 0x66),
-		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f),
+		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x97979f, 0x85),
 	},
 	ThemeAsh:  ashVeils,
 	ThemeDark: darkVeils,
@@ -203,7 +206,7 @@ var veiled = map[ThemeChoice]veils{
 		code: thin(0x5966f2, 0x14), codeLine: thin(0x96969f, 0x3d), cardLine: thin(0x9696a0, 0x33), barLine: thin(0x9595a2, 0x29),
 		hovered: thin(0x9696a0, 0x33), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
 		slideLine: thin(0x97979f, 0x5e), knobLine: thin(0xffffff, 0xff),
-		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f),
+		toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
 	},
 }
 
@@ -211,7 +214,7 @@ var darkVeils = veils{
 	code: thin(0x5966f2, 0x14), codeLine: thin(0x9696a0, 0x33), cardLine: thin(0x94949c, 0x1f), barLine: thin(0x999999, 0x0a),
 	hovered: thin(0x9595a2, 0x29), mentionedHovered: thin(0xff9900, 0x0a), markedHovered: thin(0x5a63ef, 0x1f),
 	slideLine: thin(0x97979f, 0x55), knobLine: thin(0xffffff, 0xff),
-	toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f),
+	toastGood: thin(0x008442, 0x1f), toastBad: thin(0xd6293a, 0x1f), rule: thin(0x96969f, 0x70),
 }
 
 // ashVeils are those of Dark but for the toasts.
@@ -226,6 +229,7 @@ func (v veils) own() map[string]color.NRGBA {
 		"code": v.code, "code-line": v.codeLine, "card-line": v.cardLine, "bar-line": v.barLine, "hovered": v.hovered,
 		"mentioned-hovered": v.mentionedHovered, "marked-hovered": v.markedHovered,
 		"slide-line": v.slideLine, "knob-line": v.knobLine, "toast-good": v.toastGood, "toast-bad": v.toastBad,
+		"rule": v.rule,
 	}
 }
 
@@ -248,6 +252,7 @@ func (p look) own() map[string]color.RGBA {
 		"stopped": p.danger, "brand": p.brand, "good": p.good,
 		"thumb": p.thumb, "wide-thumb": p.wideThumb, "crown": p.crown, "placeholder": placeholder, "hint": p.hint,
 		"reacted-text": p.reactedText, "stamp": p.stamp, "day-ink": p.dayInk, "notice": p.notice, "quote-bar": p.quoteBar, "overlay": p.overlay,
+		"brand-ink": p.brandInk, "alarm": p.alarm, "alarm-text": p.alarmText,
 	}
 }
 
@@ -301,6 +306,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.28, inputBorder: 0.4, buttonBorder: 0.2,
 		brand: rgb(0x525fe0), good: rgb(0x01713a), input: color.RGBA{A: 5},
 		notice: rgb(0x666770), dayInk: rgb(0x6c6d76), stamp: rgb(0x70717a), quoteBar: rgb(0xc5c6ca), overlay: rgb(0xffffff),
+		brandInk: rgb(0x5865f2), alarm: rgb(0xffdedd), alarmText: rgb(0x690917),
 	},
 	ThemeAsh: {
 		chat: rgb(0x323339), sidebar: rgb(0x2c2d32), raised: rgb(0x393a41),
@@ -315,6 +321,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x94a8ff), good: rgb(0x7ecb94), input: color.RGBA{A: 20},
 		notice: rgb(0x999aa1), dayInk: rgb(0xabacb2), stamp: rgb(0x9d9ea5), quoteBar: rgb(0x595a63), overlay: rgb(0x3f4048),
+		brandInk: rgb(0x8ca0fd), alarm: rgb(0x730e1b), alarmText: rgb(0xffdedd),
 	},
 	ThemeDark: {
 		chat: rgb(0x1a1a1e), sidebar: rgb(0x121214), raised: rgb(0x242429),
@@ -329,6 +336,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.12, inputBorder: 0.2, buttonBorder: 0.04,
 		brand: rgb(0x798df9), good: rgb(0x5eb479), input: color.RGBA{A: 31},
 		notice: rgb(0x81828a), dayInk: rgb(0x96979e), stamp: rgb(0x81828a), quoteBar: rgb(0x474851), overlay: rgb(0x2c2d32),
+		brandInk: rgb(0x8ca0fd), alarm: rgb(0x4f000f), alarmText: rgb(0xffc0bd),
 	},
 	ThemeOnyx: {
 		chat: rgb(0x000000), sidebar: rgb(0x000000), raised: rgb(0x0a0a0c),
@@ -343,6 +351,7 @@ var looks = map[ThemeChoice]look{
 		border: 0.2, inputBorder: 0.24, buttonBorder: 0.16,
 		brand: rgb(0x6374f4), good: rgb(0x41a063), input: color.RGBA{A: 31},
 		notice: rgb(0x7a7b83), dayInk: rgb(0x81828a), stamp: rgb(0x73747d), quoteBar: rgb(0x383940), overlay: rgb(0x17181b),
+		brandInk: rgb(0x8ca0fd), alarm: rgb(0x230004), alarmText: rgb(0xffa09b),
 	},
 }
 
@@ -395,6 +404,10 @@ var (
 	// linkColor is the color of an address in a message: the theme's
 	// primary is too dark to read as text on the dark page.
 	linkColor = theme.Var("link")
+	// ruleColor is the line between the parts of a page of settings, and
+	// alarmFill and alarmText the bar of changes one tried to leave.
+	ruleColor            = theme.Var("rule")
+	alarmFill, alarmText = theme.Var("alarm"), theme.Var("alarm-text")
 	// spoilerColor hides a spoiler: its text and its background alike.
 	spoilerColor = theme.Var("spoiler")
 	// spoilerOver is that of a covered file under the pointer.

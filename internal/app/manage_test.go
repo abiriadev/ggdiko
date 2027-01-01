@@ -191,7 +191,16 @@ func openSettingsOf(h *harness) {
 	h.t.Helper()
 	h.p.Tap("Server Menu")
 	h.p.Tap("Server Settings")
-	h.named("Server name")
+	h.named("Close settings")
+}
+
+// save saves the changes of a page, once the bar that offers to has come to
+// rest.
+func (h *harness) save() {
+	h.t.Helper()
+	h.named("Save Changes")
+	h.p.Settle(700 * time.Millisecond)
+	h.p.Tap("Save Changes")
 }
 
 // page shows a page of the open window of settings: those far down its
@@ -204,9 +213,10 @@ func (h *harness) page(name string) {
 func TestRenameServer(t *testing.T) {
 	h := ready(t, desktop)
 	openSettingsOf(h)
+	h.named("Server name")
 	h.shot("manage-overview", desktop)
 	h.typed("Server name", "Birch Lodge")
-	h.p.Tap("Save server name")
+	h.save()
 	h.wait("the new name", func() bool { return h.p.Read(h.m.Guilds)[0].Name == "Birch Lodge" })
 }
 
@@ -242,7 +252,7 @@ func TestRoles(t *testing.T) {
 	}
 	h.p.Tap("Edit role gardeners")
 	h.p.Tap("Delete Role")
-	h.p.Tap("Delete")
+	h.p.Tap("Okay")
 	h.gone("Edit role gardeners")
 
 	// Everyone's role has no name to change and cannot be deleted.
@@ -258,9 +268,11 @@ func TestInvitesAndBans(t *testing.T) {
 	openSettingsOf(h)
 	h.p.Tap("Invites")
 	h.named("Revoke tea-for-two")
-	h.see("#random, 41 uses, never expires, by Marlow")
+	h.see("#random")
+	h.see("41")
 	h.shot("manage-invites", desktop)
 	h.p.Tap("Revoke tea-for-two")
+	h.see("Revoke Invite")
 	h.p.Tap("Revoke")
 	h.gone("Revoke tea-for-two")
 	h.named("Revoke open-door")
@@ -268,9 +280,9 @@ func TestInvitesAndBans(t *testing.T) {
 	h.see("Advertising")
 	h.shot("manage-bans", desktop)
 	h.p.Tap("Unban Spam Bot")
-	h.see("Nobody is banned.")
+	h.see("No Bans")
 	h.p.Key("Escape")
-	h.gone("Server name")
+	h.wait("the settings to close", func() bool { return h.m.leaving == nil })
 
 	h.s.SendErr = errors.New("not now")
 	openSettingsOf(h)

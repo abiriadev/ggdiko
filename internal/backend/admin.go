@@ -23,6 +23,8 @@ type GuildSettings struct {
 	// to 4, a phone. Filter is whose pictures are checked: 0 nobody's,
 	// 1 of those without roles, 2 everybody's.
 	Verification, Filter int
+	// NoFeed hides what the members play from the server.
+	NoFeed bool
 	// BoostBar shows the progress of the boosts over the channels.
 	BoostBar bool
 	// Boosts and BoostLevel are read only.
@@ -119,6 +121,8 @@ type Admin interface {
 	GuildSettings(ctx context.Context, guild ID) (GuildSettings, error)
 	// SetGuildSettings changes what differs between was and now.
 	SetGuildSettings(ctx context.Context, guild ID, was, now GuildSettings) error
+	// SetGuildProfile sends what of a server's card differs.
+	SetGuildProfile(ctx context.Context, guild ID, was, now GuildProfile) error
 	// SetCommunity makes a server a community, with channels for its rules
 	// and for Discord's news that are made if it has none, or ends that.
 	SetCommunity(ctx context.Context, guild ID, on bool) error

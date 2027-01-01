@@ -174,6 +174,9 @@ type Model struct {
 	// settingsAt is the page the window of settings that was opened last
 	// shows.
 	settingsAt *ggui.StateValue[string]
+	// leaving is what asks before changes in a whole window of settings
+	// are left, while one is open.
+	leaving *leaving
 	// profileAt is whose profile the profile editor changes: the one
 	// everywhere, or a server's.
 	profileAt *ggui.StateValue[backend.ID]

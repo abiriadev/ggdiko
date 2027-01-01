@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,48 +28,44 @@ import (
 func (m *Model) serverSettings(u ggui.UI, guild backend.ID) { m.serverSettingsAt(u, guild, "") }
 
 // serverPages are the pages of a server's settings the account may see.
-func (m *Model) serverPages(g backend.Guild) []settingsPage {
-	var pages []settingsPage
-	add := func(may bool, name, group string, icon func() *icons.Widget, finds string, body func() ggui.Widget) {
+func (m *Model) serverPages(g backend.Guild) []fullPage {
+	var pages []fullPage
+	put := func(may bool, name, group, mark string, width pageRoom, body func() ggui.Widget) {
 		if may {
-			pages = append(pages, settingsPage{name, group, icon, "", finds, "", func(ggui.Action) ggui.Widget { return body() }})
+			pages = append(pages, fullPage{width: width, settingsPage: settingsPage{
+				name: name, group: group, mark: mark, body: func(ggui.Action) ggui.Widget { return body() }}})
 		}
 	}
 	server, emoji := g.May.Has(backend.MayManageServer), g.May.Has(backend.MayManageEmoji)
-	add(server, "Server Profile", "", lucide.IdCard.Icon, "name icon description overview", func() ggui.Widget { return profileSettings(m, g) })
-	add(server, "Engagement", "", lucide.HeartHandshake.Icon, "system messages welcome notifications inactive afk widget",
-		func() ggui.Widget { return engagementPage(m, g.ID) })
-	add(server, "Boost Perks", "", lucide.Gem.Icon, "boost progress bar level", func() ggui.Widget { return boostPage(m, g.ID) })
-	add(emoji, "Emoji", "Expression", lucide.FaceSlightlySmiling.Icon, "emoji upload",
-		func() ggui.Widget {
-			return filled("Emoji", "Custom emoji that anyone can use in this server.", emojiPage(m, g.ID))
-		})
-	add(emoji, "Stickers", "Expression", lucide.Sticker.Icon, "stickers upload", func() ggui.Widget { return stickersPage(m, g.ID) })
-	add(emoji, "Soundboard", "Expression", lucide.Volume2.Icon, "soundboard sounds upload", func() ggui.Widget { return soundsPage(m, g.ID) })
-	add(server, "Members", "People", lucide.Users.Icon, "members prune search", func() ggui.Widget { return membersPage(m, g) })
-	add(g.May.Has(backend.MayManageRoles), "Roles", "People", lucide.Shield.Icon, "roles permissions colors",
-		func() ggui.Widget {
-			return filled("Roles", "Use roles to group your server members and assign permissions.", rolesPage(m, g))
-		})
-	add(server, "Invites", "People", lucide.UserPlus.Icon, "invites links",
-		func() ggui.Widget {
-			return filled("Invites", "The links by which people come to this server.", invitesPage(m, g.ID))
-		})
-	add(server, "Access", "People", lucide.Mail.Icon, "access rules screening", func() ggui.Widget { return accessPage(m, g.ID) })
-	add(server, "Integrations", "Apps", lucide.Puzzle.Icon, "integrations webhooks bots apps", func() ggui.Widget { return integrationsPage(m, g.ID) })
-	add(server, "Safety Setup", "Moderation", lucide.ShieldCheck.Icon, "safety verification level content filter",
-		func() ggui.Widget { return safetyPage(m, g.ID) })
-	add(g.May.Has(backend.MaySeeAuditLog), "Audit Log", "Moderation", lucide.ScrollText.Icon, "audit log",
-		func() ggui.Widget {
-			return filled("Audit Log", "What was changed in this server, and by whom.", auditPage(m, g.ID))
-		})
-	add(g.May.Has(backend.MayBan), "Bans", "Moderation", lucide.Gavel.Icon, "bans",
-		func() ggui.Widget {
-			return filled("Server Ban List", "Bans by default are by account and IP.", bansPage(m, g.ID))
-		})
-	add(server, "AutoMod", "Moderation", lucide.Bot.Icon, "automod spam words mentions filter", func() ggui.Widget { return autoModPage(m, g.ID) })
-	add(server, "Enable Community", "Community", lucide.Globe.Icon, "community", func() ggui.Widget { return communityPage(m, g.ID) })
-	add(server, "Server Template", "Community", lucide.LayoutTemplate.Icon, "template", func() ggui.Widget { return templatePage(m, g.ID) })
+	put(server, "Server Profile", "", "user", pageWide, func() ggui.Widget { return profileSettings(m, g) })
+	put(server, "Engagement", "", "wave", pageColumn, func() ggui.Widget { return engagementPage(m, g.ID) })
+	put(server, "Boost Perks", "", "boost", pageColumn, func() ggui.Widget { return boostPage(m, g.ID) })
+	put(emoji, "Emoji", "Expression", "emoji", pageColumn, func() ggui.Widget { return emojiPage(m, g.ID) })
+	put(emoji, "Stickers", "Expression", "sticker", pageColumn, func() ggui.Widget { return stickersPage(m, g.ID) })
+	put(emoji, "Soundboard", "Expression", "party", pageColumn, func() ggui.Widget { return soundsPage(m, g.ID) })
+	put(server, "Members", "People", "members", pageWide, func() ggui.Widget { return membersPage(m, g) })
+	put(g.May.Has(backend.MayManageRoles), "Roles", "People", "badge", pageColumn, func() ggui.Widget { return rolesPage(m, g) })
+	put(server, "Invites", "People", "invite", pageColumn, func() ggui.Widget { return invitesPage(m, g.ID) })
+	put(server, "Access", "People", "mail", pageColumn, func() ggui.Widget { return accessPage(m, g.ID) })
+	put(server, "Integrations", "Apps", "puzzle", pageColumn, func() ggui.Widget { return integrationsPage(m, g.ID) })
+	if server {
+		pages = append(pages, fullPage{settingsPage: settingsPage{name: "App Directory", group: "Apps", mark: "apps"},
+			act: func(ggui.Action) ggui.Action {
+				return func(ggui.UI) { _ = platform.OpenURL("https://discord.com/discovery/applications") }
+			}})
+	}
+	put(server, "Safety Setup", "Moderation", "shield-user", pageColumn, func() ggui.Widget { return safetyPage(m, g.ID) })
+	put(g.May.Has(backend.MaySeeAuditLog), "Audit Log", "Moderation", "clipboard", pageColumn, func() ggui.Widget { return auditPage(m, g.ID) })
+	put(g.May.Has(backend.MayBan), "Bans", "Moderation", "ban", pageColumn, func() ggui.Widget { return bansPage(m, g.ID) })
+	put(server, "AutoMod", "Moderation", "tools", pageColumn, func() ggui.Widget { return autoModPage(m, g.ID) })
+	put(server, "Enable Community", noGroup, "towers", pageColumn, func() ggui.Widget { return communityPage(m, g.ID) })
+	put(server, "Server Template", noGroup+noGroup, "tiles", pageColumn, func() ggui.Widget { return templatePage(m, g.ID) })
+	if g.Owned {
+		pages = append(pages, fullPage{danger: true, settingsPage: settingsPage{name: "Delete Server", group: noGroup + noGroup, mark: "trash"},
+			act: func(shut ggui.Action) ggui.Action {
+				return func(u ggui.UI) { m.deleteServerDialog(u, g, shut) }
+			}})
+	}
 	return pages
 }
 
@@ -76,7 +74,9 @@ func (m *Model) serverPages(g backend.Guild) []settingsPage {
 func (m *Model) serverSettingsMenu(g backend.Guild) []ui.MenuEntry {
 	var out []ui.MenuEntry
 	for _, p := range m.serverPages(g) {
-		out = append(out, m.posted(p.name, func(u ggui.UI) { m.serverSettingsAt(u, g.ID, p.name) }))
+		if p.body != nil {
+			out = append(out, m.posted(p.name, func(u ggui.UI) { m.serverSettingsAt(u, g.ID, p.name) }))
+		}
 	}
 	if len(out) == 0 {
 		return nil
@@ -85,33 +85,13 @@ func (m *Model) serverSettingsMenu(g backend.Guild) []ui.MenuEntry {
 }
 
 // serverSettingsAt opens the window at the page of a name, or at the first.
-func (m *Model) serverSettingsAt(u ggui.UI, guild backend.ID, at string) {
+func (m *Model) serverSettingsAt(_ ggui.UI, guild backend.ID, at string) {
 	g := m.guildNow(guild)
 	pages := m.serverPages(g)
 	if !g.ID.Valid() || len(pages) == 0 {
 		return
 	}
-	head := widget.Row(
-		picture(backend.MovingFace(g.IconURL), g.Name, 48, 16),
-		widget.Expanded(widget.Column(
-			widget.Text(g.Name).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-			widget.Text("Server Settings").Size(14).Color(channelColor).NoWrap().Ellipsis(),
-		).Gap(2).Stretch()),
-	).Gap(12).Align(widget.AlignCenter)
-	var last func(ggui.Action) ggui.Widget
-	if g.Owned {
-		last = func(shut ggui.Action) ggui.Widget {
-			return ui.ButtonWith(widget.Row(
-				lucide.Trash.Icon().Size(20),
-				widget.Expanded(widget.Text("Delete Server").Size(16).NoWrap()),
-			).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) { m.deleteServerDialog(u, g, shut) }).
-				Variant(rowDanger).Start().Radius(8).Pad(8).Name("Delete Server")
-		}
-	}
-	m.settingsWindow(u, head, pages, last)
-	if at != "" {
-		u.Set(m.settingsAt, at)
-	}
+	m.fullWindow(widget.Text(g.Name).Style(line18).Color(theme.MutedFg).NoWrap().Ellipsis(), pages, at)
 }
 
 // deleteServerDialog ends a server once its name was typed, as Discord
@@ -134,23 +114,28 @@ func (m *Model) deleteServerDialog(u ggui.UI, g backend.Guild, shut ggui.Action)
 	})
 }
 
-// pageHead is the name of a page of settings, over what it is for.
-func pageHead(title, note string) ggui.Widget {
-	parts := []ggui.Widget{widget.Text(title).Size(24).Weight(ggui.WeightMedium).Color(strongColor)}
-	if note != "" {
-		parts = append(parts, widget.Text(note).Size(14).Color(theme.MutedFg))
-	}
-	return widget.Column(parts...).Gap(6).Stretch()
+// plainText is what a page says, in the words of 14.
+func saidText(spans ...widget.TextSpan) ggui.Widget {
+	return widget.RichText(spans...).Size(14).LineHeight(18.0 / 14).Color(theme.Fg)
 }
 
-// filled is a page whose body takes all the room under its name: a list
-// that scrolls by itself.
-func filled(title, note string, body ggui.Widget) ggui.Widget {
-	return widget.Padding(widget.Row(
-		widget.Spacer(),
-		widget.Box(widget.Column(pageHead(title, note), widget.Expanded(body)).Gap(20).Stretch()).Width(settingsColumn),
-		widget.Spacer(),
-	).Stretch(), 40, 24, 24, 24)
+// boldLine heads a part of a page.
+func boldLine(text string) *widget.TextWidget {
+	return widget.Text(text).Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold).Color(strongColor)
+}
+
+// help is an article of Discord's, by its number.
+func help(text, article string) widget.TextSpan {
+	return web(text, "https://support.discord.com/hc/articles/"+article)
+}
+
+// emptyNote is what stands where a list has nothing: that it has not, and
+// what to do about it.
+func emptyNote(title, note string) ggui.Widget {
+	return widget.Column(
+		widget.Text(title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(theme.MutedFg),
+		widget.Text(note).Size(16).LineHeight(1.25).Color(theme.MutedFg),
+	).Gap(8)
 }
 
 // refreshing builds a page again whenever it is asked to: after
@@ -163,65 +148,16 @@ func refreshing(build func(reload ggui.Action) ggui.Widget) ggui.Widget {
 	})
 }
 
-// guildForm is a page of a server's settings that are saved together:
-// what build shows of them, and once something differs Discord's bar to
-// save it or to take it back.
+// guildForm is a page of a server's settings that are saved together.
 func guildForm(m *Model, guild backend.ID, build func(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget) ggui.Widget {
-	return ggui.Component(func(ggui.Build) ggui.Widget {
-		got := ggui.State(loaded[backend.GuildSettings]{loading: true}).WithEqual(func(a, b loaded[backend.GuildSettings]) bool { return false })
-		was, now := ggui.State(backend.GuildSettings{}), ggui.State(backend.GuildSettings{})
-		ggui.RunAction(func(ggui.UI) {
-			var v backend.GuildSettings
-			m.attempt(func(ctx context.Context, s backend.Session) (err error) {
-				v, err = s.GuildSettings(ctx, guild)
-				return err
-			}, func(u ggui.UI, err error) {
-				next := loaded[backend.GuildSettings]{got: v}
-				if err != nil {
-					next.err = err.Error()
-				}
-				u.Set(was, v)
-				u.Set(now, v)
-				u.Set(got, next)
-			})
-		})
-		dirty := ggui.Combine(was, now, func(a, b backend.GuildSettings) bool { return a != b })
-		save := func(u ggui.UI) {
-			a, b := u.Peek(was), u.Peek(now)
-			m.do("The settings were not saved", func(ctx context.Context, s backend.Session) error { return s.SetGuildSettings(ctx, guild, a, b) },
-				func(u ggui.UI) { u.Set(was, b) })
-		}
-		bar := ggui.If(dirty, func() ggui.Widget {
-			return widget.Padding(widget.Center(widget.Box(widget.Row(
-				widget.Expanded(widget.Text("Careful \u2014 you have unsaved changes!").Weight(ggui.WeightMedium).Color(strongColor)),
-				ui.Button("Reset", func(u ggui.UI) { u.Set(now, u.Peek(was)) }).Ghost().Name("Reset"),
-				ui.Button("Save Changes", save).Variant(saveGreen).Name("Save Changes"),
-			).Gap(8).Align(widget.AlignCenter)).Pad(10, 10, 10, 16).Radius(8).Fill(theme.Card).Border(1, theme.Border).MaxWidth(settingsColumn)), 0, 24, 16, 24)
-		})
-		return ggui.View(got, func(st loaded[backend.GuildSettings]) ggui.Widget {
-			if note, ok := pageNote(st, "the settings"); ok {
-				return note
-			}
-			return widget.Column(widget.Expanded(build(now)), bar).Stretch()
-		})
-	})
-}
-
-// saveGreen is Discord's button that saves.
-var saveGreen = ui.NewVariant("save-green", func(*theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Fill: rgb(0x248046), Hover: rgb(0x1a6334), Label: rgb(0xffffff)}
-})
-
-// part is one of a server's settings, to bind a control to.
-func part[T any](now *ggui.StateValue[backend.GuildSettings], get func(backend.GuildSettings) T, set func(*backend.GuildSettings, T)) ggui.Binding[T] {
-	return ggui.Bind(
-		func(r ggui.Read) T { return get(r.Get(now)) },
-		func(u ggui.UI, v T) {
-			s := u.Peek(now)
-			set(&s, v)
-			u.Set(now, s)
+	return savedForm(m, "the settings",
+		func(ctx context.Context, s backend.Session) (backend.GuildSettings, error) {
+			return s.GuildSettings(ctx, guild)
 		},
-	)
+		func(a, b backend.GuildSettings) bool { return a == b },
+		func(ctx context.Context, s backend.Session, was, now backend.GuildSettings) error {
+			return s.SetGuildSettings(ctx, guild, was, now)
+		}, build)
 }
 
 // channelSelect chooses one of a server's channels of some kinds, or none
@@ -238,7 +174,7 @@ func channelSelect(m *Model, guild backend.ID, name, none string, chosen ggui.Bi
 			}
 		}
 	}
-	return ui.Select(chosen).Options(ids).Name(name).Format(func(id backend.ID) string {
+	return tallSelect(ui.Select(chosen).Options(ids).Name(name).Format(func(id backend.ID) string {
 		if id.Valid() {
 			if c, ok := names[id]; ok {
 				return "#" + c
@@ -246,93 +182,100 @@ func channelSelect(m *Model, guild backend.ID, name, none string, chosen ggui.Bi
 			return "Unknown channel"
 		}
 		return names[0]
-	})
+	}))
 }
 
-// choice is something to choose with what it means under it.
-type choice[T comparable] struct {
-	value       T
+// grade is one of several steps to choose from, the stricter the higher,
+// with what it means and the color it is marked with.
+type grade struct {
 	label, note string
+	mark        color.Color
 }
 
-// choices is a list to choose one of, each with what it means: Discord's
-// radio rows.
-func choices[T comparable](name string, chosen ggui.Binding[T], all ...choice[T]) ggui.Widget {
-	return ggui.View(ggui.Derived(func(r ggui.Read) T { return r.Get(chosen) }), func(now T) ggui.Widget {
-		rows := make([]ggui.Widget, len(all))
-		for i, c := range all {
-			var dot ggui.Widget = widget.Box(widget.EmptyBox()).Size(20, 20).Radius(10).Border(2, theme.MutedFg)
-			if c.value == now {
-				dot = widget.Box(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(rgb(0xffffff)))).Size(20, 20).Radius(10).Fill(blurple)
-			}
-			text := []ggui.Widget{widget.Text(c.label).Size(16).Weight(ggui.WeightMedium).Color(strongColor)}
-			if c.note != "" {
-				text = append(text, widget.Text(c.note).Size(14).Color(theme.MutedFg))
-			}
-			rows[i] = ui.ButtonWith(widget.Row(dot, widget.Expanded(widget.Column(text...).Gap(2).Stretch())).Gap(12).Align(widget.AlignCenter),
-				func(u ggui.UI) { u.Set(chosen, c.value) }).Variant(rowQuiet).Start().Pad(10, 12).Radius(8).Name(name + ": " + c.label).Selected(c.value == now)
+// grades is the chosen of some steps, which opens the list of them all to
+// choose another: a row, with Change at its end.
+func grades(name string, chosen ggui.Binding[int], all ...grade) ggui.Widget {
+	open := ggui.State(false)
+	row := func(g grade, ground color.Color, marked bool, end ggui.Widget) ggui.Widget {
+		var line ggui.Widget = widget.EmptyBox()
+		if marked {
+			line = widget.EmptyBox().Width(3).Fill(g.mark)
 		}
-		return widget.Box(widget.Column(rows...).Stretch()).Radius(8).Border(1, theme.Border).Pad(4)
+		return widget.Stack(widget.Box(widget.Row(
+			widget.Expanded(widget.Column(
+				widget.Text(g.label).Style(line18).Color(strongColor),
+				widget.Text(g.note).Size(14).LineHeight(18.0/14).Color(subtleColor),
+			).Stretch()), end,
+		).Gap(8).Align(widget.AlignCenter)).Pad(12, 12, 12, 14).Radius(8).Fill(ground).Border(1, theme.Border)).
+			Over(widget.Box(widget.Row(line).Stretch()).Radius(8).Clip())
+	}
+	now := ggui.Derived(func(r ggui.Read) int { return max(0, min(r.Get(chosen), len(all)-1)) })
+	change := widget.Text("Change").Style(line18).Color(brandInk).NoWrap()
+	head := ggui.View(now, func(at int) ggui.Widget {
+		return ui.ButtonWith(row(all[at], theme.Card, false, change), func(u ggui.UI) { u.Set(open, !u.Peek(open)) }).
+			Variant(bareLook).Start().Pad(0).Radius(8).Name("Change " + name)
 	})
-}
-
-// profileSettings is the server as others see it: its picture, its name
-// and what it says of itself.
-func profileSettings(m *Model, g backend.Guild) ggui.Widget {
-	return sectioned(
-		widget.Column(
-			pageHead("Server Profile", "Customize how your server appears in invite links and, if enabled, in Server Discovery and Announcement Channel messages"),
-			overviewPage(m, g),
-		).Gap(28).Stretch(),
-		setting("Description", "How did your server get started? Why should people join?", descriptionField(m, g.ID)),
-	)
-}
-
-// descriptionField is what a server says of itself, with the button that
-// saves it.
-func descriptionField(m *Model, guild backend.ID) ggui.Widget {
-	return ggui.Component(func(ggui.Build) ggui.Widget {
-		got := ggui.State(loaded[backend.GuildSettings]{loading: true}).WithEqual(func(a, b loaded[backend.GuildSettings]) bool { return false })
-		text, saved := ggui.State(""), ggui.State("")
-		ggui.RunAction(func(ggui.UI) {
-			var v backend.GuildSettings
-			m.attempt(func(ctx context.Context, s backend.Session) (err error) {
-				v, err = s.GuildSettings(ctx, guild)
-				return err
-			}, func(u ggui.UI, err error) {
-				next := loaded[backend.GuildSettings]{got: v}
-				if err != nil {
-					next.err = err.Error()
+	list := ggui.If(open, func() ggui.Widget {
+		return ggui.View(now, func(at int) ggui.Widget {
+			rows := make([]ggui.Widget, len(all))
+			for i, g := range all {
+				ground, dot := ggui.Widget(nil), ggui.Widget(widget.Box(widget.EmptyBox()).Size(20, 20).Radius(10).Border(2, subtleColor))
+				fill := color.Color(theme.Card)
+				if i == at {
+					fill = overlayFill
+					dot = widget.Box(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(strongColor))).Size(20, 20).Radius(10).Border(2, strongColor)
 				}
-				u.Set(text, v.Description)
-				u.Set(saved, v.Description)
-				u.Set(got, next)
-			})
-		})
-		same := ggui.Combine(text, saved, func(a, b string) bool { return strings.TrimSpace(a) == b })
-		return ggui.View(got, func(st loaded[backend.GuildSettings]) ggui.Widget {
-			switch {
-			case st.loading:
-				return ui.Caption("Loading...")
-			case st.err != "":
-				return ui.Caption("The description could not be read: " + st.err)
+				ground = row(g, fill, i != at && g.mark != nil, dot)
+				rows[i] = ui.ButtonWith(ground, func(u ggui.UI) {
+					u.Set(chosen, i)
+					u.Set(open, false)
+				}).Variant(bareLook).Start().Pad(0).Radius(8).Name(name + ": " + g.label)
 			}
-			save := func(u ggui.UI) {
-				was, now := st.got, st.got
-				now.Description = strings.TrimSpace(u.Peek(text))
-				was.Description = u.Peek(saved)
-				m.do("The description was not saved", func(ctx context.Context, s backend.Session) error { return s.SetGuildSettings(ctx, guild, was, now) },
-					func(u ggui.UI) {
-						u.Set(saved, now.Description)
-						m.say(u, toastGood, "Description saved")
-					})
-			}
-			return widget.Column(
-				ui.TextArea(text).Name("Server description").Placeholder("Tell the world a bit about this server.").Lines(4),
-				widget.Row(widget.Spacer(), ui.Button("Save", save).Name("Save server description").BindDisabled(same)),
-			).Gap(8).Stretch()
+			return widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 12)
 		})
 	})
+	return widget.Box(widget.Column(head, list).Stretch()).Radius(8).Fill(rowTint)
+}
+
+// verifications are who may write in a server, and filters whose pictures
+// are looked at.
+var (
+	verifications = []grade{
+		{"None", "Unrestricted", nil},
+		{"Low", "Must have a verified email on their Discord account.", rgb(0x3d9e60)},
+		{"Medium", "Must also be registered on Discord for longer than 5 minutes.", rgb(0xfdb833)},
+		{"High", "Must also be a member of this server for longer than 10 minutes.", rgb(0xd36f34)},
+		{"Highest", "Must have a verified phone on their Discord account.", theme.Destructive},
+	}
+	filters = []grade{
+		{"Do not filter", "Messages will not be filtered for sensitive image-based media.", nil},
+		{"Filter messages from server members without roles", "Messages from server members without a role will be filtered for sensitive image-based media.", rgb(0xfdb833)},
+		{"Filter messages from all members", "All messages will be filtered for sensitive image-based media.", rgb(0x3d9e60)},
+	}
+)
+
+// filterSetting is whose pictures Discord looks at.
+func filterSetting(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget {
+	return widget.Column(
+		widget.Column(boldLine("Sensitive content filters"),
+			saidText(widget.Span("Choose if server members can share image-based media detected by Discord's sensitive content filters. "+
+				"This setting will apply to channels that are not age-restricted. "), help("Learn more", "18210995019671"))).Gap(4).Stretch(),
+		grades("Sensitive content filters",
+			of(now, func(s backend.GuildSettings) int { return s.Filter }, func(s *backend.GuildSettings, v int) { s.Filter = v }), filters...),
+	).Gap(12).Stretch()
+}
+
+// ruled lays the parts of an older page out, gap points from the faint
+// line between them.
+func ruled(gap float64, list ...ggui.Widget) ggui.Widget {
+	out := make([]ggui.Widget, 0, 2*len(list))
+	for i, p := range list {
+		if i > 0 {
+			out = append(out, thinRule())
+		}
+		out = append(out, p)
+	}
+	return widget.Column(out...).Gap(gap).Stretch()
 }
 
 // engagementPage is what keeps a server lively: what Discord writes of
@@ -340,113 +283,137 @@ func descriptionField(m *Model, guild backend.ID) ggui.Widget {
 func engagementPage(m *Model, guild backend.ID) ggui.Widget {
 	return guildForm(m, guild, func(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget {
 		flag := func(get func(backend.GuildSettings) bool, set func(*backend.GuildSettings, bool)) ggui.Binding[bool] {
-			return part(now, get, set)
+			return of(now, get, set)
 		}
 		idle := []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour}
-		return sectioned(
-			widget.Column(
-				pageHead("Engagement", "Manage settings that help keep your server active."),
-				label("System Messages", "Configure system event messages sent to your server."),
-				switchSetting("Send a random welcome message when someone joins this server.", "",
+		channel := widget.Row(
+			widget.Expanded(label("System Messages Channel", "This is the channel we send system event messages to.")),
+			widget.Box(channelSelect(m, guild, "System Messages Channel", "No System Messages",
+				of(now, func(s backend.GuildSettings) backend.ID { return s.SystemChannel }, func(s *backend.GuildSettings, v backend.ID) { s.SystemChannel = v }),
+				backend.KindText)).Width(264),
+		).Gap(24).Align(widget.AlignStart)
+		noIdle := ggui.Map(now, func(s backend.GuildSettings) bool { return !s.IdleChannel.Valid() })
+		const inline = "Automatically move members to this channel and mute them when they have been idle for longer than the inactive timeout. This does not affect browsers."
+		return widget.Column(pageTitle("Engagement", "Manage settings that help keep your server active."), parts(
+			fieldset("System Messages", "Configure system event messages sent to your server.",
+				lineSwitch("Send a random welcome message when someone joins this server.",
 					flag(func(s backend.GuildSettings) bool { return s.Welcome }, func(s *backend.GuildSettings, v bool) { s.Welcome = v })),
-				switchSetting("Prompt members to reply to welcome messages with a sticker.", "",
+				lineSwitch("Prompt members to reply to welcome messages with a sticker.",
 					flag(func(s backend.GuildSettings) bool { return s.WelcomeReplies }, func(s *backend.GuildSettings, v bool) { s.WelcomeReplies = v })),
-				switchSetting("Send a message when someone boosts this server.", "",
+				lineSwitch("Send a message when someone boosts this server.",
 					flag(func(s backend.GuildSettings) bool { return s.BoostNotes }, func(s *backend.GuildSettings, v bool) { s.BoostNotes = v })),
-				switchSetting("Send helpful tips for server setup.", "",
+				lineSwitch("Send helpful tips for server setup.",
 					flag(func(s backend.GuildSettings) bool { return s.Tips }, func(s *backend.GuildSettings, v bool) { s.Tips = v })),
-				setting("System Messages Channel", "This is the channel we send system event messages to.",
-					channelSelect(m, guild, "System Messages Channel", "No System Messages",
-						part(now, func(s backend.GuildSettings) backend.ID { return s.SystemChannel }, func(s *backend.GuildSettings, v backend.ID) { s.SystemChannel = v }),
-						backend.KindText)),
-			).Gap(24).Stretch(),
-			setting("Default Notification Settings",
-				"This will determine whether members who have not explicitly set their notification settings receive a notification for every message sent in this server or not.",
-				choices("Default notifications",
-					part(now, func(s backend.GuildSettings) bool { return s.MentionsOnly }, func(s *backend.GuildSettings, v bool) { s.MentionsOnly = v }),
-					choice[bool]{false, "All Messages", ""}, choice[bool]{true, "Only @mentions", ""})),
+				channel),
+			fieldset("Activity Feed Settings", "Shows a feed of activity from games and connected apps in this server.",
+				lineSwitch("Display Activity Feed in this server",
+					flag(func(s backend.GuildSettings) bool { return !s.NoFeed }, func(s *backend.GuildSettings, v bool) { s.NoFeed = !v }))),
 			widget.Column(
-				setting("Inactive Channel",
-					"Automatically move members to this channel and mute them when they have been idle for longer than the inactive timeout. This does not affect browsers.",
-					channelSelect(m, guild, "Inactive Channel", "No Inactive Channel",
-						part(now, func(s backend.GuildSettings) backend.ID { return s.IdleChannel }, func(s *backend.GuildSettings, v backend.ID) { s.IdleChannel = v }),
-						backend.KindVoice)),
-				setting("Inactive Timeout", "",
-					ui.Select(part(now, func(s backend.GuildSettings) time.Duration { return s.IdleAfter }, func(s *backend.GuildSettings, v time.Duration) { s.IdleAfter = v })).
-						Options(idle).Format(span).Name("Inactive Timeout")),
-			).Gap(24).Stretch(),
+				label("Default Notification Settings",
+					"This will determine whether members who have not explicitly set their notification settings receive a notification for every message sent in this server or not."),
+				radioList("Default Notification Settings",
+					of(now, func(s backend.GuildSettings) bool { return s.MentionsOnly }, func(s *backend.GuildSettings, v bool) { s.MentionsOnly = v }),
+					[]bool{false, true}, func(v bool) string {
+						if v {
+							return "Only @mentions"
+						}
+						return "All Messages"
+					}),
+				widget.Text("We highly recommend setting this to only @mentions for a Community Server.").Size(12).LineHeight(16.0/12).Color(subtleColor),
+			).Gap(4).Stretch(),
 			widget.Column(
-				switchSetting("Enable Server Widget", "Embed an HTML widget on your website to display your online members, voice channels, and invite link.",
+				widget.Row(
+					widget.Expanded(setting("Inactive Channel", "",
+						channelSelect(m, guild, "Inactive Channel", "No Inactive Channel",
+							of(now, func(s backend.GuildSettings) backend.ID { return s.IdleChannel }, func(s *backend.GuildSettings, v backend.ID) { s.IdleChannel = v }),
+							backend.KindVoice))),
+					widget.Expanded(widget.Opacity(setting("Inactive Timeout", "",
+						tallSelect(ui.Select(of(now, func(s backend.GuildSettings) time.Duration { return s.IdleAfter }, func(s *backend.GuildSettings, v time.Duration) { s.IdleAfter = v })).
+							Options(idle).Format(span).Name("Inactive Timeout").BindDisabled(noIdle))), 1).
+						BindOpacity(ggui.Map(noIdle, func(off bool) float64 {
+							if off {
+								return .5
+							}
+							return 1
+						}))),
+				).Gap(16).Align(widget.AlignStart),
+				widget.Text(inline).Style(line18).Color(subtleColor),
+			).Gap(8).Stretch(),
+			fieldset("Server Widget", "Embed an HTML widget on your website to display your online members, voice channels, and invite link.",
+				lineSwitch("Enable Server Widget",
 					flag(func(s backend.GuildSettings) bool { return s.Widget }, func(s *backend.GuildSettings, v bool) { s.Widget = v })),
-				setting("Invite Channel", "An invite to this channel is made for the widget, or none.",
+				setting("Invite Channel", "",
 					channelSelect(m, guild, "Widget Invite Channel", "No Invite",
-						part(now, func(s backend.GuildSettings) backend.ID { return s.WidgetChannel }, func(s *backend.GuildSettings, v backend.ID) { s.WidgetChannel = v }),
-						backend.KindText, backend.KindVoice, backend.KindAnnouncement)),
-			).Gap(24).Stretch(),
-		)
+						of(now, func(s backend.GuildSettings) backend.ID { return s.WidgetChannel }, func(s *backend.GuildSettings, v backend.ID) { s.WidgetChannel = v }),
+						backend.KindText, backend.KindVoice, backend.KindAnnouncement))),
+		)).Gap(40).Stretch()
 	})
 }
 
 // boostPage is what the boosts of a server give it.
 func boostPage(m *Model, guild backend.ID) ggui.Widget {
 	return guildForm(m, guild, func(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget {
-		perk := func(level int, title, note string) ggui.Widget {
-			return widget.Row(
-				widget.Expanded(label(title, note)),
-				widget.Box(widget.Text("LVL "+strconv.Itoa(level)).Size(12).Weight(ggui.WeightBold).Color(strongColor).NoWrap()).Pad(2, 8).Radius(8).Fill(theme.Muted),
-			).Gap(16).Align(widget.AlignStart)
+		level := func(n int) ggui.Widget {
+			return widget.Box(widget.Row(glyph("boost", 14).Color(strongColor),
+				widget.Text("LVL "+strconv.Itoa(n)).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).Color(strongColor).NoWrap()).
+				Gap(4).Align(widget.AlignCenter)).Pad(0, 6, 0, 4).Radius(8).Fill(rowTint)
 		}
-		status := ggui.View(ggui.Map(now, func(s backend.GuildSettings) [2]int { return [2]int{s.BoostLevel, s.Boosts} }), func(v [2]int) ggui.Widget {
-			return widget.Box(widget.Row(
-				lucide.Gem.Icon().Size(28).Color(rgb(0xff73fa)),
-				widget.Column(
-					widget.Text("Level "+strconv.Itoa(v[0])).Size(18).Weight(ggui.WeightSemibold).Color(strongColor),
-					widget.Text(countOf(v[1], "Boost")).Size(14).Color(theme.MutedFg),
-				).Gap(2),
-			).Gap(14).Align(widget.AlignCenter)).Pad(16).Radius(8).Fill(theme.Card).Border(1, theme.Border)
-		})
-		return sectioned(
-			widget.Column(
-				pageHead("Boost Perks", "What the boosts of this server's members unlock for everyone in it."),
-				status,
-				switchSetting("Show Boost progress bar",
-					"This progress bar will display in your channel list, attached to your server name (or server banner if you have one set).",
-					part(now, func(s backend.GuildSettings) bool { return s.BoostBar }, func(s *backend.GuildSettings, v bool) { s.BoostBar = v })),
-			).Gap(24).Stretch(),
-			widget.Column(
-				perk(1, "Server Invite Background", "This image will display when your server invite is viewed in a browser."),
-				perk(2, "Server Banner Background", "This image will display at the top of your channels list."),
-				perk(3, "Custom Invite Link", "Bring others to your server easily with your own customized invite link."),
-				ui.Caption("These are set in Discord's own client once the server has the level for them."),
-			).Gap(24).Stretch(),
-		)
+		// Where the picture goes, and what it is for. Discord's own client
+		// is where one is chosen.
+		perk := func(n int, title, note, size string) ggui.Widget {
+			have := ggui.Map(now, func(s backend.GuildSettings) bool { return s.BoostLevel >= n })
+			empty := widget.Stack(widget.Column(widget.EmptyBox().Height(180).Radius(12).Fill(thin(0x97979f, 0x70))).Stretch()).
+				Over(widget.Align(widget.Box(widget.Center(lucide.ImagePlus.Icon().Size(16).Color(theme.Card))).Size(28, 28).Radius(14).Fill(subtleColor)).At(1, 0),
+					ggui.EdgeInsets{Top: 16, Right: 16})
+			return widget.Row(
+				widget.Expanded(widget.Column(
+					widget.Row(widget.Flexible(widget.Text(title).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)), level(n)).Gap(6).Align(widget.AlignCenter),
+					widget.Text(note).Size(14).LineHeight(18.0/14).Color(subtleColor),
+					widget.Text(size).Size(14).LineHeight(18.0/14).Color(subtleColor),
+					ggui.View(have, func(have bool) ggui.Widget {
+						if have {
+							return ui.Caption("Set in Discord's own client.")
+						}
+						return widget.Row(ui.ButtonWith(widget.Row(glyph("boost", 18), widget.Text("Unlock with Boosting").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()).
+							Gap(6).Align(widget.AlignCenter), func(ggui.UI) { _ = platform.OpenURL("https://discord.com/channels/" + guild.String() + "/boosts") }).
+							Variant(whiteButton).Size(ui.ButtonLarge).Name("Unlock " + title))
+					}),
+				).Gap(8).Stretch()),
+				widget.Expanded(empty),
+			).Gap(32).Align(widget.AlignStart)
+		}
+		return widget.Column(pageTitle("Boost Perks", ""), parts(
+			switchSetting("Show Boost progress bar",
+				"Servers with the Boost progress bar enabled get more Boosts. This progress bar will display in your channel list, "+
+					"attached to your server name (or server banner if you have one set).",
+				of(now, func(s backend.GuildSettings) bool { return s.BoostBar }, func(s *backend.GuildSettings, v bool) { s.BoostBar = v })),
+			perk(2, "Server Banner Background", "This image will display at the top of your channels list.",
+				"The recommended minimum size is 960x540 and recommended aspect ratio is 16:9."),
+			perk(1, "Server Invite Background", "This image will display when your server invite is viewed in a browser, as well as in invite confirmation screens and Server Onboarding.",
+				"The recommended minimum size is 1920x1080 and recommended aspect ratio is 16:9."),
+		)).Gap(40).Stretch()
 	})
 }
+
+// whiteButton is a button that stands out on any ground.
+var whiteButton = ui.NewVariant("white", func(*theme.Theme) ui.ButtonStyle {
+	return ui.ButtonStyle{Fill: rgb(0xffffff), Hover: rgb(0xe6e6ea), Label: rgb(0x121214), Border: thin(0x000000, 0x14)}
+})
 
 // safetyPage is who may write in a server and whose pictures are checked.
 func safetyPage(m *Model, guild backend.ID) ggui.Widget {
 	return guildForm(m, guild, func(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget {
-		return sectioned(
+		return widget.Column(pageTitle("Safety Setup", ""), ruled(24,
 			widget.Column(
-				pageHead("Safety Setup", ""),
-				setting("Verification Level",
-					"Members of the server must meet the following criteria before they can send messages in text channels or initiate a direct message conversation.",
-					choices("Verification Level",
-						part(now, func(s backend.GuildSettings) int { return s.Verification }, func(s *backend.GuildSettings, v int) { s.Verification = v }),
-						choice[int]{0, "None", "Unrestricted"},
-						choice[int]{1, "Low", "Must have a verified email on their Discord account."},
-						choice[int]{2, "Medium", "Must also be registered on Discord for longer than 5 minutes."},
-						choice[int]{3, "High", "Must also be a member of this server for longer than 10 minutes."},
-						choice[int]{4, "Highest", "Must have a verified phone on their Discord account."})),
-			).Gap(24).Stretch(),
-			setting("Sensitive content filters",
-				"Choose if server members can share image-based media detected by Discord's sensitive content filters. This setting will apply to channels that are not age-restricted.",
-				choices("Sensitive content filter",
-					part(now, func(s backend.GuildSettings) int { return s.Filter }, func(s *backend.GuildSettings, v int) { s.Filter = v }),
-					choice[int]{0, "Do not filter", "Messages will not be filtered for sensitive image-based media."},
-					choice[int]{1, "Filter messages from server members without roles", "Messages from server members without a role will be filtered for sensitive image-based media."},
-					choice[int]{2, "Filter messages from all members", "All messages will be filtered for sensitive image-based media."})),
-		)
+				widget.Column(boldLine("Verification Level"),
+					saidText(widget.Span("Members of the server must meet the following criteria before they can send messages in text channels or initiate a direct message conversation. "+
+						"If a member has an assigned role and server onboarding is not enabled, this does not apply. "),
+						widget.Span("We recommend setting a verification level for a Community Server.").Weight(ggui.WeightSemibold))).Gap(4).Stretch(),
+				grades("Verification Level",
+					of(now, func(s backend.GuildSettings) int { return s.Verification }, func(s *backend.GuildSettings, v int) { s.Verification = v }), verifications...),
+			).Gap(12).Stretch(),
+			filterSetting(now),
+		)).Gap(24).Stretch()
 	})
 }
 
@@ -509,7 +476,7 @@ func stickersPage(m *Model, guild backend.ID) ggui.Widget {
 				})
 			})
 		}).Size(ui.ButtonSmall).Name("Upload Sticker")
-		list := fetchedPage(m, "This server has no stickers.",
+		list := fetchedPage(m, "No Stickers", "Get the party started by uploading a sticker",
 			func(ctx context.Context, s backend.Session) ([]backend.Sticker, error) { return s.Stickers(ctx, guild) },
 			func(st backend.Sticker, _ ggui.Action) ggui.Widget {
 				var face ggui.Widget = widget.Box(widget.Center(lucide.Sticker.Icon().Size(24).Color(subtleColor))).Size(48, 48)
@@ -531,8 +498,11 @@ func stickersPage(m *Model, guild backend.ID) ggui.Widget {
 					}).Outline().Size(ui.ButtonSmall).Name("Delete sticker "+st.Name),
 				).Gap(8))
 			})
-		return filled("Stickers", "Custom stickers that anyone can use in this server. Boosts unlock more slots.",
-			widget.Column(widget.Row(widget.Spacer(), upload), widget.Expanded(list)).Gap(8).Stretch())
+		return widget.Column(
+			pageTitle("Stickers", ""),
+			widget.Row(widget.Expanded(saidText(widget.Span("Custom stickers that anyone can use in this server. Boosts unlock more slots."))), upload).
+				Gap(16).Align(widget.AlignCenter),
+			thinRule(), list).Gap(20).Stretch()
 	})
 }
 
@@ -550,8 +520,8 @@ func soundsPage(m *Model, guild backend.ID) ggui.Widget {
 					after: reload,
 				})
 			})
-		}).Size(ui.ButtonSmall).Name("Upload Sound")
-		list := fetchedPage(m, "No Sounds. Get the party started by uploading a sound.",
+		}).Size(ui.ButtonLarge).Name("Upload Sound")
+		list := fetchedPage(m, "No Sounds", "Get the party started by uploading a sound",
 			func(ctx context.Context, s backend.Session) ([]backend.Sound, error) { return s.Sounds(ctx, guild) },
 			func(sd backend.Sound, _ ggui.Action) ggui.Widget {
 				var face ggui.Widget = widget.Box(widget.Center(lucide.Volume2.Icon().Size(20).Color(subtleColor))).Size(32, 32)
@@ -569,8 +539,11 @@ func soundsPage(m *Model, guild backend.ID) ggui.Widget {
 						}).Destructive())
 				}).Outline().Size(ui.ButtonSmall).Name("Delete sound "+sd.Name))
 			})
-		return filled("Soundboard", "Upload custom sound reactions that anyone in this server can use.",
-			widget.Column(widget.Row(widget.Spacer(), upload), widget.Expanded(list)).Gap(8).Stretch())
+		return widget.Column(
+			widget.Column(pageTitle("Soundboard", ""),
+				saidText(widget.Span("Upload custom sound reactions that anyone in this server can use. "+
+					"Nitro members will be able to access these sounds in any server on Discord."))).Gap(16).Stretch(),
+			widget.Row(upload), list).Gap(20).Stretch()
 	})
 }
 
@@ -580,12 +553,12 @@ func membersPage(m *Model, g backend.Guild) ggui.Widget {
 	query, asked := ggui.State(""), ggui.State("")
 	cell := func(w ggui.Widget, width float64) ggui.Widget { return widget.Box(w).Width(width) }
 	head := func(text string, width float64) ggui.Widget {
-		return cell(widget.Text(text).Size(12).Weight(ggui.WeightSemibold).Color(theme.MutedFg).NoWrap(), width)
+		return cell(widget.Text(text).Style(line18).Color(strongColor).NoWrap(), width)
 	}
 	return refreshing(func(reload ggui.Action) ggui.Widget {
 		list := ggui.View(asked, func(q string) ggui.Widget {
 			now := time.Now()
-			return fetchedPage(m, "No members were found.",
+			return fetchedPage(m, "", "No members found.",
 				func(ctx context.Context, s backend.Session) ([]backend.MemberRecord, error) {
 					return s.SearchMembers(ctx, g.ID, q)
 				},
@@ -620,29 +593,34 @@ func membersPage(m *Model, g backend.Guild) ggui.Widget {
 						Variant(rowQuiet).Start().Pad(6, 8).Radius(8).Name("Member " + r.User.Name)
 				})
 		})
-		search := widget.Box(widget.Row(
-			lucide.Search.Icon().Size(16).Color(subtleColor),
-			widget.Expanded(widget.TextInput(query).Lines(1).Name("Search members").Placeholder("Search by username").
+		search := litField(32, widget.Align(widget.Padding(widget.Row(
+			lucide.Search.Icon().Size(16).Color(theme.Fg),
+			widget.Expanded(widget.TextInput(query).Lines(1).Name("Search members").Placeholder("Search by username or id").
 				Style(ggui.TextStyle{Size: 14}).OnSubmit(func(text string) { ggui.RunAction(func(u ggui.UI) { u.Set(asked, strings.TrimSpace(text)) }) })),
-		).Gap(8).Align(widget.AlignCenter)).Height(34).Pad(0, 10).Radius(8).Border(1, theme.Border).Width(250)
-		tools := []ggui.Widget{widget.Expanded(widget.Text("Recent Members").Size(16).Weight(ggui.WeightMedium).Color(strongColor)), search}
+		).Gap(8).Align(widget.AlignCenter), 0, 8)).At(0, .5))
+		tools := []ggui.Widget{widget.Expanded(widget.Text("Recent Members").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)), widget.Box(search).Width(250)}
 		if g.May.Has(backend.MayKick) {
 			tools = append(tools, ui.Button("Prune", func(u ggui.UI) { m.pruneDialog(u, g, reload) }).Variant(dangerOutline).Size(ui.ButtonSmall).Name("Prune"))
 		}
-		return filled("Server Members", "", widget.Column(
-			widget.Row(tools...).Gap(8).Align(widget.AlignCenter),
-			widget.Padding(widget.Row(
-				widget.Expanded(head("NAME", 100)), head("MEMBER SINCE", 110), head("JOINED DISCORD", 110), head("JOIN METHOD", 100), head("ROLES", 170),
-			).Gap(8), 0, 8),
-			ui.Divider(),
-			widget.Expanded(list),
-		).Gap(8).Stretch())
+		line := func() ggui.Widget { return widget.EmptyBox().Height(1).Fill(rowTint) }
+		return widget.Column(
+			pageTitle("Server Members", ""),
+			widget.Box(widget.Column(
+				widget.Box(widget.Row(tools...).Gap(8).Align(widget.AlignCenter)).Height(48).Pad(0, 8, 0, 12),
+				line(),
+				widget.Box(widget.Row(
+					widget.Expanded(head("Name", 100)), head("Member Since", 110), head("Joined Discord", 110), head("Join Method", 100), head("Roles", 170),
+				).Gap(8).Align(widget.AlignCenter)).Height(53).Pad(0, 20),
+				line(),
+				widget.Padding(list, 12),
+			).Stretch()).Radius(8).Clip().Fill(theme.Bg),
+		).Gap(24).Stretch()
 	})
 }
 
 // dangerOutline is a small button for something not to be done lightly.
 var dangerOutline = ui.NewVariant("danger-outline", func(t *theme.Theme) ui.ButtonStyle {
-	return ui.ButtonStyle{Border: t.Border, Hover: t.Accent, Label: t.Destructive, HoverLabel: t.Destructive}
+	return ui.ButtonStyle{Fill: rowTint, Border: thin(0x999999, 0x0a), Hover: thin(0x97979f, 0x33), Label: t.Destructive, HoverLabel: t.Destructive}
 })
 
 // pruneDialog removes the members without roles who were not seen for a
@@ -686,62 +664,147 @@ func (m *Model) pruneDialog(u ggui.UI, g backend.Guild, after ggui.Action) {
 	})
 }
 
+// serverRules are what members agree to, and whether they have to.
+type serverRules struct {
+	list []string
+	on   bool
+}
+
+// ruleExamples are the rules Discord offers to begin with, and mostRules
+// how many a server may have.
+var ruleExamples = []struct{ title, rule string }{
+	{"Be civil and respectful", "Treat everyone with respect. Absolutely no harassment, witch hunting, sexism, racism, or hate speech will be tolerated."},
+	{"No spam or self-promotion", "No spam or self-promotion (server invites, advertisements, etc) without permission from a staff member. This includes DMing fellow members."},
+	{"No age-restricted or obscene content", "No age-restricted or obscene content. This includes text, images, or links featuring nudity, sex, hard violence, or other graphically disturbing content."},
+	{"Help keep things safe", "If you see something against the rules or something that makes you feel unsafe, let staff know. We want this server to be a welcoming space!"},
+}
+
+const mostRules = 16
+
 // accessPage is what members agree to before they write in a server.
 func accessPage(m *Model, guild backend.ID) ggui.Widget {
-	type rules struct {
-		list []string
-		on   bool
+	clean := func(r serverRules) serverRules {
+		var out []string
+		for _, line := range r.list {
+			if line = strings.TrimSpace(line); line != "" {
+				out = append(out, line)
+			}
+		}
+		return serverRules{out, r.on && len(out) > 0}
 	}
-	return refreshing(func(reload ggui.Action) ggui.Widget {
-		return ggui.Component(func(ggui.Build) ggui.Widget {
-			got := ggui.State(loaded[rules]{loading: true}).WithEqual(func(a, b loaded[rules]) bool { return false })
-			ggui.RunAction(func(ggui.UI) {
-				var v rules
-				m.attempt(func(ctx context.Context, s backend.Session) (err error) {
-					v.list, v.on, err = s.ServerRules(ctx, guild)
-					return err
-				}, func(u ggui.UI, err error) {
-					next := loaded[rules]{got: v}
-					if err != nil {
-						next.err = err.Error()
+	return savedForm(m, "the rules",
+		func(ctx context.Context, s backend.Session) (r serverRules, err error) {
+			r.list, r.on, err = s.ServerRules(ctx, guild)
+			return r, err
+		},
+		func(a, b serverRules) bool {
+			a, b = clean(a), clean(b)
+			return a.on == b.on && slices.Equal(a.list, b.list)
+		},
+		func(ctx context.Context, s backend.Session, _, now serverRules) error {
+			now = clean(now)
+			return s.SetServerRules(ctx, guild, now.list, now.on)
+		},
+		func(now *ggui.StateValue[serverRules]) ggui.Widget {
+			on := of(now, func(r serverRules) bool { return r.on }, func(r *serverRules, v bool) { r.on = v })
+			return widget.Column(pageTitle("Access", ""), ruled(32,
+				toggleRow("Server Rules", "Members must agree to rules before they can chat or interact in the server.", toggle("Server Rules", on, nil)),
+			), ruleEditor(now, on)).Gap(32).Stretch()
+		})
+}
+
+// ruleEditor is the rules of a server, each in a field, with a way to add
+// one and those Discord offers.
+func ruleEditor(now *ggui.StateValue[serverRules], on ggui.Binding[bool]) ggui.Widget {
+	set := func(u ggui.UI, do func(list []string) []string) {
+		r := u.Peek(now)
+		r.list = do(slices.Clone(r.list))
+		u.Set(now, r)
+	}
+	add := func(rule string) ggui.Action {
+		return func(u ggui.UI) {
+			set(u, func(list []string) []string {
+				if len(list) >= mostRules {
+					return list
+				}
+				for i, have := range list {
+					if strings.TrimSpace(have) == "" && rule != "" {
+						list[i] = rule
+						return list
 					}
-					u.Set(got, next)
+				}
+				if len(list) == 0 && rule == "" {
+					list = append(list, "") // the one shown is there by now
+				}
+				return append(list, rule)
+			})
+		}
+	}
+	quiet := func(text string) ggui.Widget { return widget.Text(text).Style(line18).Color(theme.MutedFg) }
+	count := ggui.Map(now, func(r serverRules) int { return max(1, len(r.list)) })
+	fields := ggui.View(count, func(n int) ggui.Widget {
+		rows := make([]ggui.Widget, n)
+		for i := range rows {
+			text := ggui.Bind(func(r ggui.Read) string {
+				if list := r.Get(now).list; i < len(list) {
+					return list[i]
+				}
+				return ""
+			}, func(u ggui.UI, v string) {
+				set(u, func(list []string) []string {
+					for len(list) <= i {
+						list = append(list, "")
+					}
+					list[i] = v
+					return list
 				})
 			})
-			return ggui.View(got, func(st loaded[rules]) ggui.Widget {
-				if note, ok := pageNote(st, "the rules"); ok {
-					return note
-				}
-				text := ggui.State(strings.Join(st.got.list, "\n"))
-				on := ggui.State(st.got.on)
-				save := func(u ggui.UI) {
-					var list []string
-					for _, line := range strings.Split(u.Peek(text), "\n") {
-						if line = strings.TrimSpace(line); line != "" {
-							list = append(list, line)
+			name := "Rule " + strconv.Itoa(i+1)
+			parts := []ggui.Widget{widget.Expanded(widget.TextInput(text).Name(name).Placeholder("Enter a rule").
+				Filter(func(s string) string { return cutTo(s, 300) }).Style(ggui.TextStyle{Size: 16, LineHeight: 1.375}))}
+			if n > 1 {
+				parts = append(parts, ui.ButtonWith(lucide.X.Icon().Size(16).Color(subtleColor), func(u ggui.UI) {
+					set(u, func(list []string) []string {
+						if i < len(list) {
+							list = slices.Delete(list, i, i+1)
 						}
-					}
-					want := u.Peek(on)
-					m.do("The rules were not saved", func(ctx context.Context, s backend.Session) error { return s.SetServerRules(ctx, guild, list, want) },
-						func(u ggui.UI) {
-							m.say(u, toastGood, "Rules saved")
-							reload(u)
-						})
-				}
-				return sectioned(
-					widget.Column(
-						pageHead("Access", "How can people join your server? Keep your server private, or open it up for more people to join."),
-						switchSetting("Server Rules", "Members must agree to rules before they can chat or interact in the server.", on),
-						setting("Rules", "One rule a line. Discord's examples: Be civil and respectful. No spam or self-promotion.",
-							ui.TextArea(text).Name("Server rules").Placeholder("Enter a rule").Lines(6)),
-						widget.Row(widget.Spacer(), ui.Button("Save Rules", save).Name("Save Rules")),
-						ui.Caption("Rules are for a server that is a community: see Enable Community."),
-					).Gap(24).Stretch(),
-				)
-			})
-		})
+						return list
+					})
+				}).Variant(bareLook).Size(tool24).Name("Remove rule "+strconv.Itoa(i+1)))
+			}
+			rows[i] = widget.Box(widget.Row(parts...).Gap(8).Align(widget.AlignCenter)).Pad(17, 16, 17, 27).Radius(8).Fill(inputFill).Border(1, thin(0x999999, 0x0a))
+		}
+		return widget.Column(rows...).Gap(12).Stretch()
 	})
+	pills := make([]ggui.Widget, len(ruleExamples))
+	for i, e := range ruleExamples {
+		pills[i] = ui.ButtonWith(widget.Text(e.title).Style(line18).NoWrap(), add(e.rule)).Variant(pillLook).Pad(8, 12).Radius(18).Name("Add rule: " + e.title)
+	}
+	inside := widget.Box(widget.Column(
+		quiet("Rules"),
+		widget.Padding(fields, 12, 0),
+		ui.ButtonWith(widget.Box(widget.Row(lucide.Plus.Icon().Size(20), widget.Text("Add a rule").Size(16).LineHeight(1.25).Weight(ggui.WeightSemibold)).
+			Gap(6).Align(widget.AlignCenter)).Pad(14, 24), add("")).Variant(addLook).Pad(0).Radius(8).Name("Add a rule"),
+		widget.Padding(quiet("Example rules"), 24, 0, 8, 0),
+		widget.Wrap(pills...).Gap(8).RunGap(8),
+	).Stretch()).Pad(16).Radius(8).Fill(theme.Bg)
+	return widget.Opacity(inside, 1).BindOpacity(ggui.Map(on, func(on bool) float64 {
+		if on {
+			return 1
+		}
+		return .5
+	}))
 }
+
+// The looks of a rule to take over and of the way to add one.
+var (
+	pillLook = ui.NewVariant("rule-pill", func(t *theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Fill: t.Sidebar, Hover: rowTint, Label: subtleColor, HoverLabel: strongColor, Border: rowTint}
+	})
+	addLook = ui.NewVariant("rule-add", func(*theme.Theme) ui.ButtonStyle {
+		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor, Border: rowTint}
+	})
+)
 
 // channelChoices are a server's channels of some kinds, to choose from in
 // a sheet.
@@ -761,88 +824,236 @@ func (m *Model) channelChoices(guild backend.ID, kinds ...backend.ChannelKind) [
 }
 
 // integrationsPage is what writes to a server from outside: its webhooks
-// and its apps.
+// and its apps. The webhooks have a page of their own in it.
 func integrationsPage(m *Model, guild backend.ID) ggui.Widget {
-	return refreshing(func(reload ggui.Action) ggui.Widget {
-		hookSheet := func(u ggui.UI, w backend.Webhook) {
-			title, button := "Create Webhook", "Create"
-			if w.ID.Valid() {
-				title, button = "Edit "+w.Name, "Save"
+	return integrationsOf(m, guild, 0)
+}
+
+// integrationsOf is that page for a server, or for one channel, which has
+// webhooks alone.
+func integrationsOf(m *Model, guild, channel backend.ID) ggui.Widget {
+	hooks := ggui.State(false)
+	return ggui.View(hooks, func(on bool) ggui.Widget {
+		if on {
+			return webhooksPage(m, guild, channel, ggui.SetTo(hooks, false))
+		}
+		return refreshing(func(reload ggui.Action) ggui.Widget {
+			card := func(w ggui.Widget) ggui.Widget { return widget.Box(w).Pad(20, 16).Radius(8).Fill(theme.Card) }
+			count := ggui.State("")
+			m.attempt(func(ctx context.Context, s backend.Session) error {
+				all, err := webhooksIn(ctx, s, guild, channel)
+				if err == nil {
+					m.port.Post(ggui.SetTo(count, countOf(len(all), "webhook")))
+				}
+				return err
+			}, func(ggui.UI, error) {})
+			lead := ggui.View(count, func(text string) ggui.Widget {
+				var button ggui.Widget = lucide.ChevronRight.Icon().Size(24).Color(subtleColor)
+				if text == "0 webhooks" {
+					button = ui.Button("Create Webhook", func(u ggui.UI) {
+						m.newWebhook(u, guild, channel, ggui.SetTo(hooks, true))
+					}).Size(ui.ButtonSmall).Name("Create Webhook")
+				} else {
+					button = ui.ButtonWith(button, ggui.SetTo(hooks, true)).Variant(bareLook).Size(tool32).Name("View Webhooks")
+				}
+				return card(widget.Row(
+					widget.Box(widget.Center(lucide.Webhook.Icon().Size(24).Color(subtleColor))).Size(48, 48),
+					widget.Expanded(widget.Column(
+						widget.Text("Webhooks").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor),
+						widget.Text(text).Size(12).LineHeight(16.0/12),
+					).Gap(4).Stretch()), button,
+				).Gap(16).Align(widget.AlignCenter))
+			})
+			parts := []ggui.Widget{
+				pageTitle("Integrations", ""),
+				saidText(widget.Span("Customize your server with integrations. Manage webhooks, followed channels, and apps, as well as Twitch and YouTube settings for creators. "),
+					help("Learn more about managing integrations.", "360045093012")),
+				widget.Padding(thinRule(), 12, 0),
+				lead,
 			}
-			var chosen []string
-			if w.Channel.Valid() {
-				chosen = []string{w.Channel.String()}
+			if channel.Valid() {
+				return widget.Column(parts...).Gap(20).Stretch()
 			}
-			m.present(u, sheet{
-				title: title, button: button,
-				fields: []backend.Field{
-					{ID: "name", Label: "Name", Kind: backend.FieldText, Required: true, MaxLength: 80, Values: []string{cmpOr(w.Name, "Captain Hook")}},
-					{ID: "channel", Label: "Channel", Description: "Where the webhook writes.", Kind: backend.FieldChoice, Required: true,
-						Choices: m.channelChoices(guild, backend.KindText, backend.KindAnnouncement), Values: chosen},
-				},
-				submit: func(ctx context.Context, s backend.Session, a backend.Answers) error {
-					name, channel := strings.TrimSpace(answered(a, "name")), firstID(a, "channel")
-					if w.ID.Valid() {
-						return s.EditWebhook(ctx, w.ID, name, channel)
+			apps := fetchedPage(m, "", "You don't have any apps yet!",
+				func(ctx context.Context, s backend.Session) ([]backend.App, error) { return s.Apps(ctx, guild) },
+				func(a backend.App, _ ggui.Action) ggui.Widget {
+					line := "App"
+					if a.By.Name != "" {
+						line = "Added by " + a.By.Name
 					}
-					return s.CreateWebhook(ctx, channel, name)
-				},
-				after: reload,
-			})
-		}
-		hooks := fetchedPage(m, "This server has no webhooks.",
-			func(ctx context.Context, s backend.Session) ([]backend.Webhook, error) { return s.Webhooks(ctx, guild) },
-			func(w backend.Webhook, _ ggui.Action) ggui.Widget {
-				line := "#" + m.channelName(w.Channel)
-				if w.By.Name != "" {
-					line += ", created by " + w.By.Name
-				}
-				buttons := []ggui.Widget{}
-				if w.URL != "" {
-					buttons = append(buttons, ui.Button("Copy Webhook URL", func(u ggui.UI) {
-						ggui.CurrentClipboard().Write(w.URL)
-						m.say(u, toastGood, "Copied. Whoever has the URL can write as the webhook.")
-					}).Outline().Size(ui.ButtonSmall).Name("Copy URL of "+w.Name))
-				}
-				buttons = append(buttons,
-					ui.Button("Edit", func(u ggui.UI) { hookSheet(u, w) }).Outline().Size(ui.ButtonSmall).Name("Edit webhook "+w.Name),
-					ui.Button("Delete", func(u ggui.UI) {
-						u.Present(ui.AlertDialog("Delete "+w.Name+"?", "Programs that write through it no longer can.").
-							Confirm("Delete", func(ggui.UI) {
-								m.do("The webhook was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteWebhook(ctx, w.ID) }, reload)
-							}).Destructive())
-					}).Outline().Size(ui.ButtonSmall).Name("Delete webhook "+w.Name))
-				return itemRow(picture(w.AvatarURL, w.Name, 32, 16), w.Name, line, widget.Row(buttons...).Gap(8))
-			})
-		apps := fetchedPage(m, "You don't have any apps yet!",
-			func(ctx context.Context, s backend.Session) ([]backend.App, error) { return s.Apps(ctx, guild) },
-			func(a backend.App, _ ggui.Action) ggui.Widget {
-				line := "App"
-				if a.By.Name != "" {
-					line = "Added by " + a.By.Name
-				}
-				if !a.Added.IsZero() {
-					line += " on " + a.Added.Local().Format("January 2, 2006")
-				}
-				return itemRow(picture(a.IconURL, a.Name, 32, 16), a.Name, line, ui.Button("Remove", func(u ggui.UI) {
-					u.Present(ui.AlertDialog("Remove "+a.Name+"?", "The app and what it added leave the server.").
-						Confirm("Remove", func(ggui.UI) {
+					if !a.Added.IsZero() {
+						line += " on " + a.Added.Local().Format("January 2, 2006")
+					}
+					return itemRow(picture(a.IconURL, a.Name, 48, 24), a.Name, line, ui.Button("Remove", func(u ggui.UI) {
+						m.confirm(u, "Remove "+a.Name+"?", []widget.TextSpan{widget.Span("The app and what it added leave the server.")}, "Remove", func(ggui.UI) {
 							m.do("The app was not removed", func(ctx context.Context, s backend.Session) error { return s.RemoveApp(ctx, guild, a.ID) }, reload)
-						}).Destructive())
-				}).Outline().Size(ui.ButtonSmall).Name("Remove app "+a.Name))
-			})
-		title := func(text string, button ggui.Widget) ggui.Widget {
-			return widget.Row(widget.Expanded(widget.Text(text).Size(16).Weight(ggui.WeightMedium).Color(strongColor)), button).Align(widget.AlignCenter)
-		}
-		return filled("Integrations", "Customize your server with integrations. Manage webhooks and apps.",
-			widget.Column(
-				title("Webhooks", ui.Button("New Webhook", func(u ggui.UI) { hookSheet(u, backend.Webhook{}) }).Size(ui.ButtonSmall).Name("New Webhook")),
-				widget.Expanded(hooks),
-				ui.Divider(),
-				title("Bots and Apps", widget.EmptyBox()),
-				widget.Expanded(apps),
-			).Gap(12).Stretch())
+						})
+					}).Variant(dangerOutline).Size(ui.ButtonSmall).Name("Remove app "+a.Name))
+				})
+			parts = append(parts, widget.Padding(thinRule(), 12, 0), widget.Column(boldLine("Bots and Apps"), card(apps)).Gap(16).Stretch())
+			return widget.Column(parts...).Gap(20).Stretch()
+		})
 	})
+}
+
+// webhooksIn are the webhooks of a server, or those of one channel.
+func webhooksIn(ctx context.Context, s backend.Session, guild, channel backend.ID) ([]backend.Webhook, error) {
+	all, err := s.Webhooks(ctx, guild)
+	if channel.Valid() {
+		all = slices.DeleteFunc(all, func(w backend.Webhook) bool { return w.Channel != channel })
+	}
+	return all, err
+}
+
+// newWebhook makes a webhook in a channel, or in the first one there is to
+// write in.
+func (m *Model) newWebhook(_ ggui.UI, guild, channel backend.ID, then ggui.Action) {
+	if m.session == nil {
+		return
+	}
+	for _, c := range m.session.Channels(guild) {
+		if !channel.Valid() && (c.Kind == backend.KindText || c.Kind == backend.KindAnnouncement) {
+			channel = c.ID
+		}
+	}
+	m.do("The webhook was not made", func(ctx context.Context, s backend.Session) error {
+		return s.CreateWebhook(ctx, channel, "Captain Hook")
+	}, then)
+}
+
+// webhooksPage lists the webhooks, each a card that opens to change it.
+func webhooksPage(m *Model, guild, channel backend.ID, back ggui.Action) ggui.Widget {
+	open := ggui.State(backend.ID(0))
+	crumb := func(text string, ink color.Color) *widget.TextWidget {
+		return widget.Text(text).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(ink).NoWrap()
+	}
+	return refreshing(func(reload ggui.Action) ggui.Widget {
+		cards := savedForm(m, "the webhooks",
+			func(ctx context.Context, s backend.Session) ([]backend.Webhook, error) {
+				return webhooksIn(ctx, s, guild, channel)
+			},
+			slices.Equal[[]backend.Webhook],
+			func(ctx context.Context, s backend.Session, was, now []backend.Webhook) error {
+				for i, w := range now {
+					if w == was[i] {
+						continue
+					}
+					if strings.TrimSpace(w.Name) == "" {
+						return errors.New("a webhook needs a name")
+					}
+					if err := s.EditWebhook(ctx, w.ID, strings.TrimSpace(w.Name), w.Channel); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			func(now *ggui.StateValue[[]backend.Webhook]) ggui.Widget {
+				ids := ggui.Map(now, func(all []backend.Webhook) string {
+					var b strings.Builder
+					for _, w := range all {
+						b.WriteString(w.ID.String() + " ")
+					}
+					return b.String()
+				})
+				return ggui.View(ids, func(string) ggui.Widget {
+					var rows []ggui.Widget
+					ggui.RunAction(func(u ggui.UI) {
+						for i, w := range u.Peek(now) {
+							rows = append(rows, webhookCard(m, guild, now, i, w, open, reload))
+						}
+					})
+					if len(rows) == 0 {
+						return widget.Text("You have no webhooks!").Size(14).Color(theme.MutedFg)
+					}
+					return widget.Column(rows...).Gap(16).Stretch()
+				})
+			})
+		return widget.Column(
+			widget.Row(
+				ui.ButtonWith(crumb("Integrations", theme.Fg), back).Variant(bareLook).Pad(0).Name("Back to Integrations"),
+				lucide.ChevronRight.Icon().Size(18).Color(theme.MutedFg),
+				crumb("Webhooks", strongColor),
+			).Align(widget.AlignCenter),
+			saidText(widget.Span("Webhooks are a simple way to post messages from other apps and websites into Discord using internet magic. "),
+				help("Learn more", "228383668"), widget.Span(", or try "), web("building one yourself.", "https://docs.discord.com/developers/resources/webhook")),
+			widget.Padding(thinRule(), 12, 0),
+			widget.Padding(widget.Row(ui.Button("New Webhook", func(u ggui.UI) { m.newWebhook(u, guild, channel, reload) }).Size(ui.ButtonSmall).Name("New Webhook")), 0, 0, 4, 0),
+			cards,
+		).Gap(20).Stretch()
+	})
+}
+
+// webhookCard is one of the webhooks: its name and who made it, and once it
+// is opened what there is to change.
+func webhookCard(m *Model, guild backend.ID, now *ggui.StateValue[[]backend.Webhook], i int, w backend.Webhook, open *ggui.StateValue[backend.ID], reload ggui.Action) ggui.Widget {
+	edit := func(u ggui.UI, do func(*backend.Webhook)) {
+		all := slices.Clone(u.Peek(now))
+		do(&all[i])
+		u.Set(now, all)
+	}
+	at := func(r ggui.Read) backend.Webhook {
+		if all := r.Get(now); i < len(all) {
+			return all[i]
+		}
+		return w
+	}
+	name := ggui.Bind(func(r ggui.Read) string { return at(r).Name }, func(u ggui.UI, v string) { edit(u, func(w *backend.Webhook) { w.Name = v }) })
+	to := ggui.Bind(func(r ggui.Read) backend.ID { return at(r).Channel }, func(u ggui.UI, v backend.ID) { edit(u, func(w *backend.Webhook) { w.Channel = v }) })
+	on := ggui.Equal(open, w.ID)
+	line := "Created on " + w.ID.Time().Local().Format("Jan 2, 2006")
+	if w.By.Name != "" {
+		line += " by " + w.By.Name
+	}
+	head := ui.ButtonWith(widget.Row(
+		picture(w.AvatarURL, w.Name, 48, 24),
+		widget.Expanded(widget.Column(
+			widget.TextOf(name).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
+			widget.Row(glyph("clock", 16).Color(subtleColor), widget.Text(line).Size(12).LineHeight(16.0/12).NoWrap().Ellipsis()).Gap(4).Align(widget.AlignCenter),
+		).Gap(4).Stretch()),
+		ggui.View(on, func(on bool) ggui.Widget {
+			if on {
+				return lucide.ChevronDown.Icon().Size(24).Color(subtleColor)
+			}
+			return lucide.ChevronRight.Icon().Size(24).Color(subtleColor)
+		}),
+	).Gap(16).Align(widget.AlignCenter), func(u ggui.UI) {
+		if u.Peek(open) == w.ID {
+			u.Set(open, 0)
+			return
+		}
+		u.Set(open, w.ID)
+	}).Variant(bareLook).Start().Pad(20, 16).Name("Edit webhook " + w.Name)
+	body := ggui.If(on, func() ggui.Widget {
+		buttons := []ggui.Widget{}
+		if w.URL != "" {
+			buttons = append(buttons, ui.Button("Copy Webhook URL", func(u ggui.UI) {
+				ggui.CurrentClipboard().Write(w.URL)
+				m.say(u, toastGood, "Copied. Whoever has the URL can write as the webhook.")
+			}).Secondary().Size(ui.ButtonSmall).Name("Copy URL of "+w.Name))
+		}
+		buttons = append(buttons, ui.Button("Delete Webhook", func(u ggui.UI) {
+			m.confirm(u, "Delete "+w.Name, []widget.TextSpan{widget.Span("Are you sure you want to delete the "),
+				widget.Span(w.Name).Weight(ggui.WeightSemibold).Color(strongColor), widget.Span(" webhook? This action cannot be undone.")}, "Delete",
+				func(ggui.UI) {
+					m.do("The webhook was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteWebhook(ctx, w.ID) }, reload)
+				})
+		}).Variant(dangerOutline).Size(ui.ButtonSmall).Name("Delete webhook "+w.Name))
+		return widget.Padding(widget.Column(
+			thinRule(),
+			widget.Row(
+				picture(w.AvatarURL, w.Name, 100, 12),
+				widget.Expanded(widget.Column(
+					widget.Row(
+						widget.Expanded(setting("Name", "", fieldBox(name, "Webhook name", "", 80))),
+						widget.Expanded(setting("Channel", "", channelSelect(m, guild, "Channel", "", to, backend.KindText, backend.KindAnnouncement))),
+					).Gap(20),
+					thinRule(),
+					widget.Row(buttons...).Gap(16),
+				).Gap(24).Stretch()),
+			).Gap(32).Align(widget.AlignStart),
+		).Gap(24).Stretch(), 0, 16, 24, 16)
+	})
+	return widget.Box(widget.Column(head, body).Stretch()).Radius(8).Fill(theme.Card)
 }
 
 // cmpOr is a, or b if a is empty.
@@ -861,8 +1072,8 @@ var autoKinds = []struct {
 	several bool
 }{
 	{backend.AutoMentions, "Block Mention Spam", "Block messages with an excessive # of role and user mentions", false},
-	{backend.AutoSpam, "Block Suspected Spam Content", "Monitor messages, Forum posts, and threads for potentially spammy content or activity.", false},
-	{backend.AutoFlagged, "Block Commonly Flagged Words", "Flag messages that contain profanity and more.", false},
+	{backend.AutoSpam, "Block Suspected Spam Content", "Monitor messages, Forum posts, and threads for potentially spammy content or activity. (Support for English only)", false},
+	{backend.AutoFlagged, "Block Commonly Flagged Words", "Flag messages that contain profanity and more. (Support for English only)", false},
 	{backend.AutoWords, "Block Custom Words", "Create your own filter to block specific language from your server.", true},
 }
 
@@ -941,27 +1152,31 @@ func (m *Model) autoRuleDialog(u ggui.UI, guild backend.ID, r backend.AutoRule, 
 // autoModPage lists the rules AutoMod offers with those the server has.
 func autoModPage(m *Model, guild backend.ID) ggui.Widget {
 	return refreshing(func(reload ggui.Action) ggui.Widget {
-		does := func(r backend.AutoRule) string {
-			var parts []string
-			if r.Block {
-				parts = append(parts, "block message")
+		chips := func(block, alert, timeout bool) ggui.Widget {
+			var out []ggui.Widget
+			chip := func(on bool, icon ggui.Widget, text string) {
+				if on {
+					out = append(out, widget.Box(widget.Row(icon, widget.Text(text).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap()).
+						Gap(5).Align(widget.AlignCenter)).Height(24).Pad(0, 8, 0, 7).Radius(12).Fill(thin(0x9595a2, 0x29)))
+				}
 			}
-			if r.Alert.Valid() {
-				parts = append(parts, "send alert")
-			}
-			if r.Timeout > 0 {
-				parts = append(parts, "timeout member")
-			}
-			return strings.Join(parts, ", ")
+			chip(block, glyph("circle-x", 14).Color(theme.MutedFg), "block message")
+			chip(alert, glyph("hash", 14).Color(theme.MutedFg), "send alert")
+			chip(timeout, glyph("clock", 14).Color(theme.MutedFg), "timeout member")
+			return widget.Wrap(out...).Gap(4).RunGap(4)
 		}
-		card := func(title, note string, buttons ...ggui.Widget) ggui.Widget {
+		card := func(kind backend.AutoKind, title, note string, does ggui.Widget, buttons ...ggui.Widget) ggui.Widget {
+			mark := map[backend.AutoKind]*icons.Glyph{backend.AutoMentions: lucide.AtSign, backend.AutoSpam: lucide.FaceSlightlyFrowning,
+				backend.AutoFlagged: lucide.Menu, backend.AutoWords: lucide.ListPlus}[kind]
+			text := []ggui.Widget{boldLine(title).NoWrap().Ellipsis()}
+			if note != "" {
+				text = append(text, widget.Text(note).Size(14).LineHeight(20.0/14))
+			}
 			return widget.Box(widget.Row(
-				widget.Expanded(widget.Column(
-					widget.Text(title).Size(16).Weight(ggui.WeightMedium).Color(strongColor).NoWrap().Ellipsis(),
-					widget.Text(note).Size(13).Color(theme.MutedFg),
-				).Gap(2).Stretch()),
+				widget.Box(widget.Center(mark.Icon().Size(24))).Size(40, 40).Radius(20).Fill(rowTint),
+				widget.Expanded(widget.Column(append(text, widget.Padding(does, 4, 0, 0, 0))...).Stretch()),
 				widget.Row(buttons...).Gap(8).Align(widget.AlignCenter),
-			).Gap(12).Align(widget.AlignCenter)).Pad(14, 16).Radius(8).Fill(theme.Card).Border(1, theme.Border)
+			).Gap(16).Align(widget.AlignCenter)).Pad(12, 16).Radius(8).Fill(theme.Card).Border(1, theme.Border)
 		}
 		list := ggui.Component(func(ggui.Build) ggui.Widget {
 			got := ggui.State(loaded[[]backend.AutoRule]{loading: true}).WithEqual(func(a, b loaded[[]backend.AutoRule]) bool { return false })
@@ -997,9 +1212,9 @@ func autoModPage(m *Model, guild backend.ID) ggui.Widget {
 							next.Enabled = v
 							m.do("The rule was not changed", func(ctx context.Context, s backend.Session) error { return s.SaveAutoRule(ctx, guild, next) }, reload)
 						})
-						cards = append(cards, card(r.Name, cmpOr(does(r), "does nothing"),
+						cards = append(cards, card(r.Kind, r.Name, "", chips(r.Block, r.Alert.Valid(), r.Timeout > 0),
 							toggle("Enable "+r.Name, on, nil),
-							ui.Button("Edit", func(u ggui.UI) { m.autoRuleDialog(u, guild, r, reload) }).Outline().Size(ui.ButtonSmall).Name("Edit rule "+r.Name),
+							ui.Button("Edit", func(u ggui.UI) { m.autoRuleDialog(u, guild, r, reload) }).Secondary().Size(ui.ButtonSmall).Name("Edit rule "+r.Name),
 							ui.Tooltip(ui.ButtonWith(lucide.Trash.Icon().Size(16), func(u ggui.UI) {
 								u.Present(ui.AlertDialog("Delete "+r.Name+"?", "AutoMod no longer looks for what the rule did.").
 									Confirm("Delete", func(ggui.UI) {
@@ -1013,14 +1228,22 @@ func autoModPage(m *Model, guild backend.ID) ggui.Widget {
 							name = "Create"
 						}
 						fresh := backend.AutoRule{Name: k.title, Kind: k.kind, Enabled: true, Block: true, Mentions: 20, Profanity: true, Sexual: true, Slurs: true}
-						cards = append(cards, card(k.title, k.note,
-							ui.Button(name, func(u ggui.UI) { m.autoRuleDialog(u, guild, fresh, reload) }).Secondary().Size(ui.ButtonSmall).Name(name+" "+k.title)))
+						times := k.kind == backend.AutoMentions || k.kind == backend.AutoWords
+						cards = append(cards, card(k.kind, k.title, k.note, chips(true, true, times),
+							ui.Button(name, func(u ggui.UI) { m.autoRuleDialog(u, guild, fresh, reload) }).Size(ui.ButtonSmall).Name(name+" "+k.title)))
 					}
 				}
-				return widget.Scroll(widget.Column(cards...).Gap(8).Stretch())
+				return widget.Column(cards...).Gap(8).Stretch()
 			})
 		})
-		return filled("AutoMod", "Give your mods a break while keeping your server safe! Set up filters to moderate content and automate a custom response when they're found.", list)
+		return widget.Column(
+			widget.Column(pageTitle("AutoMod", ""),
+				saidText(widget.Span("Give your mods a break while keeping your server safe! Set up filters to moderate content and automate a custom response when they're found, and AutoMod will make it happen.")),
+				widget.RichText(help("Learn More", "4421269296535")).Style(line18)).Gap(8).Stretch(),
+			widget.Padding(widget.Text("Content").Size(20).LineHeight(1.2).Color(strongColor), 16, 0, 12, 0),
+			list,
+			widget.Padding(guildForm(m, guild, filterSetting), 40, 0, 0, 0),
+		).Stretch()
 	})
 }
 
@@ -1034,8 +1257,15 @@ func communityPage(m *Model, guild backend.ID) ggui.Widget {
 		}
 		return false
 	})
-	point := func(icon *icons.Glyph, title, note string) ggui.Widget {
-		return widget.Row(icon.Icon().Size(24).Color(blurple), widget.Expanded(label(title, note))).Gap(14).Align(widget.AlignStart)
+	point := func(icon *icons.Glyph, ink color.Color, title string, note ...widget.TextSpan) ggui.Widget {
+		return widget.Expanded(widget.Box(widget.Column(
+			widget.Row(widget.Box(widget.Center(icon.Icon().Size(24).Color(ink))).Size(40, 40).Radius(20).Fill(theme.Sidebar)),
+			widget.Padding(boldLine(title), 16, 0, 8, 0),
+			saidText(note...),
+		).Stretch()).Pad(16).MinHeight(190).Radius(8).Fill(theme.Bg))
+	}
+	middle := func(text string, size, line float64, weight ggui.FontWeight, ink color.Color) ggui.Widget {
+		return widget.Row(widget.Expanded(widget.Text(text).Size(size).LineHeight(line / size).Weight(weight).Color(ink).Align(.5)))
 	}
 	return ggui.View(on, func(is bool) ggui.Widget {
 		set := func(want bool, done string) ggui.Action {
@@ -1044,25 +1274,39 @@ func communityPage(m *Model, guild backend.ID) ggui.Widget {
 					func(u ggui.UI) { m.say(u, toastGood, done) })
 			}
 		}
-		var act ggui.Widget = widget.Row(ui.Button("Enable Community", set(true, "This server is now a community")).Name("Enable Community server"))
-		head := pageHead("Are you building a Community?",
-			"Convert to a Community Server to access additional administrative tools that help you moderate and grow your server.")
 		if is {
-			head = pageHead("Community Overview", "This server is a Community Server.")
-			act = widget.Row(ui.Button("Disable Community", func(u ggui.UI) {
-				u.Present(ui.AlertDialog("Disable Community?", "The server loses its guide, its onboarding and what else is for communities only.").
-					Confirm("Disable", set(false, "This server is no longer a community")).Destructive())
-			}).Variant(dangerOutline).Name("Disable Community"))
+			return widget.Column(pageTitle("Community Overview", ""),
+				saidText(widget.Span("This server is a Community Server.")),
+				thinRule(),
+				widget.Row(
+					widget.Expanded(label("Disable Community", "The server loses its guide, its onboarding and what else is for communities only.")),
+					ui.Button("Disable Community", func(u ggui.UI) {
+						m.confirm(u, "Disable Community?", []widget.TextSpan{widget.Span("The server loses its guide, its onboarding and what else is for communities only.")},
+							"Disable", set(false, "This server is no longer a community"))
+					}).Variant(dangerOutline).Size(ui.ButtonLarge).Name("Disable Community"),
+				).Gap(24).Align(widget.AlignCenter),
+			).Gap(20).Stretch()
 		}
-		return sectioned(
-			widget.Column(head, act,
-				ui.Caption("Enabling Community makes a channel for rules and one for Discord's updates if the server has none, asks members for a verified email, and checks the pictures of all members.")).Gap(20).Stretch(),
+		return widget.Column(
 			widget.Column(
-				point(lucide.Megaphone, "Grow your community", "Apply to be in Server Discovery so more people can find your server directly on Discord."),
-				point(lucide.Sparkles, "Keep members engaged", "Access tools like Server Insights that can better help you moderate and keep your server engaged."),
-				point(lucide.ListChecks, "Stay informed", "Get direct updates about new features built for communities from Discord."),
-			).Gap(24).Stretch(),
-		)
+				widget.Box(widget.Center(glyph("towers", 120).Color(blurple))).Height(236),
+				widget.Padding(middle("Are you building a Community?", 24, 32, ggui.WeightSemibold, strongColor), 20, 0, 8, 0),
+				middle("Convert to a Community Server to access additional administrative tools that help you moderate and grow your server.", 16, 20, ggui.WeightRegular, theme.Fg),
+				widget.Padding(widget.Center(ui.Button("Enable Community", set(true, "This server is now a community")).Size(ui.ButtonLarge).Name("Enable Community server")), 16, 0, 0, 0),
+			).Stretch(),
+			thinRule(),
+			widget.Column(
+				middle("Community Servers are larger spaces where people with shared interests can come together.", 14, 18, ggui.WeightRegular, theme.Fg),
+				middle("Enabling Community does not make your server visible on Server Discovery.", 14, 18, ggui.WeightRegular, theme.Fg),
+			).Gap(8).Stretch(),
+			widget.Row(
+				point(lucide.TrendingUp, rgb(0x3d9e60), "Grow your community", widget.Span("Apply to be in "), widget.Span("Server Discovery").Weight(ggui.WeightSemibold).Color(strongColor),
+					widget.Span(" so more people can find your server directly on Discord.")),
+				point(lucide.ChartLine, blurple, "Keep members engaged", widget.Span("Access tools like "), widget.Span("Server Insights").Weight(ggui.WeightSemibold).Color(strongColor),
+					widget.Span(" that can better help you moderate and keep your server engaged.")),
+				point(lucide.Info, rgb(0xf0585a), "Stay informed", widget.Span("Get direct updates about new features built for communities from Discord.")),
+			).Gap(16).Align(widget.AlignStart),
+		).Gap(32).Stretch()
 	})
 }
 
@@ -1100,43 +1344,63 @@ func templatePage(m *Model, guild backend.ID) ggui.Widget {
 				if t.Code != "" {
 					button = "Save Template"
 				}
+				row := func(copied bool, text string) ggui.Widget {
+					mark, ink := "circle-check", color.Color(rgb(0x3d9e60))
+					if !copied {
+						mark, ink = "circle-x", rgb(0xd83a42)
+					}
+					return widget.Row(glyph(mark, 20).Color(ink), widget.Expanded(saidText(widget.Span(text)))).Gap(16).Align(widget.AlignCenter)
+				}
+				table := func(copied bool, title string, rows ...string) ggui.Widget {
+					out := []ggui.Widget{widget.Text(title).Style(line18).Color(strongColor)}
+					for _, text := range rows {
+						out = append(out, row(copied, text))
+					}
+					return widget.Expanded(widget.Column(out...).Gap(16).Stretch())
+				}
+				required := widget.RichText(widget.Span("Template Title").Weight(ggui.WeightMedium).Color(strongColor), widget.Span(" *").Color(theme.Destructive)).Size(16).LineHeight(1.25)
 				parts := []ggui.Widget{
-					pageHead("Server Template", "A server template is an easy way to share your server setup and help anyone create a server instantly."),
-					widget.Text("Templates will copy channels and channel topics, roles and permissions, and default server settings. " +
-						"They will not copy messages or any content, members or bots, your server icon, Boosts, or other perks.").Size(14).Color(theme.MutedFg),
-					ui.Field("Template Title", ui.TextField(name).Name("Template Title").Placeholder("Who is this template for?").
-						Filter(func(s string) string { return cutTo(s, 100) })),
-					ui.Field("Template Description", ui.TextArea(about).Name("Template Description").Placeholder("What can people do in this server?").Lines(3)),
-					widget.Row(ui.Button(button, save).Name(button).BindDisabled(held)),
+					widget.Column(pageTitle("Server Template", ""),
+						saidText(widget.Span("A server template is an easy way to share your server setup and help anyone create a server instantly.")),
+						widget.Padding(saidText(widget.Span("When someone uses your server template link, they create a new server pre-filled with the same channels, roles, permissions, and settings as yours.")), 14, 0, 0, 0),
+					).Stretch(),
+					widget.Box(widget.Row(
+						table(true, "Templates will copy:", "Channels and channel topics", "Roles and permissions", "Default server settings"),
+						table(false, "Templates will not copy:", "Messages or any content", "Members or bots", "Your server icon, Boosts, or other perks"),
+					)).Pad(16).Radius(8).Fill(theme.Bg),
+					thinRule(),
+					widget.Column(required, fieldBox(name, "Template Title", "Who is this server for? E.g. School Club, Artists' Community", 100)).Gap(8).Stretch(),
+					setting("Template Description", "", areaBox(about, "Template Description", "What can people do in this server?", 89, 120)),
+				}
+				if t.Code == "" {
+					parts = append(parts, widget.Row(ui.Button(button, save).Size(ui.ButtonLarge).Name(button).BindDisabled(held)))
 				}
 				if t.Code != "" {
 					work := func(failed string, do func(context.Context, backend.Session) error) ggui.Action {
 						return func(ggui.UI) { m.do(failed, do, reload) }
 					}
-					state := countOf(t.Uses, "use")
+					link := inField(8, 4,
+						widget.Expanded(widget.Padding(widget.Text(t.URL()).Size(16).LineHeight(1.25).NoWrap().Ellipsis(), 0, 0, 0, 8)),
+						widget.Box(ui.Button("Copy", func(u ggui.UI) {
+							ggui.CurrentClipboard().Write(t.URL())
+							m.say(u, toastGood, "Link copied")
+						}).Size(ui.ButtonSmall).Name("Copy template link")).Width(73))
+					buttons := []ggui.Widget{widget.Spacer(), ui.Button("Delete Template", func(u ggui.UI) {
+						m.confirm(u, "Delete Template", []widget.TextSpan{widget.Span("Are you sure you want to delete this template? Its link stops working.")}, "Delete Template",
+							work("The template was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteTemplate(ctx, guild) }))
+					}).Variant(dangerOutline).Size(ui.ButtonLarge).Name("Delete this template")}
 					if t.Stale {
-						state += ", out of date: the server changed since"
+						buttons = append(buttons, ui.Button("Sync Template", work("The template was not synced", func(ctx context.Context, s backend.Session) error { return s.SyncTemplate(ctx, guild) })).
+							Secondary().Size(ui.ButtonLarge).Name("Sync Template"))
 					}
-					parts = append(parts, widget.Box(widget.Column(
-						label("Template Link", "Share this link with others to create a server like this one. "+state+"."),
-						widget.Row(
-							widget.Expanded(widget.Box(widget.Text(t.URL()).Size(14).NoWrap().Ellipsis()).Pad(8, 10).Radius(8).Fill(theme.Muted)),
-							ui.Button("Copy", func(u ggui.UI) {
-								ggui.CurrentClipboard().Write(t.URL())
-								m.say(u, toastGood, "Link copied")
-							}).Name("Copy template link"),
-						).Gap(8).Align(widget.AlignCenter),
-						widget.Row(
-							ui.Button("Sync Template", work("The template was not synced", func(ctx context.Context, s backend.Session) error { return s.SyncTemplate(ctx, guild) })).
-								Outline().Size(ui.ButtonSmall).Name("Sync Template"),
-							ui.Button("Delete Template", func(u ggui.UI) {
-								u.Present(ui.AlertDialog("Delete the template?", "Its link stops working.").
-									Confirm("Delete", work("The template was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteTemplate(ctx, guild) })).Destructive())
-							}).Variant(dangerOutline).Size(ui.ButtonSmall).Name("Delete Template"),
-						).Gap(8),
-					).Gap(12).Stretch()).Pad(16).Radius(8).Fill(theme.Card).Border(1, theme.Border))
+					changed := ggui.Combine(name, about, func(n, d string) bool {
+						return strings.TrimSpace(n) != "" && (strings.TrimSpace(n) != t.Name || strings.TrimSpace(d) != t.Description)
+					})
+					buttons = append(buttons, ggui.If(changed, func() ggui.Widget { return ui.Button(button, save).Size(ui.ButtonLarge).Name(button) }),
+						ui.Button("Preview Template", func(ggui.UI) { _ = platform.OpenURL(t.URL()) }).Size(ui.ButtonLarge).Name("Preview Template"))
+					parts = append(parts, setting("Template Link", "", link), widget.Padding(widget.Row(buttons...).Gap(20), 20, 0, 0, 0))
 				}
-				return sectioned(widget.Column(parts...).Gap(20).Stretch())
+				return widget.Column(parts...).Gap(20).Stretch()
 			})
 		})
 	})

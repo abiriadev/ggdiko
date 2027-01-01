@@ -35,6 +35,12 @@ func litField(height float64, inner ggui.Widget) ggui.Widget {
 		ggui.EdgeInsets{})
 }
 
+// inField is a field of some parts beside one another, 40 high: an icon
+// and what is written.
+func inField(gap, pad float64, parts ...ggui.Widget) ggui.Widget {
+	return litField(40, widget.Align(widget.Padding(widget.Row(parts...).Gap(gap).Align(widget.AlignCenter), 0, pad)).At(0, .5))
+}
+
 // fieldLabel is what is over a field of a dialog.
 func fieldLabel(text string) *widget.TextWidget {
 	return widget.Text(text).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)
