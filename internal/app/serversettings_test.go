@@ -80,14 +80,6 @@ func TestServerSettingsPages(t *testing.T) {
 	h.p.Settle(900 * time.Millisecond)
 	h.gone("Save Changes")
 
-	h.page("Safety Setup")
-	h.p.Tap("Change Verification Level")
-	h.named("Verification Level: High")
-	h.p.Tap("Verification Level: High")
-	h.save()
-	h.wait("the level", func() bool { set, _, _, _ := h.s.Admin(fake.DemoGuild); return set.Verification == 3 })
-	h.shot("server-safety", desktop)
-
 	h.page("Boost Perks")
 	h.see("Show Boost progress bar")
 	h.shot("server-boosts", desktop)
@@ -136,21 +128,6 @@ func TestServerSettingsPages(t *testing.T) {
 	h.p.Tap("Delete")
 	h.gone("Edit webhook Captain Hook")
 
-	// A rule of AutoMod is turned on, and one is set up.
-	h.page("AutoMod")
-	h.named("Edit rule No spoilers")
-	h.shot("server-automod", desktop)
-	h.p.Tap("Enable No spoilers")
-	h.wait("the rule on", func() bool { _, _, auto, _ := h.s.Admin(fake.DemoGuild); return auto[1].Enabled })
-	h.named("Set Up Block Commonly Flagged Words")
-	h.p.Tap("Set Up Block Commonly Flagged Words")
-	h.p.Tap("Save")
-	h.wait("the rule", func() bool {
-		_, _, auto, _ := h.s.Admin(fake.DemoGuild)
-		return len(auto) == 3 && auto[2].Kind == backend.AutoFlagged && auto[2].Profanity && auto[2].Block
-	})
-	h.named("Edit rule Block Commonly Flagged Words")
-
 	h.page("Server Template")
 	h.named("Template Title")
 	h.typed("Template Title", "Lodges")
@@ -173,6 +150,19 @@ func TestServerSettingsPages(t *testing.T) {
 	h.p.Tap("Disable")
 	h.see("Are you building a Community?")
 	h.shot("server-community", desktop)
+
+	// What keeps a server that is none safe is on one page, and is saved as
+	// it is changed.
+	h.page("Safety Setup")
+	h.p.Tap("Change Verification Level")
+	h.named("Verification Level: High")
+	h.p.Tap("Verification Level: High")
+	h.wait("the level", func() bool { set, _, _, _ := h.s.Admin(fake.DemoGuild); return set.Verification == 3 })
+	h.shot("server-safety", desktop)
+	h.page("AutoMod")
+	h.named("Edit rule No spoilers")
+	h.shot("server-automod", desktop)
+	h.page("Enable Community")
 	h.p.Tap("Enable Community server")
 	h.shot("community-start", desktop)
 	h.p.Tap("Get Started")

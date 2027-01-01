@@ -268,7 +268,7 @@ func (l textLook) language(align widget.PopupAlignment) ggui.Widget {
 			return thinBar(widget.Scroll(widget.Column(rows...).Stretch()))
 		})
 		return widget.Column(
-			litField(40, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Lines(1).Name("Search languages").
+			litField(40, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Name("Search languages").
 				Placeholder("Search languages").Style(ggui.TextStyle{Size: 16})))).Left(), 0, 11)),
 			widget.Padding(widget.Box(list).Height(200), 4, 0, 4, 4),
 		).Stretch()

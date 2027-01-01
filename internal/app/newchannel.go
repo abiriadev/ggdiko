@@ -133,7 +133,7 @@ func (m *Model) nameChannel(u ggui.UI, n newChannel) {
 		).Gap(8).Stretch())
 	}
 	failed, busy := ggui.State(""), ggui.State(false)
-	input := widget.TextInput(n.name).Lines(1).Name(what + " Name").Style(ggui.TextStyle{Size: 16}).Filter(func(s string) string {
+	input := widget.TextInput(n.name).Name(what + " Name").Style(ggui.TextStyle{Size: 16}).Filter(func(s string) string {
 		kind := backend.KindCategory
 		ggui.RunAction(func(u ggui.UI) { kind = u.Peek(n.kind) })
 		return channelName(kind, s)
@@ -254,7 +254,7 @@ func (m *Model) askWhoSees(u ggui.UI, n newChannel) {
 		title: "Add members or roles",
 		under: widget.Row(mark, widget.Flexible(widget.Text(strings.TrimSpace(u.Peek(n.name))).Size(16).LineHeight(1.25).Color(subtleColor).NoWrap().Ellipsis())).Gap(4).Align(widget.AlignCenter),
 		body: widget.Column(
-			litField(36, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Lines(1).Name("Search roles").
+			litField(36, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Name("Search roles").
 				Placeholder("e.g. Moderators").Style(ggui.TextStyle{Size: 16})))).At(0, .5), 0, 10)),
 			widget.Box(widget.Scroll(widget.Padding(rows, 0, 10, 0, 0))).Height(300),
 			said(failed),
@@ -350,7 +350,7 @@ func (m *Model) copyChannelDialog(u ggui.UI, c backend.Channel) {
 			fieldLabel("Channel Name"),
 			litField(40, widget.Row(
 				widget.EmptyBox().Width(12), markOf(c, 16, subtleColor), widget.EmptyBox().Width(11),
-				widget.Expanded(widget.AutoFocus(hinted(hintColor, widget.TextInput(name).Lines(1).Name("Channel Name").Placeholder(c.Name).Style(ggui.TextStyle{Size: 16}).
+				widget.Expanded(widget.AutoFocus(hinted(hintColor, widget.TextInput(name).Name("Channel Name").Placeholder(c.Name).Style(ggui.TextStyle{Size: 16}).
 					Filter(func(s string) string { return channelName(c.Kind, s) })))),
 				widget.EmptyBox().Width(12),
 			).Align(widget.AlignCenter)),

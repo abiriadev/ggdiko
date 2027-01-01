@@ -282,13 +282,6 @@ func idsIn(values []string) []backend.ID {
 	return out
 }
 
-func firstID(a backend.Answers, field string) backend.ID {
-	for _, id := range idsIn(a[field]) {
-		return id
-	}
-	return 0
-}
-
 func roleChoices(roles []backend.Role) []backend.Choice {
 	out := make([]backend.Choice, len(roles))
 	for i, r := range roles {
@@ -394,7 +387,7 @@ func roleList(m *Model, g backend.Guild, open func(ggui.UI, backend.ID, roleTab)
 		return widget.Column(rows...).Stretch()
 	})
 	search := inField(19, 12, lucide.Search.Icon().Size(16),
-		widget.Expanded(widget.TextInput(query).Lines(1).Name("Search Roles").Placeholder("Search Roles").Style(ggui.TextStyle{Size: 16})))
+		widget.Expanded(widget.TextInput(query).Name("Search Roles").Placeholder("Search Roles").Style(ggui.TextStyle{Size: 16})))
 	return widget.Column(
 		pageTitle("Roles", ""),
 		saidText(widget.Span("Use roles to group your server members and assign permissions.")),
@@ -656,7 +649,7 @@ func bansPage(m *Model, guild backend.ID) ggui.Widget {
 		})
 	})
 	field := inField(19, 12, lucide.Search.Icon().Size(16),
-		widget.Expanded(widget.TextInput(query).Lines(1).Name("Search bans").Placeholder("Search Bans by User Id or Username").
+		widget.Expanded(widget.TextInput(query).Name("Search bans").Placeholder("Search Bans by User Id or Username").
 			Style(ggui.TextStyle{Size: 16}).OnSubmit(func(string) { ggui.RunAction(search) })))
 	return widget.Padding(widget.Column(
 		widget.Column(pageTitle("Server Ban List", ""),

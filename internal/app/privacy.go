@@ -443,7 +443,7 @@ func activityServers(m *Model) ggui.Widget {
 // findField is a field to find something by on a page.
 func findField(query *ggui.StateValue[string], name string) ggui.Widget {
 	return inField(11, 12, lucide.Search.Icon().Size(16).Color(theme.Fg),
-		widget.Expanded(widget.TextInput(query).Lines(1).Name(name).Placeholder(name).Style(ggui.TextStyle{Size: 16})))
+		widget.Expanded(widget.TextInput(query).Name(name).Placeholder(name).Style(ggui.TextStyle{Size: 16})))
 }
 
 // radioNotes is values to choose one of, each with what it means under it.

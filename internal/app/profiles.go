@@ -711,7 +711,7 @@ func (ed *profileEdits) card(p backend.Profile) ggui.Widget {
 	// The pronouns take the room of their words, and the tag follows.
 	beside := widget.Stack(ggui.View(ed.pronouns, func(v string) ggui.Widget {
 		return widget.Box(widget.Text(cmpOr(v, "Add pronouns") + "  ").Size(14).Color(color.Transparent).NoWrap().Ellipsis()).MaxWidth(180)
-	})).Over(widget.Align(widget.TextInput(ed.pronouns).Lines(1).Name("Pronouns").Placeholder("Add pronouns").Style(small).Filter(cut(40))).At(0, 0.5))
+	})).Over(widget.Align(widget.TextInput(ed.pronouns).Name("Pronouns").Placeholder("Add pronouns").Style(small).Filter(cut(40))).At(0, 0.5))
 	handle := []ggui.Widget{
 		widget.Text(p.User.Username).Size(14).NoWrap(),
 		widget.Padding(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Fg), 0, 1), beside,
@@ -726,7 +726,7 @@ func (ed *profileEdits) card(p backend.Profile) ggui.Widget {
 	}
 	parts := []ggui.Widget{
 		widget.Column(
-			widget.Box(widget.TextInput(ed.name).Lines(1).Name(nameLabel).Placeholder(empty).Style(big).Filter(cut(32))).Height(36),
+			widget.Box(widget.TextInput(ed.name).Name(nameLabel).Placeholder(empty).Style(big).Filter(cut(32))).Height(36),
 			widget.Wrap(handle...).Gap(6).RunGap(4).Align(widget.AlignCenter),
 		).Gap(0).Stretch(),
 		profileSection("Bio", about),

@@ -259,7 +259,7 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 		return widget.Column(rows...).Gap(4).Stretch()
 	})
 	find := inField(11, 12, lucide.Search.Icon().Size(16).Color(theme.Fg),
-		widget.Expanded(widget.TextInput(query).Lines(1).Name("Search settings").Placeholder("Search").
+		widget.Expanded(widget.TextInput(query).Name("Search settings").Placeholder("Search").
 			Style(ggui.TextStyle{Size: 16})))
 	side := widget.Box(widget.Column(
 		widget.Padding(head, 8, 24, 16, 24),

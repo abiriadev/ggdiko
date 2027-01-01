@@ -224,7 +224,7 @@ func (m *Model) letInDialog(u ggui.UI, c backend.Channel) {
 		body: widget.Column(
 			widget.Row(widget.Spacer(), markOf(c, 20, strongColor), widget.Flexible(widget.Text(c.Name).Size(20).LineHeight(1.2).NoWrap().Ellipsis()), widget.Spacer()).Gap(4).Align(widget.AlignCenter),
 			widget.EmptyBox().Height(8),
-			litField(36, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Lines(1).Name("Search roles and members").
+			litField(36, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Name("Search roles and members").
 				Placeholder("e.g. Moderators, @wumpus").Style(ggui.TextStyle{Size: 16})))).At(0, .5), 0, 10)),
 			widget.Padding(widget.Text("Add individual members by starting with @, or type a role name").Size(12).LineHeight(16.0/12), 4, 0, 20, 0),
 			widget.Box(widget.Scroll(widget.Padding(rows, 0, 10, 0, 0))).Height(320),

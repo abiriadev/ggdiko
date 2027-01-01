@@ -243,7 +243,7 @@ func (m *Model) newServerDialog(u ggui.UI) {
 				widget.Box(upload).Height(84),
 				widget.Column(
 					widget.RichText(widget.Span("Server Name").Weight(ggui.WeightMedium).Color(strongColor), widget.Span(" *").Color(theme.Destructive)).Size(16).LineHeight(1.25),
-					litField(40, widget.Padding(widget.Align(widget.AutoFocus(widget.TextInput(name).Lines(1).Name("Server Name").Style(ggui.TextStyle{Size: 16}))).At(0, .5), 0, 12)),
+					litField(40, widget.Padding(widget.Align(widget.AutoFocus(widget.TextInput(name).Name("Server Name").Style(ggui.TextStyle{Size: 16}))).At(0, .5), 0, 12)),
 				).Gap(8).Stretch(),
 				widget.RichText(widget.Span("By creating a server, you agree to Discord's "),
 					widget.Span("Community Guidelines").URL(rules).Weight(ggui.WeightSemibold).Color(linkColor).OnTap(func() { _ = platform.OpenURL(rules) }), widget.Span(".")).

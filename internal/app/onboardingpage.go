@@ -113,7 +113,7 @@ func onboardingParts(m *Model, guild backend.ID, now newcomersNow, at *ggui.Stat
 				return widget.Text(s).Size(12).LineHeight(16.0 / 12).Color(theme.Fg)
 			})).Gap(2).Stretch()),
 		}, more...)
-		parts = append(parts, widget.EmptyBox().Width(8), ui.Button("Edit", ggui.SetTo(at, part)).Secondary().Size(ui.ButtonSmall).Name("Edit "+title))
+		parts = append(parts, widget.EmptyBox().Width(8), least60(ui.Button("Edit", ggui.SetTo(at, part)).Secondary().Size(ui.ButtonSmall).Name("Edit "+title)))
 		return widget.Padding(widget.Box(widget.Row(parts...).Gap(8).Align(widget.AlignCenter)).MinHeight(40), 16)
 	}
 	open := openChannels(m, guild)
@@ -456,7 +456,7 @@ func guideEditor(m *Model, guild backend.ID, now newcomersNow) ggui.Widget {
 			}
 			parts := []ggui.Widget{widget.Box(widget.Center(mark)).Size(40, 40).Radius(20).Fill(theme.Sidebar), widget.Expanded(widget.Column(lines...).Gap(2).Stretch())}
 			if act != nil {
-				parts = append(parts, ui.Button("Edit", act).Secondary().Size(ui.ButtonSmall).Name(name))
+				parts = append(parts, least60(ui.Button("Edit", act).Secondary().Size(ui.ButtonSmall).Name(name)))
 			}
 			return widget.Box(widget.Row(parts...).Gap(8).Align(widget.AlignCenter)).Pad(12, 16).Radius(8).Fill(theme.Bg)
 		}

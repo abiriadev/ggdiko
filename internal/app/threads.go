@@ -344,7 +344,7 @@ func threadsButton(m *Model) ggui.Widget {
 			query, filter := ggui.State(""), ggui.State(postFilter{})
 			find := widget.Box(litField(32, widget.Padding(widget.Row(
 				lucide.Search.Icon().Size(16).Color(subtleColor),
-				widget.Expanded(hinted(hintColor, widget.TextInput(query).Lines(1).Name("Search threads").Placeholder("Search for Thread Name").
+				widget.Expanded(hinted(hintColor, widget.TextInput(query).Name("Search threads").Placeholder("Search for Thread Name").
 					Style(ggui.TextStyle{Size: 14}).OnChange(func(q string) { ggui.RunAction(ggui.SetTo(filter, postFilter{query: q})) }))),
 			).Gap(7).Align(widget.AlignCenter), 0, 12, 0, 8))).Width(230)
 			head := widget.Box(widget.Row(
@@ -404,7 +404,7 @@ func forumPage(m *Model, forum backend.Channel) ggui.Widget {
 		typed := func(q string) { ggui.RunAction(func(u ggui.UI) { f := u.Peek(filter); f.query = q; u.Set(filter, f) }) }
 		search := []ggui.Widget{
 			lucide.Search.Icon().Size(26).Color(theme.MutedFg),
-			widget.Expanded(widget.TextInput(query).Lines(1).Name("Search posts").Placeholder("Search or create a post...").
+			widget.Expanded(widget.TextInput(query).Name("Search posts").Placeholder("Search or create a post...").
 				Style(ggui.TextStyle{Size: 20, LineHeight: 1.2, Weight: ggui.WeightSemibold}).OnChange(typed)),
 		}
 		if forum.Topic != "" {

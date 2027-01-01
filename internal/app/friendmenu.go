@@ -115,7 +115,7 @@ func (m *Model) friendNickname(u ggui.UI, f backend.Contact) {
 			return s.SetFriendNickname(ctx, f.User.ID, now)
 		}, nil)
 	}
-	input := widget.TextInput(name).Lines(1).Name("Friend Nickname").Placeholder(cmpOr(f.Called, f.User.Name)).Style(ggui.TextStyle{Size: 16}).
+	input := widget.TextInput(name).Name("Friend Nickname").Placeholder(cmpOr(f.Called, f.User.Name)).Style(ggui.TextStyle{Size: 16}).
 		Filter(func(s string) string { return firstLetters(s, 32) }).OnSubmit(func(string) { ggui.RunAction(save) })
 	shown = modal{
 		title: title,

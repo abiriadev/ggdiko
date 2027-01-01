@@ -157,19 +157,24 @@ func filledTraits(all []backend.Trait) []backend.Trait {
 
 // fieldBox is a field of a page of settings, 40 high.
 func fieldBox(text ggui.Binding[string], name, hint string, most int) ggui.Widget {
-	return litField(40, widget.Padding(widget.Align(widget.TextInput(text).Lines(1).Name(name).Placeholder(hint).
+	return litField(40, widget.Padding(widget.Align(widget.TextInput(text).Name(name).Placeholder(hint).
 		Filter(func(s string) string { return cutTo(s, most) }).Style(ggui.TextStyle{Size: 16})).At(0, .5), 0, 12))
 }
 
 // areaBox is a field of several lines, high points tall.
 func areaBox(text ggui.Binding[string], name, hint string, high float64, most int) ggui.Widget {
+	return areaBoxAt(10, text, name, hint, high, most)
+}
+
+// areaBoxAt has the text side points from the edges.
+func areaBoxAt(side float64, text ggui.Binding[string], name, hint string, high float64, most int) ggui.Widget {
 	// What it says while it is empty may take more than a line, which the
 	// field itself does not write.
 	said := ggui.If(ggui.Derived(func(r ggui.Read) bool { return r.Get(text) == "" }), func() ggui.Widget {
-		return widget.Padding(widget.Text(hint).Size(16).LineHeight(1.25).Color(hintColor), 12, 10)
+		return widget.Padding(widget.Text(hint).Size(16).LineHeight(1.25).Color(hintColor), 12, side)
 	})
-	return litField(high, widget.Stack(widget.EmptyBox()).Expand().Over(said, ggui.EdgeInsets{}).Over(widget.Padding(widget.TextInput(text).Name(name).
-		Filter(func(s string) string { return cutTo(s, most) }).Style(ggui.TextStyle{Size: 16, LineHeight: 1.25}), 12, 10), ggui.EdgeInsets{}))
+	return litField(high, widget.Stack(widget.EmptyBox()).Expand().Over(said, ggui.EdgeInsets{}).Over(widget.Padding(widget.TextInput(text).Lines(1).Name(name).
+		Filter(func(s string) string { return cutTo(s, most) }).Style(ggui.TextStyle{Size: 16, LineHeight: 1.25}), 12, side), ggui.EdgeInsets{}))
 }
 
 // iconSetting is the picture of a server, to choose or to take away.
@@ -252,7 +257,7 @@ func traitFields(m *Model, now *ggui.StateValue[backend.GuildProfile]) ggui.Widg
 		some := ggui.Map(now, func(p backend.GuildProfile) bool { return at(p) != backend.Trait{} })
 		return inField(7, 7,
 			pick,
-			widget.Expanded(widget.TextInput(text).Lines(1).Name("Trait "+n).Filter(func(s string) string { return cutTo(s, 24) }).Style(ggui.TextStyle{Size: 16})),
+			widget.Expanded(widget.TextInput(text).Name("Trait "+n).Filter(func(s string) string { return cutTo(s, 24) }).Style(ggui.TextStyle{Size: 16})),
 			ggui.If(some, func() ggui.Widget {
 				return ui.ButtonWith(glyph("circle-x", 18).Color(subtleColor), func(u ggui.UI) {
 					edit(u, i, func(t *backend.Trait) { *t = backend.Trait{} })

@@ -278,7 +278,7 @@ func pickerSearch(m *Model, query *ggui.StateValue[string], name, placeholder st
 	input := ggui.Component(func(ggui.Build) ggui.Widget {
 		early := ggui.State(true)
 		m.port.Post(ggui.SetTo(early, false))
-		return widget.AutoFocus(widget.TextInput(query).Lines(1).Name(name).Placeholder(placeholder).Style(ggui.TextStyle{Size: 16})).BindDisabled(early)
+		return widget.AutoFocus(widget.TextInput(query).Name(name).Placeholder(placeholder).Style(ggui.TextStyle{Size: 16})).BindDisabled(early)
 	})
 	clear := ggui.If(ggui.Map(query, func(q string) bool { return q != "" }), func() ggui.Widget {
 		return ui.ButtonWith(glyph("circle-x", 16), ggui.SetTo(query, "")).Variant(headerIcon).Size(tool24).Name("Clear the search")

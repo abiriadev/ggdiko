@@ -119,7 +119,7 @@ func channelOverview(m *Model, c backend.Channel) ggui.Widget {
 			}})
 			pick.Trigger().Variant(bareLook).Size(tool24)
 			rows := []ggui.Widget{setting(what+" Name", "", inField(4, 12,
-				widget.Expanded(widget.TextInput(name).Lines(1).Name(what+" Name").Filter(func(s string) string { return cutTo(s, 100) }).Style(ggui.TextStyle{Size: 16})), widget.Padding(pick, 0, 3, 0, 0)))}
+				widget.Expanded(widget.TextInput(name).Name(what+" Name").Filter(func(s string) string { return cutTo(s, 100) }).Style(ggui.TextStyle{Size: 16})), widget.Padding(pick, 0, 3, 0, 0)))}
 			page := func() ggui.Widget {
 				return widget.Column(widget.Text("Overview").Size(20).LineHeight(1.2).Weight(ggui.WeightMedium).Color(strongColor), widget.Column(rows...).Gap(24).Stretch()).Gap(24).Stretch()
 			}
@@ -603,7 +603,7 @@ func (m *Model) pickPeople(u ggui.UI, p peoplePick) {
 		body = append(body, widget.Padding(widget.Row(mark, widget.Flexible(widget.Text(p.channel.Name).Size(20).LineHeight(1.2).NoWrap().Ellipsis())).
 			Gap(4).Align(widget.AlignCenter).Justify(widget.JustifyCenter), 0, 0, 8, 0))
 	}
-	body = append(body, litField(36, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Lines(1).Name(name).
+	body = append(body, litField(36, widget.Padding(widget.Align(widget.AutoFocus(hinted(hintColor, widget.TextInput(query).Name(name).
 		Placeholder(hint).Style(ggui.TextStyle{Size: 16}).OnChange(seek)))).At(0, .5), 0, 10)))
 	if p.roles {
 		body = append(body, widget.Padding(widget.Text("Add individual members by starting with @, or type a role name").Size(12).LineHeight(16.0/12), 4, 0, 0, 0))
@@ -761,7 +761,7 @@ func addOverwrite(m *Model, c backend.Channel, list overwrites, then func(ggui.U
 		return widget.Column(out...).Stretch()
 	})
 	return widget.Box(widget.Column(
-		widget.Padding(widget.Column(label("Add:", ""), litField(40, widget.Padding(widget.Align(widget.AutoFocus(widget.TextInput(query).Lines(1).Name("Role/Member").Placeholder("Role/Member").
+		widget.Padding(widget.Column(label("Add:", ""), litField(40, widget.Padding(widget.Align(widget.AutoFocus(widget.TextInput(query).Name("Role/Member").Placeholder("Role/Member").
 			Style(ggui.TextStyle{Size: 16}).OnChange(seek))).At(0, .5), 0, 12))).Gap(8).Stretch(), 12, 12, 8, 12),
 		widget.Box(widget.Scroll(widget.Padding(rows, 4))).MaxHeight(208),
 	).Stretch()).Width(250).Radius(8).Fill(theme.Bg).Shadow(dialogShadow).Clip()

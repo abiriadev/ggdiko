@@ -76,13 +76,24 @@ type unsaved struct {
 	// wrong is whether they cannot be saved as they are.
 	wrong       ggui.Source[bool]
 	reset, save ggui.Action
+	// say is what the bar says in place of that there are changes, bad
+	// whether that is of a mistake, and undo the name of reset.
+	say  ggui.Source[string]
+	bad  ggui.Source[bool]
+	undo string
+	// free lets one leave without them.
+	free bool
+	// within has the bar no wider than what is on the page.
+	within bool
 }
+
+const carefulWords = "Careful \u2014 you have unsaved changes!"
 
 // try does act, unless there are changes that are not saved: then the bar
 // that tells of them shakes.
 func (l *leaving) try(m *Model, act ggui.Action) ggui.Action {
 	return func(u ggui.UI) {
-		if now := u.Peek(l.now); now == nil || !u.Peek(now.there) {
+		if now := u.Peek(l.now); now == nil || now.free || !u.Peek(now.there) {
 			act(u)
 			return
 		}
@@ -282,16 +293,34 @@ func changesBar(l *leaving, width ggui.Source[float64]) ggui.Widget {
 			}
 			c := *last
 			held := ggui.Derived(func(r ggui.Read) bool { return r.Get(c.busy) || c.wrong != nil && r.Get(c.wrong) })
+			words := func(text string) *widget.TextWidget {
+				return widget.Text(text).Size(16).LineHeight(1.25).Weight(ggui.WeightMedium)
+			}
+			said := ggui.Widget(words(carefulWords).BindColor(pick(strongColor, alarmText)).NoWrap().Ellipsis())
+			if c.say != nil {
+				said = ggui.View(c.say, func(text string) ggui.Widget {
+					return ggui.View(c.bad, func(bad bool) ggui.Widget {
+						if bad {
+							return words(text).Weight(ggui.WeightRegular).Color(theme.Destructive).MaxLines(2)
+						}
+						return words(text).Color(strongColor).NoWrap().Ellipsis()
+					})
+				})
+			}
+			side := 20.0
+			if c.within {
+				side = fullPad
+			}
+			undo := cmpOr(c.undo, "Reset")
 			bar := widget.AnimatedBox(widget.Row(
-				widget.Expanded(widget.Text("Careful \u2014 you have unsaved changes!").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).
-					BindColor(pick(strongColor, alarmText)).NoWrap().Ellipsis()),
-				ui.Button("Reset", c.reset).Variant(linkWords).Size(ui.ButtonSmall).BindDisabled(c.busy).Name("Reset"),
+				widget.Expanded(said),
+				ui.Button(undo, c.reset).Variant(linkWords).Size(ui.ButtonSmall).BindDisabled(c.busy).Name(undo),
 				ui.Button("Save Changes", c.save).Variant(successButton).Size(ui.ButtonSmall).BindDisabled(held).Name("Save Changes"),
 			).Gap(10).Align(widget.AlignCenter)).Height(54).Pad(0, 10, 0, 16).Radius(8).
 				BindFill(pick(overlayFill, alarmFill)).BindBorderColor(pick(theme.Border, theme.Destructive)).Border(1, theme.Border).Duration(200 * time.Millisecond)
 			shadowed := widget.Box(bar).Radius(8).Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 2), Blur: 10, Color: color.NRGBA{A: 0x33}})
 			return widget.Align(widget.Opacity(widget.Transform(
-				widget.Box(shadowed).BindWidth(width).Pad(0, 20, 20, 20)).BindOffset(at), 1).
+				widget.Box(shadowed).BindWidth(width).Pad(0, side, 20, side)).BindOffset(at), 1).
 				BindOpacity(ggui.Map(up, func(v float64) float64 { return max(0, min(1, v)) }))).At(0, 1)
 		})
 	})

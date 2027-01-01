@@ -15,7 +15,6 @@ import (
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/platform"
 	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -54,10 +53,13 @@ func (m *Model) serverPages(g backend.Guild) []fullPage {
 				return func(ggui.UI) { _ = platform.OpenURL("https://discord.com/discovery/applications") }
 			}})
 	}
-	put(server, "Safety Setup", "Moderation", "shield-user", pageColumn, func() ggui.Widget { return safetyPage(m, g.ID) })
+	put(server, "Safety Setup", "Moderation", "shield-user", pageColumn, func() ggui.Widget { return safetyPage(m, g) })
 	put(g.May.Has(backend.MaySeeAuditLog), "Audit Log", "Moderation", "clipboard", pageColumn, func() ggui.Widget { return auditPage(m, g.ID) })
 	put(g.May.Has(backend.MayBan), "Bans", "Moderation", "ban", pageColumn, func() ggui.Widget { return bansPage(m, g.ID) })
-	put(server, "AutoMod", "Moderation", "tools", pageColumn, func() ggui.Widget { return autoModPage(m, g.ID) })
+	// A community has AutoMod in its Safety Setup.
+	put(server && !g.Community, "AutoMod", "Moderation", "tools", pageColumn, func() ggui.Widget {
+		return ggui.Component(func(ggui.Build) ggui.Widget { return newAutoMod(m, g).page() })
+	})
 	if g.Community {
 		put(server, "Community Overview", noGroup, "towers", pageColumn, func() ggui.Widget {
 			return withCommunity(m, g.ID, true, "Enable Community", communitySettings(m, g.ID))
@@ -196,86 +198,6 @@ func channelSelect(m *Model, guild backend.ID, name, none string, chosen ggui.Bi
 	}))
 }
 
-// grade is one of several steps to choose from, the stricter the higher,
-// with what it means and the color it is marked with.
-type grade struct {
-	label, note string
-	mark        color.Color
-}
-
-// grades is the chosen of some steps, which opens the list of them all to
-// choose another: a row, with Change at its end.
-func grades(name string, chosen ggui.Binding[int], all ...grade) ggui.Widget {
-	open := ggui.State(false)
-	row := func(g grade, ground color.Color, marked bool, end ggui.Widget) ggui.Widget {
-		var line ggui.Widget = widget.EmptyBox()
-		if marked {
-			line = widget.EmptyBox().Width(3).Fill(g.mark)
-		}
-		return widget.Stack(widget.Box(widget.Row(
-			widget.Expanded(widget.Column(
-				widget.Text(g.label).Style(line18).Color(strongColor),
-				widget.Text(g.note).Size(14).LineHeight(18.0/14).Color(subtleColor),
-			).Stretch()), end,
-		).Gap(8).Align(widget.AlignCenter)).Pad(12, 12, 12, 14).Radius(8).Fill(ground).Border(1, theme.Border)).
-			Over(widget.Box(widget.Row(line).Stretch()).Radius(8).Clip())
-	}
-	now := ggui.Derived(func(r ggui.Read) int { return max(0, min(r.Get(chosen), len(all)-1)) })
-	change := widget.Text("Change").Style(line18).Color(brandInk).NoWrap()
-	head := ggui.View(now, func(at int) ggui.Widget {
-		return ui.ButtonWith(row(all[at], theme.Card, false, change), func(u ggui.UI) { u.Set(open, !u.Peek(open)) }).
-			Variant(bareLook).Start().Pad(0).Radius(8).Name("Change " + name)
-	})
-	list := ggui.If(open, func() ggui.Widget {
-		return ggui.View(now, func(at int) ggui.Widget {
-			rows := make([]ggui.Widget, len(all))
-			for i, g := range all {
-				ground, dot := ggui.Widget(nil), ggui.Widget(widget.Box(widget.EmptyBox()).Size(20, 20).Radius(10).Border(2, subtleColor))
-				fill := color.Color(theme.Card)
-				if i == at {
-					fill = overlayFill
-					dot = widget.Box(widget.Center(widget.EmptyBox().Size(10, 10).Radius(5).Fill(strongColor))).Size(20, 20).Radius(10).Border(2, strongColor)
-				}
-				ground = row(g, fill, i != at && g.mark != nil, dot)
-				rows[i] = ui.ButtonWith(ground, func(u ggui.UI) {
-					u.Set(chosen, i)
-					u.Set(open, false)
-				}).Variant(bareLook).Start().Pad(0).Radius(8).Name(name + ": " + g.label)
-			}
-			return widget.Padding(widget.Column(rows...).Gap(8).Stretch(), 12)
-		})
-	})
-	return widget.Box(widget.Column(head, list).Stretch()).Radius(8).Fill(rowTint)
-}
-
-// verifications are who may write in a server, and filters whose pictures
-// are looked at.
-var (
-	verifications = []grade{
-		{"None", "Unrestricted", nil},
-		{"Low", "Must have a verified email on their Discord account.", rgb(0x3d9e60)},
-		{"Medium", "Must also be registered on Discord for longer than 5 minutes.", rgb(0xfdb833)},
-		{"High", "Must also be a member of this server for longer than 10 minutes.", rgb(0xd36f34)},
-		{"Highest", "Must have a verified phone on their Discord account.", theme.Destructive},
-	}
-	filters = []grade{
-		{"Do not filter", "Messages will not be filtered for sensitive image-based media.", nil},
-		{"Filter messages from server members without roles", "Messages from server members without a role will be filtered for sensitive image-based media.", rgb(0xfdb833)},
-		{"Filter messages from all members", "All messages will be filtered for sensitive image-based media.", rgb(0x3d9e60)},
-	}
-)
-
-// filterSetting is whose pictures Discord looks at.
-func filterSetting(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget {
-	return widget.Column(
-		widget.Column(boldLine("Sensitive content filters"),
-			saidText(widget.Span("Choose if server members can share image-based media detected by Discord's sensitive content filters. "+
-				"This setting will apply to channels that are not age-restricted. "), help("Learn more", "18210995019671"))).Gap(4).Stretch(),
-		grades("Sensitive content filters",
-			of(now, func(s backend.GuildSettings) int { return s.Filter }, func(s *backend.GuildSettings, v int) { s.Filter = v }), filters...),
-	).Gap(12).Stretch()
-}
-
 // ruled lays the parts of an older page out, gap points from the faint
 // line between them.
 func ruled(gap float64, list ...ggui.Widget) ggui.Widget {
@@ -410,23 +332,6 @@ func boostPage(m *Model, guild backend.ID) ggui.Widget {
 var whiteButton = buttonLook("white", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: rgb(0xffffff), Hover: rgb(0xe6e6ea), Label: rgb(0x121214), Border: thin(0x000000, 0x14)}
 })
-
-// safetyPage is who may write in a server and whose pictures are checked.
-func safetyPage(m *Model, guild backend.ID) ggui.Widget {
-	return guildForm(m, guild, func(now *ggui.StateValue[backend.GuildSettings]) ggui.Widget {
-		return widget.Column(pageTitle("Safety Setup", ""), ruled(24,
-			widget.Column(
-				widget.Column(boldLine("Verification Level"),
-					saidText(widget.Span("Members of the server must meet the following criteria before they can send messages in text channels or initiate a direct message conversation. "+
-						"If a member has an assigned role and server onboarding is not enabled, this does not apply. "),
-						widget.Span("We recommend setting a verification level for a Community Server.").Weight(ggui.WeightSemibold))).Gap(4).Stretch(),
-				grades("Verification Level",
-					of(now, func(s backend.GuildSettings) int { return s.Verification }, func(s *backend.GuildSettings, v int) { s.Verification = v }), verifications...),
-			).Gap(12).Stretch(),
-			filterSetting(now),
-		)).Gap(24).Stretch()
-	})
-}
 
 // chooseFile asks for a file of some kinds with the system's dialog, and
 // hands it over with its name.
@@ -606,7 +511,7 @@ func membersPage(m *Model, g backend.Guild) ggui.Widget {
 		})
 		search := litField(32, widget.Align(widget.Padding(widget.Row(
 			lucide.Search.Icon().Size(16).Color(theme.Fg),
-			widget.Expanded(widget.TextInput(query).Lines(1).Name("Search members").Placeholder("Search by username or id").
+			widget.Expanded(widget.TextInput(query).Name("Search members").Placeholder("Search by username or id").
 				Style(ggui.TextStyle{Size: 14}).OnSubmit(func(text string) { ggui.RunAction(func(u ggui.UI) { u.Set(asked, strings.TrimSpace(text)) }) })),
 		).Gap(8).Align(widget.AlignCenter), 0, 8)).At(0, .5))
 		tools := []ggui.Widget{widget.Expanded(widget.Text("Recent Members").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).Color(strongColor)), widget.Box(search).Width(250)}
@@ -816,23 +721,6 @@ var (
 		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor, Border: rowTint}
 	})
 )
-
-// channelChoices are a server's channels of some kinds, to choose from in
-// a sheet.
-func (m *Model) channelChoices(guild backend.ID, kinds ...backend.ChannelKind) []backend.Choice {
-	var out []backend.Choice
-	if m.session == nil {
-		return nil
-	}
-	for _, c := range m.session.Channels(guild) {
-		for _, k := range kinds {
-			if c.Kind == k {
-				out = append(out, backend.Choice{Label: "#" + c.Name, Value: c.ID.String()})
-			}
-		}
-	}
-	return out
-}
 
 // integrationsPage is what writes to a server from outside: its webhooks
 // and its apps. The webhooks have a page of their own in it.
@@ -1073,189 +961,6 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
-}
-
-// autoKinds are the rules AutoMod offers, in Discord's order and words.
-var autoKinds = []struct {
-	kind        backend.AutoKind
-	title, note string
-	// several is whether a server may have more than one such rule.
-	several bool
-}{
-	{backend.AutoMentions, "Block Mention Spam", "Block messages with an excessive # of role and user mentions", false},
-	{backend.AutoSpam, "Block Suspected Spam Content", "Monitor messages, Forum posts, and threads for potentially spammy content or activity. (Support for English only)", false},
-	{backend.AutoFlagged, "Block Commonly Flagged Words", "Flag messages that contain profanity and more. (Support for English only)", false},
-	{backend.AutoWords, "Block Custom Words", "Create your own filter to block specific language from your server.", true},
-}
-
-// listed splits what was typed into the words of a rule: by commas or
-// lines.
-func listed(text string) []string {
-	var out []string
-	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == '\n' }) {
-		if w = strings.TrimSpace(w); w != "" {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
-// autoRuleDialog makes a rule of AutoMod, or changes one.
-func (m *Model) autoRuleDialog(u ggui.UI, guild backend.ID, r backend.AutoRule, after ggui.Action) {
-	yes := func(on bool) []string { return []string{strconv.FormatBool(on)} }
-	title := "Set Up Rule"
-	if r.ID.Valid() {
-		title = "Edit " + r.Name
-	}
-	fields := []backend.Field{{ID: "name", Label: "Rule Name", Kind: backend.FieldText, Required: true, MaxLength: 100, Values: []string{r.Name}}}
-	switch r.Kind {
-	case backend.AutoWords:
-		fields = append(fields,
-			backend.Field{ID: "words", Label: "Words", Description: "Separate words or phrases with a comma. A * at an end matches any letters there.",
-				Kind: backend.FieldText, Lines: true, Required: true, Values: []string{strings.Join(r.Words, ", ")}},
-			backend.Field{ID: "allow", Label: "Allow words or phrases", Kind: backend.FieldText, Lines: true, Values: []string{strings.Join(r.Allow, ", ")}})
-	case backend.AutoFlagged:
-		fields = append(fields,
-			backend.Field{ID: "profanity", Label: "Profanity", Kind: backend.FieldBool, Values: yes(r.Profanity)},
-			backend.Field{ID: "sexual", Label: "Sexual Content", Kind: backend.FieldBool, Values: yes(r.Sexual)},
-			backend.Field{ID: "slurs", Label: "Insults and Slurs", Kind: backend.FieldBool, Values: yes(r.Slurs)},
-			backend.Field{ID: "allow", Label: "Allow words or phrases", Kind: backend.FieldText, Lines: true, Values: []string{strings.Join(r.Allow, ", ")}})
-	case backend.AutoMentions:
-		fields = append(fields, backend.Field{ID: "mentions", Label: "Unique mentions per message", Description: "From 1 to 50.",
-			Kind: backend.FieldInteger, Required: true, Values: []string{strconv.Itoa(max(r.Mentions, 1))}})
-	}
-	var alert []string
-	if r.Alert.Valid() {
-		alert = []string{r.Alert.String()}
-	}
-	fields = append(fields,
-		backend.Field{ID: "block", Label: "Block message", Kind: backend.FieldBool, Values: yes(r.Block)},
-		backend.Field{ID: "alert", Label: "Send alert to", Description: "A channel that is told of what the rule found, or none.", Kind: backend.FieldChoice,
-			Choices: m.channelChoices(guild, backend.KindText), Values: alert})
-	if r.Kind == backend.AutoWords || r.Kind == backend.AutoMentions {
-		fields = append(fields, backend.Field{ID: "timeout", Label: "Timeout member", Kind: backend.FieldChoice,
-			Choices: spans([]time.Duration{time.Minute, 5 * time.Minute, 10 * time.Minute, time.Hour, 24 * time.Hour}, "No timeout"),
-			Values:  []string{r.Timeout.String()}})
-	}
-	m.present(u, sheet{
-		title: title, button: "Save", fields: fields,
-		submit: func(ctx context.Context, s backend.Session, a backend.Answers) error {
-			next := r
-			next.Name = strings.TrimSpace(answered(a, "name"))
-			next.Words, next.Allow = listed(answered(a, "words")), listed(answered(a, "allow"))
-			next.Profanity, next.Sexual, next.Slurs = answered(a, "profanity") == "true", answered(a, "sexual") == "true", answered(a, "slurs") == "true"
-			next.Mentions, _ = strconv.Atoi(answered(a, "mentions"))
-			next.Block, next.Alert, next.Timeout = answered(a, "block") == "true", firstID(a, "alert"), firstSpan(a, "timeout")
-			switch {
-			case r.Kind == backend.AutoMentions && (next.Mentions < 1 || next.Mentions > 50):
-				return errors.New("a message may have from 1 to 50 mentions")
-			case r.Kind == backend.AutoFlagged && !next.Profanity && !next.Sexual && !next.Slurs:
-				return errors.New("choose what the rule flags")
-			case !next.Block && !next.Alert.Valid() && next.Timeout == 0:
-				return errors.New("choose what the rule does")
-			}
-			return s.SaveAutoRule(ctx, guild, next)
-		},
-		after: after,
-	})
-}
-
-// autoModPage lists the rules AutoMod offers with those the server has.
-func autoModPage(m *Model, guild backend.ID) ggui.Widget {
-	return refreshing(func(reload ggui.Action) ggui.Widget {
-		chips := func(block, alert, timeout bool) ggui.Widget {
-			var out []ggui.Widget
-			chip := func(on bool, icon ggui.Widget, text string) {
-				if on {
-					out = append(out, widget.Box(widget.Row(icon, widget.Text(text).Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap()).
-						Gap(5).Align(widget.AlignCenter)).Height(24).Pad(0, 8, 0, 7).Radius(12).Fill(thin(0x9595a2, 0x29)))
-				}
-			}
-			chip(block, glyph("circle-x", 14).Color(theme.MutedFg), "block message")
-			chip(alert, glyph("hash", 14).Color(theme.MutedFg), "send alert")
-			chip(timeout, glyph("clock", 14).Color(theme.MutedFg), "timeout member")
-			return widget.Wrap(out...).Gap(4).RunGap(4)
-		}
-		card := func(kind backend.AutoKind, title, note string, does ggui.Widget, buttons ...ggui.Widget) ggui.Widget {
-			mark := map[backend.AutoKind]*icons.Glyph{backend.AutoMentions: lucide.AtSign, backend.AutoSpam: lucide.FaceSlightlyFrowning,
-				backend.AutoFlagged: lucide.Menu, backend.AutoWords: lucide.ListPlus}[kind]
-			text := []ggui.Widget{boldLine(title).NoWrap().Ellipsis()}
-			if note != "" {
-				text = append(text, widget.Text(note).Size(14).LineHeight(20.0/14))
-			}
-			return widget.Box(widget.Row(
-				widget.Box(widget.Center(mark.Icon().Size(24))).Size(40, 40).Radius(20).Fill(rowTint),
-				widget.Expanded(widget.Column(append(text, widget.Padding(does, 4, 0, 0, 0))...).Stretch()),
-				widget.Row(buttons...).Gap(8).Align(widget.AlignCenter),
-			).Gap(16).Align(widget.AlignCenter)).Pad(12, 16).Radius(8).Fill(theme.Card).Border(1, theme.Border)
-		}
-		list := ggui.Component(func(ggui.Build) ggui.Widget {
-			got := ggui.State(loaded[[]backend.AutoRule]{loading: true}).WithEqual(func(a, b loaded[[]backend.AutoRule]) bool { return false })
-			ggui.RunAction(func(ggui.UI) {
-				var v []backend.AutoRule
-				m.attempt(func(ctx context.Context, s backend.Session) (err error) {
-					v, err = s.AutoRules(ctx, guild)
-					return err
-				}, func(u ggui.UI, err error) {
-					next := loaded[[]backend.AutoRule]{got: v}
-					if err != nil {
-						next.err = err.Error()
-					}
-					u.Set(got, next)
-				})
-			})
-			return ggui.View(got, func(st loaded[[]backend.AutoRule]) ggui.Widget {
-				if note, ok := pageNote(st, "the rules"); ok {
-					return note
-				}
-				var cards []ggui.Widget
-				for _, k := range autoKinds {
-					have := 0
-					for _, r := range st.got {
-						if r.Kind != k.kind {
-							continue
-						}
-						have++
-						enabled := ggui.State(r.Enabled)
-						on := ggui.Bind(func(read ggui.Read) bool { return read.Get(enabled) }, func(u ggui.UI, v bool) {
-							u.Set(enabled, v)
-							next := r
-							next.Enabled = v
-							m.do("The rule was not changed", func(ctx context.Context, s backend.Session) error { return s.SaveAutoRule(ctx, guild, next) }, reload)
-						})
-						cards = append(cards, card(r.Kind, r.Name, "", chips(r.Block, r.Alert.Valid(), r.Timeout > 0),
-							toggle("Enable "+r.Name, on, nil),
-							ui.Button("Edit", func(u ggui.UI) { m.autoRuleDialog(u, guild, r, reload) }).Secondary().Size(ui.ButtonSmall).Name("Edit rule "+r.Name),
-							ui.Tooltip(ui.ButtonWith(lucide.Trash.Icon().Size(16), func(u ggui.UI) {
-								u.Present(ui.AlertDialog("Delete "+r.Name+"?", "AutoMod no longer looks for what the rule did.").
-									Confirm("Delete", func(ggui.UI) {
-										m.do("The rule was not deleted", func(ctx context.Context, s backend.Session) error { return s.DeleteAutoRule(ctx, guild, r.ID) }, reload)
-									}).Destructive())
-							}).Ghost().Size(ui.ButtonIconSmall).Name("Delete rule "+r.Name), "Delete Rule")))
-					}
-					if have == 0 || k.several {
-						name := "Set Up"
-						if k.several {
-							name = "Create"
-						}
-						fresh := backend.AutoRule{Name: k.title, Kind: k.kind, Enabled: true, Block: true, Mentions: 20, Profanity: true, Sexual: true, Slurs: true}
-						times := k.kind == backend.AutoMentions || k.kind == backend.AutoWords
-						cards = append(cards, card(k.kind, k.title, k.note, chips(true, true, times),
-							ui.Button(name, func(u ggui.UI) { m.autoRuleDialog(u, guild, fresh, reload) }).Size(ui.ButtonSmall).Name(name+" "+k.title)))
-					}
-				}
-				return widget.Column(cards...).Gap(8).Stretch()
-			})
-		})
-		return widget.Column(
-			widget.Column(pageTitle("AutoMod", ""),
-				saidText(widget.Span("Give your mods a break while keeping your server safe! Set up filters to moderate content and automate a custom response when they're found, and AutoMod will make it happen.")),
-				widget.RichText(help("Learn More", "4421269296535")).Style(line18)).Gap(8).Stretch(),
-			widget.Padding(widget.Text("Content").Size(20).LineHeight(1.2).Color(strongColor), 16, 0, 12, 0),
-			list,
-			widget.Padding(guildForm(m, guild, filterSetting), 40, 0, 0, 0),
-		).Stretch()
-	})
 }
 
 // templatePage is the template of a server, by whose link others make
