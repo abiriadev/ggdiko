@@ -1248,12 +1248,15 @@ func profileFace(m *Model, st profileState, size, ring, dot float64) ggui.Widget
 	})
 }
 
+// cardGap is between a name and the card it opens, whose line is around it.
+const cardGap = 7
+
 // profilePopup makes anchor open the small card of an account beside it.
 // anchor is given what opens the card.
 func profilePopup(m *Model, who backend.User, side widget.PopupSide, anchor func(open ggui.Action) ggui.Widget) ggui.Widget {
 	open := ggui.State(false)
 	card := ggui.If(open, func() ggui.Widget { return profilePopout(m, who, ggui.SetTo(open, false)) })
-	popup := widget.Popup(anchor(ggui.SetTo(open, true)), card).BindOpen(open).Side(side).Gap(8)
+	popup := widget.Popup(anchor(ggui.SetTo(open, true)), card).BindOpen(open).Side(side).Gap(cardGap)
 	return ui.ContextMenuFunc(popup, func() []ui.MenuEntry { return m.userEntries(who) })
 }
 

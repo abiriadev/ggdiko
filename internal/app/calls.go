@@ -217,7 +217,7 @@ func talkerRow(m *Model, channel backend.ID, t backend.Talker) ggui.Widget {
 	open := ggui.State(false)
 	card := ggui.If(open, func() ggui.Widget { return profilePopout(m, who, ggui.SetTo(open, false)) })
 	row := widget.Popup(ui.ButtonWith(widget.Row(parts...).Gap(8).Align(widget.AlignCenter), ggui.SetTo(open, true)).
-		Variant(rowQuiet).Start().Pad(3, 8).Radius(8).Name(who.Name), card).BindOpen(open).Side(widget.PopupRight).Gap(8)
+		Variant(rowQuiet).Start().Pad(3, 8).Radius(8).Name(who.Name), card).BindOpen(open).Side(widget.PopupRight).Gap(cardGap)
 	shown := ggui.Widget(row)
 	if t.Sharing {
 		shown = ui.HoverCard(row, liveCard(m, channel, who)).Delay(0).CloseDelay(150 * time.Millisecond).

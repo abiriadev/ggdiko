@@ -266,14 +266,16 @@ func menuGlyph(name string) ggui.Widget {
 
 // dimmed lets much of the ground through what is drawn, down to opacity,
 // until the pointer is over it.
-func dimmed(w ggui.Widget, opacity float64) ggui.Widget {
-	shown := ggui.State(opacity)
-	return widget.Within(widget.Opacity(w, opacity).BindOpacity(shown)).OnHover(func(in bool) {
-		to := opacity
-		if in {
-			to = 1
+func dimmed(w ggui.Widget, opacity float64, lit ggui.Source[bool]) ggui.Widget {
+	over := ggui.State(false)
+	shown := ggui.Derived(func(r ggui.Read) float64 {
+		if r.Get(over) || r.Get(lit) {
+			return 1
 		}
-		ggui.RunAction(ggui.SetTo(shown, to))
+		return opacity
+	})
+	return widget.Within(widget.Opacity(w, opacity).BindOpacity(shown)).OnHover(func(in bool) {
+		ggui.RunAction(ggui.SetTo(over, in))
 	})
 }
 

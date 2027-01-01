@@ -321,6 +321,12 @@ func guildOrder(settings gateway.UserSettings) []discord.GuildID {
 	return order
 }
 
+// guildRank is where a server stands in that order. One the settings do
+// not place is a new one, which Discord shows first.
+func guildRank(order []discord.GuildID, id discord.GuildID) int {
+	return slices.Index(order, id)
+}
+
 func (s *Session) emit(ev backend.Event) {
 	s.mu.Lock()
 	keys := make([]int, 0, len(s.subs))
@@ -352,16 +358,8 @@ func (s *Session) Guilds() []backend.Guild {
 	s.mu.Lock()
 	order, folders, bars, sizes := s.order, s.folders, maps.Clone(s.boostBars), maps.Clone(s.sizes)
 	s.mu.Unlock()
-	rank := func(id discord.GuildID) int {
-		if i := slices.Index(order, id); i >= 0 {
-			return i
-		}
-		// A server the settings do not place is a new one, which Discord
-		// shows first.
-		return -1
-	}
 	slices.SortStableFunc(guilds, func(a, b discord.Guild) int {
-		return cmp.Or(cmp.Compare(rank(a.ID), rank(b.ID)), cmp.Compare(b.ID, a.ID))
+		return cmp.Or(cmp.Compare(guildRank(order, a.ID), guildRank(order, b.ID)), cmp.Compare(b.ID, a.ID))
 	})
 	out := make([]backend.Guild, len(guilds))
 	for i, g := range guilds {

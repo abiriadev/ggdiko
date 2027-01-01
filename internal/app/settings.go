@@ -406,7 +406,7 @@ func accountCard(m *Model, shut ggui.Action) ggui.Widget {
 			mine.profile.Status, mine.loading, mine.err = self.Status, false, ""
 			mine.profile.Doing = backend.Doing{Says: self.Custom}
 			return widget.Stack(popoutSaying(m, mine, look)).
-				Over(widget.Align(widget.Padding(opens(profileFace(m, mine, popoutFace, popoutRing, 16)), 61-popoutRing, 0, 0, 16-popoutRing)).Left().Top())
+				Over(widget.Align(&overhang{BoxWidget: widget.Box(widget.Padding(opens(profileFace(m, mine, popoutFace, popoutRing, 16)), 61-popoutRing, 0, 0, 16-popoutRing))}).Left().Top())
 		}))
 		box := func(rows ...ggui.Widget) ggui.Widget {
 			between := widget.Padding(ui.Divider(), 8, 0)

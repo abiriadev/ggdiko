@@ -10,7 +10,6 @@ import (
 	"github.com/ironpark/ggui"
 	"github.com/ironpark/ggui/icons/lucide"
 	"github.com/ironpark/ggui/ui"
-	"github.com/ironpark/ggui/ui/icons"
 	"github.com/ironpark/ggui/ui/theme"
 	"github.com/ironpark/ggui/widget"
 
@@ -66,7 +65,7 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 			card.note = noteButton(m, hover, p, func(u ggui.UI) { shut(u); m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
 		parts := []ggui.Widget{card.names()}
-		if shared := popoutShared(p, self, 12); shared != nil {
+		if shared := popoutShared(p, look, self, p.MutualFriends == 0); shared != nil {
 			parts = append(parts, opens(shared))
 		}
 		if p.Private {
@@ -87,15 +86,27 @@ func profilePopout(m *Model, who backend.User, shut ggui.Action) ggui.Widget {
 		}
 		body := widget.Padding(widget.Column(parts...).Gap(12).Stretch(), 4, 16, 8, 16)
 
+		rim := cardRim{face: ggui.Pt(16, 61), right: 12, top: 8, tall: popoutHeader}
+		if p.Private {
+			rim.top += 8
+		}
+		if look.themed {
+			rim = rim.within(2)
+		}
 		rows := []ggui.Widget{}
 		if p.Private {
-			rows = append(rows, widget.Box(widget.Center(widget.Row(
-				lucide.Lock.Icon().Size(14).Color(theme.Fg), widget.Text("Private Profile").Size(14).Weight(ggui.WeightSemibold).NoWrap(),
-			).Gap(4).Align(widget.AlignCenter))).Height(32).Fill(theme.Secondary))
+			// It lies on the profile's own colors, without the card's veil.
+			said := widget.Box(widget.Center(widget.Row(
+				glyph("lock", 16).Color(theme.Fg), widget.Text("Private Profile").Size(14).Weight(ggui.WeightSemibold).NoWrap(),
+			).Gap(4).Align(widget.AlignCenter))).Height(32)
+			if !look.themed {
+				said = said.Fill(theme.Popover)
+			}
+			rows = append(rows, look.under(said, look.frame, 0, 600))
 		}
-		rows = append(rows, card.head(menus, 61), widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body)))
+		rows = append(rows, card.head(menus, rim), widget.EmptyBox().Height(8), widget.Flexible(widget.Scroll(body)))
 		if !self {
-			rows = append(rows, widget.Padding(popoutField(m, p, draft, shut), 8, 16, 12, 16))
+			rows = append(rows, widget.Padding(popoutField(m, p, look, draft, shut), 8, 16, 12, 16))
 		} else {
 			rows = append(rows, widget.EmptyBox().Height(4))
 		}
@@ -115,18 +126,31 @@ type smallCard struct {
 	note ggui.Widget
 }
 
+// cardRim is where the parts of a card's head lie: its picture, how far its
+// buttons are from the right and the top, and how tall it is.
+type cardRim struct {
+	face             ggui.Point
+	right, top, tall float64
+}
+
+// within is the same seen from within a frame.
+func (r cardRim) within(frame float64) cardRim {
+	return cardRim{ggui.Pt(r.face.X-frame, r.face.Y-frame), r.right - frame, r.top - frame, r.tall - frame}
+}
+
 // head is the banner, the picture half over it, and beside the picture what
 // the account says it is doing.
-func (c smallCard) head(menus profileMenus, top float64) ggui.Widget {
+func (c smallCard) head(menus profileMenus, rim cardRim) ggui.Widget {
 	p := c.st.profile
 	return widget.Stack(widget.Column(
 		profileBanner(p, popoutBanner),
-		widget.EmptyBox().Height(popoutHeader-popoutBanner),
+		widget.EmptyBox().Height(rim.tall-popoutBanner),
 	).Stretch()).
-		Over(widget.Align(widget.Padding(
-			c.opens(profileFace(c.m, c.st, popoutFace, popoutRing, 16)), top-popoutRing, 0, 0, 16-popoutRing,
-		)).Left().Top()).
-		Over(widget.Align(widget.Padding(popoutButtons(c.m, p, menus), 8, 8, 0, 0)).Right().Top()).
+		// The picture and its ring reach below the header.
+		Over(widget.Align(&overhang{BoxWidget: widget.Box(widget.Padding(
+			c.opens(profileFace(c.m, c.st, popoutFace, popoutRing, 16)), rim.face.Y-popoutRing, 0, 0, rim.face.X-popoutRing,
+		))}).Left().Top()).
+		Over(widget.Align(widget.Padding(popoutButtons(c.m, p, menus), rim.top, rim.right, 0, 0)).Right().Top()).
 		Over(popoutSaying(c.m, c.st, c.look))
 }
 
@@ -134,7 +158,7 @@ func (c smallCard) head(menus profileMenus, top float64) ggui.Widget {
 // tag it wears and its badges.
 func (c smallCard) names() ggui.Widget {
 	p := c.st.profile
-	name, below := c.opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light, moves: true})), 0.0
+	name, below := c.opens(styledName(p.User.Name, p.NameStyle, nameType{size: 20, line: 1.2, weight: ggui.WeightSemibold, lines: 3, light: c.look.light, ink: theme.Fg, moves: true})), 0.0
 	if p.User.Bot || p.User.System {
 		name, below = widget.Row(widget.Flexible(name), listTag(c.m, p.User)).Gap(4).Align(widget.AlignCenter), 8
 	}
@@ -145,7 +169,7 @@ func (c smallCard) names() ggui.Widget {
 	if p.Discrim != "" {
 		handle += "#" + p.Discrim
 	}
-	under := []ggui.Widget{widget.Text(handle).Size(14).NoWrap().Ellipsis()}
+	under := []ggui.Widget{widget.Padding(widget.Text(handle).Size(14).LineHeight(18.0/14).Color(strongColor).NoWrap().Ellipsis(), 3, 0)}
 	if p.Pronouns != "" {
 		under = append(under,
 			widget.Box(widget.EmptyBox().Size(4, 4).Radius(2).Fill(theme.Fg)).Height(18).Pad(7, 0),
@@ -161,7 +185,7 @@ func (c smallCard) names() ggui.Widget {
 		}
 		under = append(under, widget.Padding(badges, 1, 0))
 	}
-	return widget.Column(name, widget.Wrap(under...).Gap(6).RunGap(2)).Gap(below).Stretch()
+	return widget.Column(name, widget.Wrap(under...).Gap(6).RunGap(2).Align(widget.AlignCenter)).Gap(below).Stretch()
 }
 
 // tells is what there is of an account under its names: what it says of
@@ -210,7 +234,7 @@ func (c smallCard) does() []ggui.Widget {
 func (l profileLook) framed(rows []ggui.Widget) ggui.Widget {
 	if !l.themed {
 		inner := widget.Box(widget.Column(rows...).Stretch()).Radius(8).Clip().Fill(theme.Card)
-		return widget.Box(inner).Width(popoutWidth).Radius(8).Border(1, theme.Border)
+		return widget.Box(inner).Width(popoutWidth+2).Radius(9).Border(1, theme.Border)
 	}
 	// The profile's own two colors are around the card as a thin frame, and
 	// under a veil within it.
@@ -238,23 +262,23 @@ func popoutButtons(m *Model, p backend.Profile, menus profileMenus) ggui.Widget 
 		return menu(more, "More", menus.more, m.channelEntries(m.directWith(who))...)
 	}
 	return ggui.View(ggui.Map(m.Contacts, func(cs []backend.Contact) backend.Relation { return relationIn(cs, who.ID) }), func(r backend.Relation) ggui.Widget {
-		button := func(glyph *icons.Widget, name string, to backend.Relation) ggui.Widget {
-			return ui.Tooltip(widget.Box(ui.ButtonWith(glyph.Size(16), func(u ggui.UI) { m.SetRelation(u, who.ID, to) }).
+		button := func(icon ggui.Widget, name string, to backend.Relation) ggui.Widget {
+			return ui.Tooltip(widget.Box(ui.ButtonWith(icon, func(u ggui.UI) { m.SetRelation(u, who.ID, to) }).
 				Variant(bannerButton).Pad(0).Radius(16).Name(name)).Size(32, 32), name)
 		}
 		var out []ggui.Widget
 		switch {
 		case who.Bot:
 		case r == backend.RelationNone:
-			out = append(out, button(lucide.UserPlus.Icon(), "Add Friend", backend.RelationFriend))
+			out = append(out, button(glyph("invite", 16), "Add Friend", backend.RelationFriend))
 		case r == backend.RelationFriend:
 			out = append(out, menu(lucide.UserCheck.Icon().Size(16), "Friend", menus.friend, ui.MenuItem("Remove Friend", func(ggui.UI) {
 				m.port.Post(func(u ggui.UI) { m.confirmUnfriend(u, who) })
 			})))
 		case r == backend.RelationIncoming:
-			out = append(out, button(lucide.UserCheck.Icon(), "Accept Friend Request", backend.RelationFriend))
+			out = append(out, button(lucide.UserCheck.Icon().Size(16), "Accept Friend Request", backend.RelationFriend))
 		case r == backend.RelationOutgoing:
-			out = append(out, button(lucide.UserX.Icon(), "Cancel Friend Request", backend.RelationNone))
+			out = append(out, button(lucide.UserX.Icon().Size(16), "Cancel Friend Request", backend.RelationNone))
 		}
 		out = append(out, menu(more, "More", menus.more, m.awayEntries(who, r, copyEntries(who, p.Banner))...))
 		return widget.Row(out...).Gap(8)
@@ -297,7 +321,7 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 			card.note = noteButton(m, hover, p, func(u ggui.UI) { m.port.Post(func(u ggui.UI) { m.editNote(u, who) }) })
 		}
 		heads := []ggui.Widget{card.names()}
-		if shared := popoutShared(p, false, 14); shared != nil {
+		if shared := popoutShared(p, look, false, true); shared != nil {
 			heads = append(heads, opens(shared))
 		}
 		parts := []ggui.Widget{widget.Column(heads...).Gap(8).Stretch()}
@@ -318,7 +342,7 @@ func profileSide(m *Model, who backend.User) ggui.Widget {
 		}
 		rows := []ggui.Widget{
 			widget.Expanded(widget.Scroll(widget.Column(
-				card.head(menus, 57),
+				card.head(menus, cardRim{face: ggui.Pt(16, 57), right: 8, top: 8, tall: popoutHeader}),
 				widget.Padding(widget.Column(parts...).Gap(20).Stretch(), 12, 16, 16, 16),
 			).Stretch())),
 		}
@@ -453,7 +477,7 @@ func popoutTag(m *Model, u backend.User) ggui.Widget {
 		parts = append(parts, widget.AsyncImage(u.TagBadge).Loader(loadImage).Size(14, 14).Fit(ggui.FitContain).
 			Placeholder(widget.EmptyBox().Size(14, 14)).Alt("tag badge"))
 	}
-	parts = append(parts, widget.Text(u.Tag).Size(12).Color(strongColor).NoWrap())
+	parts = append(parts, widget.Text(u.Tag).Size(12).Color(theme.Fg).NoWrap())
 	chip := widget.Box(widget.Row(parts...).Gap(2).Align(widget.AlignCenter)).Height(24).Pad(0, 8).Radius(8).Fill(pollTile).Border(1, theme.Border)
 	if !u.TagGuild.Valid() {
 		return chip
@@ -466,7 +490,7 @@ func popoutTag(m *Model, u backend.User) ggui.Widget {
 
 // popoutShared is the line of what the account shares with this one: the
 // friends and the servers, with the servers' pictures.
-func popoutShared(p backend.Profile, self bool, size float64) ggui.Widget {
+func popoutShared(p backend.Profile, look profileLook, self, large bool) ggui.Widget {
 	if self || len(p.Mutual)+p.MutualFriends == 0 {
 		return nil
 	}
@@ -476,8 +500,15 @@ func popoutShared(p backend.Profile, self bool, size float64) ggui.Widget {
 		}
 		return fmt.Sprintf("%d %ss", n, one)
 	}
+	size, ink := 12.0, subtleColor
+	if large {
+		size = 14
+	}
+	if look.themed {
+		ink = channelColor
+	}
 	words := func(text string) ggui.Widget {
-		return widget.Text(text).Size(size).LineHeight((size + 4) / size).Color(subtleColor).NoWrap()
+		return widget.Text(text).Size(size).LineHeight((size + 4) / size).Color(ink).NoWrap()
 	}
 	// The pictures are of the friends, or without one of the servers.
 	var parts, faces []ggui.Widget
@@ -494,7 +525,7 @@ func popoutShared(p backend.Profile, self bool, size float64) ggui.Widget {
 	if n := len(p.Mutual); n > 0 {
 		part := []ggui.Widget{words(count(n, "Mutual Server"))}
 		if len(parts) > 0 {
-			parts = append(parts, widget.EmptyBox().Size(4, 4).Radius(2).Fill(subtleColor))
+			parts = append(parts, widget.EmptyBox().Size(4, 4).Radius(2).Fill(ink))
 		} else {
 			for _, g := range p.Mutual[:min(n, 3)] {
 				faces = append(faces, serverFace(g.IconURL, g.Name, 16, 5))
@@ -680,7 +711,7 @@ func hidden(roles []backend.Role, width, gap, more float64) int {
 
 // popoutField is the field at a card's foot that writes to the account,
 // with the emoji to put in it.
-func popoutField(m *Model, p backend.Profile, draft *ggui.StateValue[string], shut ggui.Action) ggui.Widget {
+func popoutField(m *Model, p backend.Profile, look profileLook, draft *ggui.StateValue[string], shut ggui.Action) ggui.Widget {
 	label := "Message @" + p.User.Name
 	send := func(text string) {
 		if text = strings.TrimSpace(text); text == "" {
@@ -691,7 +722,7 @@ func popoutField(m *Model, p backend.Profile, draft *ggui.StateValue[string], sh
 			m.sendTo(p.User.ID, text)
 		})
 	}
-	field := widget.TextInput(draft).Lines(1).Name(label).Placeholder(label).Style(ggui.TextStyle{Size: 14}).
+	field := widget.TextInput(draft).Lines(1).Name(label).Placeholder(label).Style(ggui.TextStyle{Size: 14, LineHeight: 22.0 / 14}).
 		OnKey(func(ev ggui.KeyEvent) bool {
 			if ev.Kind != ggui.KeyPress || ev.Key != ggui.KeyEnter || ev.Mods.Shift {
 				return false
@@ -701,7 +732,11 @@ func popoutField(m *Model, p backend.Profile, draft *ggui.StateValue[string], sh
 			send(text)
 			return true
 		})
-	emoji := pickerButton(m, lucide.FaceSlightlySmiling.Icon().Size(20).Color(subtleColor), "Add Emoji", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
+	quiet := subtleColor
+	if look.themed {
+		quiet = channelColor
+	}
+	emoji := pickerButton(m, glyph("emoji", 20).Color(quiet), "Add Emoji", nil, tabEmoji, picks{emoji: func(u ggui.UI, e backend.Emoji) {
 		text := u.Peek(draft)
 		if text != "" && !strings.HasSuffix(text, " ") {
 			text += " "
@@ -712,8 +747,16 @@ func popoutField(m *Model, p backend.Profile, draft *ggui.StateValue[string], sh
 		}
 		u.Set(draft, text+e.Name+" ")
 	}})
-	return widget.Box(widget.Row(
-		widget.Expanded(widget.Padding(field, 11, 0, 11, 15)),
-		widget.Padding(emoji, 0, 6, 0, 0),
-	).Align(widget.AlignCenter)).Radius(8).Fill(color.NRGBA{A: 31}).Border(1, theme.Border)
+	box := widget.Box(widget.Row(
+		widget.Expanded(widget.Padding(widget.AutoFocus(field), 11, 0, 11, 15)),
+		widget.Padding(widget.Box(emoji).Size(32, 32), 0, 12, 0, 0),
+	).Align(widget.AlignCenter)).Radius(8)
+	if look.themed {
+		fill := color.Color(color.NRGBA{A: 0x05})
+		if !look.light {
+			fill = color.NRGBA{0xff, 0xff, 0xff, 0x1f}
+		}
+		return box.Height(44).Fill(fill)
+	}
+	return box.Height(46).Fill(inputFill).Border(1, theme.InputBorder)
 }

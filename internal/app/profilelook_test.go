@@ -18,6 +18,13 @@ func TestThemedLook(t *testing.T) {
 	near("what is behind", betweenColors(top, bottom, true), rgb(0xffca99))
 	near("the button", buttonColor(top), rgb(0x6a5339))
 	near("what is raised", highColor(top, bottom, true), rgb(0xfff6ee))
+	for _, c := range []struct {
+		top, bottom uint32
+		light       bool
+		want        uint32
+	}{{0x6e3acf, 0x3a49cf, false, 0xbd99ff}, {0x6e3acf, 0x3a49cf, true, 0x000e80}} {
+		near("the tint", profileTint(rgb(c.top), rgb(c.bottom), c.light), rgb(c.want))
+	}
 	l := themedLook(top, bottom, 1)
 	if !l.light {
 		t.Error("a pale profile is written on in light")

@@ -349,8 +349,12 @@ func (s *Session) Profile(ctx context.Context, guild, user backend.ID) (backend.
 			})
 		}
 	}
-	slices.SortFunc(out.Mutual, func(a, b backend.MutualGuild) int {
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	// They stand as on the rail.
+	s.mu.Lock()
+	order := s.order
+	s.mu.Unlock()
+	slices.SortStableFunc(out.Mutual, func(a, b backend.MutualGuild) int {
+		return cmp.Or(cmp.Compare(guildRank(order, discord.GuildID(a.ID)), guildRank(order, discord.GuildID(b.ID))), cmp.Compare(b.ID, a.ID))
 	})
 	out.Private = ans.Private
 	if d := ans.User.Discriminator; ans.User.Bot && d != "" && d != "0" && d != "0000" {

@@ -667,11 +667,11 @@ func memberList(m *Model) ggui.Widget {
 			}
 			face := ggui.View(item, func(row backend.MemberRow) ggui.Widget {
 				return ggui.View(ggui.Map(talking, func(in map[backend.ID]bool) bool { return in[row.Member.User.ID] }), func(talks bool) ggui.Widget {
-					return memberRow(m, row.Member, talks, ggui.SetTo(open, true))
+					return memberRow(m, row.Member, talks, open)
 				})
 			})
 			card := ggui.If(open, func() ggui.Widget { return profilePopout(m, now().Member.User, ggui.SetTo(open, false)) })
-			popup := widget.Popup(face, card).BindOpen(open).Side(widget.PopupLeft).Gap(8)
+			popup := widget.Popup(face, card).BindOpen(open).Side(widget.PopupLeft).Gap(cardGap + 8)
 			return ui.ContextMenuFunc(popup, func() []ui.MenuEntry {
 				return m.userEntries(now().Member.User)
 			})
@@ -705,7 +705,7 @@ func (m *Model) inGroup() (group bool) {
 // memberRow is a member in the list of them: its picture with whether it
 // is around, its name in its role's color, and what it is doing,
 // which for one that talks is to be in voice. open shows its card.
-func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.Widget {
+func memberRow(m *Model, mem backend.Member, talks bool, open *ggui.StateValue[bool]) ggui.Widget {
 	who, away := mem.User, mem.Status == backend.StatusOffline
 	hover := ggui.State(false)
 	if mem.Color != 0 {
@@ -752,15 +752,21 @@ func memberRow(m *Model, mem backend.Member, talks bool, open ggui.Action) ggui.
 	row := nameplated(ui.ButtonWith(widget.Row(
 		pic,
 		widget.Expanded(text),
-	).Gap(12).Align(widget.AlignCenter), open).
-		Variant(platedRow(mem.User)).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, words, listPlate(42, 52))
+	).Gap(12).Align(widget.AlignCenter), ggui.SetTo(open, true)).
+		BindVariant(ggui.Map(open, func(on bool) *ui.ButtonVariant {
+			// It is lit as long as its card is open.
+			if on {
+				return rowShown
+			}
+			return platedRow(mem.User)
+		})).Start().Pad(4, 8).Radius(8).Name("Profile of "+mem.User.Name), mem.User, words, listPlate(42, 52))
 	row = widget.Within(row).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 	if !away {
 		return row
 	}
-	// Those away are dim until the pointer is over them, as Discord has
-	// them.
-	return dimmed(row, .3)
+	// Those away are dim until the pointer is over them or their card is
+	// open, as Discord has them.
+	return dimmed(row, .3, open)
 }
 
 // typeIntoComposer sends what is typed or pasted while something of the

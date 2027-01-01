@@ -65,10 +65,15 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 	}
 	white := func(a uint8) color.NRGBA { return color.NRGBA{0xff, 0xff, 0xff, a} }
 	ink := func(a uint8) color.NRGBA { return color.NRGBA{A: a} }
-	strong, label, quiet := rgb(0x302827), rgb(0x28282d), rgb(0x585051)
+	tint := profileTint(top, bottom, light)
+	tinted := func(c uint32) color.RGBA {
+		out, _ := okMix(rgb(c), 1, tint, .8)
+		return out
+	}
+	strong, label, quiet := tinted(0x28282d), rgb(0x28282d), tinted(0x595a63)
 	rest, hover, line := white(0xb8), white(0xeb), uint8(0x33)
 	if !light {
-		ink, strong, label, quiet = white, rgb(0xfbfbfb), rgb(0xfbfbfb), rgb(0xb2acb9)
+		ink, strong, label, quiet = white, tinted(0xfbfbfb), rgb(0xfbfbfb), tinted(0xabacb2)
 		rest, hover, line = white(0x14), white(0x29), 0x1f
 	}
 	l.high = highColor(top, bottom, light)
@@ -88,6 +93,31 @@ func themedLook(top, bottom color.RGBA, scale float64) profileLook {
 	}
 	l.look = ui.ButtonOutline.Restyle(ui.ButtonSecondary.Restyle(t, secondary), secondary)
 	return l
+}
+
+// profileTint is the color a part of which is in what a profile of two
+// colors says: as strong a one as there is of the hue of the darker on a
+// light ground, and of the lighter on a dark one.
+func profileTint(top, bottom color.RGBA, light bool) color.RGBA {
+	high, low := top, bottom
+	if luminance(low) > luminance(high) {
+		high, low = low, high
+	}
+	from := high
+	if h, s, _ := hsl(low); light && s > 0 && h > 0 {
+		from = low
+	}
+	h, _, _ := hsl(from)
+	blue := h >= 200 && h <= 300
+	switch {
+	case light && blue:
+		return fromHSL(h, 1, .25)
+	case light:
+		return fromHSL(h, 1, .15)
+	case blue:
+		return fromHSL(h, 1, .8)
+	}
+	return fromHSL(h, 1, .95)
 }
 
 // glass is the ground of a card within the profile.
@@ -137,9 +167,13 @@ func (s *shade) Paint(dst *ggui.Canvas, r ggui.Rect) {
 	if to == 0 {
 		to = tall
 	}
+	foot := s.colors[1]
+	if to > tall { // it ends before the second color is reached
+		foot, to = mixed(s.colors[0], foot, max(tall-s.from, 0)/(to-s.from)), tall
+	}
 	dst.FillGradientRect(r, ggui.LinearGradient(math.Pi/2,
 		ggui.GradientStop{Color: s.colors[0], Offset: min(s.from/tall, 1)},
-		ggui.GradientStop{Color: s.colors[1], Offset: to / tall}))
+		ggui.GradientStop{Color: foot, Offset: to / tall}))
 }
 
 // The banner behind a themed profile's window: how far down it fades out,
