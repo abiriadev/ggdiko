@@ -288,9 +288,9 @@ func (f *filling) input(u ggui.UI, field backend.Field, name string) ggui.Widget
 			text = text.Filter(func(s string) string { return cutTo(s, field.MaxLength) })
 		}
 		if field.Lines {
-			text = text.Lines(4)
+			return litField(100, text.Lines(4).Ghost())
 		}
-		return text
+		return lineField(text)
 	}
 	choices := field.Choices
 	if field.Kind != backend.FieldChoice {

@@ -299,20 +299,20 @@ func changesBar(l *leaving, width ggui.Source[float64]) ggui.Widget {
 
 // The looks of the list of pages and of what stands beside a page.
 var (
-	fullQuiet = ui.NewVariant("full-row", func(t *theme.Theme) ui.ButtonStyle {
+	fullQuiet = buttonLook("full-row", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: subtleColor, HoverLabel: strongColor}
 	})
-	fullDanger = ui.NewVariant("full-danger", func(t *theme.Theme) ui.ButtonStyle {
+	fullDanger = buttonLook("full-danger", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: t.Destructive, HoverLabel: t.Destructive}
 	})
-	closeRing = ui.NewVariant("close-ring", func(*theme.Theme) ui.ButtonStyle {
+	closeRing = buttonLook("close-ring", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: subtleColor, HoverLabel: strongColor}
 	})
 	closeSize = ui.NewVariant("close-36", func(*theme.Theme) ui.ButtonSize { return square(36, 18) })
 	brandInk  = theme.Var("brand-ink")
 	// linkWords is words in the brand's color, underlined under the
 	// pointer.
-	linkWords = ui.NewVariant("link-words", func(*theme.Theme) ui.ButtonStyle {
+	linkWords = buttonLook("link-words", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: brandInk, HoverLabel: brandInk, Underline: true}
 	})
 )

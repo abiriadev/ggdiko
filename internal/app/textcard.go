@@ -390,7 +390,7 @@ erlang-repl julia-repl jldoctest
 
 var (
 	// cardButton is a button in a card of a message.
-	cardButton = ui.NewVariant("card", func(t *theme.Theme) ui.ButtonStyle {
+	cardButton = buttonLook("card", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: cardButtonFill, Hover: hoveredFill.In(t), Label: strongColor, Border: barLine.In(t)}
 	})
 	foldSize = ui.NewVariant("fold", func(*theme.Theme) ui.ButtonSize {

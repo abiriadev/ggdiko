@@ -435,7 +435,7 @@ func (m *Model) deleteRole(u ggui.UI, g backend.Guild, r backend.Role, then ggui
 }
 
 // leadingCard is a card that leads somewhere.
-var leadingCard = ui.NewVariant("leading-card", func(t *theme.Theme) ui.ButtonStyle {
+var leadingCard = buttonLook("leading-card", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: t.Card, Hover: overlayFill, Border: t.Border, Label: t.Fg, HoverLabel: t.Fg}
 })
 

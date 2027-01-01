@@ -488,7 +488,7 @@ var (
 	tagPill = ui.NewVariant("tag-pill", func(*theme.Theme) ui.ButtonSize {
 		return ui.ButtonSize{Pad: ggui.Insets(0, 8), Height: 30, TextSize: 14, Radius: 15}
 	})
-	tagButton = ui.NewVariant("tag", func(t *theme.Theme) ui.ButtonStyle {
+	tagButton = buttonLook("tag", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: cardButtonFill, Hover: hoveredFill.In(t), Label: strongColor, Border: barLine.In(t)}
 	})
 )
@@ -674,7 +674,7 @@ func postCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
 }
 
 // postButton is a post's card.
-var postButton = ui.NewVariant("post", func(t *theme.Theme) ui.ButtonStyle {
+var postButton = buttonLook("post", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: panelFill.In(t), Hover: panelFill.In(t), Label: theme.Fg, Border: cardLine.In(t)}
 })
 
@@ -738,7 +738,7 @@ func threadCard(m *Model, t backend.Thread, open ggui.Action) ggui.Widget {
 }
 
 // threadButton is a thread's card.
-var threadButton = ui.NewVariant("thread-card", func(t *theme.Theme) ui.ButtonStyle {
+var threadButton = buttonLook("thread-card", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: t.Popover, Hover: overlayFill.In(t), Label: t.Fg, HoverLabel: t.Fg, Border: cardLine.In(t)}
 })
 
@@ -910,13 +910,13 @@ func (m *Model) newThreadDialog(u ggui.UI, msg backend.Message) {
 	off := ggui.Map(name, isBlank)
 	body := []ggui.Widget{
 		ui.Caption("Thread Name"),
-		ui.TextField(name).Name("Thread name").Placeholder("New Thread").OnSubmit(func(string) { ggui.RunAction(start) }),
+		lineField(ui.TextField(name).Name("Thread name").Placeholder("New Thread").OnSubmit(func(string) { ggui.RunAction(start) })),
 	}
 	if alone {
 		off = ggui.Derived(func(r ggui.Read) bool { return isBlank(r.Get(name)) || isBlank(r.Get(text)) })
 		body = append(body,
 			ui.Caption("Starter Message"),
-			ui.TextField(text).Name("Starter message").Placeholder("Enter a message to start the conversation!").Lines(3),
+			areaBox(text, "Starter message", "Enter a message to start the conversation!", 80, 4000),
 		)
 	}
 	dialog = u.Present(ui.Dialog("New Thread", widget.Column(body...).Gap(8).Stretch()).Name("New Thread").
@@ -954,8 +954,8 @@ func (m *Model) newPostDialog(u ggui.UI, forum backend.Channel) {
 		}))
 	}
 	parts := []ggui.Widget{
-		ui.TextField(title).Name("Title").Placeholder("Title"),
-		ui.TextField(text).Multiline().Lines(6).Name("Post").Placeholder("What do you want to say?"),
+		lineField(ui.TextField(title).Name("Title").Placeholder("Title")),
+		areaBox(text, "Post", "What do you want to say?", 140, 4000),
 	}
 	if len(tags) > 0 {
 		parts = append(parts, widget.Wrap(tags...).Gap(6))

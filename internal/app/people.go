@@ -212,20 +212,20 @@ const friendsAdd = 3
 
 // The looks of the friends page's tabs.
 var (
-	pillQuiet = ui.NewVariant("pill", func(t *theme.Theme) ui.ButtonStyle {
+	pillQuiet = buttonLook("pill", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: t.Secondary, Label: subtleColor, HoverLabel: strongColor}
 	})
-	pillShown = ui.NewVariant("pill-shown", func(t *theme.Theme) ui.ButtonStyle {
+	pillShown = buttonLook("pill-shown", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: t.SidebarAccent, Hover: t.SidebarAccent, Label: strongColor, HoverLabel: strongColor}
 	})
-	pillBrand = ui.NewVariant("pill-brand", func(t *theme.Theme) ui.ButtonStyle {
+	pillBrand = buttonLook("pill-brand", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: thin(0x5764f3, 0x29), Hover: t.SidebarAccent, Label: brandColor, HoverLabel: brandColor}
 	})
 )
 
 // headerIcon is the look of a button of a header's end: an icon of 20 in a square of
 // 32 that brightens under the pointer, as Discord's do.
-var headerIcon = ui.NewVariant("header-icon", func(*theme.Theme) ui.ButtonStyle {
+var headerIcon = buttonLook("header-icon", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
 })
 
@@ -437,7 +437,7 @@ func addFriendPage(m *Model) ggui.Widget {
 const friendNoteMost = 120
 
 // framedCard is the look of the way to the public servers.
-var framedCard = ui.NewVariant("framed-card", func(t *theme.Theme) ui.ButtonStyle {
+var framedCard = buttonLook("framed-card", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: t.Secondary, Label: t.Fg, HoverLabel: t.Fg, Border: t.Border}
 })
 
@@ -452,7 +452,7 @@ func incoming(cs []backend.Contact) int {
 }
 
 // bareRow is the look of a row that draws its own ground.
-var bareRow = ui.NewVariant("bare-row", func(t *theme.Theme) ui.ButtonStyle {
+var bareRow = buttonLook("bare-row", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Label: t.Fg, HoverLabel: t.Fg}
 })
 
@@ -501,7 +501,7 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 			names = append(names, widget.Padding(listTag(m, c.User), 0, 0, 0, 4))
 		}
 		button := func(icon ggui.Widget, label, name string, lit color.Color, act ggui.Action) ggui.Widget {
-			look := ui.NewVariant("contact", func(t *theme.Theme) ui.ButtonStyle {
+			look := buttonLook("contact", func(t *theme.Theme) ui.ButtonStyle {
 				return ui.ButtonStyle{Fill: circle.In(t), Hover: circle.In(t), Label: subtleColor, HoverLabel: lit}
 			})
 			return ui.Tooltip(widget.Box(ui.ButtonWith(icon, act).Variant(look).Pad(8).Radius(18).Name(name)).Size(36, 36), label)
@@ -514,7 +514,7 @@ func contactRow(m *Model, c backend.Contact) ggui.Widget {
 				ui.MenuItem("Start Voice Call", func(u ggui.UI) { m.CallUser(u, id) }),
 				ui.MenuItem("Remove Friend", func(ggui.UI) { m.port.Post(func(u ggui.UI) { m.confirmUnfriend(u, c.User) }) }).Destructive(),
 			).Name("More options for " + name)
-			more.Trigger().Variant(ui.NewVariant("contact-more", func(t *theme.Theme) ui.ButtonStyle {
+			more.Trigger().Variant(buttonLook("contact-more", func(t *theme.Theme) ui.ButtonStyle {
 				return ui.ButtonStyle{Fill: circle.In(t), Hover: circle.In(t), Label: subtleColor, HoverLabel: strongColor}
 			})).Pad(8).Radius(18)
 			buttons = append(buttons, button(glyph("chat", 20), "Message", "Message "+name, strongColor, act),
@@ -1007,11 +1007,11 @@ func profileView(m *Model, g backend.Guild, state ggui.Source[profileState], not
 
 // The headings of a profile's tabs: the shown one is marked under it.
 var (
-	tabQuiet = ui.NewVariant("tab-quiet", func(t *theme.Theme) ui.ButtonStyle {
+	tabQuiet = buttonLook("tab-quiet", func(t *theme.Theme) ui.ButtonStyle {
 		// A tab not shown is written nearly as strong as the shown one.
 		return ui.ButtonStyle{Label: theme.Fg.Alpha(0.8), HoverLabel: t.Fg}
 	})
-	tabShown = ui.NewVariant("tab-shown", func(t *theme.Theme) ui.ButtonStyle {
+	tabShown = buttonLook("tab-shown", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: t.Fg, HoverLabel: t.Fg}
 	})
 )
@@ -1460,17 +1460,7 @@ func checkMark(on bool) ggui.Widget {
 // checkEdge is the line around a box that is not checked.
 var checkEdge = color.NRGBA{0x97, 0x97, 0x9f, 0xa3}
 
-// field is a line to type in as Discord draws one: a dark ground, and a
-// line around it that is blue while it has the keyboard.
+// field is a line to type in as Discord draws one.
 func field(input ggui.Widget, height float64) ggui.Widget {
-	focused := ggui.State(false)
-	edge := ggui.Map(focused, func(on bool) color.Color {
-		if on {
-			return blurple
-		}
-		return theme.InputBorder
-	})
-	return widget.Within(widget.Box(widget.Row(widget.Expanded(input)).Align(widget.AlignCenter)).Height(height).Pad(0, 12).Radius(8).
-		Fill(inputFill).Border(1, theme.InputBorder).BindBorderColor(edge)).
-		OnFocus(func(on bool) { ggui.RunAction(ggui.SetTo(focused, on)) })
+	return litField(height, widget.Box(widget.Row(widget.Expanded(input)).Align(widget.AlignCenter)).Height(height).Pad(0, 12))
 }

@@ -1056,7 +1056,7 @@ func briefMessage(m *Model, msg backend.Message, show ggui.Action, framed bool, 
 }
 
 // jumpLook is the look of the way to a message among others.
-var jumpLook = ui.NewVariant("jump", func(t *theme.Theme) ui.ButtonStyle {
+var jumpLook = buttonLook("jump", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: t.Sidebar, Hover: t.Sidebar, Label: t.Fg}
 })
 
@@ -1144,10 +1144,10 @@ func pageBar(page ggui.Binding[int], pages ggui.Source[int]) ggui.Widget {
 
 // The looks of the buttons of pageBar.
 var (
-	pageQuiet = ui.NewVariant("page", func(t *theme.Theme) ui.ButtonStyle {
+	pageQuiet = buttonLook("page", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: strongColor.In(t)}
 	})
-	pageLit = ui.NewVariant("page-lit", func(*theme.Theme) ui.ButtonStyle {
+	pageLit = buttonLook("page-lit", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: blurple, Hover: blurple, Label: color.White}
 	})
 )

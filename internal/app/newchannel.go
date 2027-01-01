@@ -16,7 +16,7 @@ import (
 )
 
 // litField is the frame of a field: inner in a box that is height tall and
-// takes the width there is, with a line around it in Discord's blurple
+// takes the width there is, with a thicker line around it in Discord's blurple
 // while something in it has the focus.
 func litField(height float64, inner ggui.Widget) ggui.Widget {
 	writing := ggui.State(false)
@@ -32,6 +32,12 @@ func litField(height float64, inner ggui.Widget) ggui.Widget {
 		widget.Within(widget.Box(inner).Height(height)).
 			OnFocus(func(in bool) { ggui.RunAction(ggui.SetTo(writing, in)) }),
 		ggui.EdgeInsets{})
+}
+
+// lineField is a field of one line as Discord draws one: ggui's own, in
+// the frame of litField.
+func lineField(text *ui.TextFieldWidget) ggui.Widget {
+	return litField(40, widget.Align(text.Ghost()).At(0, .5))
 }
 
 // inField is a field of some parts beside one another, 40 high: an icon

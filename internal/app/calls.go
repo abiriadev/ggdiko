@@ -246,7 +246,7 @@ func liveCard(m *Model, channel backend.ID, who backend.User) ggui.Widget {
 }
 
 // watchLook is the green button that watches a screen.
-var watchLook = ui.NewVariant("watch", func(*theme.Theme) ui.ButtonStyle {
+var watchLook = buttonLook("watch", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: color.RGBA{0x00, 0x85, 0x45, 0xff}, Hover: color.RGBA{0x00, 0x6e, 0x38, 0xff}, Label: color.White, HoverLabel: color.White}
 })
 

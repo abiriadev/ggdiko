@@ -486,7 +486,7 @@ func freshBar(m *Model) ggui.Widget {
 }
 
 // freshButton is a button on the bar of what is new: of its color.
-var freshButton = ui.NewVariant("fresh", func(*theme.Theme) ui.ButtonStyle {
+var freshButton = buttonLook("fresh", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x24}, Label: color.White}
 })
 

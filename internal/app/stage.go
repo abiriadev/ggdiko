@@ -38,36 +38,36 @@ var (
 
 	// stageTool is a button of the bar, stageBare one with no ground, and
 	// stageStopped the microphone while it is off.
-	stageTool = ui.NewVariant("stage-tool", func(*theme.Theme) ui.ButtonStyle {
+	stageTool = buttonLook("stage-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x1a}, Label: color.White, HoverLabel: color.White}
 	})
-	stageBare = ui.NewVariant("stage-bare", func(*theme.Theme) ui.ButtonStyle {
+	stageBare = buttonLook("stage-bare", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: stageQuiet, HoverLabel: stageInk}
 	})
-	stageStopped = ui.NewVariant("stage-stopped", func(*theme.Theme) ui.ButtonStyle {
+	stageStopped = buttonLook("stage-stopped", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: color.NRGBA{0xd6, 0x29, 0x3a, 0x1f}, Hover: color.NRGBA{0xd6, 0x29, 0x3a, 0x33}, Label: stageRed, HoverLabel: stageRed}
 	})
 	// stageSharing is the button that shares while a screen is shared.
-	stageSharing = ui.NewVariant("stage-sharing", func(*theme.Theme) ui.ButtonStyle {
+	stageSharing = buttonLook("stage-sharing", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: color.RGBA{0x0e, 0x24, 0x17, 0xff}, Hover: color.RGBA{0x14, 0x33, 0x20, 0xff}, Label: statusOnline, HoverLabel: statusOnline}
 	})
 	// stageLeave is the way out of a call.
-	stageLeave = ui.NewVariant("stage-leave", func(*theme.Theme) ui.ButtonStyle {
+	stageLeave = buttonLook("stage-leave", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: badgeFill, Hover: color.RGBA{0xa9, 0x23, 0x2e, 0xff}, Label: color.White, HoverLabel: color.White}
 	})
 	// stageAnswer takes a call that rings, or goes into one.
-	stageAnswer = ui.NewVariant("stage-answer", func(*theme.Theme) ui.ButtonStyle {
+	stageAnswer = buttonLook("stage-answer", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: statusOnline, Hover: color.RGBA{0x33, 0x85, 0x50, 0xff}, Label: color.White, HoverLabel: color.White}
 	})
 	// overTile is a button over a tile.
-	overTile = ui.NewVariant("tile-button", func(*theme.Theme) ui.ButtonStyle {
+	overTile = buttonLook("tile-button", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: stageVeil, Hover: color.NRGBA{A: 0xb8}, Label: color.White, HoverLabel: color.White, Border: stageEdge}
 	})
 	// rowPill hides the row of those in the call, or shows it.
-	rowPill = ui.NewVariant("row-pill", func(*theme.Theme) ui.ButtonStyle {
+	rowPill = buttonLook("row-pill", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: color.RGBA{0x2c, 0x2d, 0x32, 0xff}, Hover: color.RGBA{0x3a, 0x3b, 0x42, 0xff}, Label: color.White, HoverLabel: color.White}
 	})
-	stageJoin = ui.NewVariant("stage-join", func(*theme.Theme) ui.ButtonStyle {
+	stageJoin = buttonLook("stage-join", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: color.White, Hover: color.RGBA{0xe6, 0xe6, 0xea, 0xff}, Label: color.Black, HoverLabel: color.Black}
 	})
 	stageSmall = ui.NewVariant("stage-small", func(*theme.Theme) ui.ButtonSize { return square(32, 8) })

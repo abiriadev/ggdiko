@@ -44,7 +44,7 @@ func noticeCard(msg backend.Message, e backend.Embed) ggui.Widget {
 		heavy = ggui.WeightMedium
 	}
 	link := func(label string, do ggui.Action, high float64) ggui.Widget {
-		look := ui.NewVariant("notice", func(t *theme.Theme) ui.ButtonStyle {
+		look := buttonLook("notice", func(t *theme.Theme) ui.ButtonStyle {
 			ink := linkColor.In(t)
 			if danger {
 				ink = badgeText

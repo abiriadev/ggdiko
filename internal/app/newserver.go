@@ -66,12 +66,12 @@ func (m *Model) CreateGuild(_ ggui.UI, name string, template backend.GuildTempla
 }
 
 // wideRow is a choice of a step of a dialog, that goes on to the next.
-var wideRow = ui.NewVariant("wide-row", func(t *theme.Theme) ui.ButtonStyle {
+var wideRow = buttonLook("wide-row", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: color.NRGBA{0x99, 0x99, 0x99, 0x14}, Hover: rowTint, Label: t.Fg, HoverLabel: t.Fg, Border: rowTint}
 })
 
 // plainLook is a button that is nothing but its words.
-var plainLook = ui.NewVariant("plain", func(*theme.Theme) ui.ButtonStyle { return ui.ButtonStyle{Label: strongColor} })
+var plainLook = buttonLook("plain", func(*theme.Theme) ui.ButtonStyle { return ui.ButtonStyle{Label: strongColor} })
 
 // serverStep is a step of the dialog that adds a server.
 type serverStep int

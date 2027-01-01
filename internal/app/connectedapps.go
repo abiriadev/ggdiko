@@ -283,13 +283,13 @@ func fold(title, of, short string, body ggui.Widget) ggui.Widget {
 
 // The looks of what is to press in a card.
 var (
-	blueLink = ui.NewVariant("blue-link", func(t *theme.Theme) ui.ButtonStyle {
+	blueLink = buttonLook("blue-link", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: linkColor.In(t), HoverLabel: linkColor.In(t)}
 	})
-	cardTool = ui.NewVariant("card-tool", func(t *theme.Theme) ui.ButtonStyle {
+	cardTool = buttonLook("card-tool", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: t.Bg, Hover: t.Accent, Label: subtleColor.In(t), HoverLabel: strongColor.In(t)}
 	})
-	quietDanger = ui.NewVariant("quiet-danger", func(t *theme.Theme) ui.ButtonStyle {
+	quietDanger = buttonLook("quiet-danger", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: rowTint, Hover: t.Destructive, Label: t.Destructive, HoverLabel: rgb(0xffffff)}
 	})
 )

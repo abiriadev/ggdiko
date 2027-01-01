@@ -34,10 +34,10 @@ const (
 
 // barButton and barButtonSize are how a button on that bar looks.
 var (
-	barButton = ui.NewVariant("bar", func(*theme.Theme) ui.ButtonStyle {
+	barButton = buttonLook("bar", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowHover, Label: subtleColor, HoverLabel: strongColor}
 	})
-	barDanger = ui.NewVariant("bar-danger", func(t *theme.Theme) ui.ButtonStyle {
+	barDanger = buttonLook("bar-danger", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowHover, Label: t.Destructive, HoverLabel: t.Destructive}
 	})
 	barButtonSize = ui.NewVariant("bar", func(*theme.Theme) ui.ButtonSize {

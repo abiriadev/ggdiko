@@ -161,7 +161,7 @@ func pollView(m *Model, msg backend.Message) ggui.Widget {
 }
 
 // answerButton is an answer of a poll to pick.
-var answerButton = ui.NewVariant("answer", func(t *theme.Theme) ui.ButtonStyle {
+var answerButton = buttonLook("answer", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: answerFill, Hover: hoveredFill.In(t), Label: theme.Fg, Border: barLine.In(t)}
 })
 

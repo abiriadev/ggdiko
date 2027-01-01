@@ -424,10 +424,8 @@ func browseChannels(m *Model, g backend.Guild) ggui.Widget {
 	list := ggui.Combine(m.Channels, query, func(chs []backend.Channel, q string) shown {
 		return shown{chs, strings.ToLower(strings.TrimSpace(q))}
 	}).WithEqual(func(a, b shown) bool { return a.query == b.query && slices.Equal(a.channels, b.channels) })
-	search := widget.Box(widget.Row(
-		lucide.Search.Icon().Size(16).Color(theme.Fg),
-		widget.Expanded(widget.TextInput(query).Name("Search Channels").Placeholder("Search Channels").Style(ggui.TextStyle{Size: 16})),
-	).Gap(12).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
+	search := inField(12, 12, lucide.Search.Icon().Size(16).Color(theme.Fg),
+		widget.Expanded(widget.TextInput(query).Name("Search Channels").Placeholder("Search Channels").Style(ggui.TextStyle{Size: 16})))
 	top := []ggui.Widget{widget.Expanded(search)}
 	if g.May.Has(backend.MayManageChannels) {
 		top = append(top, ui.ButtonWith(widget.Row(lucide.Plus.Icon().Size(20), widget.Text("Create").Size(16).LineHeight(1.25).Weight(ggui.WeightMedium).NoWrap()).

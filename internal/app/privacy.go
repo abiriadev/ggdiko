@@ -442,10 +442,8 @@ func activityServers(m *Model) ggui.Widget {
 
 // findField is a field to find something by on a page.
 func findField(query *ggui.StateValue[string], name string) ggui.Widget {
-	return widget.Box(widget.Row(
-		lucide.Search.Icon().Size(16).Color(theme.Fg),
-		widget.Expanded(widget.TextInput(query).Lines(1).Name(name).Placeholder(name).Style(ggui.TextStyle{Size: 16})),
-	).Gap(11).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
+	return inField(11, 12, lucide.Search.Icon().Size(16).Color(theme.Fg),
+		widget.Expanded(widget.TextInput(query).Lines(1).Name(name).Placeholder(name).Style(ggui.TextStyle{Size: 16})))
 }
 
 // radioNotes is values to choose one of, each with what it means under it.
@@ -475,6 +473,6 @@ type choice[T comparable] struct {
 }
 
 // brandLink is a text to press that does something.
-var brandLink = ui.NewVariant("brand-link", func(t *theme.Theme) ui.ButtonStyle {
+var brandLink = buttonLook("brand-link", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Label: brandColor.In(t), HoverLabel: brandColor.In(t)}
 })

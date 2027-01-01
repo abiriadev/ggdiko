@@ -17,45 +17,45 @@ import (
 // header change their color under the pointer and have no ground; those
 // of the title bar and beside the account have one.
 var (
-	toolLook = ui.NewVariant("tool", func(t *theme.Theme) ui.ButtonStyle {
+	toolLook = buttonLook("tool", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: t.MutedFg, HoverLabel: subtleColor}
 	})
-	toolOn = ui.NewVariant("tool-on", func(*theme.Theme) ui.ButtonStyle {
+	toolOn = buttonLook("tool-on", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: strongColor, HoverLabel: subtleColor}
 	})
-	titleTool = ui.NewVariant("title-tool", func(t *theme.Theme) ui.ButtonStyle {
+	titleTool = buttonLook("title-tool", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: t.MutedFg, HoverLabel: strongColor}
 	})
-	panelTool = ui.NewVariant("panel-tool", func(*theme.Theme) ui.ButtonStyle {
+	panelTool = buttonLook("panel-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: hoveredFill, Label: subtleColor, HoverLabel: strongColor}
 	})
 	// The microphone and the speaker, with what opens their devices, are
 	// a little brighter under the pointer than the way to the settings.
-	soundTool = ui.NewVariant("sound-tool", func(t *theme.Theme) ui.ButtonStyle {
+	soundTool = buttonLook("sound-tool", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: t.SidebarAccent, Label: subtleColor, HoverLabel: strongColor}
 	})
-	panelStopped = ui.NewVariant("panel-stopped", func(*theme.Theme) ui.ButtonStyle {
+	panelStopped = buttonLook("panel-stopped", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: stoppedTint, Hover: stoppedHover, Label: stoppedInk, HoverLabel: stoppedInk}
 	})
 	// railLook is an entry of the rail that is not a picture: it takes
 	// Discord's own color under the pointer, as it does while it is shown.
-	railLook = ui.NewVariant("rail", func(*theme.Theme) ui.ButtonStyle {
+	railLook = buttonLook("rail", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: rowTint, Hover: blurple, Label: theme.Fg, HoverLabel: badgeText}
 	})
-	railShown = ui.NewVariant("rail-shown", func(*theme.Theme) ui.ButtonStyle {
+	railShown = buttonLook("rail-shown", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: blurple, Hover: blurple, Label: badgeText, HoverLabel: badgeText}
 	})
-	nameLook = ui.NewVariant("name", func(*theme.Theme) ui.ButtonStyle {
+	nameLook = buttonLook("name", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
 	})
 	// nameHeld is nameLook while what it opens is open.
-	nameHeld = ui.NewVariant("name-held", func(*theme.Theme) ui.ButtonStyle {
+	nameHeld = buttonLook("name-held", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: rowTint, Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
 	})
-	rowTool = ui.NewVariant("row-tool", func(*theme.Theme) ui.ButtonStyle {
+	rowTool = buttonLook("row-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
 	})
-	bareLook = ui.NewVariant("bare", func(*theme.Theme) ui.ButtonStyle {
+	bareLook = buttonLook("bare", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: channelColor, HoverLabel: theme.Fg}
 	})
 )

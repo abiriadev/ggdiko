@@ -34,7 +34,7 @@ const (
 )
 
 // composeTool is a button of the message field.
-var composeTool = ui.NewVariant("compose-tool", func(t *theme.Theme) ui.ButtonStyle {
+var composeTool = buttonLook("compose-tool", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: t.SidebarAccent, Label: subtleColor, HoverLabel: strongColor}
 })
 

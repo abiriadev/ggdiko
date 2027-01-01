@@ -19,13 +19,13 @@ import (
 )
 
 var (
-	callTool = ui.NewVariant("call-tool", func(*theme.Theme) ui.ButtonStyle {
+	callTool = buttonLook("call-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: rowTint, Hover: hoveredFill, Border: barLine, Label: strongColor, HoverLabel: strongColor}
 	})
 	callTall = ui.NewVariant("call-tall", func(*theme.Theme) ui.ButtonSize {
 		return ui.ButtonSize{Height: 32, Radius: 8}
 	})
-	callBare = ui.NewVariant("call-bare", func(*theme.Theme) ui.ButtonStyle {
+	callBare = buttonLook("call-bare", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: strongColor, HoverLabel: strongColor}
 	})
 	callFlat = ui.NewVariant("call-flat", func(*theme.Theme) ui.ButtonSize { return ui.ButtonSize{Radius: 8} })

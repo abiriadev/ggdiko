@@ -116,10 +116,10 @@ func noFavorites() ggui.Widget {
 // The star on a GIF that is no favorite, and on one that is.
 var (
 	starFill  = rgb(0xfdb833)
-	starQuiet = ui.NewVariant("star-quiet", func(t *theme.Theme) ui.ButtonStyle {
+	starQuiet = buttonLook("star-quiet", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: t.Card, Hover: t.Card, Label: strongColor.In(t), HoverLabel: starFill}
 	})
-	starLit = ui.NewVariant("star-lit", func(t *theme.Theme) ui.ButtonStyle {
+	starLit = buttonLook("star-lit", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: t.Card, Hover: t.Card, Label: starFill, HoverLabel: starFill}
 	})
 )

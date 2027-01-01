@@ -413,7 +413,7 @@ func colorCard(from uint32, offer bool, set func(ggui.UI, uint32)) ggui.Widget {
 	}
 	parts := []ggui.Widget{
 		widget.Column(shades, hue).Gap(4),
-		widget.Box(widget.Row(widget.Text("#").Size(16).Color(theme.MutedFg), widget.Expanded(typed)).Gap(6).Align(widget.AlignCenter)).Height(40),
+		widget.Box(widget.Row(widget.Text("#").Size(16).Color(theme.MutedFg), widget.Expanded(lineField(typed))).Gap(6).Align(widget.AlignCenter)).Height(40),
 	}
 	if offer {
 		parts = append(parts, widget.Row(near...).Gap(12))

@@ -122,7 +122,7 @@ const (
 // moreReactions and moreReactionsSize are how the button after the
 // reactions looks, which adds one.
 var (
-	moreReactions = ui.NewVariant("more-reactions", func(t *theme.Theme) ui.ButtonStyle {
+	moreReactions = buttonLook("more-reactions", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: pollTile, Hover: hoveredFill.In(t), Label: subtleColor, HoverLabel: strongColor}
 	})
 	moreReactionsSize = ui.NewVariant("more-reactions", func(*theme.Theme) ui.ButtonSize {

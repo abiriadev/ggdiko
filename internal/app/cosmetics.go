@@ -194,7 +194,7 @@ func movingOver(url string, still ggui.Widget) *widget.AsyncImageWidget {
 
 // rowPlated is a row over a nameplate: the pointer over it lightens the
 // plate, and does not hide it.
-var rowPlated = ui.NewVariant("row-plated", func(*theme.Theme) ui.ButtonStyle {
+var rowPlated = buttonLook("row-plated", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x14}, Label: channelColor, HoverLabel: strongColor}
 })
 

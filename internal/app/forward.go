@@ -148,17 +148,15 @@ func (m *Model) forwardDialog(u ggui.UI, msg backend.Message) {
 	none := ggui.IsEmpty(picked)
 	dialog = u.Present(ui.Dialog("Forward To", widget.Column(
 		widget.Text("Select where you want to share this message.").Size(14).Color(theme.MutedFg),
-		widget.Box(widget.Row(
-			lucide.Search.Icon().Size(16).Color(theme.MutedFg),
-			widget.Expanded(widget.TextInput(query).Name("Search places").Placeholder("Search").Style(ggui.TextStyle{Size: 16})),
-		).Gap(8).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border),
+		inField(8, 12, lucide.Search.Icon().Size(16).Color(theme.MutedFg),
+			widget.Expanded(widget.TextInput(query).Name("Search places").Placeholder("Search").Style(ggui.TextStyle{Size: 16}))),
 		widget.Box(list).Height(260),
 		ui.Divider(),
 		quote,
 	).Gap(10).Stretch()).Name("Forward To").Width(480).
 		Footer(widget.Row(
-			widget.Expanded(widget.Box(widget.TextInput(note).Name("Optional message").Placeholder("Add an optional message...").
-				Style(ggui.TextStyle{Size: 14})).Height(40).Pad(10, 12).Radius(8).Fill(theme.Bg).Border(1, theme.Border)),
+			widget.Expanded(field(widget.TextInput(note).Name("Optional message").Placeholder("Add an optional message...").
+				Style(ggui.TextStyle{Size: 14}), 40)),
 			ui.Button("Send", send).Trailing(lucide.SendHorizontal.Icon().Size(16)).BindDisabled(none).Name("Send forward"),
 		).Gap(8).Align(widget.AlignCenter)))
 }

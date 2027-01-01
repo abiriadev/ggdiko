@@ -29,7 +29,7 @@ const (
 )
 
 // bannerButton is a round button over a profile's banner.
-var bannerButton = ui.NewVariant("banner", func(*theme.Theme) ui.ButtonStyle {
+var bannerButton = buttonLook("banner", func(*theme.Theme) ui.ButtonStyle {
 	ground, over := color.NRGBA{A: 143}, color.NRGBA{A: 184}
 	return ui.ButtonStyle{Fill: ground, Hover: over, Label: rgb(0xffffff), HoverLabel: rgb(0xffffff), Border: color.NRGBA{255, 255, 255, 20}}
 })

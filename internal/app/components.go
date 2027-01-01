@@ -36,7 +36,7 @@ var componentSize = ui.NewVariant("component", func(*theme.Theme) ui.ButtonSize 
 
 // menuButton is a bot's menu that is filled in apart: it looks as one that
 // opens where it is.
-var menuButton = ui.NewVariant("component-menu", func(t *theme.Theme) ui.ButtonStyle {
+var menuButton = buttonLook("component-menu", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: t.Input, Hover: t.Input, Label: t.MutedFg, Border: t.InputBorder}
 })
 

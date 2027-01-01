@@ -220,10 +220,10 @@ var (
 	// viewerMark is of the icons of its buttons.
 	viewerMark = color.RGBA{0x96, 0x97, 0x9e, 0xff}
 	// viewerTool is a button of the viewer's bar, dark whatever the theme.
-	viewerTool = ui.NewVariant("viewer-tool", func(*theme.Theme) ui.ButtonStyle {
+	viewerTool = buttonLook("viewer-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: color.NRGBA{0xff, 0xff, 0xff, 0x1f}, Label: viewerInk}
 	})
-	viewerClose = ui.NewVariant("viewer-close", func(*theme.Theme) ui.ButtonStyle {
+	viewerClose = buttonLook("viewer-close", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: viewerFill, Hover: color.RGBA{0x2c, 0x2c, 0x33, 0xff}, Label: viewerInk}
 	})
 )

@@ -303,7 +303,7 @@ var (
 	discoverGlow = ggui.RadialGradient(ggui.GradientStop{Offset: 0, Color: rgb(0x2f72c1)}, ggui.GradientStop{Offset: .3573, Color: color.NRGBA{37, 34, 154, 204}},
 		ggui.GradientStop{Offset: 1, Color: color.NRGBA{25, 23, 92, 0}}).Center(-.04, 0).Radius(3.3)
 	discoverGround = color.Black
-	discoverQuiet  = ui.NewVariant("discover-quiet", func(t *theme.Theme) ui.ButtonStyle {
+	discoverQuiet  = buttonLook("discover-quiet", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: rowTint, Hover: t.SidebarAccent, Label: strongColor, HoverLabel: strongColor}
 	})
 	discoverBack = ui.NewVariant("discover-back", func(*theme.Theme) ui.ButtonSize { return square(32, 4) })

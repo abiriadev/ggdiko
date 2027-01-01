@@ -45,7 +45,9 @@ func Theme(choice ThemeChoice, scale float64) *theme.Theme {
 		t.Destructive, t.DestructiveFg = p.dangerText, badgeText
 		t.Border, t.InputBorder = veil(p.border), veil(p.inputBorder)
 		t.Input = p.input
-		t.Ring = focusRing
+		// What has the keyboard has a full line around it, 4 wide, which
+		// ggui draws as a line of 1 and a halo of 3.
+		t.Ring, t.RingAlpha = focusRing, 1
 		t.Sidebar, t.SidebarFg = p.sidebar, p.muted
 		t.SidebarPrimary, t.SidebarPrimaryFg = blurple, badgeText
 		t.SidebarAccent, t.SidebarAccentFg = veil(p.strongVeil), p.strong
@@ -542,6 +544,23 @@ func rgb(c uint32) color.RGBA {
 }
 
 // successButton is a bot's button for going ahead.
-var successButton = ui.NewVariant("success", func(*theme.Theme) ui.ButtonStyle {
+var successButton = buttonLook("success", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: rgb(0x008545), Hover: rgb(0x006c37), Label: badgeText, HoverLabel: badgeText, Border: color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x14}}
 })
+
+// buttonLook is a variant of buttons. Its colors are those of the theme a
+// button is drawn under, and not their names: ggui looks a name up when it
+// lays a button out, so one whose look changes as it is drawn, as a tab
+// does that was just chosen, would go without its fill until the next time
+// something moves.
+func buttonLook(name string, style func(*theme.Theme) ui.ButtonStyle) *ui.ButtonVariant {
+	return ui.NewVariant(name, func(t *theme.Theme) ui.ButtonStyle {
+		s := style(t)
+		for _, c := range []*color.Color{&s.Fill, &s.Hover, &s.Label, &s.HoverLabel, &s.Border, &s.Ring, &s.FocusBorder} {
+			if named, ok := (*c).(theme.Color); ok {
+				*c = named.In(t)
+			}
+		}
+		return s
+	})
+}

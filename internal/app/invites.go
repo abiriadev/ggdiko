@@ -283,7 +283,7 @@ func copyLine(state *ggui.StateValue[inviteState]) ggui.Widget {
 }
 
 // textLink is a button that looks like a link in a text.
-var textLink = ui.NewVariant("text-link", func(*theme.Theme) ui.ButtonStyle {
+var textLink = buttonLook("text-link", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Label: linkColor, HoverLabel: linkColor, Underline: true}
 })
 

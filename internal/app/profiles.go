@@ -337,7 +337,7 @@ func profileFields(m *Model, guild backend.ID, d dressed, reload, shut ggui.Acti
 
 // rowSave is the button that saves a profile, in Discord's own color
 // whatever the profile's are.
-var rowSave = ui.NewVariant("profile-save", func(*theme.Theme) ui.ButtonStyle {
+var rowSave = buttonLook("profile-save", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: blurple, Hover: rgb(0x4752c4), Label: rgb(0xffffff)}
 })
 
@@ -482,7 +482,7 @@ func tile(width, height float64, name string, inside ggui.Widget, empty bool, ta
 	}))).OnHover(func(on bool) { ggui.RunAction(ggui.SetTo(over, on)) })
 }
 
-var tileButton = ui.NewVariant("tile-button", func(*theme.Theme) ui.ButtonStyle {
+var tileButton = buttonLook("tile-button", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: tileOver, Hover: color.NRGBA{A: 0xc0}, Label: rgb(0xffffff)}
 })
 
@@ -792,7 +792,7 @@ func (ed *profileEdits) tagPill() ggui.Widget {
 			return widget.Scroll(widget.Column(rows...).Stretch())
 		})
 		return ed.plain(widget.Box(widget.Column(
-			widget.Box(ui.TextField(query).Name("Search server tags").Placeholder("Search")).Height(40),
+			lineField(ui.TextField(query).Name("Search server tags").Placeholder("Search")),
 			widget.Padding(widget.Box(list).Height(200), 4, 0),
 		).Stretch()).Width(340).Pad(8).Radius(8).Fill(theme.Popover).Border(1, theme.Border))
 	})

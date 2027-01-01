@@ -430,7 +430,7 @@ var eventSmall = ui.NewVariant("event-small", func(*theme.Theme) ui.ButtonSize {
 })
 
 // eventLook is the card of an event, a little lighter under the pointer.
-var eventLook = ui.NewVariant("event-card", func(t *theme.Theme) ui.ButtonStyle {
+var eventLook = buttonLook("event-card", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: overlayFill, Hover: rowTint, Label: t.Fg, HoverLabel: t.Fg}
 })
 

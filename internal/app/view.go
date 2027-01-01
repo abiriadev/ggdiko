@@ -651,7 +651,7 @@ func memberList(m *Model) ggui.Widget {
 					if row.Section == "Members" && m.inGroup() {
 						dash = "\u2014" // as Discord has it here alone
 					}
-					var head ggui.Widget = widget.Text(row.Section + dash + strconv.Itoa(row.Count)).Size(14).LineHeight(18.0/14).Weight(ggui.WeightMedium).
+					var head ggui.Widget = widget.Text(row.Section + dash + strconv.Itoa(row.Count)).Size(14).LineHeight(18.0 / 14).Weight(ggui.WeightMedium).
 						Color(channelColor).NoWrap().Ellipsis()
 					if row.SectionIcon != "" {
 						// The role's picture goes before its name, as in Discord.

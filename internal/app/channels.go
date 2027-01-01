@@ -22,13 +22,13 @@ import (
 // The looks of a row of the channels: quiet until there is something to
 // read in it, and on a ground of its own while it is the one shown.
 var (
-	rowQuiet = ui.NewVariant("row", func(t *theme.Theme) ui.ButtonStyle {
+	rowQuiet = buttonLook("row", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: channelColor, HoverLabel: strongColor}
 	})
-	rowUnread = ui.NewVariant("row-unread", func(t *theme.Theme) ui.ButtonStyle {
+	rowUnread = buttonLook("row-unread", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor}
 	})
-	rowShown = ui.NewVariant("row-shown", func(t *theme.Theme) ui.ButtonStyle {
+	rowShown = buttonLook("row-shown", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: t.SidebarAccent, Hover: t.SidebarAccent, Label: strongColor, HoverLabel: strongColor}
 	})
 )
@@ -282,7 +282,7 @@ var homePlaces = []struct {
 
 // The looks of a row of the home column, which is brighter at rest than
 // one of a server's channels.
-var homeQuiet = ui.NewVariant("home-row", func(t *theme.Theme) ui.ButtonStyle {
+var homeQuiet = buttonLook("home-row", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: t.Accent, Label: t.MutedFg, HoverLabel: strongColor}
 })
 

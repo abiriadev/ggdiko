@@ -509,7 +509,7 @@ func dateField(day ggui.Binding[time.Time], name string, fixed bool) ggui.Widget
 
 var (
 	// fieldLook is a button that looks like a field.
-	fieldLook = ui.NewVariant("field", func(t *theme.Theme) ui.ButtonStyle {
+	fieldLook = buttonLook("field", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: inputFill, Hover: inputFill, Label: t.Fg, HoverLabel: t.Fg, Border: theme.InputBorder}
 	})
 	fieldSize = ui.NewVariant("field-40", func(*theme.Theme) ui.ButtonSize {

@@ -407,7 +407,7 @@ func boostPage(m *Model, guild backend.ID) ggui.Widget {
 }
 
 // whiteButton is a button that stands out on any ground.
-var whiteButton = ui.NewVariant("white", func(*theme.Theme) ui.ButtonStyle {
+var whiteButton = buttonLook("white", func(*theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: rgb(0xffffff), Hover: rgb(0xe6e6ea), Label: rgb(0x121214), Border: thin(0x000000, 0x14)}
 })
 
@@ -630,7 +630,7 @@ func membersPage(m *Model, g backend.Guild) ggui.Widget {
 }
 
 // dangerOutline is a small button for something not to be done lightly.
-var dangerOutline = ui.NewVariant("danger-outline", func(t *theme.Theme) ui.ButtonStyle {
+var dangerOutline = buttonLook("danger-outline", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: rowTint, Border: thin(0x999999, 0x0a), Hover: thin(0x97979f, 0x33), Label: t.Destructive, HoverLabel: t.Destructive}
 })
 
@@ -809,10 +809,10 @@ func ruleEditor(now *ggui.StateValue[serverRules], on ggui.Binding[bool]) ggui.W
 
 // The looks of a rule to take over and of the way to add one.
 var (
-	pillLook = ui.NewVariant("rule-pill", func(t *theme.Theme) ui.ButtonStyle {
+	pillLook = buttonLook("rule-pill", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: t.Sidebar, Hover: rowTint, Label: subtleColor, HoverLabel: strongColor, Border: rowTint}
 	})
-	addLook = ui.NewVariant("rule-add", func(*theme.Theme) ui.ButtonStyle {
+	addLook = buttonLook("rule-add", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: rowTint, Label: strongColor, HoverLabel: strongColor, Border: rowTint}
 	})
 )

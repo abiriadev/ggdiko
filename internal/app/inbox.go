@@ -103,10 +103,10 @@ func inboxTabs(at *ggui.StateValue[int]) ggui.Widget {
 }
 
 var (
-	inboxTabLook = ui.NewVariant("inbox-tab", func(*theme.Theme) ui.ButtonStyle {
+	inboxTabLook = buttonLook("inbox-tab", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: subtleColor, HoverLabel: strongColor}
 	})
-	inboxTabShown = ui.NewVariant("inbox-tab-shown", func(*theme.Theme) ui.ButtonStyle {
+	inboxTabShown = buttonLook("inbox-tab-shown", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: strongColor, HoverLabel: brandColor}
 	})
 	inboxTabSize = ui.NewVariant("inbox-tab", func(*theme.Theme) ui.ButtonSize {

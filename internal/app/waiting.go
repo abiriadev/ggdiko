@@ -100,10 +100,10 @@ func (s *waitScroll) over(list *widget.ScrollWidget, rows ggui.Source[[]waiting]
 }
 
 var (
-	waitBar = ui.NewVariant("wait-bar", func(t *theme.Theme) ui.ButtonStyle {
+	waitBar = buttonLook("wait-bar", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: overlayFill, Hover: overlayFill, Border: t.InputBorder, Label: strongColor, HoverLabel: strongColor}
 	})
-	waitBarMention = ui.NewVariant("wait-bar-mention", func(*theme.Theme) ui.ButtonStyle {
+	waitBarMention = buttonLook("wait-bar-mention", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: badgeFill, Hover: badgeFill, Label: color.White, HoverLabel: color.White}
 	})
 )

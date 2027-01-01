@@ -625,7 +625,7 @@ func emojiPicker(m *Model, pick func(ggui.UI, backend.Emoji), shut ggui.Action, 
 }
 
 // cellLook is the look of an emoji or a sticker to choose.
-var cellLook = ui.NewVariant("cell", func(t *theme.Theme) ui.ButtonStyle {
+var cellLook = buttonLook("cell", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: t.SidebarAccent}
 })
 

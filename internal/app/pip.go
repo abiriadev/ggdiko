@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	floatTool = ui.NewVariant("float-tool", func(*theme.Theme) ui.ButtonStyle {
+	floatTool = buttonLook("float-tool", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: color.White, HoverLabel: stageInk}
 	})
 	floatShadow = ggui.ShadowStyle{Offset: ggui.Pt(0, 8), Blur: 16, Color: color.NRGBA{A: 0x3d}}

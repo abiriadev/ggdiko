@@ -48,7 +48,7 @@ func activeNow(m *Model) ggui.Widget {
 
 // activeLook is the ground of a friend's card, which is lit under the
 // pointer.
-var activeLook = ui.NewVariant("active-card", func(t *theme.Theme) ui.ButtonStyle {
+var activeLook = buttonLook("active-card", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Fill: panelFill.In(t), Hover: t.Secondary, Label: t.Fg, HoverLabel: t.Fg, Border: t.Border}
 })
 

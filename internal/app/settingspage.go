@@ -258,11 +258,9 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 		}
 		return widget.Column(rows...).Gap(4).Stretch()
 	})
-	find := widget.Box(widget.Row(
-		lucide.Search.Icon().Size(16).Color(theme.Fg),
+	find := inField(11, 12, lucide.Search.Icon().Size(16).Color(theme.Fg),
 		widget.Expanded(widget.TextInput(query).Lines(1).Name("Search settings").Placeholder("Search").
-			Style(ggui.TextStyle{Size: 16})),
-	).Gap(11).Align(widget.AlignCenter)).Height(40).Pad(0, 12).Radius(8).Fill(inputFill).Border(1, theme.InputBorder)
+			Style(ggui.TextStyle{Size: 16})))
 	side := widget.Box(widget.Column(
 		widget.Padding(head, 8, 24, 16, 24),
 		widget.Padding(find, 0, 16),
@@ -349,22 +347,22 @@ func sectionList(p *sectionsPage) ggui.Widget {
 // The looks of a page's name in the list, which are fainter than those of
 // a channel, and of a section's name under it.
 var (
-	settingsPageOff = ui.NewVariant("settings-page", func(t *theme.Theme) ui.ButtonStyle {
+	settingsPageOff = buttonLook("settings-page", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Hover: mutedFill, Label: t.MutedFg, HoverLabel: strongColor}
 	})
-	settingsPageOn = ui.NewVariant("settings-page-shown", func(*theme.Theme) ui.ButtonStyle {
+	settingsPageOn = buttonLook("settings-page-shown", func(*theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Fill: hoveredFill, Hover: hoveredFill, Label: strongColor, HoverLabel: strongColor}
 	})
-	sectionDim = ui.NewVariant("section-dim", func(t *theme.Theme) ui.ButtonStyle {
+	sectionDim = buttonLook("section-dim", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: theme.MutedFg.In(t), HoverLabel: strongColor.In(t)}
 	})
-	sectionLit = ui.NewVariant("section-lit", func(t *theme.Theme) ui.ButtonStyle {
+	sectionLit = buttonLook("section-lit", func(t *theme.Theme) ui.ButtonStyle {
 		return ui.ButtonStyle{Label: strongColor.In(t), HoverLabel: strongColor.In(t)}
 	})
 )
 
 // rowDanger is a row of the settings that cannot be taken back.
-var rowDanger = ui.NewVariant("row-danger", func(t *theme.Theme) ui.ButtonStyle {
+var rowDanger = buttonLook("row-danger", func(t *theme.Theme) ui.ButtonStyle {
 	return ui.ButtonStyle{Hover: dangerTint, Label: t.Destructive, HoverLabel: t.Destructive}
 })
 

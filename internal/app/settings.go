@@ -192,9 +192,9 @@ func (m *Model) customStatusDialog(u ggui.UI) {
 		dialog.Dismiss()
 		m.SetCustomStatus(u, strings.TrimSpace(u.Peek(text)))
 	}
-	dialog = u.Present(ui.Dialog("Custom Status", ui.TextField(text).Name("Custom status").Placeholder("What are you up to?").
+	dialog = u.Present(ui.Dialog("Custom Status", lineField(ui.TextField(text).Name("Custom status").Placeholder("What are you up to?").
 		Filter(func(s string) string { return cutTo(s, 128) }).
-		OnSubmit(func(string) { ggui.RunAction(set) })).
+		OnSubmit(func(string) { ggui.RunAction(set) }))).
 		Footer(
 			ui.Button("Clear", func(u ggui.UI) {
 				dialog.Dismiss()
