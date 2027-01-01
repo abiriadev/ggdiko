@@ -242,7 +242,7 @@ func (m *Model) settingsWindow(u ggui.UI, head ggui.Widget, all []settingsPage, 
 				group = p.group
 				rows = append(rows, widget.Padding(ui.Divider(), 4, 0))
 				if group != "" && group != noGroup {
-					rows = append(rows, widget.Padding(widget.Text(group).Style(line18).Color(subtleColor).NoWrap(), 4, 8))
+					rows = append(rows, widget.Padding(widget.Text(group).Style(line18).Color(theme.MutedFg).NoWrap(), 4, 8))
 				}
 			}
 			rows = append(rows, row(p))
@@ -602,8 +602,6 @@ func stops(name string, value ggui.Binding[float64], offered []float64, write fu
 	return widget.Column(marks, ticks.Over(slider, ggui.EdgeInsets{})).Gap(8).Stretch()
 }
 
-// swatchLine is around the picture of a theme.
-var swatchLine = color.NRGBA{0x97, 0x97, 0x9f, 0x80}
 
 // shapeField is one choice of the client's shape, to bind a control to.
 func shapeField[T any](m *Model, get func(Shape) T, set func(*Shape, T)) ggui.Binding[T] {
@@ -649,7 +647,7 @@ func (m *Model) appearancePage() []ggui.Widget {
 		section("Theme",
 			switchSetting("Same as Device Theme", "Match your device's light or dark mode.", device),
 			widget.Column(
-				legend("Default Themes"),
+				widget.Padding(widget.Text("Default Themes").Size(16).LineHeight(1.75).Weight(ggui.WeightSemibold).Color(theme.Fg), 3, 0, 0, 0),
 				widget.Row(swatches...).Gap(8),
 			).Gap(21).Stretch(),
 			m.related(pageAccessibility, "access", "Change text size, message spacing, role colors, and more"),
@@ -685,9 +683,17 @@ func themeSwatch(m *Model, c ThemeChoice) ggui.Widget {
 	var face ggui.Widget
 	if c == ThemeSystem {
 		face = widget.Box(widget.Center(lucide.RefreshCw.Icon().Size(22).Color(looks[ThemeLight].text))).
-			Size(size, size).Radius(radius).Fill(looks[ThemeLight].chat).Border(1, swatchLine)
+			Size(size, size).Radius(radius).Fill(color.White).Border(1, subtleColor)
 	} else {
-		face = widget.EmptyBox().Size(size, size).Radius(radius).Fill(looks[c].chat).Border(1, swatchLine)
+		// Two are shown a little lighter than they are.
+		fill := color.Color(looks[c].chat)
+		switch c {
+		case ThemeLight:
+			fill = color.White
+		case ThemeDark:
+			fill = rgb(0x1d1d21)
+		}
+		face = widget.EmptyBox().Size(size, size).Radius(radius).Fill(fill).Border(1, subtleColor)
 	}
 	chosen := ggui.Equal(m.ThemeMode, c)
 	ring := ggui.Map(chosen, func(on bool) color.Color {
@@ -997,6 +1003,8 @@ func (m *Model) messagingPage() []ggui.Widget {
 func (m *Model) looksLike() ggui.Widget {
 	preview := ggui.View(ggui.Derived(func(r ggui.Read) lookOf { return lookOf{r.Get(m.Shape), r.Get(m.Me)} }), func(l lookOf) ggui.Widget {
 		m.shape = l.shape
+		// The names there have the color of a role.
+		l.me.Color = 0xdd80f4
 		said := func(id backend.ID, text string, reactions ...backend.Reaction) ggui.Widget {
 			return messageRow(m, backend.Message{ID: id, Author: l.me, Content: text, Time: m.Now(), Reactions: reactions}, rowShape{head: true})
 		}
