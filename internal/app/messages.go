@@ -104,9 +104,18 @@ func messageList(m *Model) ggui.Widget {
 		// A row is built once and kept while its message and its shape
 		// stay the same, so a new message costs one row, not the list.
 		type built struct {
-			msg   backend.Message
-			shape rowShape
-			row   *tallRow
+			msg     backend.Message
+			shape   rowShape
+			row     *tallRow
+			dispose ggui.Cleanup
+		}
+		// What a row mounts lives as long as the row. The entries below are
+		// made again at each change, which would end what was mounted in
+		// them, with the rows that stay.
+		scope := ggui.CurrentScope()
+		mount := func(build func() ggui.Widget) (*tallRow, ggui.Cleanup) {
+			row, dispose := scope.Mount(build)
+			return tall(row), dispose
 		}
 		rows := map[backend.ID]built{}
 		// runs are whether messages of those not heard are shown, by the
@@ -119,6 +128,7 @@ func messageList(m *Model) ggui.Widget {
 		// the channel changes: the list measures only what is new in it.
 		var opened opening
 		var first, older *tallRow
+		var endFirst ggui.Cleanup
 		end := tall(widget.EmptyBox().Height(24))
 		// listed are the rows as they stand in the list.
 		var listed []*tallRow
@@ -135,12 +145,16 @@ func messageList(m *Model) ggui.Widget {
 				now.home = m.welcomeTo(r, shown, msgs)
 				now.alone = m.seesAlone(shown)
 				if first == nil || now != opened {
-					opened, first = now, tall(beginningRow(m, now))
+					if endFirst != nil {
+						endFirst()
+					}
+					opened = now
+					first, endFirst = mount(func() ggui.Widget { return beginningRow(m, now) })
 				}
 				out = append(out, chat.MessageEntry{ID: "beginning", Content: first})
 			} else if len(msgs) > 0 {
 				if older == nil {
-					older = tall(olderSkeleton(m, msgs[0].ChannelID))
+					older, _ = mount(func() ggui.Widget { return olderSkeleton(m, msgs[0].ChannelID) })
 				}
 				out = append(out, chat.MessageEntry{ID: olderID, Content: older})
 			}
@@ -183,13 +197,19 @@ func messageList(m *Model) ggui.Widget {
 				shape.fresh = read.Valid() && msg.ID > read && prev != nil && prev.ID <= read
 				row, ok := rows[msg.ID]
 				if !ok || !row.msg.Equal(msg) || row.shape != shape {
-					row = built{msg, shape, tall(messageRow(m, msg, shape))}
+					row = built{msg: msg, shape: shape}
+					row.row, row.dispose = mount(func() ggui.Widget { return messageRow(m, msg, shape) })
 				}
 				live[msg.ID] = row
 				id := msg.ID.String()
 				order[id] = i
 				out = append(out, chat.MessageEntry{ID: id, Content: row.row})
 				listed = append(listed, row.row)
+			}
+			for id, row := range rows {
+				if live[id].row != row.row {
+					row.dispose()
+				}
 			}
 			rows = live
 			// Air between the last message and the composer.
