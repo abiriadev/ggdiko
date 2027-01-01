@@ -1936,6 +1936,16 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 
 // An answer points at what it answers as Discord's does, and a poll that
 // closed is told with its card.
+// The line of an answer to a message with a spoiler keeps that covered, and
+// goes to the message wherever it is tapped.
+func TestReplyToSpoiler(t *testing.T) {
+	h := ready(t, desktop)
+	h.s.Receive(fake.DemoGeneral, backend.Message{Author: fake.DemoFriend, Content: "the answer", Reply: backend.Reply{ID: h.last().ID, Author: fake.DemoFriend, Content: "it is ||in the pot|| and **hot**"}})
+	h.see("the answer")
+	h.p.Settle(time.Second)
+	h.shot("reply-spoiler", desktop)
+}
+
 func TestReplyLineAndClosedPoll(t *testing.T) {
 	h := ready(t, desktop)
 	channel := h.p.Read(h.m.Channel)

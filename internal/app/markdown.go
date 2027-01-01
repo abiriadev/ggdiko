@@ -327,6 +327,8 @@ func jumboCount(nodes []markup.Inline) int {
 
 // line draws inline nodes as one line, which ends where its room does.
 func (b *bodyBuilder) line(nodes []markup.Inline) ggui.Widget {
+	// What is covered stays so there: a tap is for the line.
+	b.spoilers = &spoilers{all: b.m != nil && b.m.shape.OpenSpoilers}
 	shown, at := map[int]bool{}, 0
 	rich := widget.RichText(b.spans(nil, nodes, inlineStyle{}, shown, &at)...).Size(b.size).LineHeight(b.lineSpace()).NoWrap().Ellipsis()
 	if b.ink != nil {
@@ -383,7 +385,7 @@ func (b *bodyBuilder) text(nodes []markup.Inline, style inlineStyle, edited bool
 // spoilers are the spoilers of a message, numbered from its beginning.
 type spoilers struct {
 	// all is whether they are all to be seen, and shown the ones that were
-	// tapped.
+	// tapped, or nil where a tap does not uncover them.
 	all   bool
 	shown *ggui.StateValue[map[int]bool]
 	count int
@@ -455,7 +457,10 @@ func (b *bodyBuilder) spans(out []widget.TextSpan, nodes []markup.Inline, style 
 				own := *at
 				*at++
 				if !b.spoilers.all && !shown[own] && !inner.hidden {
-					inner.hidden, inner.reveal = true, func() { b.spoilers.show(own) }
+					inner.hidden = true
+					if b.spoilers.shown != nil {
+						inner.reveal = func() { b.spoilers.show(own) }
+					}
 				}
 			case markup.Link:
 				inner.link = n.URL
@@ -611,7 +616,10 @@ func (b *bodyBuilder) styled(text string, style inlineStyle) widget.TextSpan {
 	if style.hidden {
 		// Hidden: the text is drawn in the color of its own background,
 		// and a tap shows it.
-		sp = sp.Color(spoilerColor).Background(spoilerColor).Radius(4).Name("Spoiler").OnTap(style.reveal)
+		sp = sp.Color(spoilerColor).Background(spoilerColor).Radius(4)
+		if style.reveal != nil {
+			sp = sp.Name("Spoiler").OnTap(style.reveal)
+		}
 	} else if style.spoiler {
 		sp = sp.Background(veil(0.12)).Radius(4)
 	}
