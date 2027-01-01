@@ -428,8 +428,8 @@ func typingBar(m *Model) ggui.Widget {
 		})).Left()),
 		ggui.If(slow, func() ggui.Widget {
 			return widget.Row(
-				widget.Text("Slowmode is enabled.").Size(12).LineHeight(16.0/12).Color(subtleColor).NoWrap(),
-				lucide.Timer.Icon().Size(16).Color(subtleColor),
+				widget.SVGFrom(art("slow")).Size(12, 12).Color(subtleColor),
+				widget.Text("Slowmode is enabled.").Size(12).LineHeight(16.0/12).Weight(ggui.WeightMedium).Color(subtleColor).NoWrap(),
 			).Gap(4).Align(widget.AlignCenter)
 		}),
 	).Gap(8).Align(widget.AlignCenter)).Height(24).Pad(0, 16)
