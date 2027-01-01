@@ -27,6 +27,8 @@ type shortcut struct {
 type shortcutGroup struct {
 	title string
 	keys  []shortcut
+	// note says when they work, where that is not always.
+	note string
 }
 
 // shortcuts are the keys the client answers to wherever the focus is, in
@@ -41,7 +43,19 @@ func init() {
 		back, forward = "cmd+[", "cmd+]"
 	}
 	shortcuts = []shortcutGroup{
-		{"Navigation", []shortcut{
+		{title: "Messages", note: "These shortcuts work when focused on a message.", keys: []shortcut{
+			{"", "Edit Message", nil, "E"},
+			{"", "Delete Message", nil, "Backspace"},
+			{"", "Pin Message", nil, "P"},
+			{"", "Add Reaction", nil, "+"},
+			{"", "Reply", nil, "R"},
+			{"", "Forward Message", nil, "F"},
+			{"", "Speak Message", nil, "S"},
+			{"cmd+c", "Copy Text", nil, ""},
+			{"alt+enter", "Mark Unread", nil, ""},
+			{"", "Focus text area", nil, "Esc"},
+		}},
+		{title: "Navigation", keys: []shortcut{
 			{"cmd+alt+up", "Previous server", func(m *Model) ggui.Action { return m.stepGuild(-1) }, ""},
 			{"cmd+alt+down", "Next server", func(m *Model) ggui.Action { return m.stepGuild(1) }, ""},
 			{"alt+up", "Previous channel", func(m *Model) ggui.Action { return m.stepChannel(-1, anyChannel) }, ""},
@@ -57,14 +71,14 @@ func init() {
 			{"cmd+k", "Toggle QuickSwitcher", func(m *Model) ggui.Action { return m.OpenSwitcher }, ""},
 			{"cmd+shift+n", "Create or join a server", func(m *Model) ggui.Action { return m.newServerDialog }, ""},
 		}},
-		{"Voice and Video", []shortcut{
+		{title: "Voice and Video", keys: []shortcut{
 			{"cmd+shift+m", "Toggle mute", func(m *Model) ggui.Action { return m.ToggleMute }, ""},
 			{"cmd+shift+d", "Toggle deafen", func(m *Model) ggui.Action { return m.ToggleDeafen }, ""},
 			{"cmd+enter", "Answer incoming call", func(m *Model) ggui.Action { return m.answer }, ""},
 			{"escape", "Decline incoming call", nil, ""},
 			{"cmd+quote", "Start call in private message or group", func(m *Model) ggui.Action { return m.callHere }, ""},
 		}},
-		{"Chat", []shortcut{
+		{title: "Chat", keys: []shortcut{
 			{"shift+escape", "Mark server read", func(m *Model) ggui.Action {
 				return func(u ggui.UI) {
 					var ids []backend.ID
@@ -97,7 +111,7 @@ func init() {
 				}
 			}, ""},
 		}},
-		{"Miscellaneous", []shortcut{
+		{title: "Miscellaneous", keys: []shortcut{
 			{"cmd+shift+h", "Get help", func(*Model) ggui.Action {
 				return func(ggui.UI) { _ = platform.OpenURL(helpURL) }
 			}, ""},
@@ -288,8 +302,12 @@ func (m *Model) shortcutsDialog(u ggui.UI) {
 		if len(sections) > 0 {
 			sections = append(sections, ui.Divider())
 		}
+		title := ggui.Widget(widget.Text(group.title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor))
+		if group.note != "" {
+			title = widget.Column(title, widget.Text(group.note).Size(14).LineHeight(18.0/14)).Gap(8)
+		}
 		sections = append(sections, widget.Padding(widget.Column(
-			widget.Text(group.title).Size(20).LineHeight(1.2).Weight(ggui.WeightSemibold).Color(strongColor),
+			title,
 			widget.Wrap(cards...).Gap(24),
 		).Gap(16).Stretch(), 24, 8))
 	}

@@ -1016,7 +1016,11 @@ func (m *Model) systemPage() []ggui.Widget {
 // keyCaps draws the keys of a shortcut, each on a cap of its own.
 func keyCaps(chord string) ggui.Widget {
 	var caps []ggui.Widget
-	for _, key := range strings.Split(chord, "+") {
+	keys := strings.Split(chord, "+")
+	if chord == "+" {
+		keys = []string{chord}
+	}
+	for _, key := range keys {
 		if key == "" {
 			continue
 		}

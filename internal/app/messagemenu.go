@@ -113,7 +113,7 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 	type barState struct{ shown, more bool }
 	bar := ggui.View(ggui.Derived(func(r ggui.Read) barState {
 		held := r.Get(picking) || r.Get(listing)
-		shown := r.Get(hover) || held
+		shown := r.Get(hover) || held || r.Get(m.OnMessage) == msg.ID
 		return barState{shown, shown && !held && r.Get(shifted)}
 	}), func(s barState) ggui.Widget {
 		if !s.shown {
@@ -130,7 +130,7 @@ func withActions(m *Model, msg backend.Message, row ggui.Widget) ggui.Widget {
 			Shadow(ggui.ShadowStyle{Offset: ggui.Pt(0, 1), Blur: 4, Color: color.NRGBA{A: 0x24}})
 	})
 	hovered := widget.Within(
-		widget.Pointer(widget.Stack(row).Over(nudged(widget.Align(bar).Right().Top(), 0, -25), ggui.EdgeInsets{Right: 14})).
+		widget.Pointer(widget.Stack(keyRing(m, msg, row)).Over(nudged(widget.Align(bar).Right().Top(), 0, -25), ggui.EdgeInsets{Right: 14})).
 			OnMove(func(ev ggui.PointerEvent) { ggui.RunAction(ggui.SetTo(shifted, ev.Mods.Shift)) }),
 	).OnHover(func(over bool) { ggui.RunAction(ggui.SetTo(hover, over)) })
 

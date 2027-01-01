@@ -108,7 +108,9 @@ func clientView(m *Model) ggui.Widget {
 				ggui.If(ruled, func() ggui.Widget { return ui.Divider().Vertical() }),
 				widget.Expanded(page),
 			).Stretch()),
-		).Stretch(), m.window)).OnKey(func(ev ggui.KeyEvent) bool { return typeIntoComposer(m, ev) }))
+		).Stretch(), m.window)).
+			OnDown(func(ggui.PointerEvent) { m.byKeys = false }).
+			OnKey(func(ev ggui.KeyEvent) bool { return typeIntoComposer(m, ev) }))
 		client = withFloating(m, client)
 		if s.StillMotion {
 			return ggui.Provide(ggui.ReducedMotionKey, true, client)

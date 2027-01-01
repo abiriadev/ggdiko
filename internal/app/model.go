@@ -230,6 +230,8 @@ type Model struct {
 	// marks, for a moment.
 	Jumped *ggui.StateValue[jump]
 	Marked *ggui.StateValue[backend.ID]
+	// OnMessage is the message the keys are at, or zero.
+	OnMessage *ggui.StateValue[backend.ID]
 
 	// ShowSearch is whether the search pane is open, SearchDraft what is
 	// typed in its field, and Search what it found.
@@ -269,6 +271,10 @@ type Model struct {
 	// composer focuses the message field: when a channel opens, and when
 	// something is typed elsewhere in the client.
 	composer ggui.FocusRef
+	// messagesAt focuses the list of messages, and byKeys is whether the
+	// keys got to it, which has Up go there from an empty message field.
+	messagesAt ggui.FocusRef
+	byKeys     bool
 	// searchAt focuses the search field of the header.
 	searchAt ggui.FocusRef
 	// searchInput is that field, for what moves its caret from outside.
@@ -418,6 +424,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	})
 	m.Jumped = ggui.State(jump{})
 	m.Marked = ggui.State(backend.ID(0))
+	m.OnMessage = ggui.State(backend.ID(0))
 	m.ShowSearch = ggui.State(false)
 	m.ThreadsOpen = ggui.State(false)
 	m.SkinTone = ggui.State(0)

@@ -197,6 +197,7 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 	case ev.Key == ggui.KeyEscape && !ev.Mods.Shift:
 		// Escape gives up an answer, or goes to the latest message.
 		return run(func(u ggui.UI) bool {
+			m.byKeys = false
 			if m.Composing(u) {
 				m.CancelCompose(u)
 				return true
@@ -206,8 +207,15 @@ func composerKey(m *Model, ev ggui.KeyEvent) bool {
 	case m.turnPage(ev):
 		return true
 	case ev.Key == ggui.KeyArrowUp:
-		// Up in an empty composer edits the last message sent.
-		return run(func(u ggui.UI) bool { return u.Peek(m.Draft) == "" && !m.Composing(u) && m.EditLast(u) })
+		// Up in an empty composer edits the last message sent, or goes back
+		// to the messages where the keys have been.
+		return run(func(u ggui.UI) bool {
+			if m.byKeys && u.Peek(m.Draft) == "" && !m.Composing(u) {
+				m.messagesAt.Focus()
+				return true
+			}
+			return u.Peek(m.Draft) == "" && !m.Composing(u) && m.EditLast(u)
+		})
 	case enter && ev.Mods.Cmd() && run(func(u ggui.UI) bool { return len(u.Peek(m.Rings)) > 0 }):
 		ggui.RunAction(m.answer)
 		return true
