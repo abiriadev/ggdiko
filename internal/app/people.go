@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1185,7 +1186,9 @@ func profileBanner(p backend.Profile, height float64) ggui.Widget {
 	tint := ggui.State(color.RGBA{})
 	ggui.RunAction(func(u ggui.UI) {
 		u.Async(url, func(ctx context.Context, url string) (color.RGBA, error) {
-			img, err := loadImage(ctx, url)
+			// Of 80 wide, as Discord has it: of another size the color is a
+			// little another.
+			img, err := loadImage(ctx, sizeIn.ReplaceAllString(url, "size=80"))
 			if err != nil {
 				return color.RGBA{}, err
 			}
@@ -1206,48 +1209,19 @@ func profileBanner(p backend.Profile, height float64) ggui.Widget {
 	})
 }
 
+// sizeIn finds the size in the address of a picture.
+var sizeIn = regexp.MustCompile(`\bsize=\d+`)
+
 // pictureTints are the colors pictures are mostly of, by their addresses.
 var pictureTints sync.Map
 
-// mostly is the color a picture is mostly of: the middle of the largest
-// group of its pixels that are near each other in color.
+// mostly is the color Discord takes a picture to be of. One that is seen
+// through all over is black.
 func mostly(img image.Image) color.RGBA {
-	type group struct{ n, r, g, b int }
-	groups := map[[3]uint8]*group{}
-	bounds := img.Bounds()
-	step := max(1, max(bounds.Dx(), bounds.Dy())/48)
-	for y := bounds.Min.Y; y < bounds.Max.Y; y += step {
-		for x := bounds.Min.X; x < bounds.Max.X; x += step {
-			r, g, b, a := img.At(x, y).RGBA()
-			// What is seen through counts as black, as it does for Discord,
-			// which reads the picture off a canvas; the rest without the
-			// alpha it was multiplied by.
-			if a < 0x8000 {
-				r, g, b = 0, 0, 0
-			} else {
-				r, g, b = r*0xffff/a>>8, g*0xffff/a>>8, b*0xffff/a>>8
-			}
-			key := [3]uint8{uint8(r >> 5), uint8(g >> 5), uint8(b >> 5)}
-			at := groups[key]
-			if at == nil {
-				at = &group{}
-				groups[key] = at
-			}
-			at.n, at.r, at.g, at.b = at.n+1, at.r+int(r), at.g+int(g), at.b+int(b)
-		}
+	if c, ok := foremost(img); ok {
+		return c
 	}
-	var best *group
-	var first [3]uint8
-	for key, at := range groups {
-		// Of two as large, always the same one.
-		if best == nil || at.n > best.n || at.n == best.n && slices.Compare(key[:], first[:]) < 0 {
-			best, first = at, key
-		}
-	}
-	if best == nil {
-		return color.RGBA{0x75, 0x7e, 0x8a, 0xff}
-	}
-	return color.RGBA{uint8(best.r / best.n), uint8(best.g / best.n), uint8(best.b / best.n), 0xff}
+	return color.RGBA{A: 0xff}
 }
 
 // profileFace is a profile's picture, ringed in the card's ground, with

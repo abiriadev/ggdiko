@@ -288,8 +288,8 @@ func TestMostly(t *testing.T) {
 			img.Set(x, y, c)
 		}
 	}
-	if got := mostly(img); got != (color.RGBA{200, 30, 30, 255}) {
-		t.Errorf("mostly = %v, want the red", got)
+	if got := mostly(img); got != (color.RGBA{204, 28, 28, 255}) {
+		t.Errorf("mostly = %v, want the red, in the middle of its step", got)
 	}
 	// What is seen through counts as black.
 	if got := mostly(image.NewRGBA(image.Rect(0, 0, 8, 8))); got != (color.RGBA{0, 0, 0, 255}) {

@@ -604,6 +604,15 @@ func (b colorBox) split() (colorBox, colorBox, bool) {
 // dominant is the color of the largest of the five groups the median cut
 // makes of a picture, which is what Discord fills a tile with.
 func dominant(img image.Image) color.RGBA {
+	if c, ok := foremost(img); ok {
+		return c
+	}
+	return screenFill
+}
+
+// foremost is that color, or false for a picture of which nothing counts:
+// what is seen through and what is white do not.
+func foremost(img image.Image) (color.RGBA, bool) {
 	var px [][3]uint8
 	b, n := img.Bounds(), 0
 	for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -618,7 +627,7 @@ func dominant(img image.Image) color.RGBA {
 		}
 	}
 	if len(px) == 0 {
-		return screenFill
+		return color.RGBA{}, false
 	}
 	boxes := []colorBox{{px}}
 	grow := func(to int, weight func(colorBox) int) {
@@ -651,7 +660,7 @@ func dominant(img image.Image) color.RGBA {
 		}
 	}
 	n = len(best.px)
-	return color.RGBA{uint8(sum[0] / n), uint8(sum[1] / n), uint8(sum[2] / n), 0xff}
+	return color.RGBA{uint8(sum[0] / n), uint8(sum[1] / n), uint8(sum[2] / n), 0xff}, true
 }
 
 // roomAt is what the row of a voice channel shows of it.
