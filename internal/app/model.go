@@ -760,6 +760,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		m.edit(u, ev.Message.ChannelID, func(msgs []backend.Message) []backend.Message {
 			return insertMessage(msgs, ev.Message)
 		})
+		m.trim(u, ev.Message.ChannelID)
 		if u.Peek(m.Channel) == ev.Message.ChannelID {
 			m.markRead(u)
 			m.freshen(u, ev.Message)
@@ -925,6 +926,49 @@ func insertMessage(msgs []backend.Message, msg backend.Message) []backend.Messag
 		return msgs
 	}
 	return slices.Insert(slices.Clone(msgs), i, msg)
+}
+
+// mergeMessages returns msgs with those of a page before them, oldest first,
+// or anywhere among them: some may have arrived while the page was on its
+// way. Neither is written to.
+func mergeMessages(msgs, page []backend.Message) []backend.Message {
+	older := len(page)
+	if len(msgs) > 0 {
+		if i := slices.IndexFunc(page, func(x backend.Message) bool { return x.ID >= msgs[0].ID }); i >= 0 {
+			older = i
+		}
+	}
+	out := append(slices.Clip(page[:older:older]), msgs...)
+	for _, msg := range page[older:] {
+		out = insertMessage(out, msg)
+	}
+	return out
+}
+
+const (
+	// mostAtEnd is how many messages a channel keeps at most while its end
+	// is what is looked at, and keptAtEnd how many are left of more.
+	mostAtEnd = 200
+	keptAtEnd = 100
+)
+
+// trim lets go of the first messages of a channel that holds many, unless
+// the reader is up among them. They are asked for again on the way there.
+func (m *Model) trim(u ggui.UI, channel backend.ID) {
+	log := m.logs[channel]
+	if log == nil || len(log.msgs) <= mostAtEnd || log.hist.Loading || log.want.Valid() {
+		return
+	}
+	shown := u.Peek(m.Channel) == channel
+	if _, up := m.places[channel]; up && !shown || m.behind && shown {
+		return
+	}
+	log.msgs = slices.Clone(log.msgs[len(log.msgs)-keptAtEnd:])
+	log.hist.AtStart = false
+	if shown {
+		u.Set(m.Messages, log.msgs)
+		u.Set(m.History, log.hist)
+	}
 }
 
 // markRead tells the session the shown channel is read up to its last
@@ -1261,11 +1305,7 @@ func (m *Model) load(u ggui.UI, id backend.ID) {
 			return
 		}
 		log.hist.AtStart = len(page) < pageSize
-		// Messages that arrived while the page was on its way are in
-		// neither: a page is merged rather than put in front.
-		for _, msg := range page {
-			log.msgs = insertMessage(log.msgs, msg)
-		}
+		log.msgs = mergeMessages(log.msgs, page)
 		log.loaded = true
 		m.publishHistory(u, id, log)
 		if u.Peek(m.Channel) == id {

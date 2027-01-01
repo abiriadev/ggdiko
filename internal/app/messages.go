@@ -247,6 +247,7 @@ func messageList(m *Model) ggui.Widget {
 					port.Post(func(u ggui.UI) {
 						m.behind = !atEnd
 						m.markRead(u)
+						m.trim(u, channel)
 					})
 				}
 				if len(m.films) > 0 {
