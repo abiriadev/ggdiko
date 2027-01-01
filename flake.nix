@@ -52,6 +52,8 @@
             pipewire
             libva
             openh264
+            # The VP8 and VP9 of WebM files.
+            libvpx
           ]
         );
     in

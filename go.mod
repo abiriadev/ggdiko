@@ -12,12 +12,13 @@ require (
 	github.com/ggstaxx/ggcode v0.1.2-0.20261231013615-0d3e3117c526
 	github.com/ggstaxx/ggfx v0.24.0
 	github.com/ggstaxx/gglottie v0.0.0-20270101022733-663e0ef234a2
-	github.com/ggstaxx/ggvd v0.0.0-20261231160138-a4f0b8851bb7
+	github.com/ggstaxx/ggvd v0.0.0-20270101082934-459dcd76f330
 	github.com/ggstaxx/ggwd v0.12.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/ironpark/ggui v0.47.0
 	github.com/ironpark/ggui/icons/lucide v0.0.0-20261231144425-2a710d7588d1
 	github.com/ironpark/keychain v0.1.1
+	github.com/jfreymuth/vorbis v1.0.2
 	github.com/thomas-vilte/dave-go v0.6.2
 	github.com/twmb/murmur3 v1.1.8
 	golang.org/x/crypto v0.61.0
