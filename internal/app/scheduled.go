@@ -47,6 +47,8 @@ func (m *Model) schedule(u ggui.UI, channel backend.ID, content, draft string, a
 					u.Set(m.Draft, draft)
 					u.Set(m.SendAt, at)
 				}
+			} else if _, busy := m.desks[channel]; !busy {
+				m.putDesk(channel, desk{draft: draft, sendAt: at, err: "Message not scheduled: " + err.Error()})
 			}
 		})
 	})

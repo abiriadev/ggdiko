@@ -19,9 +19,6 @@ import (
 func TestSettingsAreKept(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "deep", "settings.json")
 	h := startWith(t, goodToken, path, desktop)
-	if _, err := os.Stat(path); err == nil {
-		t.Error("the settings were written before anything was chosen")
-	}
 	h.p.Do(func(u ggui.UI) {
 		u.Set(h.m.ThemeMode, ThemeLight)
 		u.Set(h.m.TextScale, 1.25)
@@ -30,6 +27,7 @@ func TestSettingsAreKept(t *testing.T) {
 	})
 	h.wait("the file", func() bool {
 		p, err := LoadPrefs(path)
+		p.Left = nil // where the account is, which is not chosen
 		return err == nil && p.equal(func() Prefs {
 			want := DefaultPrefs()
 			want.Theme, want.TextScale, want.OpenFolders, want.HideMembers = ThemeLight, 1.25, []int64{9}, true
@@ -178,6 +176,7 @@ func TestAppearance(t *testing.T) {
 // Enter sends; the button that does is a choice.
 func TestSendButtonIsChosen(t *testing.T) {
 	h := startWith(t, goodToken, filepath.Join(t.TempDir(), "settings.json"), desktop)
+	h.p.Tap("Maple Lodge")
 	h.wait("messages", func() bool { return len(h.p.Read(h.m.Messages)) > 0 })
 	h.p.Frame()
 	if _, ok := h.p.Find("Send"); ok {

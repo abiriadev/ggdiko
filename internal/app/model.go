@@ -396,6 +396,13 @@ type Model struct {
 	unsubscribe  func()
 	logs         map[backend.ID]*channelLog
 	lastChannel  map[backend.ID]backend.ID // by guild
+	desks        map[backend.ID]desk       // by channel, but for the one shown
+	// Left is where each account was, by its ID. fromFriends has one that
+	// was nowhere yet begin with its friends, and draftTurn counts what is
+	// typed.
+	Left        *ggui.StateValue[map[uint64]LeftOff]
+	fromFriends bool
+	draftTurn   int
 	// placed is true once the session has been given its first screen.
 	placed bool
 	// guilds are the servers as they were read last, to look one up in.
@@ -533,6 +540,7 @@ func NewModel(port ggui.Port, connect backend.Connector, tokens TokenStore) *Mod
 	m.NotifySound = ggui.State(true)
 	m.ShareSound = ggui.State(false)
 	m.Badge = ggui.State(true)
+	m.Left = ggui.State(map[uint64]LeftOff(nil)).WithEqual(func(a, b map[uint64]LeftOff) bool { return maps.EqualFunc(a, b, LeftOff.equal) })
 	m.Sound = ggui.State(SoundPrefs{})
 	m.Options = ggui.State(backend.DefaultOptions())
 	m.Favorites = ggui.State(favoriteGIFs{}).WithEqual(never[favoriteGIFs])
@@ -640,6 +648,7 @@ func (m *Model) reset() {
 	m.logs = map[backend.ID]*channelLog{}
 	m.places = map[backend.ID]chat.TranscriptPosition{}
 	m.lastChannel = map[backend.ID]backend.ID{}
+	m.desks = map[backend.ID]desk{}
 	m.visited = nil
 	m.forums = map[backend.ID]*forumPart{}
 	m.typers = map[backend.ID]map[backend.ID]typer{}
@@ -800,6 +809,7 @@ func (m *Model) handle(u ggui.UI, ev backend.Event) {
 		if u.Peek(m.Replying).ID == ev.ID {
 			u.Set(m.Replying, backend.Message{})
 		}
+		m.forgetOnDesks(ev.ChannelID, ev.ID)
 		m.edit(u, ev.ChannelID, func(msgs []backend.Message) []backend.Message {
 			i := slices.IndexFunc(msgs, func(x backend.Message) bool { return x.ID == ev.ID })
 			if i < 0 {
@@ -1119,9 +1129,8 @@ func (m *Model) useGuilds(u ggui.UI, guilds []backend.Guild) {
 		return slices.ContainsFunc(guilds, func(g backend.Guild) bool { return g.ID == id })
 	}
 	switch {
-	case !m.placed && len(guilds) > 0:
-		// A session opens on its first server.
-		cur = guilds[0].ID
+	case !m.placed:
+		cur = m.takePlace(u, guilds)
 	case m.wantGuild.Valid() && has(m.wantGuild):
 		// The server just made is here.
 		cur, m.wantGuild = m.wantGuild, 0
@@ -1192,9 +1201,9 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 		u.Set(m.VoiceChat, false)
 		u.Set(m.VoiceNews, 0)
 		u.Set(m.CallNews, nil)
-		m.CancelCompose(u)
-		u.Set(m.Editing, backend.Message{})
-		u.Set(m.EditDraft, "")
+		m.turnDesk(u, u.Peek(m.Channel), id)
+	} else {
+		u.Set(m.SendErr, "")
 	}
 	// A jump belongs to the channel it was made in.
 	u.Set(m.Jumped, jump{N: u.Peek(m.Jumped).N})
@@ -1203,7 +1212,6 @@ func (m *Model) showChannel(u ggui.UI, id backend.ID) {
 	if u.Peek(m.Guild) == backend.Home {
 		m.turnSearch(u, id)
 	}
-	u.Set(m.SendErr, "")
 	if !id.Valid() {
 		u.Set(m.Messages, nil)
 		u.Set(m.History, History{})
@@ -1376,6 +1384,7 @@ func (m *Model) deliver(u ggui.UI, out backend.Outgoing, draft string) {
 	// The next key typed tells the channel again.
 	delete(m.typed, id)
 	replying := u.Peek(m.Replying)
+	ping, mayPing := u.Peek(m.ReplyPing), m.mayPing
 	out.Quiet = replying.ID.Valid() && m.mayPing && !u.Peek(m.ReplyPing)
 	u.Set(m.Replying, backend.Message{})
 	m.nonce++
@@ -1403,6 +1412,8 @@ func (m *Model) deliver(u ggui.UI, out backend.Outgoing, draft string) {
 						u.Set(m.Replying, replying)
 					}
 				}
+			} else if _, busy := m.desks[id]; !busy {
+				m.putDesk(id, desk{draft: draft, files: files, replying: replying, ping: ping, mayPing: mayPing, err: "Message not sent: " + err.Error()})
 			}
 			return
 		}

@@ -19,6 +19,7 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 		b.OnCleanup(m.Close)
 		saved := DefaultPrefs()
 		if prefs != "" {
+			m.fromFriends = true
 			var err error
 			if saved, err = LoadPrefs(prefs); err != nil {
 				slog.Warn("reading the settings", "err", err)
@@ -44,6 +45,17 @@ func Mount(connect backend.Connector, tokens TokenStore, prefs string, setup fun
 			// background from the theme only where no component above it
 			// watches anything, and leaves the window white otherwise.
 			if prefs != "" {
+				shown := ggui.Combine3(m.Guild, m.Channel, m.Page, func(g, c backend.ID, p Page) [3]uint64 {
+					return [3]uint64{uint64(g), uint64(c), uint64(p)}
+				})
+				b.Watch(shown, func(u ggui.UI, _ [3]uint64) ggui.Cleanup {
+					m.keepPlace(u)
+					return nil
+				})
+				b.Watch(m.Draft, func(ggui.UI, string) ggui.Cleanup {
+					m.keepDraft()
+					return nil
+				})
 				b.Watch(m.Prefs(), func(_ ggui.UI, now Prefs) ggui.Cleanup {
 					if !now.equal(saved) {
 						saved = now
