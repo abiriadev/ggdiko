@@ -13,10 +13,10 @@ require (
 	github.com/ggstaxx/ggfx v0.24.0
 	github.com/ggstaxx/gglottie v0.0.0-20270101022733-663e0ef234a2
 	github.com/ggstaxx/ggvd v0.0.0-20270101082934-459dcd76f330
-	github.com/ggstaxx/ggwd v0.12.2
+	github.com/ggstaxx/ggwd v0.13.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/ironpark/ggui v0.47.0
-	github.com/ironpark/ggui/icons/lucide v0.0.0-20261231144425-2a710d7588d1
+	github.com/ironpark/ggui v0.49.0
+	github.com/ironpark/ggui/icons/lucide v0.0.0-20270101094050-6cf42c4cecc2
 	github.com/ironpark/keychain v0.1.1
 	github.com/jfreymuth/vorbis v1.0.2
 	github.com/thomas-vilte/dave-go v0.6.2
