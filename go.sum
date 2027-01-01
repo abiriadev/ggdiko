@@ -1,7 +1,7 @@
 github.com/VoiceBlender/rnnoise-go v0.4.0 h1:8nL0aP11acbvGzjR4GHj3H65+v+Ah/jO2Wsg28KQUt8=
 github.com/VoiceBlender/rnnoise-go v0.4.0/go.mod h1:BUtrncDe1lkAL0Hu5bWCLWxztywbBaRVwm4QKju+oxM=
-github.com/abiriadev/arikawa/v3 v3.6.1-0.20270101014507-b5df25a113f3 h1:9wJUASP43TO+AF3m3j83YpGjNJ3225IDINojhqK6Gh0=
-github.com/abiriadev/arikawa/v3 v3.6.1-0.20270101014507-b5df25a113f3/go.mod h1:9MX3wV40TsekV7asxhQmZpWH0xyXz1lD1WuAykPkHfo=
+github.com/abiriadev/arikawa/v3 v3.6.1-0.20270101055903-180c13fef3e5 h1:4DZwvkLR51ov2RNdenyttS2yRRjZWkoBkQHykRjuFMo=
+github.com/abiriadev/arikawa/v3 v3.6.1-0.20270101055903-180c13fef3e5/go.mod h1:9MX3wV40TsekV7asxhQmZpWH0xyXz1lD1WuAykPkHfo=
 github.com/abiriadev/ningen/v3 v3.0.1-0.20261231041146-ddc1e8e2834c h1:EEuEzGQ7nvi7AWkGih1U655ZLEuOhk/+qUm7fkdVNW4=
 github.com/abiriadev/ningen/v3 v3.0.1-0.20261231041146-ddc1e8e2834c/go.mod h1:JSqSCBN5MAI9yjAO6tZlSayXM9KWx+8q3EhhlkCuscM=
 github.com/andybalholm/brotli v1.2.7 h1:UgafRPGMam5ySHfRkhthMqOFA6IFoeF3D7mWIDLjG5A=
