@@ -33,6 +33,8 @@ type Config struct {
 	Mic, Speaker string
 	Volume       float64
 	KeepEcho     bool
+	// MicVolume is how loud the microphone is sent, 0 or 1 for as it is.
+	MicVolume float64
 	// KeepNoise leaves the noise around it in the microphone.
 	KeepNoise bool
 }
@@ -58,6 +60,7 @@ type Call struct {
 	session *ggau.Session
 	mic     *ggau.Recorder
 	clean   *denoise.Denoiser
+	gain    *gain
 	stop    chan struct{}
 	once    sync.Once
 
@@ -104,7 +107,9 @@ func Open(ctx context.Context, cfg Config) (*Call, error) {
 	if cfg.Volume > 0 {
 		c.volume = cfg.Volume
 	}
-	c.clean = denoise.New(voice.NewSender(voice.SenderConfig{}, c.said))
+	c.gain = &gain{Sink: voice.NewSender(voice.SenderConfig{}, c.said)}
+	c.SetMicVolume(cfg.MicVolume)
+	c.clean = denoise.New(c.gain)
 	c.clean.SetEnabled(!cfg.KeepNoise)
 	if c.mic, err = session.Record(ctx, c.clean); err != nil {
 		session.Close()
@@ -257,6 +262,15 @@ func (c *Call) SetVolume(v float64) {
 
 // Done is closed when the sound ended, by Close or because the devices
 // are gone, and Err says which.
+// SetMicVolume changes how loud the microphone is sent, 0 or 1 being as it
+// is.
+func (c *Call) SetMicVolume(v float64) {
+	if v <= 0 {
+		v = 1
+	}
+	c.gain.set(v)
+}
+
 // SetKeepNoise leaves the noise around the microphone in its sound, or
 // takes it out.
 func (c *Call) SetKeepNoise(keep bool) { c.clean.SetEnabled(!keep) }

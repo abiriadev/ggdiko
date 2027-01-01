@@ -69,10 +69,12 @@ type Prefs struct {
 // they come, and whether the echo of the speaker is left in the
 // microphone.
 type SoundPrefs struct {
-	Mic      string  `json:"mic,omitempty"`
-	Speaker  string  `json:"speaker,omitempty"`
-	Volume   float64 `json:"volume,omitempty"`
-	KeepEcho bool    `json:"keep_echo,omitempty"`
+	Mic     string  `json:"mic,omitempty"`
+	Speaker string  `json:"speaker,omitempty"`
+	Volume  float64 `json:"volume,omitempty"`
+	// MicVolume is how loud the microphone is sent, 0 for as it is.
+	MicVolume float64 `json:"mic_volume,omitempty"`
+	KeepEcho  bool    `json:"keep_echo,omitempty"`
 	// KeepNoise leaves the noise around the microphone in its sound.
 	KeepNoise bool `json:"keep_noise,omitempty"`
 }

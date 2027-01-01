@@ -776,6 +776,16 @@ func (m *Model) loudness() ggui.Binding[float64] {
 	}, func(p *SoundPrefs, v float64) { p.Volume = max(v, 1) / 100 })
 }
 
+// micLoudness is how loud the microphone is sent, in percent.
+func (m *Model) micLoudness() ggui.Binding[float64] {
+	return soundField(m, func(p SoundPrefs) float64 {
+		if p.MicVolume <= 0 {
+			return 100
+		}
+		return math.Round(p.MicVolume * 100)
+	}, func(p *SoundPrefs, v float64) { p.MicVolume = max(v, 1) / 100 })
+}
+
 func (m *Model) voicePage() []ggui.Widget {
 	// The devices are asked for as the page opens.
 	found := m.soundDevices()
@@ -788,9 +798,15 @@ func (m *Model) voicePage() []ggui.Widget {
 			}))
 		})
 	}
-	mic, speaker, volume := m.micChoice(), m.speakerChoice(), m.loudness()
+	mic, speaker := m.micChoice(), m.speakerChoice()
 	echo := soundField(m, func(p SoundPrefs) bool { return !p.KeepEcho }, func(p *SoundPrefs, v bool) { p.KeepEcho = !v })
-	loud := ggui.Map(volume, func(v float64) string { return strconv.Itoa(int(v)) + "%" })
+	slide := func(name string, volume ggui.Binding[float64]) ggui.Widget {
+		loud := ggui.Map(volume, func(v float64) string { return strconv.Itoa(int(v)) + "%" })
+		return setting(name, "", widget.Row(
+			widget.Expanded(barSlider(ui.Slider(volume, 0, 200).Step(1).LargeStep(10).Name(name))),
+			widget.Box(widget.Align(widget.TextOf(loud).Size(14).Color(theme.MutedFg).NoWrap()).Right()).Width(48),
+		).Gap(12).Align(widget.AlignCenter))
+	}
 	return []ggui.Widget{
 		section("Voice",
 			widget.Row(
@@ -798,10 +814,8 @@ func (m *Model) voicePage() []ggui.Widget {
 				widget.Expanded(setting("Speaker", "", pick("Speaker", speaker, func(d devices) []backend.SoundDevice { return d.speakers }))),
 			).Gap(16).Align(widget.AlignStart),
 			widget.Text("A device chosen here is used from the next call on.").Style(line18).Color(subtleColor),
-			setting("Speaker Volume", "", widget.Row(
-				widget.Expanded(barSlider(ui.Slider(volume, 0, 200).Step(1).LargeStep(10).Name("Speaker Volume"))),
-				widget.Box(widget.Align(widget.TextOf(loud).Size(14).Color(theme.MutedFg).NoWrap()).Right()).Width(48),
-			).Gap(12).Align(widget.AlignCenter)),
+			slide("Microphone Volume", m.micLoudness()),
+			slide("Speaker Volume", m.loudness()),
 			switchSetting("Echo Cancellation", "", echo),
 			switchSetting("Noise Suppression", "Takes the noise around you out of what your microphone picks up.", m.noiseChoice()),
 		),

@@ -120,7 +120,7 @@ func (m *Model) tellSound(u ggui.UI) {
 		return
 	}
 	p := u.Peek(m.Sound)
-	choice := backend.SoundChoice{Mic: p.Mic, Speaker: p.Speaker, Volume: p.Volume, KeepEcho: p.KeepEcho, KeepNoise: p.KeepNoise}
+	choice := backend.SoundChoice{Mic: p.Mic, Speaker: p.Speaker, Volume: p.Volume, MicVolume: p.MicVolume, KeepEcho: p.KeepEcho, KeepNoise: p.KeepNoise}
 	if choice.Volume <= 0 {
 		choice.Volume = 1
 	}

@@ -71,3 +71,26 @@ func TestVoiceMarks(t *testing.T) {
 	h.p.Do(func(u ggui.UI) { h.m.JoinCall(u, fake.DemoVoice) })
 	h.wait("the own mark", func() bool { return h.has("In voice here") })
 }
+
+// The arrow beside the microphone on a call's page has both devices.
+func TestCallSoundMenu(t *testing.T) {
+	h := inCall(t, desktop)
+	var last ggui.SemNode
+	h.wait("the arrows", func() bool {
+		n := 0
+		for _, s := range h.p.Semantics().All() {
+			if s.Role == ggui.RoleButton && s.Name == "Input Options" && s.Rect.Size.W > 0 {
+				last = s
+				n++
+			}
+		}
+		return n == 2
+	})
+	h.p.Click(last.Rect.Center())
+	h.wait("the menu", func() bool {
+		return h.has("Input Device") && h.has("Output Device") && h.has("Input Volume") && h.has("Output Volume")
+	})
+	h.shot("call-sound-menu", desktop)
+	h.p.Set(h.m.micLoudness(), 150)
+	h.wait("the microphone louder", func() bool { return h.s.Sound().MicVolume == 1.5 })
+}

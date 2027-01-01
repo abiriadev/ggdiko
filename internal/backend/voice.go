@@ -144,8 +144,10 @@ type SoundDevice struct {
 type SoundChoice struct {
 	Mic, Speaker string
 	Volume       float64
-	KeepEcho     bool
-	KeepNoise    bool
+	// MicVolume is how loud the microphone is sent, 0 for as it is.
+	MicVolume float64
+	KeepEcho  bool
+	KeepNoise bool
 }
 
 // Caller is the part of a Session for voice channels and calls. An

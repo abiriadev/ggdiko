@@ -84,6 +84,7 @@ type callSound interface {
 	SetMuted(bool)
 	SetDeafened(bool)
 	SetVolume(float64)
+	SetMicVolume(float64)
 	SetKeepNoise(bool)
 	Close() error
 }
@@ -537,7 +538,7 @@ func (s *Session) JoinCall(ctx context.Context, channel backend.ID) error {
 	chosen := s.calls.choice
 	s.mu.Unlock()
 	out, err := openSound(ctx, sound.Config{
-		Mic: chosen.Mic, Speaker: chosen.Speaker, Volume: chosen.Volume, KeepEcho: chosen.KeepEcho, KeepNoise: chosen.KeepNoise,
+		Mic: chosen.Mic, Speaker: chosen.Speaker, Volume: chosen.Volume, MicVolume: chosen.MicVolume, KeepEcho: chosen.KeepEcho, KeepNoise: chosen.KeepNoise,
 		Me:       uint64(me),
 		Send:     func(timestamp uint32, opus []byte) { conn.Send(timestamp, opus) },
 		Rest:     func() { conn.Rest() },
@@ -732,6 +733,7 @@ func (s *Session) SetSound(choice backend.SoundChoice) {
 	if out == nil {
 		return
 	}
+	out.SetMicVolume(choice.MicVolume)
 	out.SetKeepNoise(choice.KeepNoise)
 	if choice.Volume > 0 {
 		out.SetVolume(choice.Volume)

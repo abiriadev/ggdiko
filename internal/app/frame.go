@@ -165,44 +165,45 @@ func (i *hoverInk) Resolve(env ggui.Env) color.Color {
 // soundMenu is the arrow beside the account's microphone, or beside its
 // speaker: which device it is, how loud, and the way to the rest.
 func soundMenu(m *Model, mic bool, look *ui.ButtonVariant, size *ui.ButtonSizeVariant) ggui.Widget {
-	name, device, chosen := "Output Options", "Output Device", m.speakerChoice()
+	name := "Output Options"
 	if mic {
-		name, device, chosen = "Input Options", "Input Device", m.micChoice()
+		name = "Input Options"
 	}
 	open := ggui.State(false)
 	card := ggui.If(open, func() ggui.Widget {
 		found := m.soundDevices()
-		at := ggui.Derived(func(r ggui.Read) string { return r.Get(chosen) })
-		rows := []ggui.Widget{ggui.View(found, func(d devices) ggui.Widget {
-			list := d.speakers
+		line := func() ggui.Widget { return widget.Padding(ui.Divider(), 8) }
+		pick := func(mic bool) ggui.Widget {
 			if mic {
-				list = d.mics
+				return devicePicker("Input Device", m.micChoice(), ggui.Map(found, func(d devices) []backend.SoundDevice { return d.mics }))
 			}
-			ids, names := deviceNames(list)
-			entries := make([]ui.MenuEntry, len(ids))
-			for i, id := range ids {
-				entries[i] = ui.MenuRadio(names[id], chosen, id)
-			}
-			menu := ui.MenuWith(widget.Row(
-				widget.Expanded(widget.Column(
-					widget.Text(device).Style(line18).NoWrap(),
-					ggui.View(at, func(id string) ggui.Widget {
-						return widget.Text(cmp(names[id], "Unavailable device")).Size(12).LineHeight(16.0 / 12).Color(theme.MutedFg).NoWrap().Ellipsis()
-					}),
-				).Gap(2).Stretch()),
-				lucide.ChevronRight.Icon().Size(20).Color(theme.MutedFg),
-			).Gap(8).Align(widget.AlignCenter), entries...).Name(device)
-			menu.Trigger().Variant(nameLook).Start().Pad(8).Radius(2)
-			menu.Popup().Side(widget.PopupRight).Align(widget.PopupStart).Gap(12)
-			return menu
-		})}
-		if !mic {
-			rows = append(rows, widget.Padding(ui.Divider(), 8), widget.Padding(widget.Column(
-				widget.Text("Output Volume").Style(line18).Color(strongColor).NoWrap(),
-				ui.Slider(m.loudness(), 0, 200).Step(1).LargeStep(10).Name("Output Volume"),
-			).Gap(8).Stretch(), 8))
+			return devicePicker("Output Device", m.speakerChoice(), ggui.Map(found, func(d devices) []backend.SoundDevice { return d.speakers }))
 		}
-		rows = append(rows, widget.Padding(ui.Divider(), 8), ui.ButtonWith(widget.Row(
+		slide := func(name string, v ggui.Binding[float64]) ggui.Widget {
+			return widget.Padding(widget.Column(
+				widget.Text(name).Style(line18).Color(strongColor).NoWrap(),
+				ui.Slider(v, 0, 200).Step(1).LargeStep(10).Name(name),
+			).Gap(8).Stretch(), 8)
+		}
+		var rows []ggui.Widget
+		switch {
+		case size == stageArrow:
+			// The one of a call's page has both.
+			rows = []ggui.Widget{pick(true), pick(false), line(),
+				slide("Input Volume", m.micLoudness()), slide("Output Volume", m.loudness()), line(),
+				ui.ButtonWith(widget.Row(widget.Expanded(widget.Text("Deafen").Style(line18).NoWrap()),
+					ggui.View(ggui.Map(m.Call, func(c backend.Call) bool { return c.Deafened }), func(on bool) ggui.Widget {
+						if !on {
+							return widget.EmptyBox().Size(20, 20).Radius(4).Border(1, theme.Border)
+						}
+						return widget.Box(widget.Center(lucide.Check.Icon().Size(16).Color(theme.PrimaryFg))).Size(20, 20).Radius(4).Fill(theme.Primary)
+					})).Align(widget.AlignCenter), m.ToggleDeafen).Variant(nameLook).Pad(8).Radius(2).Name("Deafen")}
+		case mic:
+			rows = []ggui.Widget{pick(true), line(), slide("Input Volume", m.micLoudness())}
+		default:
+			rows = []ggui.Widget{pick(false), line(), slide("Output Volume", m.loudness())}
+		}
+		rows = append(rows, line(), ui.ButtonWith(widget.Row(
 			glyph("gear", 20).Color(subtleColor), widget.Text("Voice Settings").Style(line18).NoWrap(),
 		).Gap(8).Align(widget.AlignCenter), func(u ggui.UI) {
 			u.Set(open, false)
@@ -219,6 +220,31 @@ func soundMenu(m *Model, mic bool, look *ui.ButtonVariant, size *ui.ButtonSizeVa
 	popover := ui.PopoverWith(arrow, card).BindOpen(open).Name(name).Side(widget.PopupTop).Align(widget.PopupStart).Width(222).Pad(8)
 	popover.Trigger().Variant(look).Size(size)
 	return ui.Tooltip(popover, name)
+}
+
+// devicePicker is a row that says which device is in use and opens those
+// there are beside it.
+func devicePicker(name string, chosen ggui.Binding[string], found ggui.Source[[]backend.SoundDevice]) ggui.Widget {
+	at := ggui.Derived(func(r ggui.Read) string { return r.Get(chosen) })
+	return ggui.View(found, func(list []backend.SoundDevice) ggui.Widget {
+		ids, names := deviceNames(list)
+		entries := make([]ui.MenuEntry, len(ids))
+		for i, id := range ids {
+			entries[i] = ui.MenuRadio(names[id], chosen, id)
+		}
+		menu := ui.MenuWith(widget.Row(
+			widget.Expanded(widget.Column(
+				widget.Text(name).Style(line18).NoWrap(),
+				ggui.View(at, func(id string) ggui.Widget {
+					return widget.Text(cmp(names[id], "Unavailable device")).Size(12).LineHeight(16.0 / 12).Color(theme.MutedFg).NoWrap().Ellipsis()
+				}),
+			).Gap(2).Stretch()),
+			lucide.ChevronRight.Icon().Size(20).Color(theme.MutedFg),
+		).Gap(8).Align(widget.AlignCenter), entries...).Name(name)
+		menu.Trigger().Variant(nameLook).Start().Pad(8).Radius(2)
+		menu.Popup().Side(widget.PopupRight).Align(widget.PopupStart).Gap(12)
+		return menu
+	})
 }
 
 // menuGlyph is one of the client's own icons before an entry of a menu.
