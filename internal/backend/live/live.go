@@ -322,12 +322,22 @@ func (s *Session) handle(ev any) {
 	case *stickersEvent:
 		s.noteStickers(ev)
 	case *gateway.ThreadCreateEvent:
-		if from, err := s.state.Cabinet.Message(ev.ParentID, discord.MessageID(ev.ID)); err == nil {
-			s.emit(backend.MessageUpdated{Message: s.message(*from)}) // has the thread's card now
+		s.tellBegun(ev.Channel)
+		s.emit(backend.GuildsChanged{})
+	case *gateway.ThreadListSyncEvent:
+		for _, ch := range ev.Threads {
+			s.tellBegun(ch)
+		}
+		s.emit(backend.GuildsChanged{})
+	case *gateway.ThreadUpdateEvent:
+		if ev.ThreadMetadata != nil && ev.ThreadMetadata.Archived {
+			s.mu.Lock()
+			delete(s.opened, ev.ID) // it leaves the list, whoever closed it
+			s.mu.Unlock()
 		}
 		s.emit(backend.GuildsChanged{})
 	case *gateway.GuildCreateEvent, *gateway.GuildUpdateEvent, *gateway.GuildDeleteEvent,
-		*gateway.ThreadUpdateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent,
+		*gateway.ThreadDeleteEvent,
 		*gateway.ThreadMemberUpdateEvent, *gateway.ThreadMembersUpdateEvent,
 		*gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent,
 		*gateway.GuildEmojisUpdateEvent,
@@ -1454,7 +1464,9 @@ func (s *Session) message(msg discord.Message) backend.Message {
 		// from. Show that, without the way to the thread it is in.
 		shown := *first
 		shown.ID, shown.ChannelID, shown.GuildID, shown.Thread = msg.ID, msg.ChannelID, msg.GuildID, nil
-		return s.message(shown)
+		out := s.message(shown)
+		out.Starter = true
+		return out
 	}
 	out := backend.Message{
 		ID:        backend.ID(msg.ID),

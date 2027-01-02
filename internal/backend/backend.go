@@ -848,6 +848,9 @@ type Message struct {
 	// Flags what Discord marks the message with.
 	App   ID
 	Flags uint64
+	// Starter is whether it stands, first in a thread, for the message the
+	// thread was begun from.
+	Starter bool
 	// Used is the command that asked for the message, if one did.
 	Used CommandUse
 	// Private is true for a message only this account sees, and Waiting

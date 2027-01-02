@@ -37,13 +37,15 @@ func TestThreadsAreListedWhenJoinedOrOpened(t *testing.T) {
 		}
 		first := m.add("101", "marlow", "how it began")
 		first["id"] = "6001"
-		writeJSON(w, map[string]any{"threads": []any{threadJSON("6001", "plans")}, "has_more": true, "first_messages": []any{first}, "members": []any{}, "total_results": 1})
+		last := m.add("101", "marlow", "how it went on")
+		last["channel_id"] = "6001"
+		writeJSON(w, map[string]any{"threads": []any{threadJSON("6001", "plans")}, "has_more": true, "first_messages": []any{first}, "most_recent_messages": []any{last}, "members": []any{}, "total_results": 1})
 	})
 	page, err := s.Threads(context.Background(), 1002, backend.ThreadAsk{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Threads) != 1 || !page.More || page.Threads[0].First.Content != "how it began" || page.Threads[0].Messages != 3 {
+	if len(page.Threads) != 1 || !page.More || page.Threads[0].First.Content != "how it began" || page.Threads[0].Latest.Content != "how it went on" || page.Threads[0].Messages != 3 {
 		t.Fatalf("page = %+v", page)
 	}
 	if slices.Contains(names(s), "plans") {
@@ -204,5 +206,33 @@ func TestThreadBegunFromAMessage(t *testing.T) {
 	})
 	if ev.Message.Thread.Name != "rope" || ev.Message.Thread.ID != ev.Message.ID || ev.Message.Content != "who brings the rope" {
 		t.Errorf("the message became %+v", ev.Message)
+	}
+}
+
+// The same goes for a thread that is only heard of later.
+func TestThreadSyncedUnderItsMessage(t *testing.T) {
+	m, s := connectMock(t)
+	said := m.add("101", "marlow", "who brings the rope")
+	heard[backend.MessageCreated](t, s, func() { m.dispatch("MESSAGE_CREATE", said) })
+	ev := heard[backend.MessageUpdated](t, s, func() {
+		m.dispatch("THREAD_LIST_SYNC", map[string]any{"guild_id": guildID, "threads": []any{threadJSON(said["id"].(string), "rope")}})
+	})
+	if ev.Message.Thread.Name != "rope" {
+		t.Errorf("the message became %+v", ev.Message)
+	}
+}
+
+// A thread that was only looked at leaves the list when someone closes it.
+func TestThreadClosedByAnother(t *testing.T) {
+	m, s := connectMock(t)
+	heard[backend.GuildsChanged](t, s, func() { m.dispatch("THREAD_CREATE", threadJSON("6001", "plans")) })
+	if !s.ShowThread(6001) || !slices.Contains(names(s), "plans") {
+		t.Fatalf("channels = %q, want the thread", names(s))
+	}
+	closed := threadJSON("6001", "plans")
+	closed["thread_metadata"].(map[string]any)["archived"] = true
+	heard[backend.GuildsChanged](t, s, func() { m.dispatch("THREAD_UPDATE", closed) })
+	if slices.Contains(names(s), "plans") {
+		t.Errorf("channels = %q, with the closed thread", names(s))
 	}
 }

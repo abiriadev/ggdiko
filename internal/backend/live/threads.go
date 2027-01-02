@@ -179,6 +179,7 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, ask backend.T
 			Members []discord.UserID  `json:"member_ids_preview"`
 			Count   int               `json:"member_count"`
 		} `json:"threads"`
+		Latest []discord.Message `json:"most_recent_messages"`
 	}
 	_ = json.Unmarshal(raw, &previews)
 	page := backend.ThreadPage{More: ans.HasMore, Threads: make([]backend.Thread, 0, len(ans.Threads))}
@@ -208,6 +209,13 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, ask backend.T
 		if seen, err := s.state.Cabinet.Messages(c.ID); err == nil && len(seen) > 0 && seen[0].ID == c.LastMessageID {
 			t.Latest = s.message(seen[0])
 		}
+		for _, msg := range previews.Latest {
+			// One that stands for what the thread was begun from is not said in it.
+			if msg.ChannelID == c.ID && !t.Latest.ID.Valid() && msg.Type != discord.ThreadStarterMessage && discord.Snowflake(msg.ID) != discord.Snowflake(c.ID) {
+				msg.GuildID = parent.GuildID
+				t.Latest = s.message(msg)
+			}
+		}
 		t.Pinned = c.Flags&discord.PinnedThread != 0
 		for _, id := range c.AppliedTags {
 			for _, tag := range parent.AvailableTags {
@@ -226,6 +234,14 @@ func (s *Session) Threads(ctx context.Context, channel backend.ID, ask backend.T
 		page.Threads = append(page.Threads, t)
 	}
 	return page, nil
+}
+
+// tellBegun says that the message a thread was begun from has its card now,
+// if the message is known.
+func (s *Session) tellBegun(thread discord.Channel) {
+	if from, err := s.state.Cabinet.Message(thread.ParentID, discord.MessageID(thread.ID)); err == nil {
+		s.emit(backend.MessageUpdated{Message: s.message(*from)})
+	}
 }
 
 func (s *Session) ShowThread(id backend.ID) bool {

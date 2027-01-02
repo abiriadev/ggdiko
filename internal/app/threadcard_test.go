@@ -44,3 +44,35 @@ func TestThreadCardMenu(t *testing.T) {
 	h.named("Leave Thread")
 	h.gone("Copy Message Link")
 }
+
+// What begins a run of its own by the same author, as in Discord.
+func TestRuns(t *testing.T) {
+	at := time.Date(2027, 1, 2, 12, 0, 0, 0, time.Local)
+	said := func(change func(*backend.Message)) backend.Message {
+		m := backend.Message{ID: 7, ChannelID: 5, Author: fake.DemoFriend, Time: at}
+		if change != nil {
+			change(&m)
+		}
+		return m
+	}
+	plain := said(nil)
+	const silent = 1 << 12
+	for _, c := range []struct {
+		what      string
+		prev, msg backend.Message
+		head      bool
+	}{
+		{"one after another", plain, plain, false},
+		{"one with a thread", plain, said(func(m *backend.Message) { m.Thread.ID = 9 }), true},
+		{"one after one with a thread", said(func(m *backend.Message) { m.Thread.ID = 9 }), plain, false},
+		{"the first in a thread", said(func(m *backend.Message) { m.Starter = true }), plain, true},
+		{"the first answer to a post", said(func(m *backend.Message) { m.ID = m.ChannelID }), plain, true},
+		{"one only the account sees", plain, said(func(m *backend.Message) { m.Private = true }), true},
+		{"a silent one", plain, said(func(m *backend.Message) { m.Flags = silent }), true},
+		{"one after a silent one", said(func(m *backend.Message) { m.Flags = silent }), plain, false},
+	} {
+		if got := shapeOf(&c.prev, c.msg).head; got != c.head {
+			t.Errorf("%s: shows its author %v", c.what, got)
+		}
+	}
+}

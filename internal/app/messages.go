@@ -78,8 +78,13 @@ func shapeOf(prev *backend.Message, msg backend.Message) rowShape {
 		// those of a thread, which have its card under them.
 		return rowShape{head: day || prev.System == "" || msg.Notice == backend.NoticeThread, day: day}
 	}
-	// An answer shows what it answers, and so begins a run of its own.
-	head := day || prev.System != "" || prev.Author.ID != msg.Author.ID || msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid() || msg.Used.Command != ""
+	// An answer shows what it answers, and so begins a run of its own, as
+	// does a message with a thread, one only the account sees next to one
+	// for all, and one sent without a notification after one with. What a
+	// thread or a post was begun with stands alone.
+	head := day || prev.System != "" || prev.Author.ID != msg.Author.ID || prev.Author.Name != msg.Author.Name && msg.Author.Bot ||
+		msg.Time.Sub(prev.Time) > groupWindow || msg.Reply.ID.Valid() || msg.Used.Command != "" || msg.Thread.ID.Valid() ||
+		msg.Private != prev.Private || msg.Silent() && !prev.Silent() || prev.Starter || prev.ID == prev.ChannelID && prev.ID.Valid()
 	return rowShape{head: head, day: day}
 }
 
