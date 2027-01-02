@@ -441,11 +441,19 @@ func TestTalkCard(t *testing.T) {
 // to sending its address to others.
 func TestProfileViewsAndSharing(t *testing.T) {
 	h := ready(t, desktop)
+	// What is known of an account shows at once, and the rest moves what is
+	// under it as it comes: nothing is to be tapped before.
+	whole := func(guild backend.ID) {
+		t.Helper()
+		h.wait("the whole profile", func() bool { _, ok := h.m.profiles[profileKey{guild, fake.DemoFriend.ID}]; return ok })
+		h.p.Settle(time.Second)
+	}
 	h.p.Do(func(u ggui.UI) { h.m.ShowProfile(u, fake.DemoFriend) })
 	h.see("Member Since")
+	whole(fake.DemoGuild)
 	h.p.Tap("More about Marlow")
 	h.p.Tap("View Main Profile")
-	h.p.Settle(time.Second)
+	whole(backend.Home)
 	h.p.Tap("More about Marlow")
 	h.p.Tap("View Per-server Profile")
 	h.p.Settle(time.Second)
